@@ -6,6 +6,7 @@ namespace RZ\Roadiz\RozierBundle\Controller\User;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Form\UserSecurityType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -35,6 +36,7 @@ final class UserSecurityController extends AbstractController
         if (null === $user) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
 
         $form = $this->createForm(UserSecurityType::class, $user, [
             'canChroot' => $this->isGranted('ROLE_SUPERADMIN'),
