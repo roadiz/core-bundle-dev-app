@@ -11,6 +11,7 @@ use Doctrine\Persistence\Event\LifecycleEventArgs;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\FilesystemOperator;
 use League\Flysystem\Visibility;
+use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
 use RZ\Roadiz\Documents\Exceptions\DocumentWithoutFileException;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 
@@ -51,8 +52,8 @@ class DocumentLifeCycleSubscriber implements EventSubscriber
             && is_string($args->getNewValue('filename'))
             && $args->getOldValue('filename') !== ''
         ) {
-            // This method must not throw any exception
-            // because filename WILL change if document file is updated too.
+            // Filename also changes when the document file is replaced: only a real rename
+            // (old file still stored) may throw, when it changes the file extension.
             $this->renameDocumentFilename($document, $args);
         }
         if ($document instanceof DocumentInterface && $args->hasChangedField('private')) {
@@ -76,6 +77,15 @@ class DocumentLifeCycleSubscriber implements EventSubscriber
         if (!$this->documentsStorage->fileExists($oldPath)) {
             // Do not throw, just return
             return;
+        }
+        /*
+         * Old file still exists: this is a rename, not a file replacement (DocumentFactory::updateDocument
+         * deletes the old file first). A rename must not change how the stored file is served.
+         * Both names are compared as stored (Document::setFilename transliterates them to ASCII).
+         */
+        $newExtension = strtolower(pathinfo($args->getNewValue('filename'), PATHINFO_EXTENSION));
+        if (strtolower(pathinfo($args->getOldValue('filename'), PATHINFO_EXTENSION)) !== $newExtension) {
+            throw new DocumentTypeNotAllowedException($args->getNewValue('filename'), $newExtension);
         }
         if ($this->documentsStorage->fileExists($newPath)) {
             // Do not throw, just return
