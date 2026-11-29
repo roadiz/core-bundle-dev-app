@@ -13,6 +13,10 @@
 
 - Documents attached to custom form answers, and every document derived from them (thumbnails, raw originals), now also require `ROLE_ACCESS_CUSTOMFORMS` in the back-office (download, preview, edit, adjust, bulk and folder downloads). No derived document is created for them anymore, and an uploaded file is never merged with an existing private document. A private document that the previous deduplication linked to an answer by mistake becomes inaccessible without this role. Existing data (previously generated public thumbnails, wrongly linked documents) will be addressed in a later release.
 
+## Back-office node tree and node explorer follow the user chroot
+
+- Back-office node tree and node explorer are restricted to the user's chroot: a chrooted user can no longer browse the tree outside it, and the node explorer only lists nodes inside the chroot plus **published** nodes outside it (so a shared published page can still be referenced, an unpublished one cannot). Node reference fields refuse newly added unpublished nodes outside the chroot; existing references to them are kept and shown as anonymous items. For chrooted users, the node explorer search uses the database instead of Solr.
+
 ## Removed node_types and node_type_fields tables
 
 - Make sure to upgrade to **v2.4.11** first. And perform `bin/console nodetypes:export-files` before upgrading to 2.5.

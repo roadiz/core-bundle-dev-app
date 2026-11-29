@@ -57,11 +57,11 @@ final class NodeExplorerItem extends AbstractExplorerItem
         }
 
         $items = [];
-        $items[] = $this->getNodeSource($parent)?->getTitle() ?? $parent->getNodeName();
-
-        $subParent = $parent->getParent();
-        if ($subParent instanceof Node) {
-            $items[] = $this->getNodeSource($subParent)?->getTitle() ?? $subParent->getNodeName();
+        foreach ([$parent, $parent->getParent()] as $ancestor) {
+            // Do not disclose unpublished ancestors the user cannot read (outside its chroot).
+            if ($ancestor instanceof Node && ($ancestor->isPublished() || $this->security->isGranted(NodeVoter::READ, $ancestor))) {
+                $items[] = $this->getNodeSource($ancestor)?->getTitle() ?? $ancestor->getNodeName();
+            }
         }
 
         return implode(' / ', array_reverse($items));
