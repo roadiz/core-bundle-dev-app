@@ -47,6 +47,10 @@ final class DocumentAdjustController extends AbstractController
         if (!$document->isLocal()) {
             throw new ResourceNotFoundException('Document is not local');
         }
+        if ($document->isCustomFormAttachment()) {
+            // Custom form answer attachments also require the custom forms role.
+            $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+        }
 
         // Build form and handle it
         $fileForm = $this->buildFileForm();

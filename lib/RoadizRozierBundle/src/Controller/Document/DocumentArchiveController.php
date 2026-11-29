@@ -53,6 +53,12 @@ final class DocumentArchiveController extends AbstractController
         if (0 === count($documents)) {
             throw new ResourceNotFoundException();
         }
+        foreach ($documents as $document) {
+            if ($document->isCustomFormAttachment()) {
+                // Custom form answer attachments also require the custom forms role.
+                $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+            }
+        }
 
         $assignation = [];
         $assignation['documents'] = $documents;
