@@ -109,8 +109,16 @@ final class GroupUtilsController extends AbstractController
 
             if ($file->isValid()) {
                 $serializedData = $filesystem->readFile($file->getPathname());
+                $groups = \json_decode($serializedData, true);
 
-                if (null !== \json_decode($serializedData)) {
+                if (!\is_array($groups)) {
+                    $form->addError(new FormError($this->translator->trans('file.format.not_valid')));
+                } elseif ([] !== $deniedRoles = $this->getDeniedRoles($groups)) {
+                    $form->addError(new FormError($this->translator->trans(
+                        'group.import.roles_not_granted.%roles%',
+                        ['%roles%' => implode(', ', $deniedRoles)]
+                    )));
+                } else {
                     $this->groupsImporter->import($serializedData);
                     $this->managerRegistry->getManager()->flush();
 
@@ -122,7 +130,6 @@ final class GroupUtilsController extends AbstractController
                         'groupsHomePage'
                     );
                 }
-                $form->addError(new FormError($this->translator->trans('file.format.not_valid')));
             } else {
                 $form->addError(new FormError($this->translator->trans('file.not_uploaded')));
             }
@@ -131,6 +138,36 @@ final class GroupUtilsController extends AbstractController
         return $this->render('@RoadizRozier/groups/import.html.twig', [
             'form' => $form->createView(),
         ]);
+    }
+
+    /**
+     * Roles of the imported groups that the current user is not granted. A user can only
+     * import roles they already hold; super-admins may import any role. Runs on the decoded
+     * file, before any group is loaded or changed, so a refused import has no side effect.
+     *
+     * @param array<mixed> $groups
+     *
+     * @return list<string>
+     */
+    private function getDeniedRoles(array $groups): array
+    {
+        if ($this->isGranted('ROLE_SUPERADMIN')) {
+            return [];
+        }
+
+        $deniedRoles = [];
+        foreach ($groups as $group) {
+            if (!\is_array($group) || !\is_array($group['roles'] ?? null)) {
+                continue;
+            }
+            foreach ($group['roles'] as $role) {
+                if (\is_string($role) && !$this->isGranted($role)) {
+                    $deniedRoles[] = $role;
+                }
+            }
+        }
+
+        return array_values(array_unique($deniedRoles));
     }
 
     private function buildImportJsonFileForm(): FormInterface

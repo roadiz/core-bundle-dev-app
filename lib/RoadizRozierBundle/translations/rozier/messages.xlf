@@ -1347,6 +1347,7 @@
             <trans-unit xml:space="preserve" id="translate_assistant.error.quota_exceeded"><source>translate_assistant.error.quota_exceeded</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.error.provider_unreachable"><source>translate_assistant.error.provider_unreachable</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.error.check_integration"><source>translate_assistant.error.check_integration</source></trans-unit>
+            <trans-unit xml:space="preserve" id="group.import.roles_not_granted.%roles%"><source>group.import.roles_not_granted.%roles%</source></trans-unit>
         </body>
     </file>
 </xliff>

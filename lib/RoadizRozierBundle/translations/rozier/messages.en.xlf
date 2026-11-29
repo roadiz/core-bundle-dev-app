@@ -5150,6 +5150,10 @@
         <source>translate_assistant.error.check_integration</source>
         <target state="final">Translation of "%name%" stopped: the translation assistant refused the request. Check your translation-assistant integration.</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="group.import.roles_not_granted.%roles%" approved="yes">
+        <source>group.import.roles_not_granted.%roles%</source>
+        <target state="final">Import refused, you do not hold the following roles: %roles%.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
