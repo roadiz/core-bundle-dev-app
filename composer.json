@@ -138,8 +138,7 @@
         "twig/html-extra": "^3.16",
         "twig/intl-extra": "*",
         "twig/string-extra": "*",
-        "twig/twig": "^3.16",
-        "webonyx/graphql-php": "^15.11"
+        "twig/twig": "^3.16"
     },
     "require-dev": {
         "async-aws/simple-s3": "^1.1",
@@ -161,7 +160,8 @@
         "symfony/maker-bundle": "^1.52",
         "symfony/phpunit-bridge": "^7.0",
         "symfony/web-profiler-bundle": "6.4.*",
-        "symplify/monorepo-builder": "11.2.22"
+        "symplify/monorepo-builder": "11.2.22",
+        "webonyx/graphql-php": "^15.11"
     },
     "config": {
         "optimize-autoloader": true,
