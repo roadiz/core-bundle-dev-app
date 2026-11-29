@@ -37,6 +37,7 @@
 - `POST /api/token` now rejects (401) a 2FA-enabled account authenticating with username+password only — a valid TOTP or backup code must be sent as an additional `_auth_code` field in the request body. Any API client (mobile app, SPA, script) authenticating a 2FA-enabled user must be updated to prompt for and send this field. Accounts without 2FA are unaffected.
 - `POST /api/users/signup` with an email that's already registered now returns the same success response as a fresh signup (the existing account holder is notified out-of-band instead) — it no longer returns a 422 identifying the email as taken. Frontend signup forms relying on that 422 to show an inline "email already used" message must be updated to rely on the out-of-band email instead.
 - Removed `getFontsFilesPath` and `getFontsFilesBasePath` methods from `RZ\Roadiz\Documents\Models\FileAwareInterface`
+- GraphQL is no longer served by Roadiz: the GraphQL entry point, GraphiQL and GraphQL Playground (including routes declared by your project) answer **404**, whatever your configuration. Set `api_platform.graphql.enabled: false` in `config/packages/api_platform.yaml` and remove any GraphQL route from `config/routes.yaml`. If your `config/api_resources/*.yml` files still declare non-empty `graphQlOperations`, remove them when disabling GraphQL, or the whole API answers 500.
 
 ## Security-audit hardening (no configuration required)
 
