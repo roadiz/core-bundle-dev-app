@@ -34,6 +34,10 @@ Roadiz exposes a new Captcha validation service, which is generic and can be use
 - Outbound webhooks (`HttpRequestMessage`, `HttpRequestMessageInterface`) now go through the same private-network-blocking HTTP client already used by media finders (SSRF hardening).
 - Core reverse-proxy (Varnish) and Cloudflare purges dispatch the new `CachePurgeHttpRequestMessage`, handled with the raw `http_client`, so purges to a private host (`http://varnish`, a Docker IP) keep working. If you dispatch `HttpRequestMessage` yourself to a host from your own configuration, switch to `CachePurgeHttpRequestMessage`; never build it from a user-supplied URI. A Node.js worker reading the `async` transport must also accept this new message type.
 
+## Node duplication keeps realms and checks the destination parent
+
+- Duplicating a node (`NodeDuplicator`, used by the back-office duplicate actions) now copies the realms attached to the original node and to its duplicated children. Back-office duplication also requires the right to create nodes under the original node's parent (`NodeVoter::CREATE`), or at root (`NodeVoter::CREATE_AT_ROOT`).
+
 # Upgrade to 2.4
 
 ## ⚠ Breaking changes
