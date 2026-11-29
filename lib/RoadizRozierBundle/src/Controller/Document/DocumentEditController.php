@@ -54,11 +54,18 @@ final class DocumentEditController extends AbstractController
             'referer' => $request->get('referer'),
             'document_platforms' => $this->documentPlatforms,
         ]);
+        $wasPrivate = $document->isPrivate();
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
                 $this->managerRegistry->getManager()->flush();
+                if ($wasPrivate !== $document->isPrivate()) {
+                    $this->logTrail->publishConfirmMessage($request, $this->translator->trans(
+                        $document->isPrivate() ? 'document.%name%.made_private' : 'document.%name%.made_public',
+                        ['%name%' => (string) $document]
+                    ), $document);
+                }
                 /*
                 * Update document file
                 * if present

@@ -34,6 +34,14 @@
         <source>document.%name%.updated</source>
         <target state="final">Document "%name%" has been updated.</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="document.%name%.made_public" approved="yes">
+        <source>document.%name%.made_public</source>
+        <target state="final">Document "%name%" is now public.</target>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="document.%name%.made_private" approved="yes">
+        <source>document.%name%.made_private</source>
+        <target state="final">Document "%name%" is now private.</target>
+      </trans-unit>
       <trans-unit xml:space="preserve" id="8" approved="yes">
         <source>document.%name%.deleted</source>
         <target state="final">Document "%name%" has been deleted.</target>

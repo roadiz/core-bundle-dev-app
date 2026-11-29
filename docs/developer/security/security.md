@@ -78,6 +78,7 @@ These roles are defined in the `config/packages/security.yaml` file.
 | `ROLE_ACCESS_DOCUMENTS`                | Grants documents uploading, embedding, updating and folders          |
 | `ROLE_ACCESS_DOCUMENTS_LIMITATIONS`    | Grants access to documents copyright validation dates (feature flag) |
 | `ROLE_ACCESS_DOCUMENTS_DELETE`         | Grants documents deletion                                            |
+| `ROLE_ACCESS_DOCUMENTS_PRIVACY`        | Grants changing whether a document is private (once declared)        |
 | `ROLE_ACCESS_DOCUMENTS_CREATION_DATE`  | Grants access to document creation date (feature flag)               |
 | `ROLE_ACCESS_GROUPS`                   | Grants user groups management                                        |
 | `ROLE_ACCESS_NODE_ATTRIBUTES`          | Grants nodes attributes management (feature flag)                    |
