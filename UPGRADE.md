@@ -5,6 +5,10 @@
 - `AbstractDocumentFactory::getDocument()` and `updateDocument()` now throw `RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException` for a denylist of web-executable extensions (`.php`, `.phtml`, `.html`, `.js`, `.htaccess`, etc., checked on every dot-separated segment of the file name, see `getForbiddenFileExtensions()`). Back-office uploads show an error, custom-form answers are saved without the refused file. Catch this exception if your own code creates documents from user files.
 - SVG files are sanitized before storage.
 
+## Back-office document downloads sandbox active types
+
+- Backoffice document downloads (`DocumentHandler::getDownloadResponse()`) always send `X-Content-Type-Options: nosniff`. Only passive types (raster images, audio, video, PDF, plain text) can still be served inline: any other type (HTML, SVG, XML…) is sent as an attachment with `Content-Security-Policy: sandbox`, even when inline display is requested.
+
 ## Removed node_types and node_type_fields tables
 
 - Make sure to upgrade to **v2.4.11** first. And perform `bin/console nodetypes:export-files` before upgrading to 2.5.
