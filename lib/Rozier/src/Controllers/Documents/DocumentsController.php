@@ -27,6 +27,7 @@ use RZ\Roadiz\Documents\Events\DocumentInFolderEvent;
 use RZ\Roadiz\Documents\Events\DocumentOutFolderEvent;
 use RZ\Roadiz\Documents\Events\DocumentUpdatedEvent;
 use RZ\Roadiz\Documents\Exceptions\APINeedsAuthentificationException;
+use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
 use RZ\Roadiz\Documents\MediaFinders\AbstractEmbedFinder;
 use RZ\Roadiz\Documents\MediaFinders\EmbedFinderFactory;
 use RZ\Roadiz\Documents\MediaFinders\RandomImageFinder;
@@ -241,7 +242,15 @@ class DocumentsController extends RozierApp
             /** @var UploadedFile $uploadedFile */
             $uploadedFile = $fileForm->get('editDocument')->getData();
             $this->documentFactory->setFile($uploadedFile);
-            $this->documentFactory->updateDocument($document);
+            try {
+                $this->documentFactory->updateDocument($document);
+            } catch (DocumentTypeNotAllowedException $exception) {
+                return new JsonResponse([
+                    'errors' => ['editDocument' => [$this->getTranslator()->trans('document.type_not_allowed', [
+                        '%extension%' => $exception->getExtension(),
+                    ])]],
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
             $em->flush();
 
             // Event must be dispatched AFTER flush for async concurrency matters
@@ -343,6 +352,11 @@ class DocumentsController extends RozierApp
                 $form->get('filename')->addError(new FormError($exception->getMessage()));
             } catch (FileException $exception) {
                 $form->get('filename')->addError(new FormError($exception->getMessage()));
+            } catch (DocumentTypeNotAllowedException $exception) {
+                $form->get('newDocument')->addError(new FormError($this->getTranslator()->trans(
+                    'document.type_not_allowed',
+                    ['%extension%' => $exception->getExtension()]
+                )));
             }
         }
 
@@ -647,7 +661,24 @@ class DocumentsController extends RozierApp
 
         if ($form->isSubmitted()) {
             if ($form->isValid()) {
-                $document = $this->uploadDocument($form, $folderId);
+                try {
+                    $document = $this->uploadDocument($form, $folderId);
+                } catch (DocumentTypeNotAllowedException $exception) {
+                    $msg = $this->getTranslator()->trans('document.type_not_allowed', [
+                        '%extension%' => $exception->getExtension(),
+                    ]);
+                    $this->publishErrorMessage($request, $msg);
+
+                    if ($_format === 'json' || $request->isXmlHttpRequest()) {
+                        return new JsonResponse([
+                            // Displayed by the Dropzone uploader
+                            'error' => $msg,
+                            'errors' => ['attachment' => [$msg]],
+                        ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                    }
+
+                    return $this->redirectToRoute('documentsHomePage', ['folderId' => $folderId]);
+                }
 
                 if (null !== $document) {
                     $msg = $this->getTranslator()->trans('document.%name%.uploaded', [
@@ -1086,6 +1117,7 @@ class DocumentsController extends RozierApp
      * @param int|null $folderId
      * @return DocumentInterface|null
      * @throws FilesystemException
+     * @throws DocumentTypeNotAllowedException
      */
     private function uploadDocument(FormInterface $data, ?int $folderId = null): ?DocumentInterface
     {
