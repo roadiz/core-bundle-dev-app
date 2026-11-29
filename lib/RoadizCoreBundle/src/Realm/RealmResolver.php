@@ -12,7 +12,6 @@ use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\RealmVoter;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
-use Symfony\Component\String\Slugger\AsciiSlugger;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -72,47 +71,69 @@ final class RealmResolver implements RealmResolverInterface, ResetInterface
         }
     }
 
-    private function getUserCacheKey(): string
+    /**
+     * Role and user realm decisions only depend on the token: the cache key is built
+     * from the token class, the exact user identifier and the token roles.
+     */
+    private function getTokenCacheKey(): string
     {
-        return (new AsciiSlugger())
-            ->slug($this->security->getUser()?->getUserIdentifier() ?? 'anonymous')
-            ->__toString();
+        $token = $this->security->getToken();
+        $roles = $token?->getRoleNames() ?? [];
+        sort($roles);
+
+        return hash('sha256', serialize([null !== $token ? $token::class : null, $token?->getUserIdentifier(), $roles]));
+    }
+
+    /**
+     * Plain-password realm decisions depend on the current request credentials:
+     * they are evaluated on each call and never stored in the shared cache.
+     *
+     * @return array{granted: RealmInterface[], denied: RealmInterface[]}
+     */
+    private function resolveRealms(): array
+    {
+        $cacheItem = $this->cache->getItem('realm_decisions_'.$this->getTokenCacheKey());
+        if (!$cacheItem->isHit()) {
+            $decisions = ['granted' => [], 'denied' => [], 'password' => []];
+            foreach ($this->managerRegistry->getRepository(Realm::class)->findBy([]) as $realm) {
+                if (RealmInterface::TYPE_PLAIN_PASSWORD === $realm->getType()) {
+                    $decisions['password'][] = $realm;
+                } elseif ($this->isGranted($realm)) {
+                    $decisions['granted'][] = $realm;
+                } else {
+                    $decisions['denied'][] = $realm;
+                }
+            }
+            $cacheItem->set($decisions);
+            $cacheItem->expiresAfter(new \DateInterval('PT1H'));
+            $this->cache->save($cacheItem);
+        }
+
+        ['granted' => $granted, 'denied' => $denied, 'password' => $passwordRealms] = $cacheItem->get();
+        foreach ($passwordRealms as $realm) {
+            if ($this->isGranted($realm)) {
+                $granted[] = $realm;
+            } else {
+                $denied[] = $realm;
+            }
+        }
+
+        $this->grantedRealms = $granted;
+        $this->deniedRealms = $denied;
+
+        return ['granted' => $granted, 'denied' => $denied];
     }
 
     #[\Override]
     public function getGrantedRealms(): array
     {
-        if (null !== $this->grantedRealms) {
-            return $this->grantedRealms;
-        }
-
-        $cacheItem = $this->cache->getItem('granted_realms_'.$this->getUserCacheKey());
-        if (!$cacheItem->isHit()) {
-            $allRealms = $this->managerRegistry->getRepository(Realm::class)->findBy([]);
-            $cacheItem->set(array_values(array_filter($allRealms, $this->isGranted(...))));
-            $cacheItem->expiresAfter(new \DateInterval('PT1H'));
-            $this->cache->save($cacheItem);
-        }
-
-        return $this->grantedRealms = $cacheItem->get();
+        return $this->grantedRealms ?? $this->resolveRealms()['granted'];
     }
 
     #[\Override]
     public function getDeniedRealms(): array
     {
-        if (null !== $this->deniedRealms) {
-            return $this->deniedRealms;
-        }
-
-        $cacheItem = $this->cache->getItem('denied_realms_'.$this->getUserCacheKey());
-        if (!$cacheItem->isHit()) {
-            $allRealms = $this->managerRegistry->getRepository(Realm::class)->findBy([]);
-            $cacheItem->set(array_values(array_filter($allRealms, fn (RealmInterface $realm) => !$this->isGranted($realm))));
-            $cacheItem->expiresAfter(new \DateInterval('PT1H'));
-            $this->cache->save($cacheItem);
-        }
-
-        return $this->deniedRealms = $cacheItem->get();
+        return $this->deniedRealms ?? $this->resolveRealms()['denied'];
     }
 
     #[\Override]

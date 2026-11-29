@@ -11,7 +11,7 @@
                 <a href="{{ path('usersEditDetailsPage', { id: user.getId }) }}">{% trans %}user.edit_details{% endtrans %}</a>
             </li>
         {% endif %}
-        {% if (is_granted('ROLE_ACCESS_USERS')) %}
+        {% if is_granted('ROLE_ACCESS_USERS') and is_granted('USER_EDIT', user) %}
             <li class="{% if current == 'security' %}uk-active{% endif %}">
                 <a href="{{ path('usersSecurityPage', { userId: user.getId }) }}">{% trans %}user.security{% endtrans %}</a>
             </li>

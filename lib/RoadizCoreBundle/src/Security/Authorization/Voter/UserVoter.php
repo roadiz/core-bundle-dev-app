@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Security\Authorization\Voter;
 
+use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
@@ -18,6 +20,8 @@ final class UserVoter extends Voter
 
     public function __construct(
         private readonly AccessDecisionManagerInterface $accessDecisionManager,
+        private readonly NodeChrootResolver $chrootResolver,
+        private readonly NodeOffspringResolverInterface $nodeOffspringResolver,
     ) {
     }
 
@@ -75,11 +79,47 @@ final class UserVoter extends Voter
         }
 
         return match ($attribute) {
-            self::EDIT => $this->accessDecisionManager->decide($token, ['ROLE_ACCESS_USERS']) || $isOwnUser,
+            self::EDIT => $isOwnUser || $this->canEditOtherUser($subject, $token, $vote),
             self::VIEW_HISTORY => $this->canViewHistory($isOwnUser, $token, $vote),
             self::EDIT_DETAIL => $this->canEditDetail($isOwnUser, $token, $vote),
             default => false,
         };
+    }
+
+    /**
+     * A user manager can only edit users holding no role it lacks, within its own node scope.
+     */
+    private function canEditOtherUser(UserInterface $subject, TokenInterface $token, ?Vote $vote = null): bool
+    {
+        if (!$this->accessDecisionManager->decide($token, ['ROLE_ACCESS_USERS'])) {
+            return false;
+        }
+
+        foreach ($subject->getRoles() as $role) {
+            if (!$this->accessDecisionManager->decide($token, [$role])) {
+                $vote?->addReason(sprintf('Subject user has %s, which is not granted to you.', $role));
+
+                return false;
+            }
+        }
+
+        $chroot = $this->chrootResolver->getChroot($token->getUser());
+        if (null === $chroot) {
+            return true;
+        }
+
+        $subjectChroot = $this->chrootResolver->getChroot($subject);
+        if (
+            null === $subjectChroot
+            || ($subjectChroot->getId() !== $chroot->getId()
+                && !\in_array($subjectChroot->getId(), $this->nodeOffspringResolver->getAllOffspringIds($chroot), true))
+        ) {
+            $vote?->addReason('Subject user is not chrooted inside your own chroot.');
+
+            return false;
+        }
+
+        return true;
     }
 
     protected function canEditDetail(bool $isOwnUser, TokenInterface $token, ?Vote $vote = null): bool

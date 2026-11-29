@@ -4249,6 +4249,11 @@
         <target state="final">File name is already used.</target>
         <note>In document edit page when you rename your file but filename already exists in folder.</note>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="filename.extensionCannotChange" approved="yes">
+        <source>filename.extensionCannotChange</source>
+        <target state="final">File extension cannot be changed, keep “.%extension%”.</target>
+        <note>In document edit page when you rename your file with another file extension.</note>
+      </trans-unit>
       <trans-unit xml:space="preserve" id="classname" approved="yes">
         <source>classname</source>
         <target state="final">Entity class name</target>
@@ -5149,6 +5154,10 @@
       <trans-unit xml:space="preserve" id="translate_assistant.error.check_integration" approved="yes">
         <source>translate_assistant.error.check_integration</source>
         <target state="final">Translation of "%name%" stopped: the translation assistant refused the request. Check your translation-assistant integration.</target>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="group.import.roles_not_granted.%roles%" approved="yes">
+        <source>group.import.roles_not_granted.%roles%</source>
+        <target state="final">Import refused, you do not hold the following roles: %roles%.</target>
       </trans-unit>
     </body>
   </file>

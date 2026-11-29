@@ -60,7 +60,7 @@ class User extends AbstractHuman implements UserInterface, AdvancedUserInterface
     protected bool $enabled = true;
 
     #[ORM\Column(name: 'confirmation_token', type: 'string', length: 128, unique: true, nullable: true)]
-    #[Serializer\Groups(['user_security'])]
+    #[Serializer\Ignore]
     #[Assert\Length(max: 128)]
     protected ?string $confirmationToken = null;
 

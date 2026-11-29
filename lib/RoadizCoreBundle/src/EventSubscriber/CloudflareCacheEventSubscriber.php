@@ -9,8 +9,7 @@ use RZ\Roadiz\CoreBundle\Cache\CloudflareProxyCache;
 use RZ\Roadiz\CoreBundle\Cache\ReverseProxyCacheLocator;
 use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Message\HttpRequestMessage;
-use RZ\Roadiz\CoreBundle\Message\HttpRequestMessageInterface;
+use RZ\Roadiz\CoreBundle\Message\CachePurgeHttpRequestMessage;
 use Symfony\Cmf\Component\Routing\RouteObjectInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Messenger\Envelope;
@@ -115,7 +114,7 @@ final readonly class CloudflareCacheEventSubscriber implements EventSubscriberIn
     /**
      * @throws \JsonException
      */
-    private function createRequest(array $body): HttpRequestMessageInterface
+    private function createRequest(array $body): CachePurgeHttpRequestMessage
     {
         $headers = [
             'Content-type' => 'application/json',
@@ -134,7 +133,7 @@ final readonly class CloudflareCacheEventSubscriber implements EventSubscriberIn
         );
         $body = \json_encode($body, JSON_THROW_ON_ERROR);
 
-        return new HttpRequestMessage(
+        return new CachePurgeHttpRequestMessage(
             'POST',
             $uri,
             [
@@ -148,7 +147,7 @@ final readonly class CloudflareCacheEventSubscriber implements EventSubscriberIn
     /**
      * @throws \JsonException
      */
-    private function createBanRequest(): HttpRequestMessageInterface
+    private function createBanRequest(): CachePurgeHttpRequestMessage
     {
         return $this->createRequest([
             'purge_everything' => true,
@@ -160,14 +159,14 @@ final readonly class CloudflareCacheEventSubscriber implements EventSubscriberIn
      *
      * @throws \JsonException
      */
-    private function createPurgeRequest(array $uris = []): HttpRequestMessageInterface
+    private function createPurgeRequest(array $uris = []): CachePurgeHttpRequestMessage
     {
         return $this->createRequest([
             'files' => $uris,
         ]);
     }
 
-    private function sendRequest(HttpRequestMessageInterface $requestMessage): void
+    private function sendRequest(CachePurgeHttpRequestMessage $requestMessage): void
     {
         try {
             $this->bus->dispatch(new Envelope($requestMessage));

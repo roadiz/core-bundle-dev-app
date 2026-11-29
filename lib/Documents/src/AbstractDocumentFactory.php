@@ -133,7 +133,12 @@ abstract class AbstractDocumentFactory
     private function findForbiddenExtension(string $filename): ?string
     {
         $forbidden = array_map(strtolower(...), $this->getForbiddenFileExtensions());
-        $segments = explode('.', strtolower($filename));
+        // Also check the name as it is stored (transliterated to ASCII), so look-alike
+        // characters cannot spell a forbidden extension.
+        $segments = [
+            ...explode('.', strtolower($filename)),
+            ...explode('.', DownloadedFile::sanitizeFilename($filename)),
+        ];
 
         foreach ($segments as $segment) {
             if ('' !== $segment && \in_array($segment, $forbidden, true)) {
@@ -167,7 +172,8 @@ abstract class AbstractDocumentFactory
     private function sanitizeSvgFileIfNeeded(File $file, DocumentInterface $document): void
     {
         $isSvg = 'image/svg+xml' === $document->getMimeType()
-            || 'svg' === strtolower(pathinfo($this->getFileName(), PATHINFO_EXTENSION));
+            // Stored name (transliterated to ASCII): look-alike characters cannot hide ".svg"
+            || 'svg' === pathinfo(DownloadedFile::sanitizeFilename($this->getFileName()), PATHINFO_EXTENSION);
 
         if (!$isSvg) {
             return;

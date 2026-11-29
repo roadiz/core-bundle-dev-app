@@ -8,6 +8,7 @@ use ApiPlatform\Doctrine\Orm\Util\QueryNameGenerator;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\CoreBundle\Api\Extension\NodesSourcesRealmExtension;
+use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
@@ -60,7 +61,7 @@ final class NodesSourcesRealmExtensionTest extends KernelTestCase
         $queryBuilder = $this->createQueryBuilder(NodesSources::class);
         $originalDql = $queryBuilder->getDQL();
 
-        $extension = new NodesSourcesRealmExtension($this->createRealmResolver());
+        $extension = new NodesSourcesRealmExtension($this->createRealmResolver(), static::getContainer()->get(NodeTypes::class));
         $extension->applyToCollection($queryBuilder, new QueryNameGenerator(), NodesSources::class);
 
         self::assertSame($originalDql, $queryBuilder->getDQL());
@@ -69,7 +70,7 @@ final class NodesSourcesRealmExtensionTest extends KernelTestCase
     public function testDenyRealmExcludesGatedNodesSources(): void
     {
         $queryBuilder = $this->createQueryBuilder(NodesSources::class);
-        $extension = new NodesSourcesRealmExtension($this->createRealmResolver([$this->createRealm(1)]));
+        $extension = new NodesSourcesRealmExtension($this->createRealmResolver([$this->createRealm(1)]), static::getContainer()->get(NodeTypes::class));
 
         $extension->applyToCollection($queryBuilder, new QueryNameGenerator(), NodesSources::class);
 
@@ -82,31 +83,50 @@ final class NodesSourcesRealmExtensionTest extends KernelTestCase
     public function testGeneratedEntityResourceIsFiltered(): void
     {
         $queryBuilder = $this->createQueryBuilder(NodesSources::class);
-        $extension = new NodesSourcesRealmExtension($this->createRealmResolver([$this->createRealm(1)]));
+        $extension = new NodesSourcesRealmExtension($this->createRealmResolver([$this->createRealm(1)]), static::getContainer()->get(NodeTypes::class));
 
         $extension->applyToCollection($queryBuilder, new QueryNameGenerator(), 'App\\GeneratedEntity\\NSPage');
 
         self::assertStringContainsString('IDENTITY(o.node) NOT IN', $queryBuilder->getDQL());
     }
 
-    public function testNonDenyBehaviourRealmsAreIgnored(): void
+    public function testNoneBehaviourRealmsAreIgnored(): void
     {
         $queryBuilder = $this->createQueryBuilder(NodesSources::class);
         $originalDql = $queryBuilder->getDQL();
         $extension = new NodesSourcesRealmExtension($this->createRealmResolver([
-            $this->createRealm(1, RealmInterface::BEHAVIOUR_HIDE_BLOCKS),
-        ]));
+            $this->createRealm(1, RealmInterface::BEHAVIOUR_NONE),
+        ]), static::getContainer()->get(NodeTypes::class));
 
         $extension->applyToCollection($queryBuilder, new QueryNameGenerator(), NodesSources::class);
 
-        self::assertSame($originalDql, $queryBuilder->getDQL(), 'Only BEHAVIOUR_DENY realms should filter NodesSources queries.');
+        self::assertSame($originalDql, $queryBuilder->getDQL());
+    }
+
+    public function testHideBlocksRealmExcludesOnlyBlockNodes(): void
+    {
+        $queryBuilder = $this->createQueryBuilder(NodesSources::class);
+        $extension = new NodesSourcesRealmExtension($this->createRealmResolver([
+            $this->createRealm(1, RealmInterface::BEHAVIOUR_HIDE_BLOCKS),
+        ]), static::getContainer()->get(NodeTypes::class));
+
+        $extension->applyToCollection($queryBuilder, new QueryNameGenerator(), NodesSources::class);
+
+        self::assertStringContainsString('hbn.nodeTypeName IN (:blockNodeTypeNames)', $queryBuilder->getDQL());
+        self::assertNull($queryBuilder->getParameter('deniedRealmIds'));
+        self::assertSame([1], $queryBuilder->getParameter('hidingBlocksRealmIds')?->getValue());
+        $blockNodeTypeNames = $queryBuilder->getParameter('blockNodeTypeNames')?->getValue();
+        self::assertContains('BasicBlock', $blockNodeTypeNames);
+        self::assertNotContains('Page', $blockNodeTypeNames);
+        // The query must stay valid DQL.
+        $queryBuilder->getQuery()->getSQL();
     }
 
     public function testUnrelatedResourceClassIsIgnored(): void
     {
         $queryBuilder = $this->createQueryBuilder(AttributeValue::class);
         $originalDql = $queryBuilder->getDQL();
-        $extension = new NodesSourcesRealmExtension($this->createRealmResolver([$this->createRealm(1)]));
+        $extension = new NodesSourcesRealmExtension($this->createRealmResolver([$this->createRealm(1)]), static::getContainer()->get(NodeTypes::class));
 
         $extension->applyToCollection($queryBuilder, new QueryNameGenerator(), AttributeValue::class);
 
@@ -116,7 +136,7 @@ final class NodesSourcesRealmExtensionTest extends KernelTestCase
     public function testApplyToItemMutatesQueryBuilderLikeApplyToCollection(): void
     {
         $queryBuilder = $this->createQueryBuilder(NodesSources::class);
-        $extension = new NodesSourcesRealmExtension($this->createRealmResolver([$this->createRealm(1)]));
+        $extension = new NodesSourcesRealmExtension($this->createRealmResolver([$this->createRealm(1)]), static::getContainer()->get(NodeTypes::class));
 
         $extension->applyToItem($queryBuilder, new QueryNameGenerator(), NodesSources::class, ['id' => 1]);
 

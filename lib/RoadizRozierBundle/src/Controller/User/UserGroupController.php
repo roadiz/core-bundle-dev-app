@@ -10,6 +10,7 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\User\UserJoinedGroupEvent;
 use RZ\Roadiz\CoreBundle\Event\User\UserLeavedGroupEvent;
 use RZ\Roadiz\CoreBundle\Form\GroupsType;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
@@ -44,6 +45,7 @@ final class UserGroupController extends AbstractController
         if (null === $user) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
 
         $form = $this->buildEditGroupsForm($user);
         $form->handleRequest($request);
@@ -102,6 +104,7 @@ final class UserGroupController extends AbstractController
         if (null === $group) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
 
         if (!$this->isGranted($group)) {
             throw $this->createAccessDeniedException();
