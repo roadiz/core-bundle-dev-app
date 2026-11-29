@@ -14,6 +14,7 @@
             <trans-unit xml:space="preserve" id="9"><source>document.%name%.cannot_delete</source></trans-unit>
             <trans-unit xml:space="preserve" id="10"><source>document.%name%.uploaded</source></trans-unit>
             <trans-unit xml:space="preserve" id="11"><source>document.cannot_persist</source></trans-unit>
+            <trans-unit xml:space="preserve" id="document.type_not_allowed"><source>document.type_not_allowed</source></trans-unit>
             <trans-unit xml:space="preserve" id="12"><source>name</source></trans-unit>
             <trans-unit xml:space="preserve" id="13"><source>description</source></trans-unit>
             <trans-unit xml:space="preserve" id="14"><source>copyright</source></trans-unit>

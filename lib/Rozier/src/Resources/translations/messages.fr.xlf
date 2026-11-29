@@ -50,6 +50,10 @@
         <source>document.cannot_persist</source>
         <target state="final">Impossible d’enregistrer le document.</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="document.type_not_allowed" approved="yes">
+        <source>document.type_not_allowed</source>
+        <target state="final">Le type de fichier ".%extension%" n’est pas autorisé.</target>
+      </trans-unit>
       <trans-unit xml:space="preserve" id="12" approved="yes">
         <source>name</source>
         <target state="final">Nom</target>

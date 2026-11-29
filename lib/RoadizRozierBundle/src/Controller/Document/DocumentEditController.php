@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\Documents\Events\DocumentFileUpdatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentUpdatedEvent;
+use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
@@ -99,6 +100,10 @@ final class DocumentEditController extends AbstractController
                 $form->get('filename')->addError(new FormError($exception->getMessage()));
             } catch (FileException $exception) {
                 $form->get('filename')->addError(new FormError($exception->getMessage()));
+            } catch (DocumentTypeNotAllowedException $exception) {
+                $form->get('newDocument')->addError(new FormError($this->translator->trans('document.type_not_allowed', [
+                    '%extension%' => $exception->getExtension(),
+                ])));
             }
         }
 

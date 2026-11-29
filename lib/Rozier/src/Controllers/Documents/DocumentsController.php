@@ -16,6 +16,7 @@ use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemFactoryInterface;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
+use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
@@ -203,7 +204,24 @@ final class DocumentsController extends AbstractController
 
         if ($form->isSubmitted()) {
             if ($form->isValid()) {
-                $document = $this->uploadDocument($form, $folderId);
+                try {
+                    $document = $this->uploadDocument($form, $folderId);
+                } catch (DocumentTypeNotAllowedException $exception) {
+                    $msg = $this->translator->trans('document.type_not_allowed', [
+                        '%extension%' => $exception->getExtension(),
+                    ]);
+                    $this->logTrail->publishErrorMessage($request, $msg);
+
+                    if ('json' === $_format || $request->isXmlHttpRequest()) {
+                        return new JsonResponse([
+                            // Displayed by the Dropzone uploader
+                            'error' => $msg,
+                            'errors' => ['attachment' => [$msg]],
+                        ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                    }
+
+                    return $this->redirectToRoute('documentsHomePage', ['folderId' => $folderId]);
+                }
 
                 if (null !== $document) {
                     $msg = $this->translator->trans('document.%name%.uploaded', [
@@ -331,6 +349,7 @@ final class DocumentsController extends AbstractController
      * Handle upload form data to create a Document.
      *
      * @throws FilesystemException
+     * @throws DocumentTypeNotAllowedException
      */
     private function uploadDocument(FormInterface $data, ?int $folderId = null): ?DocumentInterface
     {
