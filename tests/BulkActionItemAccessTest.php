@@ -13,6 +13,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemFactoryInterface;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
@@ -117,9 +118,10 @@ final class BulkActionItemAccessTest extends WebTestCase
     {
         // A third-party bulk controller that only implements the abstract methods.
         $container = self::getContainer();
-        $controller = new class($container->get('form.factory'), $container->get('router'), $container->get(EntityListManagerFactoryInterface::class), $container->get('doctrine'), $container->get('translator'), $container->get(LogTrail::class), $container->get('event_dispatcher')) extends AbstractAdminWithBulkController {
+        $controller = new class($container->get('form.factory'), $container->get(ExplorerItemFactoryInterface::class), $container->get('router'), $container->get(EntityListManagerFactoryInterface::class), $container->get('doctrine'), $container->get('translator'), $container->get(LogTrail::class), $container->get('event_dispatcher')) extends AbstractAdminWithBulkController {
             public function __construct(
                 FormFactoryInterface $formFactory,
+                ExplorerItemFactoryInterface $explorerItemFactory,
                 UrlGeneratorInterface $urlGenerator,
                 EntityListManagerFactoryInterface $entityListManagerFactory,
                 ManagerRegistry $managerRegistry,
@@ -127,7 +129,7 @@ final class BulkActionItemAccessTest extends WebTestCase
                 LogTrail $logTrail,
                 EventDispatcherInterface $eventDispatcher,
             ) {
-                parent::__construct($formFactory, $urlGenerator, $entityListManagerFactory, $managerRegistry, $translator, $logTrail, $eventDispatcher);
+                parent::__construct($formFactory, $explorerItemFactory, $urlGenerator, $entityListManagerFactory, $managerRegistry, $translator, $logTrail, $eventDispatcher);
             }
 
             protected function supports(PersistableInterface $item): bool
