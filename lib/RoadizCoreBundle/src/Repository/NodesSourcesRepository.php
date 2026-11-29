@@ -10,6 +10,7 @@ use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
+use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Doctrine\Event\QueryBuilder\QueryBuilderNodesSourcesApplyEvent;
 use RZ\Roadiz\CoreBundle\Doctrine\Event\QueryBuilder\QueryBuilderNodesSourcesBuildEvent;
 use RZ\Roadiz\CoreBundle\Doctrine\Event\QueryNodesSourcesEvent;
@@ -17,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Doctrine\ORM\SimpleQueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
+use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
@@ -43,6 +45,7 @@ class NodesSourcesRepository extends StatusAwareRepository
      * drop any new constructor parameter added here.
      */
     private ?RealmResolverInterface $realmResolver = null;
+    private ?NodeTypes $nodeTypes = null;
 
     /**
      * @param class-string<NodesSources> $entityClass
@@ -61,6 +64,15 @@ class NodesSourcesRepository extends StatusAwareRepository
     public function setRealmResolver(RealmResolverInterface $realmResolver): void
     {
         $this->realmResolver = $realmResolver;
+    }
+
+    /**
+     * Setter-injected for the same reason as setRealmResolver().
+     */
+    #[Required]
+    public function setNodeTypes(NodeTypes $nodeTypes): void
+    {
+        $this->nodeTypes = $nodeTypes;
     }
 
     /**
@@ -266,8 +278,9 @@ class NodesSourcesRepository extends StatusAwareRepository
 
     /**
      * Excludes NodesSources gated by a DENY-behaviour Realm the current user isn't
-     * granted, mirroring NodesSourcesRealmExtension so findBy/findOneBy/searchBy/countBy
-     * offer the same protection as the API Platform endpoints.
+     * granted, and blocks (non-reachable node-types) of nodes gated by a HIDE_BLOCKS one,
+     * mirroring NodesSourcesRealmExtension so findBy/findOneBy/searchBy/countBy and
+     * references offer the same protection as the API Platform endpoints.
      *
      * Skipped for back-end users: see the note on ROLE_BACKEND_USER below.
      *
@@ -294,22 +307,51 @@ class NodesSourcesRepository extends StatusAwareRepository
             return;
         }
 
-        $deniedRealmIds = array_values(array_map(
-            fn (RealmInterface $realm) => $realm->getId(),
-            array_filter(
-                $this->realmResolver->getDeniedRealms(),
-                fn (RealmInterface $realm) => RealmInterface::BEHAVIOUR_DENY === $realm->getBehaviour()
-            )
-        ));
+        $deniedRealms = $this->realmResolver->getDeniedRealms();
+        $deniedRealmIds = $this->getRealmIds($deniedRealms, RealmInterface::BEHAVIOUR_DENY);
+        if ([] !== $deniedRealmIds) {
+            $qb->andWhere($qb->expr()->notIn(
+                static::NODE_ALIAS.'.id',
+                sprintf('SELECT IDENTITY(rn.node) FROM %s rn WHERE rn.realm IN (:deniedRealmIds)', RealmNode::class)
+            ))->setParameter('deniedRealmIds', $deniedRealmIds);
+        }
 
-        if ([] === $deniedRealmIds) {
+        /*
+         * All-statuses repositories serve system reads (translation, duplication, workers
+         * without a user): hiding blocks there would make existing sources look missing.
+         */
+        $hidingBlocksRealmIds = $this->getRealmIds($deniedRealms, RealmInterface::BEHAVIOUR_HIDE_BLOCKS);
+        if ([] === $hidingBlocksRealmIds || null === $this->nodeTypes || $this->isDisplayingAllNodesStatuses()) {
+            return;
+        }
+        $blockNodeTypeNames = array_map(
+            fn (NodeType $nodeType) => $nodeType->getName(),
+            $this->nodeTypes->allReachable(false)
+        );
+        if ([] === $blockNodeTypeNames) {
             return;
         }
 
         $qb->andWhere($qb->expr()->notIn(
             static::NODE_ALIAS.'.id',
-            sprintf('SELECT IDENTITY(rn.node) FROM %s rn WHERE rn.realm IN (:deniedRealmIds)', RealmNode::class)
-        ))->setParameter('deniedRealmIds', $deniedRealmIds);
+            sprintf(
+                'SELECT IDENTITY(hbrn.node) FROM %s hbrn INNER JOIN hbrn.node hbn WHERE hbrn.realm IN (:hidingBlocksRealmIds) AND hbn.nodeTypeName IN (:blockNodeTypeNames)',
+                RealmNode::class
+            )
+        ))
+            ->setParameter('hidingBlocksRealmIds', $hidingBlocksRealmIds)
+            ->setParameter('blockNodeTypeNames', $blockNodeTypeNames);
+    }
+
+    /**
+     * @param RealmInterface[] $realms
+     */
+    private function getRealmIds(array $realms, string $behaviour): array
+    {
+        return array_values(array_map(
+            fn (RealmInterface $realm) => $realm->getId(),
+            array_filter($realms, fn (RealmInterface $realm) => $behaviour === $realm->getBehaviour())
+        ));
     }
 
     /**

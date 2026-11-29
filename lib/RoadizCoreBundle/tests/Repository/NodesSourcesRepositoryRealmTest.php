@@ -7,6 +7,7 @@ namespace RZ\Roadiz\CoreBundle\Tests\Repository;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
@@ -48,15 +49,18 @@ final class NodesSourcesRepositoryRealmTest extends KernelTestCase
 
         $repository = new NodesSourcesRepository($registry, $previewResolver, $dispatcher, $security);
         $repository->setRealmResolver($realmResolver);
+        /** @var NodeTypes $nodeTypes */
+        $nodeTypes = static::getContainer()->get(NodeTypes::class);
+        $repository->setNodeTypes($nodeTypes);
 
         return $repository;
     }
 
-    private function createDenyRealm(int $id): RealmInterface
+    private function createDenyRealm(int $id, string $behaviour = RealmInterface::BEHAVIOUR_DENY): RealmInterface
     {
         $realm = $this->createMock(RealmInterface::class);
         $realm->method('getId')->willReturn($id);
-        $realm->method('getBehaviour')->willReturn(RealmInterface::BEHAVIOUR_DENY);
+        $realm->method('getBehaviour')->willReturn($behaviour);
 
         return $realm;
     }
@@ -91,5 +95,31 @@ final class NodesSourcesRepositoryRealmTest extends KernelTestCase
 
         self::assertStringNotContainsString('NOT IN', $queryBuilder->getDQL());
         self::assertNull($queryBuilder->getParameter('deniedRealmIds'));
+    }
+
+    public function testHideBlocksRealmExcludesOnlyBlocksForAnonymousUsers(): void
+    {
+        $queryBuilder = $this->filterByDeniedRealms(
+            $this->createRepository(isBackendUser: false, deniedRealms: [
+                $this->createDenyRealm(2, RealmInterface::BEHAVIOUR_HIDE_BLOCKS),
+                $this->createDenyRealm(3, RealmInterface::BEHAVIOUR_NONE),
+            ])
+        );
+
+        self::assertNull($queryBuilder->getParameter('deniedRealmIds'));
+        self::assertSame([2], $queryBuilder->getParameter('hidingBlocksRealmIds')?->getValue());
+        $blockNodeTypeNames = $queryBuilder->getParameter('blockNodeTypeNames')?->getValue();
+        self::assertContains('BasicBlock', $blockNodeTypeNames);
+        self::assertNotContains('Page', $blockNodeTypeNames);
+    }
+
+    public function testHideBlocksRealmIsIgnoredByAllStatusesRepositories(): void
+    {
+        $repository = $this->createRepository(isBackendUser: false, deniedRealms: [
+            $this->createDenyRealm(2, RealmInterface::BEHAVIOUR_HIDE_BLOCKS),
+        ]);
+        $repository->setDisplayingAllNodesStatuses(true);
+
+        self::assertNull($this->filterByDeniedRealms($repository)->getParameter('hidingBlocksRealmIds'));
     }
 }
