@@ -20,6 +20,34 @@ jobs:
         strategy:
             matrix:
                 php-version: ['8.1', '8.2', '8.3']
+        services:
+            mysql:
+                image: mysql:8.0
+                env:
+                    MYSQL_ROOT_PASSWORD: db_password
+                    MYSQL_DATABASE: db_name_test
+                ports:
+                    - 3306:3306
+                options: >-
+                    --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pdb_password"
+                    --health-interval=10s --health-timeout=5s --health-retries=10
+            redis:
+                image: redis:7-alpine
+                ports:
+                    - 6379:6379
+                options: >-
+                    --health-cmd="redis-cli ping"
+                    --health-interval=10s --health-timeout=5s --health-retries=5
+            mailpit:
+                image: axllent/mailpit
+                ports:
+                    - 1025:1025
+        env:
+            # Functional tests (tests/, KernelTestCase in lib/*/tests) need a real database.
+            DATABASE_URL: "mysql://root:db_password@127.0.0.1:3306/db_name?serverVersion=8.0.38&charset=utf8mb4"
+            REDIS_DSN: redis://127.0.0.1:6379
+            MESSENGER_TRANSPORT_DSN: redis://127.0.0.1:6379/messages
+            MAILER_DSN: smtp://127.0.0.1:1025
         steps:
             - uses: shivammathur/setup-php@v2
               with:
@@ -35,6 +63,12 @@ jobs:
                       ${{ runner.os }}-php-${{ matrix.php-version }}-
             - name: Install Dependencies
               run: composer install --no-scripts --no-ansi --no-interaction --no-progress
+            - name: Generate JWT keypair
+              # config/jwt/*.pem is gitignored; API tests need a keypair matching phpunit.xml.dist's JWT_PASSPHRASE.
+              env:
+                  JWT_PASSPHRASE: 6e5690ad7417d7b8dea7d497e6d552f1
+              run: |
+                  php bin/console lexik:jwt:generate-keypair --overwrite -n
             - name: Validate monorepo
               run: |
                   vendor/bin/monorepo-builder validate
