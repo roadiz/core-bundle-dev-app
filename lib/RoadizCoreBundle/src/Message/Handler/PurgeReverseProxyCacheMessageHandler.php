@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Message\Handler;
 
 use RZ\Roadiz\CoreBundle\Cache\ReverseProxyCacheLocator;
-use RZ\Roadiz\CoreBundle\Message\HttpRequestMessage;
-use RZ\Roadiz\CoreBundle\Message\HttpRequestMessageInterface;
+use RZ\Roadiz\CoreBundle\Message\CachePurgeHttpRequestMessage;
 use RZ\Roadiz\CoreBundle\Message\PurgeReverseProxyCacheMessage;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
 use Symfony\Cmf\Component\Routing\RouteObjectInterface;
@@ -53,7 +52,7 @@ final readonly class PurgeReverseProxyCacheMessageHandler
     }
 
     /**
-     * @return HttpRequestMessageInterface[]
+     * @return CachePurgeHttpRequestMessage[]
      */
     private function createPurgeRequests(string $path = '/'): array
     {
@@ -61,7 +60,7 @@ final readonly class PurgeReverseProxyCacheMessageHandler
         foreach ($this->reverseProxyCacheLocator->getFrontends() as $frontend) {
             $host = $frontend->getHost();
             str_starts_with($host, 'http') || $host = 'http://'.$host;
-            $requests[$frontend->getName()] = new HttpRequestMessage(
+            $requests[$frontend->getName()] = new CachePurgeHttpRequestMessage(
                 Request::METHOD_PURGE,
                 $host.$path,
                 [
@@ -76,7 +75,7 @@ final readonly class PurgeReverseProxyCacheMessageHandler
         return $requests;
     }
 
-    private function sendRequest(HttpRequestMessageInterface $requestMessage): void
+    private function sendRequest(CachePurgeHttpRequestMessage $requestMessage): void
     {
         try {
             $this->bus->dispatch(new Envelope($requestMessage));

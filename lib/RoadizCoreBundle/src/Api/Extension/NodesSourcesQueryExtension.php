@@ -13,6 +13,7 @@ use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Preview\PreviewChrootResolver;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 
 final readonly class NodesSourcesQueryExtension implements QueryItemExtensionInterface, QueryCollectionExtensionInterface
@@ -20,6 +21,7 @@ final readonly class NodesSourcesQueryExtension implements QueryItemExtensionInt
     public function __construct(
         private PreviewResolverInterface $previewResolver,
         private string $generatedEntityNamespacePattern = '#^App\\\GeneratedEntity\\\NS(?:[a-zA-Z]+)$#',
+        private ?PreviewChrootResolver $previewChrootResolver = null,
     ) {
     }
 
@@ -82,6 +84,7 @@ final readonly class NodesSourcesQueryExtension implements QueryItemExtensionInt
             $queryBuilder
                 ->andWhere($queryBuilder->expr()->lte($alias.'.status', ':status'))
                 ->setParameter(':status', NodeStatus::PUBLISHED);
+            $this->previewChrootResolver?->restrictQueryBuilder($queryBuilder, $alias, 'o.publishedAt');
 
             return;
         }

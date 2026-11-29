@@ -11,24 +11,24 @@ set listItems = [
             'label': 'user.edit_details',
             'href': path('usersEditDetailsPage', { id: user.getId }),
         } : null,
-        is_granted('ROLE_ACCESS_USERS') ? {
+        is_granted('ROLE_ACCESS_USERS') and is_granted('USER_EDIT', user) ? {
             'name': 'security',
             'label': 'user.security',
             'href': path('usersSecurityPage', { userId: user.getId }),
         } : null,
-        is_granted('ROLE_ACCESS_USERS') ? {
+        is_granted('ROLE_ACCESS_USERS') and is_granted('USER_EDIT', user) ? {
             'name': 'roles',
             'label': 'user.roles',
             'href': path('usersEditRolesPage', { userId: user.getId }),
         } : null,
-        is_granted('ROLE_ACCESS_USERS') ? {
+        is_granted('ROLE_ACCESS_USERS') and is_granted('USER_EDIT', user) ? {
             'name': 'groups',
             'label': 'user.groups',
             'href': path('usersEditGroupsPage', { userId: user.getId }),
         } : null,
     ],
     [
-        is_granted('USER_VIEW_HISTORY') ? {
+        is_granted('USER_VIEW_HISTORY', user) ? {
             'name': 'history',
             'label': 'user.history',
             'href': path('historyUserPage', { userId: user.getId }),

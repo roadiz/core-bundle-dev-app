@@ -472,6 +472,8 @@ final class NodeController extends AbstractController
 
         if (null === $parentNode) {
             $this->denyAccessUnlessGranted(NodeVoter::CREATE_AT_ROOT);
+        } else {
+            $this->denyAccessUnlessGranted(NodeVoter::CREATE, $parentNode);
         }
 
         $node = new Node();

@@ -12,12 +12,14 @@ use ApiPlatform\Metadata\Operation;
 use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Preview\PreviewChrootResolver;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 
 final readonly class AttributeValueQueryExtension implements QueryItemExtensionInterface, QueryCollectionExtensionInterface
 {
     public function __construct(
         private PreviewResolverInterface $previewResolver,
+        private ?PreviewChrootResolver $previewChrootResolver = null,
     ) {
     }
 
@@ -77,6 +79,7 @@ final readonly class AttributeValueQueryExtension implements QueryItemExtensionI
             $queryBuilder
                 ->andWhere($queryBuilder->expr()->lte($joinAlias.'.status', ':status'))
                 ->setParameter(':status', NodeStatus::PUBLISHED);
+            $this->previewChrootResolver?->restrictQueryBuilder($queryBuilder, $joinAlias);
 
             return;
         }

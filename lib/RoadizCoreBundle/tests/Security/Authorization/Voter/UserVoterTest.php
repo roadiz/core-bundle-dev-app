@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Tests\Security\Authorization\Voter;
 
 use PHPUnit\Framework\TestCase;
+use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
@@ -13,9 +16,19 @@ use Symfony\Component\Security\Core\User\UserInterface;
 
 final class UserVoterTest extends TestCase
 {
-    private function createVoter(AccessDecisionManagerInterface $accessDecisionManager): UserVoter
+    /**
+     * @param array<string, Node> $chroots chroot node by user identifier
+     */
+    private function createVoter(AccessDecisionManagerInterface $accessDecisionManager, array $chroots = []): UserVoter
     {
-        return new UserVoter($accessDecisionManager);
+        $chrootResolver = $this->createMock(NodeChrootResolver::class);
+        $chrootResolver->method('getChroot')->willReturnCallback(
+            static fn (mixed $user): ?Node => $user instanceof UserInterface ? ($chroots[$user->getUserIdentifier()] ?? null) : null
+        );
+        $offspringResolver = $this->createMock(NodeOffspringResolverInterface::class);
+        $offspringResolver->method('getAllOffspringIds')->willReturn([]);
+
+        return new UserVoter($accessDecisionManager, $chrootResolver, $offspringResolver);
     }
 
     /**
@@ -104,6 +117,46 @@ final class UserVoterTest extends TestCase
         $subject = $this->createUser('other');
         $token = $this->createToken($this->createUser('me'));
         $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_USERS']));
+
+        self::assertSame(
+            VoterInterface::ACCESS_GRANTED,
+            $voter->vote($token, $subject, [UserVoter::EDIT]),
+        );
+    }
+
+    public function testEditDeniedOnAnotherUserHoldingRoleNotGrantedToToken(): void
+    {
+        $subject = $this->createUser('other', ['ROLE_ACCESS_GROUPS']);
+        $token = $this->createToken($this->createUser('me'));
+        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_USERS']));
+
+        self::assertSame(
+            VoterInterface::ACCESS_DENIED,
+            $voter->vote($token, $subject, [UserVoter::EDIT]),
+        );
+    }
+
+    public function testEditDeniedOnUserOutsideTokenChroot(): void
+    {
+        $chroot = new Node();
+        $chroot->setId(1);
+        $subject = $this->createUser('other');
+        $token = $this->createToken($this->createUser('me'));
+        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_USERS']), ['me' => $chroot]);
+
+        self::assertSame(
+            VoterInterface::ACCESS_DENIED,
+            $voter->vote($token, $subject, [UserVoter::EDIT]),
+        );
+    }
+
+    public function testEditGrantedOnUserSharingTokenChroot(): void
+    {
+        $chroot = new Node();
+        $chroot->setId(1);
+        $subject = $this->createUser('other');
+        $token = $this->createToken($this->createUser('me'));
+        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_USERS']), ['me' => $chroot, 'other' => $chroot]);
 
         self::assertSame(
             VoterInterface::ACCESS_GRANTED,

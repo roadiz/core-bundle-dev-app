@@ -66,6 +66,16 @@ final class NodeAttributeController extends AbstractController
         return $nodeSource;
     }
 
+    /**
+     * Access is granted on the node of the URL: the attribute value must belong to it.
+     */
+    private function assertAttributeValueBelongsToNode(AttributeValue $attributeValue, Node $node): void
+    {
+        if ($attributeValue->getAttributable()->getId() !== $node->getId()) {
+            throw $this->createNotFoundException('AttributeValue does not belong to this node');
+        }
+    }
+
     #[Route(
         path: '/rz-admin/nodes/edit/{nodeId}/source/{translationId}/attributes',
         name: 'nodesEditAttributesPage',
@@ -281,6 +291,7 @@ final class NodeAttributeController extends AbstractController
         )]
         AttributeValue $attributeValue,
     ): Response {
+        $this->assertAttributeValueBelongsToNode($attributeValue, $node);
         $nodeSource = $this->getNodesSources($node, $translation);
 
         $form = $this->createForm(FormType::class);
@@ -357,6 +368,7 @@ final class NodeAttributeController extends AbstractController
         )]
         AttributeValue $attributeValue,
     ): Response {
+        $this->assertAttributeValueBelongsToNode($attributeValue, $node);
         /** @var AttributeValueTranslation|null $attributeValueTranslation */
         $attributeValueTranslation = $this->managerRegistry
             ->getRepository(AttributeValueTranslation::class)

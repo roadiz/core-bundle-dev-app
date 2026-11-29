@@ -1,0 +1,195 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests;
+
+use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
+use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
+use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+
+/**
+ * Managing another user (bulk actions, security, roles and groups) requires
+ * the user edition right on that user: the actor must hold every role of the
+ * target and a node scope at least as wide as the target's one.
+ */
+final class UserManagementAccessTest extends WebTestCase
+{
+    private const array MANAGER_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_USERS', 'ROLE_ACCESS_USERS_DELETE'];
+
+    private KernelBrowser $client;
+
+    /** @var array<array{class-string, int}> */
+    private array $created = [];
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->client = self::createClient();
+        $this->client->disableReboot();
+    }
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        try {
+            $em = $this->em();
+            $em->clear();
+            // Users first (they reference chroot nodes), then nodes, children before parents.
+            foreach (array_reverse($this->created) as [$class, $id]) {
+                $entity = $em->find($class, $id);
+                if (null !== $entity) {
+                    $em->remove($entity);
+                    $em->flush();
+                }
+            }
+        } finally {
+            parent::tearDown();
+        }
+    }
+
+    public function testManagerCannotBulkDisableSuperAdmin(): void
+    {
+        $superAdmin = $this->createUser(['ROLE_SUPERADMIN']);
+        $this->client->loginUser($this->createUser(self::MANAGER_ROLES), 'main');
+
+        $this->submitBulk('/rz-admin/users/bulk-disable', 'bulk-disable', [$superAdmin->getId()]);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertTrue($this->reload($superAdmin)?->isEnabled());
+    }
+
+    public function testManagerCannotBulkDeleteSuperAdmin(): void
+    {
+        $superAdmin = $this->createUser(['ROLE_SUPERADMIN']);
+        $this->client->loginUser($this->createUser(self::MANAGER_ROLES), 'main');
+
+        $this->submitBulk('/rz-admin/users/bulk-delete', 'bulk-delete', [$superAdmin->getId()]);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertNotNull($this->reload($superAdmin));
+    }
+
+    public function testManagerCannotChangeSuperAdminSecurityRolesOrGroups(): void
+    {
+        $superAdmin = $this->createUser(['ROLE_SUPERADMIN', 'ROLE_BACKEND_USER']);
+        $this->client->loginUser($this->createUser(self::MANAGER_ROLES), 'main');
+        $id = $superAdmin->getId();
+
+        foreach ([
+            '/rz-admin/users/edit/'.$id.'/security',
+            '/rz-admin/users/edit/'.$id.'/roles',
+            '/rz-admin/users/edit/'.$id.'/roles/ROLE_BACKEND_USER/remove',
+            '/rz-admin/users/edit/'.$id.'/groups',
+        ] as $url) {
+            $this->client->request('GET', $url);
+            self::assertResponseStatusCodeSame(403, $url);
+        }
+    }
+
+    public function testManagerCannotEditUserHoldingRoleItLacks(): void
+    {
+        $target = $this->createUser(['ROLE_BACKEND_USER', 'ROLE_ACCESS_GROUPS']);
+        $this->client->loginUser($this->createUser(self::MANAGER_ROLES), 'main');
+
+        $this->client->request('GET', '/rz-admin/users/edit/'.$target->getId());
+        self::assertResponseStatusCodeSame(403);
+
+        $this->client->request('GET', '/rz-admin/users/edit/'.$target->getId().'/security');
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testChrootedManagerCannotEditUnchrootedUserWithSameRoles(): void
+    {
+        $target = $this->createUser(self::MANAGER_ROLES);
+        $this->client->loginUser($this->createUser(self::MANAGER_ROLES, $this->createNode()), 'main');
+
+        $this->client->request('GET', '/rz-admin/users/edit/'.$target->getId());
+        self::assertResponseStatusCodeSame(403);
+
+        $this->submitBulk('/rz-admin/users/bulk-disable', 'bulk-disable', [$target->getId()]);
+        self::assertResponseStatusCodeSame(403);
+        self::assertTrue($this->reload($target)?->isEnabled());
+    }
+
+    public function testManagerKeepsManagingUsersWithinItsRolesAndScope(): void
+    {
+        $chroot = $this->createNode();
+        $target = $this->createUser(['ROLE_BACKEND_USER'], $this->createNode($chroot));
+        $this->client->loginUser($this->createUser(self::MANAGER_ROLES, $chroot), 'main');
+
+        foreach (['', '/security', '/roles', '/groups'] as $suffix) {
+            $this->client->request('GET', '/rz-admin/users/edit/'.$target->getId().$suffix);
+            self::assertResponseIsSuccessful($suffix);
+        }
+
+        $this->submitBulk('/rz-admin/users/bulk-disable', 'bulk-disable', [$target->getId()]);
+        self::assertResponseRedirects();
+        self::assertFalse($this->reload($target)?->isEnabled());
+    }
+
+    /**
+     * @param array<int|string> $ids
+     */
+    private function submitBulk(string $path, string $formName, array $ids): void
+    {
+        // The listing renders every bulk form, with the CSRF token shared by its confirmation form.
+        $crawler = $this->client->request('GET', '/rz-admin/users');
+        self::assertResponseIsSuccessful();
+        $token = $crawler->filter(sprintf('input[name="%s[_token]"]', $formName))->attr('value');
+        $this->client->request('POST', $path, [$formName => ['id' => json_encode($ids), '_token' => $token]]);
+    }
+
+    private function reload(User $user): ?User
+    {
+        $this->em()->clear();
+
+        return $this->em()->find(User::class, $user->getId());
+    }
+
+    /**
+     * @param array<string> $roles
+     */
+    private function createUser(array $roles, ?Node $chroot = null): User
+    {
+        $user = new User();
+        $user->setUsername('user-management-'.uniqid().'@test.test');
+        $user->setEmail($user->getUsername());
+        $user->setPassword('not-used');
+        $user->setUserRoles($roles);
+        $user->setEnabled(true);
+        $user->setChroot($chroot);
+        $this->em()->persist($user);
+        $this->em()->flush();
+        $this->created[] = [User::class, (int) $user->getId()];
+
+        return $user;
+    }
+
+    private function createNode(?Node $parent = null): Node
+    {
+        $container = self::getContainer();
+        $nodeType = $container->get(NodeTypes::class)->get('Page');
+        $translation = $container->get(TranslationRepository::class)->findDefault();
+        self::assertNotNull($nodeType);
+        self::assertNotNull($translation);
+
+        $node = $container->get(UniqueNodeGenerator::class)
+            ->generate(nodeType: $nodeType, translation: $translation, parent: $parent)
+            ->getNode();
+        $this->created[] = [Node::class, (int) $node->getId()];
+
+        return $node;
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return self::getContainer()->get(EntityManagerInterface::class);
+    }
+}

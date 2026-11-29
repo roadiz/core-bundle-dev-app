@@ -22,9 +22,12 @@ final class DocumentQueryExtension implements QueryItemExtensionInterface, Query
             return;
         }
 
+        // Private documents are never exposed by the public API, whoever the user is.
         $queryBuilder
             ->andWhere($queryBuilder->expr()->eq('o.raw', ':raw'))
-            ->setParameter(':raw', false);
+            ->andWhere($queryBuilder->expr()->eq('o.private', ':private'))
+            ->setParameter(':raw', false)
+            ->setParameter(':private', false);
     }
 
     #[\Override]

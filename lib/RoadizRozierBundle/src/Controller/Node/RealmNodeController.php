@@ -119,7 +119,10 @@ final class RealmNodeController extends AbstractController
         )]
         RealmNode $realmNode,
     ): Response {
-        $this->denyAccessUnlessGranted('ROLE_ACCESS_REALM_NODES');
+        if ($realmNode->getNode()->getId() !== $node->getId()) {
+            throw $this->createNotFoundException('Realm node does not belong to this node');
+        }
+        $this->denyAccessUnlessGranted(NodeVoter::EDIT_REALMS, $realmNode->getNode());
 
         $nodeSource = $node->getNodeSources()->first();
         if (!$nodeSource instanceof NodesSources) {

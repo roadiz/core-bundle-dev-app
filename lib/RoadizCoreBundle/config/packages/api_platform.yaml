@@ -23,11 +23,7 @@ api_platform:
     patch_formats:
         json: [ 'application/merge-patch+json' ]
     graphql:
-        introspection: '%kernel.debug%'
-        graphiql:
-            enabled: false
-        graphql_playground:
-            enabled: false
+        enabled: false
     show_webby: false
     mapping:
         paths:
@@ -66,12 +62,6 @@ api_platform:
 
 when@prod:
     api_platform:
-        graphql:
-            introspection: false
-            graphiql:
-                enabled: false
-            graphql_playground:
-                enabled: false
         http_cache:
             invalidation:
                 enabled: true

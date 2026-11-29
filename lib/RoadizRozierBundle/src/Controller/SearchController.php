@@ -22,7 +22,10 @@ use RZ\Roadiz\CoreBundle\Form\NodeStatesType;
 use RZ\Roadiz\CoreBundle\Form\NodeTypesType;
 use RZ\Roadiz\CoreBundle\Form\SeparatorType;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Breadcrumbs\BreadcrumbRoots;
 use RZ\Roadiz\RozierBundle\Controller\Node\NodeBulkActionTrait;
@@ -70,6 +73,8 @@ final class SearchController extends AbstractController
         private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
         private readonly NodeTypeClassLocatorInterface $nodeTypeClassLocator,
         private readonly ExplorerItemFactoryInterface $explorerItemFactory,
+        private readonly NodeChrootResolver $nodeChrootResolver,
+        private readonly NodeOffspringResolverInterface $nodeOffspringResolver,
         private readonly array $csvEncoderOptions,
         private readonly BreadcrumbRoots $breadcrumbRoots,
     ) {
@@ -82,6 +87,8 @@ final class SearchController extends AbstractController
     )]
     public function searchNodeAction(Request $request): Response
     {
+        $this->denyAccessUnlessGranted(NodeVoter::SEARCH);
+
         $builder = $this->buildSimpleForm('');
         $form = $this->addButtons($builder)->getForm();
         $form->handleRequest($request);
@@ -105,6 +112,7 @@ final class SearchController extends AbstractController
             $data = array_filter($form->getData(), fn ($value) => (!is_array($value) && $this->notBlank($value))
                 || (is_array($value) && isset($value['compareDatetime'])));
             $data = $this->processCriteria($data, $pagination, $itemPerPage);
+            $data = $this->restrictToChroot($data, 'id');
             $listManager = $this->entityListManagerFactory->createEntityListManager(
                 Node::class,
                 $data
@@ -162,6 +170,8 @@ final class SearchController extends AbstractController
     )]
     public function searchNodeSourceAction(Request $request, string $nodeTypeName): Response
     {
+        $this->denyAccessUnlessGranted(NodeVoter::SEARCH);
+
         $nodeType = $this->nodeTypesBag->get($nodeTypeName);
 
         if (null === $nodeType) {
@@ -220,6 +230,19 @@ final class SearchController extends AbstractController
         $assignation['filters']['searchDisable'] = true;
 
         return $this->render('@RoadizRozier/search/list.html.twig', $assignation);
+    }
+
+    /**
+     * Limit results to the current user chroot (chroot node included), as NodeVoter::READ does.
+     */
+    private function restrictToChroot(array $criteria, string $idKey): array
+    {
+        $chroot = $this->nodeChrootResolver->getChroot($this->getUser());
+        if (null !== $chroot) {
+            $criteria[$idKey] = $this->nodeOffspringResolver->getAllOffspringIds($chroot);
+        }
+
+        return $criteria;
     }
 
     protected function isBlank(mixed $var): bool
@@ -441,6 +464,7 @@ final class SearchController extends AbstractController
         }
         $data = $this->processCriteria($data, $pagination, $itemPerPage, 'node.');
         $data = $this->processCriteriaNodeType($data, $nodeType);
+        $data = $this->restrictToChroot($data, 'node.id');
         /** @var class-string<NodesSources> $entityClassName */
         $entityClassName = $this->nodeTypeClassLocator->getSourceEntityFullQualifiedClassName($nodeType);
 

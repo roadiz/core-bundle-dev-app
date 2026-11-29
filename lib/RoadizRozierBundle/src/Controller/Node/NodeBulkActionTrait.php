@@ -325,13 +325,18 @@ trait NodeBulkActionTrait
                     'id' => $nodesIds,
                 ]);
 
+            foreach ($nodes as $node) {
+                $this->denyAccessUnlessGranted(NodeVoter::EDIT_TAGS, $node);
+            }
+
             $paths = explode(',', (string) $data['tagsPaths']);
             $paths = array_filter($paths);
+            // Only tag managers can create missing tags, others can link existing ones.
+            $canCreateTags = $this->isGranted('ROLE_ACCESS_TAGS');
+            $tagRepository = $this->managerRegistry->getRepository(Tag::class);
 
             foreach ($paths as $path) {
-                $tag = $this->managerRegistry
-                    ->getRepository(Tag::class)
-                    ->findOrCreateByPath($path);
+                $tag = $canCreateTags ? $tagRepository->findOrCreateByPath($path) : $tagRepository->findByPath($path);
                 if (null === $tag) {
                     continue;
                 }
@@ -363,6 +368,10 @@ trait NodeBulkActionTrait
                 ->findBy([
                     'id' => $nodesIds,
                 ]);
+
+            foreach ($nodes as $node) {
+                $this->denyAccessUnlessGranted(NodeVoter::EDIT_TAGS, $node);
+            }
 
             $paths = explode(',', (string) $data['tagsPaths']);
             $paths = array_filter($paths);

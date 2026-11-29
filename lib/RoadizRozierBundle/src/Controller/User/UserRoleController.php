@@ -7,6 +7,7 @@ namespace RZ\Roadiz\RozierBundle\Controller\User;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Form\RolesType;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Breadcrumbs\BreadcrumbRoots;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -40,6 +41,7 @@ final class UserRoleController extends AbstractController
         if (null === $user) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
 
         $form = $this->buildEditRolesForm($user);
         $form->handleRequest($request);
@@ -85,6 +87,7 @@ final class UserRoleController extends AbstractController
         if (null === $user) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
 
         if (!$this->isGranted($role)) {
             throw $this->createAccessDeniedException();

@@ -1,0 +1,11 @@
+# Simulates a project that still routes to API Platform GraphQL controllers
+# (api-platform/graphql is not installed here): Roadiz must answer 404.
+when@test:
+    test_graphql_entrypoint:
+        path: /api/graphql
+        controller: api_platform.graphql.action.entrypoint
+
+    test_graphql_graphiql:
+        path: /api/graphql/graphiql
+        methods: [GET, HEAD]
+        controller: ApiPlatform\GraphQl\Action\GraphiQlAction

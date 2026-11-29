@@ -10,8 +10,7 @@ use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Message\HttpRequestMessage;
-use RZ\Roadiz\CoreBundle\Message\HttpRequestMessageInterface;
+use RZ\Roadiz\CoreBundle\Message\CachePurgeHttpRequestMessage;
 use RZ\Roadiz\CoreBundle\Message\PurgeReverseProxyCacheMessage;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Messenger\Envelope;
@@ -82,7 +81,7 @@ final readonly class ReverseProxyCacheEventSubscriber implements EventSubscriber
     }
 
     /**
-     * @return HttpRequestMessageInterface[]
+     * @return CachePurgeHttpRequestMessage[]
      */
     private function createBanRequests(): array
     {
@@ -95,7 +94,7 @@ final readonly class ReverseProxyCacheEventSubscriber implements EventSubscriber
             } else {
                 $uri = $frontend->getHost();
             }
-            $requests[$frontend->getName()] = new HttpRequestMessage(
+            $requests[$frontend->getName()] = new CachePurgeHttpRequestMessage(
                 'BAN',
                 $uri,
                 [
@@ -119,7 +118,7 @@ final readonly class ReverseProxyCacheEventSubscriber implements EventSubscriber
         }
     }
 
-    private function sendRequest(HttpRequestMessageInterface $requestMessage): void
+    private function sendRequest(CachePurgeHttpRequestMessage $requestMessage): void
     {
         try {
             $this->bus->dispatch(new Envelope($requestMessage));

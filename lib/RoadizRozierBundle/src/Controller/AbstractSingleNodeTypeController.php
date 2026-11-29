@@ -29,6 +29,7 @@ use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\CoreBundle\Workflow\NodeWorkflow;
 use Symfony\Component\Form\FormFactoryInterface;
@@ -239,6 +240,8 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
             return;
         }
 
+        $this->denyAccessUnlessGranted(NodeVoter::EDIT_STATUS, $item->getNode());
+
         if (null !== $dateTime) {
             $dateTime = \DateTime::createFromInterface($dateTime);
         }
@@ -400,6 +403,7 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
              * @param TEntity $item
              */
             function (NodesSources $item) {
+                $this->denyAccessUnlessGranted(NodeVoter::DELETE, $item->getNode());
                 $this->deleteNodesSources($item);
             },
             'bulkDeleteForm',
