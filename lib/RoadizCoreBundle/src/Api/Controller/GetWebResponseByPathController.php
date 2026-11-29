@@ -16,6 +16,7 @@ use RZ\Roadiz\CoreBundle\Api\Model\WebResponseInterface;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\NodeType\ApiResourceOperationNameGenerator;
+use RZ\Roadiz\CoreBundle\Preview\PreviewChrootResolver;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 use RZ\Roadiz\CoreBundle\Routing\PathResolverInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -32,7 +33,8 @@ final class GetWebResponseByPathController extends AbstractController
         private readonly IriConverterInterface $iriConverter,
         private readonly PreviewResolverInterface $previewResolver,
         private readonly ApiResourceOperationNameGenerator $apiResourceOperationNameGenerator,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly PreviewChrootResolver $previewChrootResolver
     ) {
     }
 
@@ -130,6 +132,13 @@ final class GetWebResponseByPathController extends AbstractController
                  */
                 return $this->normalizeResourcePath($request, $resource->getRedirectUri());
             }
+        }
+
+        /*
+         * In preview mode, a chrooted user only unveils unpublished content of its own node subtree
+         */
+        if ($resource instanceof NodesSources && !$this->previewChrootResolver->isPreviewable($resource)) {
+            throw new ResourceNotFoundException('Cannot resolve resource path.');
         }
 
         $this->addResourceToCacheTags($request, $resource);

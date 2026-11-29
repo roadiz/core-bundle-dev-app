@@ -222,6 +222,9 @@ class NodesSourcesRepository extends StatusAwareRepository
                 $qb->innerJoin($prefix . '.node', static::NODE_ALIAS);
             }
             $qb->andWhere($qb->expr()->lte(static::NODE_ALIAS . '.status', Node::PUBLISHED));
+            if (true !== $this->isDisplayingNotPublishedNodes()) {
+                $this->previewChrootResolver?->restrictQueryBuilder($qb, static::NODE_ALIAS, $prefix . '.publishedAt');
+            }
         } else {
             /*
              * Forbid unpublished node for anonymous and not backend users.

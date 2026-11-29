@@ -13,13 +13,15 @@ use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Preview\PreviewChrootResolver;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 
 final class NodesSourcesQueryExtension implements QueryItemExtensionInterface, QueryCollectionExtensionInterface
 {
     public function __construct(
         private readonly PreviewResolverInterface $previewResolver,
-        private readonly string $generatedEntityNamespacePattern = '#^App\\\GeneratedEntity\\\NS(?:[a-zA-Z]+)$#'
+        private readonly string $generatedEntityNamespacePattern = '#^App\\\GeneratedEntity\\\NS(?:[a-zA-Z]+)$#',
+        private readonly ?PreviewChrootResolver $previewChrootResolver = null
     ) {
     }
 
@@ -72,6 +74,7 @@ final class NodesSourcesQueryExtension implements QueryItemExtensionInterface, Q
             $queryBuilder
                 ->andWhere($queryBuilder->expr()->lte($alias . '.status', ':status'))
                 ->setParameter(':status', Node::PUBLISHED);
+            $this->previewChrootResolver?->restrictQueryBuilder($queryBuilder, $alias, 'o.publishedAt');
             return;
         }
 

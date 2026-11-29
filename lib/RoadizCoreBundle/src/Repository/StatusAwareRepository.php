@@ -7,9 +7,11 @@ namespace RZ\Roadiz\CoreBundle\Repository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Preview\PreviewChrootResolver;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @template TEntityClass of object
@@ -21,6 +23,11 @@ abstract class StatusAwareRepository extends EntityRepository
     private bool $displayAllNodesStatuses;
     protected Security $security;
     protected PreviewResolverInterface $previewResolver;
+    /**
+     * Setter-injected: generated NS*Repository subclasses forward a fixed
+     * argument list to parent::__construct().
+     */
+    protected ?PreviewChrootResolver $previewChrootResolver = null;
 
     /**
      * @param ManagerRegistry $registry
@@ -42,6 +49,12 @@ abstract class StatusAwareRepository extends EntityRepository
         $this->displayAllNodesStatuses = false;
         $this->security = $security;
         $this->previewResolver = $previewResolver;
+    }
+
+    #[Required]
+    public function setPreviewChrootResolver(PreviewChrootResolver $previewChrootResolver): void
+    {
+        $this->previewChrootResolver = $previewChrootResolver;
     }
 
 
@@ -102,8 +115,11 @@ abstract class StatusAwareRepository extends EntityRepository
          * Check if user can see not-published node based on its Token
          * and context.
          */
-        if (true === $this->isDisplayingNotPublishedNodes() || $this->previewResolver->isPreview()) {
+        if (true === $this->isDisplayingNotPublishedNodes()) {
             $qb->andWhere($qb->expr()->lte($prefix . '.status', Node::PUBLISHED));
+        } elseif ($this->previewResolver->isPreview()) {
+            $qb->andWhere($qb->expr()->lte($prefix . '.status', Node::PUBLISHED));
+            $this->previewChrootResolver?->restrictQueryBuilder($qb, $prefix);
         } else {
             $qb->andWhere($qb->expr()->eq($prefix . '.status', Node::PUBLISHED));
         }

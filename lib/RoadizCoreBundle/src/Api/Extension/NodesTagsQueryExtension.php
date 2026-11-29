@@ -12,12 +12,14 @@ use ApiPlatform\Metadata\Operation;
 use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Preview\PreviewChrootResolver;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 
 final class NodesTagsQueryExtension implements QueryItemExtensionInterface, QueryCollectionExtensionInterface
 {
     public function __construct(
-        private readonly PreviewResolverInterface $previewResolver
+        private readonly PreviewResolverInterface $previewResolver,
+        private readonly ?PreviewChrootResolver $previewChrootResolver = null
     ) {
     }
 
@@ -75,6 +77,7 @@ final class NodesTagsQueryExtension implements QueryItemExtensionInterface, Quer
             $queryBuilder
                 ->andWhere($queryBuilder->expr()->lte($existingNodeJoin->getAlias() . '.status', ':status'))
                 ->setParameter(':status', Node::PUBLISHED);
+            $this->previewChrootResolver?->restrictQueryBuilder($queryBuilder, $existingNodeJoin->getAlias());
             return;
         }
 

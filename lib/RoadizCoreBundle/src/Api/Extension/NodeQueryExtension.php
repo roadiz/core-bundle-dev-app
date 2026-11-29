@@ -12,12 +12,14 @@ use ApiPlatform\Metadata\Operation;
 use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Preview\PreviewChrootResolver;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 
 final class NodeQueryExtension implements QueryItemExtensionInterface, QueryCollectionExtensionInterface
 {
     public function __construct(
-        private readonly PreviewResolverInterface $previewResolver
+        private readonly PreviewResolverInterface $previewResolver,
+        private readonly ?PreviewChrootResolver $previewChrootResolver = null
     ) {
     }
 
@@ -45,6 +47,7 @@ final class NodeQueryExtension implements QueryItemExtensionInterface, QueryColl
             $queryBuilder
                 ->andWhere($queryBuilder->expr()->lte('o.status', ':status'))
                 ->setParameter(':status', Node::PUBLISHED);
+            $this->previewChrootResolver?->restrictQueryBuilder($queryBuilder, 'o');
             return;
         }
 
