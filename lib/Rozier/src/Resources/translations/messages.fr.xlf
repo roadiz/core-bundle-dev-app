@@ -4893,6 +4893,10 @@
         <source>ip_address</source>
         <target state="translated">Adresse IP</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="group.import.roles_not_granted.%roles%">
+        <source>group.import.roles_not_granted.%roles%</source>
+        <target state="translated">Import refusé, vous ne possédez pas les rôles suivants : %roles%.</target>
+      </trans-unit>
       </body>
   </file>
 </xliff>
