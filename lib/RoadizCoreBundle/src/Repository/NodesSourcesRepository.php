@@ -647,10 +647,10 @@ class NodesSourcesRepository extends StatusAwareRepository
 
         if (count($nodeSourceClasses) > 0) {
             $qb->andWhere($qb->expr()->orX(
-                ...array_map(
+                ...array_values(array_map(
                     fn (string $nodeSourceClass) => $qb->expr()->isInstanceOf(static::NODESSOURCES_ALIAS, $nodeSourceClass),
                     $nodeSourceClasses
-                )
+                ))
             ));
         }
 
