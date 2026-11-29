@@ -2,6 +2,24 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.5.60](https://github.com/roadiz/core-bundle-dev-app/compare/v2.5.59...v2.5.60) - 2026-11-29
+
+### Bug Fixes
+
+- **(api)** stop serving GraphQL - ([a43c423](https://github.com/roadiz/core-bundle-dev-app/commit/a43c4239cb71cb2a7ecad3bc82e14cc035b2750a))
+- **(api)** check target user on user item reads - ([73cee24](https://github.com/roadiz/core-bundle-dev-app/commit/73cee24334179d00c35ac49d385fe38ed3f343a8))
+- **(api)** scope preview of chrooted JWTs to chroot - ([a04b369](https://github.com/roadiz/core-bundle-dev-app/commit/a04b369644e421d66d27215895d41344093e6de0))
+- **(api)** filter realm-gated nodes and private documents - ([27e8629](https://github.com/roadiz/core-bundle-dev-app/commit/27e8629e0f3078169f6f4c1b5c0c28b8f13a426a))
+- **(core-bundle)** guard webhook client, NotFilter keys - ([72e51e1](https://github.com/roadiz/core-bundle-dev-app/commit/72e51e18a9f4ff88058380d43ec2e8c239e74bcd))
+- **(documents)** keep file extension on rename - ([80b2508](https://github.com/roadiz/core-bundle-dev-app/commit/80b2508efdbc6b135e6804669bcfd591c99219f3))
+- **(documents)** reject forbidden file extensions on upload - ([0284c9a](https://github.com/roadiz/core-bundle-dev-app/commit/0284c9a83828228a75e898adb7bdcab4240bc065))
+- **(realm)** refine realm resolver caching - ([4ea227c](https://github.com/roadiz/core-bundle-dev-app/commit/4ea227c3bc64b47bc8ae26dbb39343652486f6f0))
+- **(rozier)** match node sub-resources with their node - ([43287ac](https://github.com/roadiz/core-bundle-dev-app/commit/43287ac8d0e2930ec7a342172a7a601799ea9a55))
+- **(rozier)** check node access in search and bulk tag - ([e6e9633](https://github.com/roadiz/core-bundle-dev-app/commit/e6e9633f576255cdc8260f965fffb39cbe167525))
+- **(rozier)** only import roles held by the user - ([5bac184](https://github.com/roadiz/core-bundle-dev-app/commit/5bac184f320394d1ffc118747d4612f1de1b5e3f))
+- **(rozier)** require custom forms role to export answers - ([367b73d](https://github.com/roadiz/core-bundle-dev-app/commit/367b73d000092d116927b6fc3d93cfa0cdb4fa91))
+- **(security)** enforce per-item admin access - ([130c951](https://github.com/roadiz/core-bundle-dev-app/commit/130c951d124f74c08973de93e4a2fc2647b09657))
+
 ## [2.5.59](https://github.com/roadiz/core-bundle-dev-app/compare/v2.5.58...v2.5.59) - 2026-11-09
 
 ### Bug Fixes
