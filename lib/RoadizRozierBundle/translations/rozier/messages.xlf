@@ -1113,6 +1113,7 @@
 
             <trans-unit xml:space="preserve" id="value_is_not_a_valid_filename"><source>value_is_not_a_valid_filename</source><note>In document edit page when you rename your file without file extension.</note></trans-unit>
             <trans-unit xml:space="preserve" id="filename.alreadyExists"><source>filename.alreadyExists</source><note>In document edit page when you rename your file but filename already exists in folder.</note></trans-unit>
+            <trans-unit xml:space="preserve" id="filename.extensionCannotChange"><source>filename.extensionCannotChange</source><note>In document edit page when you rename your file with another file extension.</note></trans-unit>
 
             <trans-unit xml:space="preserve" id="classname"><source>classname</source><note>In node-type edit page, label for the current node-type class name..</note></trans-unit>
 
