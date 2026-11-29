@@ -45,6 +45,8 @@ final class AbstractDocumentFactoryTest extends TestCase
             ['shell.php.jpg'],
             ['.htaccess'],
             ['x.PHP'],
+            ["evil.ph\u{1E57}"],
+            ["evil.\u{FF50}\u{FF48}\u{FF50}"],
         ];
     }
 
@@ -84,10 +86,21 @@ final class AbstractDocumentFactoryTest extends TestCase
         }
     }
 
-    public function testGetDocumentSanitizesSvgContentBeforeStorage(): void
+    public function svgExtensionProvider(): array
+    {
+        return [
+            ['svg'],
+            ["\u{017F}vg"],
+        ];
+    }
+
+    /**
+     * @dataProvider svgExtensionProvider
+     */
+    public function testGetDocumentSanitizesSvgContentBeforeStorage(string $extension): void
     {
         $base = (string) tempnam(sys_get_temp_dir(), 'roadiz_test_');
-        $path = $base . '.svg';
+        $path = $base . '.' . $extension;
         file_put_contents(
             $path,
             '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="1" height="1"/></svg>'
