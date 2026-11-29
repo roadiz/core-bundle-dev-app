@@ -45,6 +45,10 @@ final class DocumentEditController extends AbstractController
         if (null === $document) {
             throw new ResourceNotFoundException();
         }
+        if ($document->isCustomFormAttachment()) {
+            // Custom form answer attachments also require the custom forms role.
+            $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+        }
 
         $form = $this->createForm(DocumentEditType::class, $document, [
             'referer' => $request->get('referer'),

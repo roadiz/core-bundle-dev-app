@@ -10,6 +10,7 @@ use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
 use RZ\Roadiz\CoreBundle\Document\Message\AbstractDocumentMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentAudioVideoMessage;
+use RZ\Roadiz\CoreBundle\Document\PrivateDocumentFactory;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\Documents\Models\HasThumbnailInterface;
@@ -42,6 +43,7 @@ final class DocumentAudioVideoMessageHandler extends AbstractLockingDocumentMess
         ManagerRegistry $managerRegistry,
         LoggerInterface $messengerLogger,
         FilesystemOperator $documentsStorage,
+        private readonly PrivateDocumentFactory $privateDocumentFactory,
     ) {
         parent::__construct($lockFactory, $managerRegistry, $messengerLogger, $documentsStorage);
     }
@@ -146,10 +148,12 @@ final class DocumentAudioVideoMessageHandler extends AbstractLockingDocumentMess
             $process->mustRun();
             $process->wait();
 
-            $thumbnailDocument = $this->documentFactory
+            // A private video gets a private, never shared, thumbnail.
+            $documentFactory = $document->isPrivate() ? $this->privateDocumentFactory : $this->documentFactory;
+            $thumbnailDocument = $documentFactory
                 ->setFolder($document->getFolders()->first() ?: null)
                 ->setFile(new File($thumbnailPath))
-                ->getDocument();
+                ->getDocument(false, $document->isPrivate());
             if ($thumbnailDocument instanceof HasThumbnailInterface && $document instanceof HasThumbnailInterface) {
                 $thumbnailDocument->setOriginal($document);
                 $document->getThumbnails()->add($thumbnailDocument);
