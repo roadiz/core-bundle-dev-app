@@ -93,11 +93,11 @@ class User extends AbstractHuman implements UserInterface, AdvancedUserInterface
     protected bool $enabled = true;
 
     /**
-     * @Serializer\Groups({"user_security"})
+     * @Serializer\Exclude()
      * @var string|null
      */
     #[ORM\Column(name: 'confirmation_token', type: 'string', length: 128, unique: true, nullable: true)]
-    #[SymfonySerializer\Groups(['user_security'])]
+    #[SymfonySerializer\Ignore]
     #[Assert\Length(max: 128)]
     protected ?string $confirmationToken = null;
 
