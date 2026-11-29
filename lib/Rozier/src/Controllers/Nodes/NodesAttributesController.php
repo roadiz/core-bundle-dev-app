@@ -15,6 +15,7 @@ use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Form\AttributeValueTranslationType;
 use RZ\Roadiz\CoreBundle\Form\AttributeValueType;
 use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializer;
+use RZ\Roadiz\CoreBundle\Model\AttributeValueInterface;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormFactoryInterface;
@@ -169,6 +170,16 @@ class NodesAttributesController extends RozierApp
         return $this->render('@RoadizRozier/nodes/attributes/edit.html.twig', $this->assignation);
     }
 
+    /**
+     * Access is granted on the node of the URL: the attribute value must belong to it.
+     */
+    protected function assertAttributeValueBelongsToNode(AttributeValueInterface $attributeValue, int $nodeId): void
+    {
+        if ($attributeValue->getAttributable()?->getId() !== $nodeId) {
+            throw $this->createNotFoundException('AttributeValue does not belong to this node');
+        }
+    }
+
     protected function hasAttributes(): bool
     {
         return $this->em()->getRepository(Attribute::class)->countBy([]) > 0;
@@ -247,6 +258,7 @@ class NodesAttributesController extends RozierApp
         if ($item === null) {
             throw $this->createNotFoundException('AttributeValue does not exist.');
         }
+        $this->assertAttributeValueBelongsToNode($item, $nodeId);
         /** @var Translation|null $translation */
         $translation = $this->em()->find(Translation::class, $translationId);
         /** @var Node|null $node */
@@ -324,6 +336,7 @@ class NodesAttributesController extends RozierApp
         if ($item === null) {
             throw $this->createNotFoundException('AttributeValueTranslation does not exist.');
         }
+        $this->assertAttributeValueBelongsToNode($item->getAttributeValue(), $nodeId);
         /** @var Translation|null $translation */
         $translation = $this->em()->find(Translation::class, $translationId);
         /** @var Node|null $node */
