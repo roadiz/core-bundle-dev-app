@@ -29,6 +29,11 @@ It's possible to remove it from composer.json, and Composer will automatically u
 
 Roadiz exposes a new Captcha validation service, which is generic and can be used with any captcha service.
 
+## Outbound webhooks block private networks
+
+- Outbound webhooks (`HttpRequestMessage`, `HttpRequestMessageInterface`) now go through the same private-network-blocking HTTP client already used by media finders (SSRF hardening).
+- Core reverse-proxy (Varnish) and Cloudflare purges dispatch the new `CachePurgeHttpRequestMessage`, handled with the raw `http_client`, so purges to a private host (`http://varnish`, a Docker IP) keep working. If you dispatch `HttpRequestMessage` yourself to a host from your own configuration, switch to `CachePurgeHttpRequestMessage`; never build it from a user-supplied URI. A Node.js worker reading the `async` transport must also accept this new message type.
+
 # Upgrade to 2.4
 
 ## ⚠ Breaking changes
