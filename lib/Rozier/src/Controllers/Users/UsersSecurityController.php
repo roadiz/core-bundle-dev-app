@@ -6,6 +6,8 @@ namespace Themes\Rozier\Controllers\Users;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -22,6 +24,8 @@ final class UsersSecurityController extends AbstractController
         private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
         private readonly LogTrail $logTrail,
+        private readonly NodeChrootResolver $nodeChrootResolver,
+        private readonly NodeOffspringResolverInterface $nodeOffspringResolver,
     ) {
     }
 
@@ -35,6 +39,13 @@ final class UsersSecurityController extends AbstractController
         if (null === $user) {
             throw new ResourceNotFoundException();
         }
+        UsersController::denyAccessUnlessUserManageable(
+            $this->container->get('security.authorization_checker'),
+            $this->nodeChrootResolver,
+            $this->nodeOffspringResolver,
+            $this->getUser(),
+            $user
+        );
 
         $form = $this->createForm(UserSecurityType::class, $user, [
             'canChroot' => $this->isGranted('ROLE_SUPERADMIN'),

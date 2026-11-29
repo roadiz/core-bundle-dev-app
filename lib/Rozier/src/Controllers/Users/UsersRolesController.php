@@ -8,6 +8,8 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Role;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Form\RolesType;
+use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
@@ -26,6 +28,8 @@ final class UsersRolesController extends AbstractController
         private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
         private readonly LogTrail $logTrail,
+        private readonly NodeChrootResolver $nodeChrootResolver,
+        private readonly NodeOffspringResolverInterface $nodeOffspringResolver,
     ) {
     }
 
@@ -39,6 +43,13 @@ final class UsersRolesController extends AbstractController
         if (null === $user) {
             throw new ResourceNotFoundException();
         }
+        UsersController::denyAccessUnlessUserManageable(
+            $this->container->get('security.authorization_checker'),
+            $this->nodeChrootResolver,
+            $this->nodeOffspringResolver,
+            $this->getUser(),
+            $user
+        );
 
         $form = $this->buildEditRolesForm($user);
         $form->handleRequest($request);
@@ -83,6 +94,13 @@ final class UsersRolesController extends AbstractController
         if (null === $user) {
             throw new ResourceNotFoundException();
         }
+        UsersController::denyAccessUnlessUserManageable(
+            $this->container->get('security.authorization_checker'),
+            $this->nodeChrootResolver,
+            $this->nodeOffspringResolver,
+            $this->getUser(),
+            $user
+        );
 
         /** @var Role|null $role */
         $role = $this->managerRegistry->getRepository(Role::class)->find($roleId);

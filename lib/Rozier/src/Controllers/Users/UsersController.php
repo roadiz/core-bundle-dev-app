@@ -8,11 +8,15 @@ use JMS\Serializer\SerializerInterface;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Entity\Role;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Themes\Rozier\Controllers\AbstractAdminWithBulkController;
 use Themes\Rozier\Forms\UserDetailsType;
 use Themes\Rozier\Forms\UserType;
@@ -113,6 +117,54 @@ class UsersController extends AbstractAdminWithBulkController
         if (!$this->isGranted(Role::ROLE_SUPERADMIN) && $item->isSuperAdmin()) {
             throw $this->createAccessDeniedException('You cannot edit a super admin.');
         }
+        if (!$requestUser instanceof User || $requestUser->getId() !== $item->getId()) {
+            self::denyAccessUnlessUserManageable(
+                $this->container->get('security.authorization_checker'),
+                $this->container->get(NodeChrootResolver::class),
+                $this->container->get(NodeOffspringResolverInterface::class),
+                $requestUser,
+                $item
+            );
+        }
+    }
+
+    /**
+     * A user manager can only manage users holding no role it lacks,
+     * chrooted at or below its own chroot.
+     */
+    public static function denyAccessUnlessUserManageable(
+        AuthorizationCheckerInterface $authorizationChecker,
+        NodeChrootResolver $chrootResolver,
+        NodeOffspringResolverInterface $nodeOffspringResolver,
+        mixed $actor,
+        User $target,
+    ): void {
+        foreach ($target->getRoles() as $role) {
+            if (!$authorizationChecker->isGranted($role)) {
+                throw new AccessDeniedException(sprintf('Target user has %s, which is not granted to you.', $role));
+            }
+        }
+
+        $chroot = $chrootResolver->getChroot($actor);
+        if (null === $chroot) {
+            return;
+        }
+
+        $targetChroot = $chrootResolver->getChroot($target);
+        if (
+            null === $targetChroot
+            || ($targetChroot->getId() !== $chroot->getId()
+                && !\in_array($targetChroot->getId(), $nodeOffspringResolver->getAllOffspringIds($chroot), true))
+        ) {
+            throw new AccessDeniedException('Target user is not chrooted inside your own chroot.');
+        }
+    }
+
+    public static function getSubscribedServices(): array
+    {
+        return array_merge(parent::getSubscribedServices(), [
+            NodeOffspringResolverInterface::class => NodeOffspringResolverInterface::class,
+        ]);
     }
 
     protected function getEntityName(PersistableInterface $item): string
