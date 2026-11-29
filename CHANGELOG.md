@@ -2,6 +2,25 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.3.53](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.52...v2.3.53) - 2026-11-29
+
+### Bug Fixes
+
+- **(api)** check target user on user item reads - ([525c6f6](https://github.com/roadiz/core-bundle-dev-app/commit/525c6f62d0bececaba978826a142c4156ceb88d2))
+- **(api)** scope preview of chrooted JWTs to chroot - ([e4ff0d3](https://github.com/roadiz/core-bundle-dev-app/commit/e4ff0d3412f0a16bcc1ff5a40ca188dad4c78ffd))
+- **(api)** stop serving GraphQL - ([7096738](https://github.com/roadiz/core-bundle-dev-app/commit/7096738dd39ca894df97d4001a792f624f5c05cf))
+- **(api)** filter realm-gated nodes and private documents - ([e301057](https://github.com/roadiz/core-bundle-dev-app/commit/e301057feff6b93770db7a5c53dc7eba0afa1257))
+- **(core-bundle)** guard webhook client, NotFilter keys - ([df5c2f3](https://github.com/roadiz/core-bundle-dev-app/commit/df5c2f3ff7cab79d61d0b265f11a803511a558de))
+- **(documents)** keep file extension on rename - ([fbd77a2](https://github.com/roadiz/core-bundle-dev-app/commit/fbd77a20648d210627794186a0cf5febe2b5ab5e))
+- **(documents)** check extensions on stored file names - ([37a7b1d](https://github.com/roadiz/core-bundle-dev-app/commit/37a7b1df44b530a8932de53860abc3d62911d28b))
+- **(documents)** reject forbidden file extensions on upload - ([e2550eb](https://github.com/roadiz/core-bundle-dev-app/commit/e2550ebf8e228a137ae7050372e794ace3613447))
+- **(realm)** refine realm resolver caching - ([d308e9d](https://github.com/roadiz/core-bundle-dev-app/commit/d308e9d40fba547c86f182d3d8a8a213df65db63))
+- **(rozier)** match node sub-resources with their node - ([a2b89c3](https://github.com/roadiz/core-bundle-dev-app/commit/a2b89c36a10ee9c4b3261896deab817e7cab37b0))
+- **(rozier)** check node access in search and bulk tag - ([0deac72](https://github.com/roadiz/core-bundle-dev-app/commit/0deac72adc36e76127e7665cf6bc4664c3a634cc))
+- **(rozier)** only import roles held by the user - ([edb7f81](https://github.com/roadiz/core-bundle-dev-app/commit/edb7f81ceafa6d5f8ebd0b973b251bf45256a982))
+- **(rozier)** require custom forms role to export answers - ([15fe6ca](https://github.com/roadiz/core-bundle-dev-app/commit/15fe6ca662a63ec7121bfb5daca51740ae60c938))
+- **(security)** enforce per-item admin access - ([31db156](https://github.com/roadiz/core-bundle-dev-app/commit/31db156fc1fbe14b56237ab0d32dd311646d6aa2))
+
 ## [2.3.52](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.51...v2.3.52) - 2026-11-09
 
 ### Bug Fixes
