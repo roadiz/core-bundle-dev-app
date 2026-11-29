@@ -36,6 +36,7 @@ final class CustomFormsUtilsController extends AbstractController
      */
     public function exportAction(Request $request, int $id): Response
     {
+        $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
         $customForm = $this->managerRegistry->getRepository(CustomForm::class)->find($id);
         if (null === $customForm) {
             throw $this->createNotFoundException();
