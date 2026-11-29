@@ -109,27 +109,35 @@ final class RolesUtilsController extends AbstractController
                     throw new RuntimeError('Cannot read uploaded file.');
                 }
 
-                if (null !== \json_decode($serializedData)) {
-                    if ($this->rolesImporter->import($serializedData)) {
-                        $msg = $this->translator->trans('role.imported');
-                        $this->logTrail->publishConfirmMessage($request, $msg);
+                $roles = \json_decode($serializedData, true);
 
-                        $manager = $this->managerRegistry->getManagerForClass(Role::class);
-                        $manager->flush();
+                if (!\is_array($roles)) {
+                    $form->addError(new FormError($this->translator->trans('file.format.not_valid')));
+                } elseif ([] !== $deniedRoles = $this->getDeniedRoles($roles)) {
+                    $form->addError(new FormError($this->translator->trans(
+                        'group.import.roles_not_granted.%roles%',
+                        ['%roles%' => implode(', ', $deniedRoles)]
+                    )));
+                } elseif ($this->rolesImporter->import($serializedData)) {
+                    $msg = $this->translator->trans('role.imported');
+                    $this->logTrail->publishConfirmMessage($request, $msg);
 
-                        // Clear result cache
-                        $cacheDriver = $manager->getConfiguration()->getResultCacheImpl();
-                        if ($cacheDriver instanceof CacheProvider) {
-                            $cacheDriver->deleteAll();
-                        }
+                    $manager = $this->managerRegistry->getManagerForClass(Role::class);
+                    $manager->flush();
 
-                        // redirect even if its null
-                        return $this->redirectToRoute(
-                            'rolesHomePage'
-                        );
+                    // Clear result cache
+                    $cacheDriver = $manager->getConfiguration()->getResultCacheImpl();
+                    if ($cacheDriver instanceof CacheProvider) {
+                        $cacheDriver->deleteAll();
                     }
+
+                    // redirect even if its null
+                    return $this->redirectToRoute(
+                        'rolesHomePage'
+                    );
+                } else {
+                    $form->addError(new FormError($this->translator->trans('file.format.not_valid')));
                 }
-                $form->addError(new FormError($this->translator->trans('file.format.not_valid')));
             } else {
                 $form->addError(new FormError($this->translator->trans('file.not_uploaded')));
             }
@@ -138,6 +146,36 @@ final class RolesUtilsController extends AbstractController
         return $this->render('@RoadizRozier/roles/import.html.twig', [
             'form' => $form->createView(),
         ]);
+    }
+
+    /**
+     * Roles the current user is not granted but that the imported file attaches to a group
+     * (`groups` key). Creating a role without a group grants nothing; attaching one to a group
+     * requires holding it, super-admins excepted. Runs on the decoded file, before any role or
+     * group is loaded or changed, so a refused import has no side effect.
+     *
+     * @param array<mixed> $roles
+     *
+     * @return list<string>
+     */
+    private function getDeniedRoles(array $roles): array
+    {
+        if ($this->isGranted('ROLE_SUPERADMIN')) {
+            return [];
+        }
+
+        $deniedRoles = [];
+        foreach ($roles as $role) {
+            if (!\is_array($role) || !\is_string($role['name'] ?? null) || empty($role['groups'])) {
+                continue;
+            }
+            // Same name normalization as RoleRepository::findOneByName, used by the importer.
+            if (!$this->isGranted($name = Role::cleanName($role['name']))) {
+                $deniedRoles[] = $name;
+            }
+        }
+
+        return array_values(array_unique($deniedRoles));
     }
 
     private function buildImportJsonFileForm(): FormInterface

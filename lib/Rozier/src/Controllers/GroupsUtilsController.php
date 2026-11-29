@@ -6,6 +6,7 @@ namespace Themes\Rozier\Controllers;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Group;
+use RZ\Roadiz\CoreBundle\Entity\Role;
 use RZ\Roadiz\CoreBundle\Importer\GroupsImporter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -111,7 +112,16 @@ final class GroupsUtilsController extends AbstractController
                     throw new RuntimeError('Cannot read uploaded file.');
                 }
 
-                if (null !== \json_decode($serializedData)) {
+                $groups = \json_decode($serializedData, true);
+
+                if (!\is_array($groups)) {
+                    $form->addError(new FormError($this->translator->trans('file.format.not_valid')));
+                } elseif ([] !== $deniedRoles = $this->getDeniedRoles($groups)) {
+                    $form->addError(new FormError($this->translator->trans(
+                        'group.import.roles_not_granted.%roles%',
+                        ['%roles%' => implode(', ', $deniedRoles)]
+                    )));
+                } else {
                     $this->groupsImporter->import($serializedData);
                     $this->managerRegistry->getManager()->flush();
 
@@ -123,7 +133,6 @@ final class GroupsUtilsController extends AbstractController
                         'groupsHomePage'
                     );
                 }
-                $form->addError(new FormError($this->translator->trans('file.format.not_valid')));
             } else {
                 $form->addError(new FormError($this->translator->trans('file.not_uploaded')));
             }
@@ -132,6 +141,37 @@ final class GroupsUtilsController extends AbstractController
         return $this->render('@RoadizRozier/groups/import.html.twig', [
             'form' => $form->createView(),
         ]);
+    }
+
+    /**
+     * Roles of the imported groups that the current user is not granted. A user can only
+     * import roles they already hold; super-admins may import any role. Runs on the decoded
+     * file, before any group or role is loaded or changed, so a refused import has no side effect.
+     *
+     * @param array<mixed> $groups
+     *
+     * @return list<string>
+     */
+    private function getDeniedRoles(array $groups): array
+    {
+        if ($this->isGranted('ROLE_SUPERADMIN')) {
+            return [];
+        }
+
+        $deniedRoles = [];
+        foreach ($groups as $group) {
+            if (!\is_array($group) || !\is_array($group['roles'] ?? null)) {
+                continue;
+            }
+            foreach ($group['roles'] as $role) {
+                // Same name normalization as RoleRepository::findOneByName, used by the importer.
+                if (\is_string($role) && !$this->isGranted($role = Role::cleanName($role))) {
+                    $deniedRoles[] = $role;
+                }
+            }
+        }
+
+        return array_values(array_unique($deniedRoles));
     }
 
     private function buildImportJsonFileForm(): FormInterface

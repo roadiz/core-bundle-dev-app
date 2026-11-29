@@ -5027,6 +5027,10 @@
         <target state="final">Longueur Maximum</target>
         <note>Property value label for node type field max_length</note>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="group.import.roles_not_granted.%roles%" approved="yes">
+        <source>group.import.roles_not_granted.%roles%</source>
+        <target state="final">Import refusé, vous ne possédez pas les rôles suivants : %roles%.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
