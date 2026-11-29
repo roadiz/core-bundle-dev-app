@@ -5,11 +5,7 @@ api_platform:
     enable_swagger_ui: true
     enable_re_doc: true
     graphql:
-        introspection: '%kernel.debug%'
-        graphiql:
-            enabled: false
-        graphql_playground:
-            enabled: true
+        enabled: false
     show_webby: false
     mapping:
         paths:
@@ -48,12 +44,6 @@ api_platform:
 
 when@prod:
     api_platform:
-        graphql:
-            introspection: false
-            graphiql:
-                enabled: false
-            graphql_playground:
-                enabled: false
         http_cache:
             invalidation:
                 enabled: true

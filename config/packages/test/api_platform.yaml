@@ -1,0 +1,8 @@
+# Simulates a project that still enables GraphQL (2.3 skeleton): Roadiz must not serve it.
+api_platform:
+    graphql:
+        enabled: true
+        graphiql:
+            enabled: true
+        graphql_playground:
+            enabled: true

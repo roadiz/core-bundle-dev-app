@@ -4,8 +4,7 @@ api_platform:
     enable_swagger_ui: false
     enable_re_doc: true
     graphql:
-        graphiql:
-            enabled: false
+        enabled: false
     show_webby: false
     swagger:
         versions: [3]
