@@ -16,6 +16,9 @@ use RZ\Roadiz\CoreBundle\Form\ExtendedBooleanType;
 use RZ\Roadiz\CoreBundle\Form\NodeStatesType;
 use RZ\Roadiz\CoreBundle\Form\NodeTypesType;
 use RZ\Roadiz\CoreBundle\Form\SeparatorType;
+use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\Form\ClickableInterface;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -50,6 +53,13 @@ class SearchController extends RozierApp
         protected readonly SerializerInterface $serializer,
         protected readonly array $csvEncoderOptions,
     ) {
+    }
+
+    public static function getSubscribedServices(): array
+    {
+        return array_merge(parent::getSubscribedServices(), [
+            NodeOffspringResolverInterface::class => NodeOffspringResolverInterface::class,
+        ]);
     }
 
     public function isBlank(mixed $var): bool
@@ -181,6 +191,8 @@ class SearchController extends RozierApp
      */
     public function searchNodeAction(Request $request): Response
     {
+        $this->denyAccessUnlessGranted(NodeVoter::SEARCH);
+
         $builder = $this->buildSimpleForm('');
         $form = $this->addButtons($builder)->getForm();
         $form->handleRequest($request);
@@ -208,6 +220,7 @@ class SearchController extends RozierApp
                 }
             }
             $data = $this->processCriteria($data);
+            $data = $this->restrictToChroot($data, 'id');
             $listManager = $this->createEntityListManager(
                 Node::class,
                 $data
@@ -237,6 +250,8 @@ class SearchController extends RozierApp
      */
     public function searchNodeSourceAction(Request $request, int $nodetypeId): Response
     {
+        $this->denyAccessUnlessGranted(NodeVoter::SEARCH);
+
         /** @var NodeType|null $nodetype */
         $nodetype = $this->managerRegistry->getRepository(NodeType::class)->find($nodetypeId);
 
@@ -264,6 +279,23 @@ class SearchController extends RozierApp
         $this->assignation['filters']['searchDisable'] = true;
 
         return $this->render('@RoadizRozier/search/list.html.twig', $this->assignation);
+    }
+
+    /**
+     * Limit results to the current user chroot (chroot node included), as NodeVoter::READ does.
+     */
+    private function restrictToChroot(array $criteria, string $idKey): array
+    {
+        /** @var NodeChrootResolver $chrootResolver */
+        $chrootResolver = $this->container->get(NodeChrootResolver::class);
+        $chroot = $chrootResolver->getChroot($this->getUser());
+        if (null !== $chroot) {
+            /** @var NodeOffspringResolverInterface $offspringResolver */
+            $offspringResolver = $this->container->get(NodeOffspringResolverInterface::class);
+            $criteria[$idKey] = $offspringResolver->getAllOffspringIds($chroot);
+        }
+
+        return $criteria;
     }
 
     /**
@@ -350,6 +382,7 @@ class SearchController extends RozierApp
         }
         $data = $this->processCriteria($data, 'node.');
         $data = $this->processCriteriaNodetype($data, $nodetype);
+        $data = $this->restrictToChroot($data, 'node.id');
 
         $listManager = $this->createEntityListManager(
             $nodetype->getSourceEntityFullQualifiedClassName(),

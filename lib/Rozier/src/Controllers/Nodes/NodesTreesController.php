@@ -437,13 +437,21 @@ class NodesTreesController extends RozierApp
                               'id' => $nodesIds,
                           ]);
 
+            foreach ($nodes as $node) {
+                $this->denyAccessUnlessGranted(NodeVoter::EDIT_TAGS, $node);
+            }
+
             $paths = explode(',', $data['tagsPaths']);
             $paths = array_filter($paths);
+            // Only tag managers can create missing tags, others can link existing ones.
+            $canCreateTags = $this->isGranted('ROLE_ACCESS_TAGS');
+            $tagRepository = $this->em()->getRepository(Tag::class);
 
             foreach ($paths as $path) {
-                $tag = $this->em()
-                            ->getRepository(Tag::class)
-                            ->findOrCreateByPath($path);
+                $tag = $canCreateTags ? $tagRepository->findOrCreateByPath($path) : $tagRepository->findByPath($path);
+                if (null === $tag) {
+                    continue;
+                }
 
                 foreach ($nodes as $node) {
                     $node->addTag($tag);
@@ -479,6 +487,10 @@ class NodesTreesController extends RozierApp
                           ->findBy([
                               'id' => $nodesIds,
                           ]);
+
+            foreach ($nodes as $node) {
+                $this->denyAccessUnlessGranted(NodeVoter::EDIT_TAGS, $node);
+            }
 
             $paths = explode(',', $data['tagsPaths']);
             $paths = array_filter($paths);
