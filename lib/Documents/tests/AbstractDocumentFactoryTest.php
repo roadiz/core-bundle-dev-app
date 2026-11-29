@@ -45,6 +45,9 @@ final class AbstractDocumentFactoryTest extends TestCase
             ['shell.php.jpg'],
             ['.htaccess'],
             ['x.PHP'],
+            ['evil.PHP'],
+            ["evil.ph\u{1E57}"],
+            ["evil.\u{FF50}\u{FF48}\u{FF50}"],
         ];
     }
 
@@ -81,9 +84,21 @@ final class AbstractDocumentFactoryTest extends TestCase
         }
     }
 
-    public function testGetDocumentSanitizesSvgContentBeforeStorage(): void
+    public function svgExtensionProvider(): array
     {
-        $path = tempnam(sys_get_temp_dir(), 'roadiz_test_').'.svg';
+        return [
+            ['svg'],
+            ["\u{017F}vg"],
+        ];
+    }
+
+    /**
+     * @dataProvider svgExtensionProvider
+     */
+    public function testGetDocumentSanitizesSvgContentBeforeStorage(string $extension): void
+    {
+        $tempnam = (string) tempnam(sys_get_temp_dir(), 'roadiz_test_');
+        $path = $tempnam.'.'.$extension;
         file_put_contents(
             $path,
             '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="1" height="1"/></svg>'
@@ -123,8 +138,10 @@ final class AbstractDocumentFactoryTest extends TestCase
         try {
             $factory->setFile(new File($path))->getDocument();
         } finally {
-            if (file_exists($path)) {
-                unlink($path);
+            foreach ([$path, $tempnam] as $file) {
+                if (file_exists($file)) {
+                    unlink($file);
+                }
             }
         }
 
