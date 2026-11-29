@@ -59,10 +59,10 @@ trait NodeSourceDefinitionTrait
         }
         if (NodesSources::class === $entityName) {
             $qb->andWhere($qb->expr()->orX(
-                ...array_map(
+                ...array_values(array_map(
                     fn (NodeType $nodeType) => $qb->expr()->isInstanceOf($alias, $this->context->getNodeTypeClassLocator()->getSourceEntityFullQualifiedClassName($nodeType)),
                     $nodeTypes
-                )
+                ))
             ));
         }
 
