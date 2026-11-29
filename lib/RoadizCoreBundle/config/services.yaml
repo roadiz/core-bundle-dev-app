@@ -711,5 +711,8 @@ services:
             $clientSecret: '%env(APP_ZOHO_CRM_WEBHOOK_CLIENT_SECRET)%'
         tags: ['roadiz_core.custom_form_webhook_provider']
 
+    # Its URL is set in the back-office: same private-network guard as the Webhook handler.
     RZ\Roadiz\CoreBundle\CustomForm\Webhook\Provider\GenericHttpWebhookProvider:
+        arguments:
+            $httpClient: '@roadiz_core.no_private_network_http_client'
         tags: ['roadiz_core.custom_form_webhook_provider']
