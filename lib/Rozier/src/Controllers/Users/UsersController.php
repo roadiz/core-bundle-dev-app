@@ -47,6 +47,10 @@ class UsersController extends AbstractAdminWithBulkController
     {
         $user = new User();
         $user->sendCreationConfirmationEmail(true);
+        // A chrooted user manager can only create users locked into its own chroot.
+        if (!$this->isGranted(Role::ROLE_SUPERADMIN)) {
+            $user->setChroot($this->container->get(NodeChrootResolver::class)->getChroot($this->getUser()));
+        }
 
         return $user;
     }
