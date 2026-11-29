@@ -7,6 +7,8 @@ namespace Themes\Rozier\Controllers\Users;
 use RZ\Roadiz\CoreBundle\Entity\Role;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Form\RolesType;
+use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
@@ -35,6 +37,13 @@ class UsersRolesController extends RozierApp
         if ($user === null) {
             throw new ResourceNotFoundException();
         }
+        UsersController::denyAccessUnlessUserManageable(
+            $this->container->get('security.authorization_checker'),
+            $this->container->get(NodeChrootResolver::class),
+            $this->container->get(NodeOffspringResolverInterface::class),
+            $this->getUser(),
+            $user
+        );
 
         $this->assignation['user'] = $user;
         $form = $this->buildEditRolesForm($user);
@@ -90,6 +99,13 @@ class UsersRolesController extends RozierApp
         if ($user === null) {
             throw new ResourceNotFoundException();
         }
+        UsersController::denyAccessUnlessUserManageable(
+            $this->container->get('security.authorization_checker'),
+            $this->container->get(NodeChrootResolver::class),
+            $this->container->get(NodeOffspringResolverInterface::class),
+            $this->getUser(),
+            $user
+        );
 
         /** @var Role|null $role */
         $role = $this->em()->find(Role::class, $roleId);

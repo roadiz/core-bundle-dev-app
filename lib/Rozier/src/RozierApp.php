@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Bag\Roles;
 use RZ\Roadiz\CoreBundle\Bag\Settings;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerInterface;
+use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\OpenId\OAuth2LinkGenerator;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -63,6 +64,7 @@ class RozierApp extends AppController
             OAuth2LinkGenerator::class => OAuth2LinkGenerator::class,
             RozierServiceRegistry::class => RozierServiceRegistry::class,
             UsersProvider::class => UsersProvider::class,
+            NodeOffspringResolverInterface::class => NodeOffspringResolverInterface::class,
             SettingsProvider::class => SettingsProvider::class,
             FoldersProvider::class => FoldersProvider::class,
         ]);

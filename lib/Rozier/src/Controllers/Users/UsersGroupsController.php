@@ -9,6 +9,8 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\User\UserJoinedGroupEvent;
 use RZ\Roadiz\CoreBundle\Event\User\UserLeavedGroupEvent;
 use RZ\Roadiz\CoreBundle\Form\GroupsType;
+use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\FormInterface;
@@ -30,6 +32,13 @@ class UsersGroupsController extends RozierApp
         if ($user === null) {
             throw new ResourceNotFoundException();
         }
+        UsersController::denyAccessUnlessUserManageable(
+            $this->container->get('security.authorization_checker'),
+            $this->container->get(NodeChrootResolver::class),
+            $this->container->get(NodeOffspringResolverInterface::class),
+            $this->getUser(),
+            $user
+        );
 
         $this->assignation['user'] = $user;
 
@@ -87,6 +96,13 @@ class UsersGroupsController extends RozierApp
         if ($user === null) {
             throw new ResourceNotFoundException();
         }
+        UsersController::denyAccessUnlessUserManageable(
+            $this->container->get('security.authorization_checker'),
+            $this->container->get(NodeChrootResolver::class),
+            $this->container->get(NodeOffspringResolverInterface::class),
+            $this->getUser(),
+            $user
+        );
         if ($group === null) {
             throw new ResourceNotFoundException();
         }

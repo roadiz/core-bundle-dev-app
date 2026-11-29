@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Themes\Rozier\Controllers\Users;
 
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
@@ -31,6 +33,13 @@ class UsersSecurityController extends RozierApp
         if ($user === null) {
             throw new ResourceNotFoundException();
         }
+        UsersController::denyAccessUnlessUserManageable(
+            $this->container->get('security.authorization_checker'),
+            $this->container->get(NodeChrootResolver::class),
+            $this->container->get(NodeOffspringResolverInterface::class),
+            $this->getUser(),
+            $user
+        );
 
         $this->assignation['user'] = $user;
         $form = $this->createForm(UserSecurityType::class, $user, [

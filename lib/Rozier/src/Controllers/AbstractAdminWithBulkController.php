@@ -153,6 +153,14 @@ abstract class AbstractAdminWithBulkController extends AbstractAdminController
                 $items = $this->getRepository()->findBy([
                     'id' => $ids,
                 ]);
+                /*
+                 * Check every item before altering any of them, as single item edition and deletion do.
+                 */
+                foreach ($items as $item) {
+                    if ($this->supports($item)) {
+                        $this->denyAccessUnlessItemGranted($item);
+                    }
+                }
                 foreach ($items as $item) {
                     if ($this->supports($item)) {
                         $alterItemCallable($item, $form);
