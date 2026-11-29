@@ -7,9 +7,11 @@ namespace RZ\Roadiz\CoreBundle\Repository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Preview\PreviewChrootResolver;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @template TEntityClass of object
@@ -24,6 +26,12 @@ abstract class StatusAwareRepository extends EntityRepository implements StatusA
     private bool $displayAllNodesStatuses;
 
     /**
+     * Setter-injected: generated NS*Repository subclasses forward a fixed
+     * argument list to parent::__construct().
+     */
+    protected ?PreviewChrootResolver $previewChrootResolver = null;
+
+    /**
      * @param class-string<TEntityClass> $entityClass
      */
     public function __construct(
@@ -36,6 +44,12 @@ abstract class StatusAwareRepository extends EntityRepository implements StatusA
         parent::__construct($registry, $entityClass, $dispatcher);
 
         $this->resetStatuses();
+    }
+
+    #[Required]
+    public function setPreviewChrootResolver(PreviewChrootResolver $previewChrootResolver): void
+    {
+        $this->previewChrootResolver = $previewChrootResolver;
     }
 
     /**
@@ -107,8 +121,11 @@ abstract class StatusAwareRepository extends EntityRepository implements StatusA
          * Check if user can see not-published node based on its Token
          * and context.
          */
-        if (true === $this->isDisplayingNotPublishedNodes() || $this->previewResolver->isPreview()) {
+        if (true === $this->isDisplayingNotPublishedNodes()) {
             $qb->andWhere($qb->expr()->lte($prefix.'.status', ':status'));
+        } elseif ($this->previewResolver->isPreview()) {
+            $qb->andWhere($qb->expr()->lte($prefix.'.status', ':status'));
+            $this->previewChrootResolver?->restrictQueryBuilder($qb, $prefix);
         } else {
             $qb->andWhere($qb->expr()->eq($prefix.'.status', ':status'));
         }

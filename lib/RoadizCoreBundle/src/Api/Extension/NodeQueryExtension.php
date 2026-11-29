@@ -13,12 +13,14 @@ use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Preview\PreviewChrootResolver;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 
 final readonly class NodeQueryExtension implements QueryItemExtensionInterface, QueryCollectionExtensionInterface
 {
     public function __construct(
         private PreviewResolverInterface $previewResolver,
+        private ?PreviewChrootResolver $previewChrootResolver = null,
     ) {
     }
 
@@ -52,6 +54,7 @@ final readonly class NodeQueryExtension implements QueryItemExtensionInterface, 
             $queryBuilder
                 ->andWhere($queryBuilder->expr()->lte('o.status', ':status'))
                 ->setParameter(':status', NodeStatus::PUBLISHED);
+            $this->previewChrootResolver?->restrictQueryBuilder($queryBuilder, 'o');
 
             return;
         }
