@@ -71,6 +71,7 @@ A batch of quick security fixes landed with sensible built-in defaults — **no 
 - Both `login_link` firewalls (`api` and `main`) now bind `password` into `signature_properties`, so a password change invalidates any outstanding login-link email. The `main` firewall's link also gained `check_post_only: true` (parity with the API link) — clicking the raw emailed link now lands on a small "confirm sign-in" page that auto-submits a POST, instead of authenticating on a plain GET, so a mail-scanner's link prefetch can no longer consume it.
 - `POST /api/users/signup` with an already-registered email now returns the same success response as a fresh signup instead of a 422 (see Breaking changes above) — the existing account holder gets a "someone tried to sign up with your email" notification with a password-reset link instead.
 - `Webhook` entities gained an optional `secret` field: when set, outbound webhook POSTs carry an `X-Roadiz-Signature: sha256=<hmac>` header (HMAC-SHA256 of the raw JSON body) so receivers can verify the payload came from this instance. Existing webhooks without a secret are unaffected (no header sent).
+- Duplicating a node (`NodeDuplicator`, used by the back-office duplicate and paste actions) now copies the realms attached to the original node and to its duplicated children. Back-office duplication also requires the right to create nodes under the original node's parent (`NodeVoter::CREATE`), or at root (`NodeVoter::CREATE_AT_ROOT`), like pasting already did.
 
 ## New custom-form webhook system
 

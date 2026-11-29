@@ -156,6 +156,14 @@ final class AjaxNodesController extends AbstractAjaxController
         }
 
         $this->denyAccessUnlessGranted(NodeVoter::DUPLICATE, $node);
+        // The duplicated node is created next to the original one.
+        $parentNode = $node->getParent();
+        if (null === $parentNode) {
+            $this->denyAccessUnlessGranted(NodeVoter::CREATE_AT_ROOT);
+        } else {
+            $this->denyAccessUnlessGranted(NodeVoter::CREATE, $parentNode);
+        }
+
         $duplicator = new NodeDuplicator(
             $node,
             $this->managerRegistry->getManager(),
