@@ -93,6 +93,10 @@ final class RealmNodeController extends AbstractController
         if (null === $node || null === $realmNode) {
             throw new ResourceNotFoundException();
         }
+        if ($realmNode->getNode()->getId() !== $node->getId()) {
+            throw $this->createNotFoundException('Realm node does not belong to this node');
+        }
+        $this->denyAccessUnlessGranted(NodeVoter::EDIT_REALMS, $realmNode->getNode());
         $nodeSource = $node->getNodeSources()->first();
         if (!$nodeSource instanceof NodesSources) {
             throw new ResourceNotFoundException();

@@ -17,6 +17,7 @@ use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Form\AttributeValueTranslationType;
 use RZ\Roadiz\CoreBundle\Form\AttributeValueType;
 use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializer;
+use RZ\Roadiz\CoreBundle\Model\AttributeValueInterface;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
@@ -74,6 +75,16 @@ final class NodesAttributesController extends AbstractController
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_ATTRIBUTE, $node);
 
         return [$node, $translation, $nodeSource];
+    }
+
+    /**
+     * Access is granted on the node of the URL: the attribute value must belong to it.
+     */
+    private function assertAttributeValueBelongsToNode(AttributeValueInterface $attributeValue, int $nodeId): void
+    {
+        if ($attributeValue->getAttributable()?->getId() !== $nodeId) {
+            throw $this->createNotFoundException('AttributeValue does not belong to this node');
+        }
     }
 
     public function editAction(Request $request, int $nodeId, int $translationId): Response
@@ -254,6 +265,7 @@ final class NodesAttributesController extends AbstractController
         if (null === $item) {
             throw $this->createNotFoundException('AttributeValue does not exist.');
         }
+        $this->assertAttributeValueBelongsToNode($item, $nodeId);
 
         [$node, $translation, $nodeSource] = $this->getNodeAndTranslation($nodeId, $translationId);
 
@@ -304,6 +316,7 @@ final class NodesAttributesController extends AbstractController
         if (null === $item) {
             throw $this->createNotFoundException('AttributeValueTranslation does not exist.');
         }
+        $this->assertAttributeValueBelongsToNode($item->getAttributeValue(), $nodeId);
 
         [$node, $translation, $nodeSource] = $this->getNodeAndTranslation($nodeId, $translationId);
 
