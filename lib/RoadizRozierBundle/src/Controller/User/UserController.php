@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminWithBulkController;
@@ -54,8 +55,21 @@ class UserController extends AbstractAdminWithBulkController
     {
         $user = new User();
         $user->sendCreationConfirmationEmail(true);
+        // A chrooted user manager can only create users locked into its own chroot.
+        if (!$this->isGranted('ROLE_SUPERADMIN')) {
+            $user->setChroot($this->container->get(NodeChrootResolver::class)->getChroot($this->getUser()));
+        }
 
         return $user;
+    }
+
+    #[\Override]
+    public static function getSubscribedServices(): array
+    {
+        return [
+            ...parent::getSubscribedServices(),
+            NodeChrootResolver::class => NodeChrootResolver::class,
+        ];
     }
 
     #[\Override]
