@@ -4162,6 +4162,11 @@
         <target state="final">File name is already used.</target>
         <note>In document edit page when you rename your file but filename already exists in folder.</note>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="filename.extensionCannotChange" approved="yes">
+        <source>filename.extensionCannotChange</source>
+        <target state="final">File extension cannot be changed, keep “.%extension%”.</target>
+        <note>In document edit page when you rename your file with another file extension.</note>
+      </trans-unit>
       <trans-unit xml:space="preserve" id="classname" approved="yes">
         <source>classname</source>
         <target state="final">Entity class name</target>

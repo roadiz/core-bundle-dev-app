@@ -8,6 +8,7 @@ use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Form\ColorType;
 use RZ\Roadiz\CoreBundle\Form\Constraint\UniqueFilename;
 use RZ\Roadiz\CoreBundle\Form\DocumentCollectionType;
+use RZ\Roadiz\Utils\StringHandler;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
@@ -18,11 +19,13 @@ use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\Constraints\Callback;
 use Symfony\Component\Validator\Constraints\File;
 use Symfony\Component\Validator\Constraints\LessThanOrEqual;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Component\Validator\Constraints\Regex;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 class DocumentEditType extends AbstractType
 {
@@ -43,6 +46,7 @@ class DocumentEditType extends AbstractType
         ]);
 
         if ($document->isLocal()) {
+            $extension = strtolower(pathinfo($document->getFilename(), PATHINFO_EXTENSION));
             $builder->add('filename', TextType::class, [
                 'label' => 'filename',
                 'empty_data' => '',
@@ -57,16 +61,21 @@ class DocumentEditType extends AbstractType
                     new UniqueFilename([
                         'document' => $document,
                     ]),
+                    // Renaming must not change how the stored file is served (compare the name as stored).
+                    new Callback(static function (mixed $value, ExecutionContextInterface $context) use ($extension): void {
+                        if (\is_string($value) && strtolower(pathinfo(StringHandler::cleanForFilename($value), PATHINFO_EXTENSION)) !== $extension) {
+                            $context->buildViolation('filename.extensionCannotChange')
+                                ->setParameter('%extension%', $extension)
+                                ->addViolation();
+                        }
+                    }),
                 ],
             ])
+                // MIME type comes from the uploaded file, it cannot be edited by hand.
                 ->add('mimeType', TextType::class, [
                     'label' => 'document.mimeType',
-                    'empty_data' => '',
-                    'required' => true,
-                    'constraints' => [
-                        new NotNull(),
-                        new NotBlank(),
-                    ],
+                    'required' => false,
+                    'disabled' => true,
                 ])
                 ->add('private', CheckboxType::class, [
                     'label' => 'private',
