@@ -119,10 +119,7 @@ final readonly class NodesSourcesPathResolver implements PathResolverInterface
 
     private function getHome(TranslationInterface $translation): NodesSources
     {
-        $nodeSource = $this->nodesSourcesRepository->findOneBy([
-            'node.home' => true,
-            'translation' => $translation,
-        ]);
+        $nodeSource = $this->nodesSourcesRepository->findOneHomeByTranslation($translation);
 
         if (null === $nodeSource) {
             throw new ResourceNotFoundException();

@@ -10,20 +10,26 @@ use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
+use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Doctrine\Event\QueryBuilder\QueryBuilderNodesSourcesApplyEvent;
 use RZ\Roadiz\CoreBundle\Doctrine\Event\QueryBuilder\QueryBuilderNodesSourcesBuildEvent;
 use RZ\Roadiz\CoreBundle\Doctrine\Event\QueryNodesSourcesEvent;
 use RZ\Roadiz\CoreBundle\Doctrine\ORM\SimpleQueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\NodeType;
+use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Exception\SolrServerNotAvailableException;
+use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
+use RZ\Roadiz\CoreBundle\Realm\RealmResolverInterface;
 use RZ\Roadiz\CoreBundle\SearchEngine\NodeSourceSearchHandlerInterface;
 use RZ\Roadiz\CoreBundle\SearchEngine\SolrSearchResultItem;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * EntityRepository that implements search engine query with Solr.
@@ -37,6 +43,14 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 class NodesSourcesRepository extends StatusAwareRepository
 {
     private ?NodeSourceSearchHandlerInterface $nodeSourceSearchHandler;
+    /**
+     * Setter-injected (not constructor-injected) so this reaches the generated
+     * per-node-type NS*Repository subclasses, whose hand-generated constructors
+     * forward a fixed argument list to parent::__construct() and would silently
+     * drop any new constructor parameter added here.
+     */
+    private ?RealmResolverInterface $realmResolver = null;
+    private ?NodeTypes $nodeTypes = null;
 
     /**
      * @param class-string<NodesSources> $entityClass
@@ -51,6 +65,21 @@ class NodesSourcesRepository extends StatusAwareRepository
     ) {
         parent::__construct($registry, $entityClass, $previewResolver, $dispatcher, $security);
         $this->nodeSourceSearchHandler = $nodeSourceSearchHandler;
+    }
+
+    #[Required]
+    public function setRealmResolver(RealmResolverInterface $realmResolver): void
+    {
+        $this->realmResolver = $realmResolver;
+    }
+
+    /**
+     * Setter-injected for the same reason as setRealmResolver().
+     */
+    #[Required]
+    public function setNodeTypes(NodeTypes $nodeTypes): void
+    {
+        $this->nodeTypes = $nodeTypes;
     }
 
     /**
@@ -203,6 +232,31 @@ class NodesSourcesRepository extends StatusAwareRepository
         return $query->getOneOrNullResult();
     }
 
+    /**
+     * Finds the home page source for path resolution: DENY realms are checked by
+     * the caller (401), see filterByDeniedRealms().
+     *
+     * @return T|null
+     */
+    public function findOneHomeByTranslation(TranslationInterface $translation): ?NodesSources
+    {
+        $qb = $this->createQueryBuilder(self::NODESSOURCES_ALIAS);
+        $qb->select([self::NODESSOURCES_ALIAS, static::NODE_ALIAS, 'ua'])
+            ->innerJoin(self::NODESSOURCES_ALIAS.'.node', self::NODE_ALIAS)
+            ->leftJoin(self::NODESSOURCES_ALIAS.'.urlAliases', 'ua')
+            ->andWhere($qb->expr()->eq(self::NODE_ALIAS.'.home', ':home'))
+            ->andWhere($qb->expr()->eq(self::NODESSOURCES_ALIAS.'.translation', ':translation'))
+            ->setParameter('home', true)
+            ->setParameter('translation', $translation)
+            ->setMaxResults(1);
+
+        $this->alterQueryBuilderWithAuthorizationChecker($qb);
+        $query = $qb->getQuery();
+        $query->setCacheable(true);
+
+        return $query->getOneOrNullResult();
+    }
+
     public function alterQueryBuilderWithAuthorizationChecker(
         QueryBuilder $qb,
         string $prefix = EntityRepository::NODESSOURCES_ALIAS,
@@ -247,6 +301,92 @@ class NodesSourcesRepository extends StatusAwareRepository
     }
 
     /**
+     * Excludes NodesSources gated by a DENY-behaviour Realm the current user isn't
+     * granted, and blocks (non-reachable node-types) of nodes gated by a HIDE_BLOCKS one,
+     * mirroring NodesSourcesRealmExtension so findBy/findOneBy/searchBy/countBy and
+     * references offer the same protection as the API Platform endpoints.
+     *
+     * Skipped for back-end users and AllStatusesNodesSourcesRepository: see the notes below.
+     *
+     * Deliberately NOT called from findOneByIdentifierAndTranslation() nor
+     * findOneHomeByTranslation(): they back NodesSourcesPathResolver. Its API caller
+     * (web_response_by_path) performs an equivalent, more specific DENY-realm check via
+     * RealmsAwareWebResponseOutputDataTransformerTrait::injectRealms() and returns 401;
+     * filtering here too would make the row invisible earlier and surface as a 404 instead.
+     * Its Twig front-end caller (NodeUrlMatcher) checks no realm: project controllers must.
+     */
+    private function filterByDeniedRealms(QueryBuilder $qb): void
+    {
+        if (null === $this->realmResolver) {
+            return;
+        }
+
+        /*
+         * Realms gate public delivery, not backoffice edition. A back-end user
+         * already goes through NodeVoter for every node they open, whereas a
+         * plain-password Realm can never be granted from Rozier — no challenge is
+         * ever submitted there — so filtering here makes every gated node
+         * uneditable, surfacing as a 404 instead of a 403.
+         */
+        if ($this->security->isGranted('ROLE_BACKEND_USER')) {
+            return;
+        }
+
+        /*
+         * AllStatusesNodesSourcesRepository serves system reads (translation, duplication,
+         * workers without a token, where every realm is denied): filtering there would make
+         * existing sources look missing. Checked on the class, not on the mutable
+         * setDisplayingAllNodesStatuses() flag of this shared service, which a back-office
+         * request may leave set for the next public request of a long-running worker.
+         */
+        if ($this instanceof AllStatusesNodesSourcesRepository) {
+            return;
+        }
+
+        $deniedRealms = $this->realmResolver->getDeniedRealms();
+        $deniedRealmIds = $this->getRealmIds($deniedRealms, RealmInterface::BEHAVIOUR_DENY);
+        if ([] !== $deniedRealmIds) {
+            $qb->andWhere($qb->expr()->notIn(
+                static::NODE_ALIAS.'.id',
+                sprintf('SELECT IDENTITY(rn.node) FROM %s rn WHERE rn.realm IN (:deniedRealmIds)', RealmNode::class)
+            ))->setParameter('deniedRealmIds', $deniedRealmIds);
+        }
+
+        $hidingBlocksRealmIds = $this->getRealmIds($deniedRealms, RealmInterface::BEHAVIOUR_HIDE_BLOCKS);
+        if ([] === $hidingBlocksRealmIds || null === $this->nodeTypes) {
+            return;
+        }
+        $blockNodeTypeNames = array_map(
+            fn (NodeType $nodeType) => $nodeType->getName(),
+            $this->nodeTypes->allReachable(false)
+        );
+        if ([] === $blockNodeTypeNames) {
+            return;
+        }
+
+        $qb->andWhere($qb->expr()->notIn(
+            static::NODE_ALIAS.'.id',
+            sprintf(
+                'SELECT IDENTITY(hbrn.node) FROM %s hbrn INNER JOIN hbrn.node hbn WHERE hbrn.realm IN (:hidingBlocksRealmIds) AND hbn.nodeTypeName IN (:blockNodeTypeNames)',
+                RealmNode::class
+            )
+        ))
+            ->setParameter('hidingBlocksRealmIds', $hidingBlocksRealmIds)
+            ->setParameter('blockNodeTypeNames', $blockNodeTypeNames);
+    }
+
+    /**
+     * @param RealmInterface[] $realms
+     */
+    private function getRealmIds(array $realms, string $behaviour): array
+    {
+        return array_values(array_map(
+            fn (RealmInterface $realm) => $realm->getId(),
+            array_filter($realms, fn (RealmInterface $realm) => $behaviour === $realm->getBehaviour())
+        ));
+    }
+
+    /**
      * Create a secure query with node.published = true if user is
      * not a Backend user.
      */
@@ -259,6 +399,7 @@ class NodesSourcesRepository extends StatusAwareRepository
         $qb = $this->createQueryBuilder(static::NODESSOURCES_ALIAS);
         $this->joinNodeOnce($qb);
         $this->alterQueryBuilderWithAuthorizationChecker($qb);
+        $this->filterByDeniedRealms($qb);
         $qb->addSelect(static::NODE_ALIAS);
 
         /*
@@ -300,7 +441,9 @@ class NodesSourcesRepository extends StatusAwareRepository
     protected function getCountContextualQuery(array &$criteria)
     {
         $qb = $this->createQueryBuilder(static::NODESSOURCES_ALIAS);
+        $this->joinNodeOnce($qb);
         $this->alterQueryBuilderWithAuthorizationChecker($qb);
+        $this->filterByDeniedRealms($qb);
         /*
          * Filtering by tag
          */
@@ -527,7 +670,9 @@ class NodesSourcesRepository extends StatusAwareRepository
         string $alias = EntityRepository::DEFAULT_ALIAS,
     ): QueryBuilder {
         $qb = parent::createSearchBy($pattern, $qb, $criteria, $alias);
+        $this->joinNodeOnce($qb, $alias);
         $this->alterQueryBuilderWithAuthorizationChecker($qb, $alias);
+        $this->filterByDeniedRealms($qb);
 
         return $qb;
     }
@@ -561,6 +706,7 @@ class NodesSourcesRepository extends StatusAwareRepository
             ->setCacheable(true);
 
         $this->alterQueryBuilderWithAuthorizationChecker($qb);
+        $this->filterByDeniedRealms($qb);
 
         if (count($nodeSourceClasses) > 0) {
             $qb->andWhere($qb->expr()->orX(
@@ -595,6 +741,7 @@ class NodesSourcesRepository extends StatusAwareRepository
             ->setCacheable(true);
 
         $this->alterQueryBuilderWithAuthorizationChecker($qb);
+        $this->filterByDeniedRealms($qb);
         if (!$this->previewResolver->isPreview() && !$this->isDisplayingAllNodesStatuses()) {
             $qb->andWhere($qb->expr()->eq(static::TRANSLATION_ALIAS.'.available', ':available'))
                 ->setParameter('available', true);
