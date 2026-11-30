@@ -61,10 +61,13 @@ final readonly class NodeMover
             throw new BadRequestHttpException('Locked node cannot be moved.');
         }
 
+        // Remember visited ancestors: a cycle already stored in database must not loop forever.
+        $visited = [];
         for ($ancestor = $parentNode; null !== $ancestor; $ancestor = $ancestor->getParent()) {
-            if ($ancestor === $node) {
+            if ($ancestor === $node || isset($visited[spl_object_id($ancestor)])) {
                 throw new UnprocessableEntityHttpException('A node cannot be moved under itself or one of its descendants.');
             }
+            $visited[spl_object_id($ancestor)] = true;
         }
 
         if ($node->getParent() !== $parentNode) {

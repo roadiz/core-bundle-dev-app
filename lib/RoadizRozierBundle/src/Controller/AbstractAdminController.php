@@ -11,13 +11,13 @@ use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\ListManager\SessionListFilters;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\RozierBundle\Security\LocalPath;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Exception\InvalidConfigurationException;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Component\String\UnicodeString;
 use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -359,13 +359,10 @@ abstract class AbstractAdminController extends AbstractController
         $referrer = $request->query->get('referer');
 
         /*
-         * Force redirect to avoid resending form when refreshing page
+         * Force redirect to avoid resending form when refreshing page.
+         * Only local paths: "//host" and "/\host" are external URLs for browsers.
          */
-        if (
-            \is_string($referrer)
-            && '' !== $referrer
-            && (new UnicodeString($referrer))->trim()->startsWith('/')
-        ) {
+        if (LocalPath::isLocal($referrer)) {
             return $this->redirect($referrer);
         }
 

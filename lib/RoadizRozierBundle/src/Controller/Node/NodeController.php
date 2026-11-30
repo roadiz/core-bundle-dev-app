@@ -37,6 +37,7 @@ use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Breadcrumbs\BreadcrumbsItemFactoryInterface;
 use RZ\Roadiz\RozierBundle\Controller\Ajax\AbstractAjaxController;
 use RZ\Roadiz\RozierBundle\Controller\NodeControllerTrait;
+use RZ\Roadiz\RozierBundle\Security\LocalPath;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\AbstractType;
@@ -54,7 +55,6 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Component\String\UnicodeString;
 use Symfony\Component\Workflow\Registry;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -338,6 +338,7 @@ final class NodeController extends AbstractController
             'nodeId' => '[0-9]+',
             'typeName' => '[a-zA-Z]+',
         ],
+        methods: ['POST'],
     )]
     public function removeStackTypeAction(
         Request $request,
@@ -349,6 +350,9 @@ final class NodeController extends AbstractController
         string $typeName,
     ): Response {
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_SETTING, $node);
+        if (!$this->isCsrfTokenValid('remove_stack_type', $request->request->getString('_token'))) {
+            throw new BadRequestHttpException('Bad CSRF token');
+        }
 
         $type = $this->nodeTypesBag->get($typeName);
         if (null === $type) {
@@ -396,7 +400,7 @@ final class NodeController extends AbstractController
         $form = $this->createForm($this->addNodeFormTypeClass, $node, [
             'nodeName' => '',
         ]);
-        $this->removeStatusFieldsUnlessGranted($form);
+        $this->removeStatusFieldsUnlessGranted($form, $node->getParent());
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
@@ -474,7 +478,7 @@ final class NodeController extends AbstractController
         $form = $this->createForm($this->addNodeFormTypeClass, $node, [
             'nodeName' => '',
         ]);
-        $this->removeStatusFieldsUnlessGranted($form);
+        $this->removeStatusFieldsUnlessGranted($form, $node->getParent());
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
@@ -511,16 +515,20 @@ final class NodeController extends AbstractController
     }
 
     /*
-     * Status, lock and shadow flags are only set at creation by users allowed to edit node statuses.
-     * The new node is always created inside the user chroot (parent is checked or forced above),
-     * so the status role alone grants the same right as EDIT_STATUS on the created node.
+     * Status, lock, shadow and display flags are only set at creation by users allowed to edit node statuses
+     * under the new node parent. The new node is not persisted yet: vote on its parent instead.
+     * The user chroot itself is excluded from EDIT_STATUS while its children are not,
+     * so creating at root or directly under the chroot only requires the status role.
      */
-    private function removeStatusFieldsUnlessGranted(FormInterface $form): void
+    private function removeStatusFieldsUnlessGranted(FormInterface $form, ?Node $parent): void
     {
-        if ($this->isGranted('ROLE_ACCESS_NODES_STATUS')) {
+        $granted = null === $parent || $parent->getId() === $this->nodeChrootResolver->getChroot($this->getUser())?->getId()
+            ? $this->isGranted('ROLE_ACCESS_NODES_STATUS')
+            : $this->isGranted(NodeVoter::EDIT_STATUS, $parent);
+        if ($granted) {
             return;
         }
-        foreach (['status', 'locked', 'shadow'] as $name) {
+        foreach (['status', 'locked', 'shadow', 'visible', 'hideChildren'] as $name) {
             if ($form->has($name)) {
                 $form->remove($name);
             }
@@ -581,10 +589,8 @@ final class NodeController extends AbstractController
             $this->logTrail->publishConfirmMessage($request, $msg, $node->getNodeSources()->first() ?: $node);
 
             $referrer = $request->query->get('referer');
-            if (
-                \is_string($referrer)
-                && (new UnicodeString($referrer))->trim()->startsWith('/')
-            ) {
+            // Only local paths: "//host" and "/\host" are external URLs for browsers.
+            if (LocalPath::isLocal($referrer)) {
                 return $this->redirect($referrer);
             }
             if (null !== $parent) {

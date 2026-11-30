@@ -44,7 +44,7 @@
                                    href="{{ path('foldersDownloadPage', { folderId: folder.id }) }}"
                                    title="{% trans %}download.folder.content{% endtrans %}"
                                    data-uk-tooltip="{animation:true}"><i class="uk-icon-rz-download"></i></a>
-                                {% if not folder.Locked %}
+                                {% if not folder.Locked and is_granted('ROLE_ACCESS_DOCUMENTS_DELETE') %}
                                     <a class="uk-button uk-button-content uk-button-small uk-button-danger"
                                        href="{{ path('foldersDeletePage', { folderId: folder.id }) }}"
                                        title="{% trans %}delete{% endtrans %}"

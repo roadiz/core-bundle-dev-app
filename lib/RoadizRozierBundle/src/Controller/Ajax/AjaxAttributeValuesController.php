@@ -11,6 +11,7 @@ use RZ\Roadiz\RozierBundle\Model\PositionDto;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -53,6 +54,15 @@ final class AjaxAttributeValuesController extends AbstractAjaxController
         }
 
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_ATTRIBUTE, $attributeValue->getAttributable());
+
+        // The reference value must belong to the same node.
+        $referenceId = $positionDto->nextId ?? $positionDto->prevId;
+        if (null !== $referenceId && !$positionDto->firstPosition && !$positionDto->lastPosition) {
+            $reference = $this->attributeValueRepository->find($referenceId);
+            if (null === $reference || $reference->getAttributable() !== $attributeValue->getAttributable()) {
+                throw new BadRequestHttpException('Reference attribute value does not belong to the same node.');
+            }
+        }
 
         $this->updatePosition($positionDto, $attributeValue, $this->attributeValueRepository);
 
