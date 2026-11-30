@@ -2,6 +2,18 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.3.55](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.54...v2.3.55) - 2026-11-30
+
+### Bug Fixes
+
+- **(documents)** add private derivatives command - ([2492d95](https://github.com/roadiz/core-bundle-dev-app/commit/2492d95e9cc7342c5207f699cff94e585dc179a9))
+- **(realm)** keep realms still given by a root - ([368f5c9](https://github.com/roadiz/core-bundle-dev-app/commit/368f5c9ec62e8864e6d9ae037fdfb61b80c8978f))
+- **(realm)** enforce DENY realms on Twig front - ([510eca9](https://github.com/roadiz/core-bundle-dev-app/commit/510eca9989aa2ef5fce4fdf65c58c524d28a9978))
+- **(users)** notify old address on email change - ([625f298](https://github.com/roadiz/core-bundle-dev-app/commit/625f2987e49572430169c766bbfd3467465e0649))
+- harden realms and custom form attachments - ([5de61c7](https://github.com/roadiz/core-bundle-dev-app/commit/5de61c7fba6612b0d4ee2d9d095623348276fb51))
+- harden exports, cache headers and login - ([c6fd0e8](https://github.com/roadiz/core-bundle-dev-app/commit/c6fd0e8382793a837f0a47c727f2d7464ae8616d))
+- harden minor back-office access rules - ([c1d7d16](https://github.com/roadiz/core-bundle-dev-app/commit/c1d7d1600d47995e6fb4b71544c45d739178f4fb))
+
 ## [2.3.54](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.53...v2.3.54) - 2026-11-30
 
 ### Bug Fixes
