@@ -11,7 +11,8 @@
 
 ## Custom form attachments require the custom forms role
 
-- Documents attached to custom form answers, and every document derived from them (thumbnails, raw originals), now also require `ROLE_ACCESS_CUSTOMFORMS` in the back-office (download, preview, edit, adjust, bulk and folder downloads). No derived document is created for them anymore, and an uploaded file is never merged with an existing private document. A private document that the previous deduplication linked to an answer by mistake becomes inaccessible without this role. Existing data (previously generated public thumbnails, wrongly linked documents) will be addressed in a later release.
+- Documents attached to custom form answers, and every document derived from them (thumbnails, raw originals), now also require `ROLE_ACCESS_CUSTOMFORMS` in the back-office (download, preview, edit, adjust, bulk and folder downloads). No derived document is created for them anymore, and an uploaded file is never merged with an existing private document. A private document that the previous deduplication linked to an answer by mistake becomes inaccessible without this role. Existing data is handled by the `documents:privatize:derivatives` command below.
+- **Run `bin/console documents:privatize:derivatives` once after upgrading** (`--dry-run` only lists the changes). It makes private, and moves to the private storage, every public thumbnail or raw copy of a private document that no node-source, tag, attribute or setting uses. It only lists, for a manual review, the derivatives also used elsewhere and the public documents linked to custom form answers. Documents referenced only by a project entity are not detected as used: review the `--dry-run` output first. The processed assets cache is purged when a document was made private. Running it again changes nothing.
 
 ## Back-office node tree and node explorer follow the user chroot
 
