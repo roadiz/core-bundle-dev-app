@@ -2,6 +2,24 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.5.62](https://github.com/roadiz/core-bundle-dev-app/compare/v2.5.61...v2.5.62) - 2026-11-30
+
+### Bug Fixes
+
+- **(documents)** keep shared custom form documents - ([7290a2d](https://github.com/roadiz/core-bundle-dev-app/commit/7290a2d643d1171e13f51140f2cae40adb025935))
+- **(documents)** add private derivatives command - ([35ab742](https://github.com/roadiz/core-bundle-dev-app/commit/35ab7427c9636b9553b22c1f6907f48c3e72168d))
+- **(realm)** keep realms still given by a root - ([4c875a6](https://github.com/roadiz/core-bundle-dev-app/commit/4c875a62f55d2fa73a71e940591e5044c37d1ce0))
+- **(realm)** enforce DENY realms on Twig front - ([c7e66d4](https://github.com/roadiz/core-bundle-dev-app/commit/c7e66d4425ef561602ee469e87be2fd2bf0884c8))
+- **(users)** notify old address on email change - ([c5101be](https://github.com/roadiz/core-bundle-dev-app/commit/c5101be430667de811a5b64491f5e20701fdab4a))
+- **(users)** restrict chrooted email edition - ([93feef5](https://github.com/roadiz/core-bundle-dev-app/commit/93feef5e4087cadaf9f19d890caca5615baba700))
+- harden exports, cache headers and login - ([5f04bf7](https://github.com/roadiz/core-bundle-dev-app/commit/5f04bf7d990219400b692db6d04e628b1b4a6dac))
+- harden realms, attachments, served files - ([6e6bcf7](https://github.com/roadiz/core-bundle-dev-app/commit/6e6bcf7321dcb44e24b7c80757697ce8a60e5240))
+- harden minor back-office access rules - ([681cc85](https://github.com/roadiz/core-bundle-dev-app/commit/681cc85eb434be50c4f129de70089820997c0eca))
+
+### Testing
+
+- skip media thumbnails without tools (2.5) ([#624](https://github.com/roadiz/core-bundle-dev-app/issues/624)) - ([85081c0](https://github.com/roadiz/core-bundle-dev-app/commit/85081c0d9dd443fd1b8261c206ce91c0fd813a21))
+
 ## [2.5.61](https://github.com/roadiz/core-bundle-dev-app/compare/v2.5.60...v2.5.61) - 2026-11-30
 
 ### Bug Fixes
