@@ -427,7 +427,7 @@ abstract class AbstractAdminController extends AbstractController
             /** @var TEvent|null $singleEvent */
             foreach ($event as $singleEvent) {
                 $returningEvent = $this->dispatchSingleOrMultipleEvent($singleEvent);
-                if ($returningEvent instanceof Event) {
+                if (\is_object($returningEvent) && !\is_iterable($returningEvent)) {
                     $events[] = $returningEvent;
                 }
             }

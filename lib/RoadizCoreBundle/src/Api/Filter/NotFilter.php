@@ -7,6 +7,7 @@ namespace RZ\Roadiz\CoreBundle\Api\Filter;
 use ApiPlatform\Doctrine\Orm\Filter\AbstractFilter;
 use ApiPlatform\Doctrine\Orm\Util\QueryNameGeneratorInterface;
 use ApiPlatform\Metadata\Operation;
+use ApiPlatform\OpenApi\Model\Parameter;
 use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\String\Slugger\AsciiSlugger;
@@ -83,23 +84,29 @@ final class NotFilter extends AbstractFilter
         return array_reduce(
             array_keys($properties),
             function ($carry, $property) {
-                $carry[sprintf('%s[%s]', self::PARAMETER, $property)] = [
+                $name = sprintf('%s[%s]', self::PARAMETER, $property);
+                $carry[$name] = [
                     'property' => $property,
                     'type' => 'string',
                     'required' => false,
                     'description' => 'Filter items that are not equal.',
-                    'openapi' => [
-                        'description' => 'Filter items that are not equal.',
-                    ],
+                    'openapi' => new Parameter(
+                        name: $name,
+                        in: 'query',
+                        description: 'Filter items that are not equal.'
+                    ),
                 ];
-                $carry[sprintf('%s[%s][]', self::PARAMETER, $property)] = [
+                $name = sprintf('%s[%s][]', self::PARAMETER, $property);
+                $carry[$name] = [
                     'property' => $property,
                     'type' => 'string',
                     'required' => false,
                     'description' => 'Filter items that are not equal.',
-                    'openapi' => [
-                        'description' => 'Filter items that are not equal.',
-                    ],
+                    'openapi' => new Parameter(
+                        name: $name,
+                        in: 'query',
+                        description: 'Filter items that are not equal.'
+                    ),
                 ];
 
                 return $carry;
