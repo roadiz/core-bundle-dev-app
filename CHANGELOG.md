@@ -2,6 +2,21 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.7.58](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.57...v2.7.58) - 2026-11-30
+
+### Bug Fixes
+
+- **(documents)** gate and log privacy changes - ([facb69b](https://github.com/roadiz/core-bundle-dev-app/commit/facb69becf8231c2b95d8f7c666ce7cb77ef1211))
+- **(documents)** sandbox active types on download - ([f17b1be](https://github.com/roadiz/core-bundle-dev-app/commit/f17b1beef3530da879941c220277e6db903f5913))
+- **(documents)** restrict custom form attachments - ([868149d](https://github.com/roadiz/core-bundle-dev-app/commit/868149d9ec46295d0a3b9907839147cf2a7a8221))
+- **(node)** keep realms, check parent on duplicate - ([ebdebb6](https://github.com/roadiz/core-bundle-dev-app/commit/ebdebb6a9290c2ec37e472cf02c4b150a215b3b5))
+- **(nodes)** enforce node status and move rules - ([275c84f](https://github.com/roadiz/core-bundle-dev-app/commit/275c84f6518630538640c6788469846d7178e1d5))
+- **(realm)** skip realm filters on system reads - ([a0edf84](https://github.com/roadiz/core-bundle-dev-app/commit/a0edf8473970d862e6d569412267bb5975522231))
+- **(realm)** resolve realm-gated home page as 401 - ([619a84a](https://github.com/roadiz/core-bundle-dev-app/commit/619a84a1bc82ce1e463b6dedd616a6758e403298))
+- **(realm)** hide denied blocks in references - ([5344460](https://github.com/roadiz/core-bundle-dev-app/commit/5344460fffd8f9d0080a8cf1fb5454de8745976d))
+- **(rozier)** scope node tree and explorer to chroot - ([7ea90d0](https://github.com/roadiz/core-bundle-dev-app/commit/7ea90d0d109579e4b0b7e973c53f06549074a14a))
+- **(users)** lock new users into creator's chroot - ([ec00116](https://github.com/roadiz/core-bundle-dev-app/commit/ec00116ed1393014ee50c1cd2657e43a60546347))
+
 ## [2.7.57](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.56...v2.7.57) - 2026-11-29
 
 ### Bug Fixes
