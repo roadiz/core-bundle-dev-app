@@ -12,6 +12,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 use RZ\Roadiz\CoreBundle\Realm\RealmResolverInterface;
+use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodesSourcesRepository;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -30,7 +31,7 @@ final class NodesSourcesRepositoryRealmTest extends KernelTestCase
         self::bootKernel();
     }
 
-    private function createRepository(bool $isBackendUser, array $deniedRealms): NodesSourcesRepository
+    private function createRepository(bool $isBackendUser, array $deniedRealms, bool $allStatuses = false): NodesSourcesRepository
     {
         $security = $this->createMock(Security::class);
         $security->method('isGranted')->willReturnCallback(
@@ -47,7 +48,9 @@ final class NodesSourcesRepositoryRealmTest extends KernelTestCase
         /** @var EventDispatcherInterface $dispatcher */
         $dispatcher = static::getContainer()->get(EventDispatcherInterface::class);
 
-        $repository = new NodesSourcesRepository($registry, $previewResolver, $dispatcher, $security);
+        $repository = $allStatuses
+            ? new AllStatusesNodesSourcesRepository($registry, $previewResolver, $dispatcher, $security)
+            : new NodesSourcesRepository($registry, $previewResolver, $dispatcher, $security);
         $repository->setRealmResolver($realmResolver);
         /** @var NodeTypes $nodeTypes */
         $nodeTypes = static::getContainer()->get(NodeTypes::class);
@@ -117,9 +120,42 @@ final class NodesSourcesRepositoryRealmTest extends KernelTestCase
     {
         $repository = $this->createRepository(isBackendUser: false, deniedRealms: [
             $this->createDenyRealm(2, RealmInterface::BEHAVIOUR_HIDE_BLOCKS),
+        ], allStatuses: true);
+
+        self::assertNull($this->filterByDeniedRealms($repository)->getParameter('hidingBlocksRealmIds'));
+    }
+
+    /*
+     * All-statuses repositories serve system reads (universal fields duplication,
+     * translation checks, workers without a token, where every realm is denied):
+     * gated sources must not look missing there.
+     */
+    public function testDenyRealmIsIgnoredByAllStatusesRepositories(): void
+    {
+        $repository = $this->createRepository(isBackendUser: false, deniedRealms: [
+            $this->createDenyRealm(1),
+        ], allStatuses: true);
+
+        $queryBuilder = $this->filterByDeniedRealms($repository);
+        self::assertStringNotContainsString('NOT IN', $queryBuilder->getDQL());
+        self::assertNull($queryBuilder->getParameter('deniedRealmIds'));
+    }
+
+    /*
+     * The shared NodesSourcesRepository service keeps its setDisplayingAllNodesStatuses()
+     * flag across requests in a long-running worker (a back-office page sets it): realm
+     * filters must not depend on it.
+     */
+    public function testAllStatusesFlagDoesNotBypassRealmFilters(): void
+    {
+        $repository = $this->createRepository(isBackendUser: false, deniedRealms: [
+            $this->createDenyRealm(1),
+            $this->createDenyRealm(2, RealmInterface::BEHAVIOUR_HIDE_BLOCKS),
         ]);
         $repository->setDisplayingAllNodesStatuses(true);
 
-        self::assertNull($this->filterByDeniedRealms($repository)->getParameter('hidingBlocksRealmIds'));
+        $queryBuilder = $this->filterByDeniedRealms($repository);
+        self::assertSame([1], $queryBuilder->getParameter('deniedRealmIds')?->getValue());
+        self::assertSame([2], $queryBuilder->getParameter('hidingBlocksRealmIds')?->getValue());
     }
 }

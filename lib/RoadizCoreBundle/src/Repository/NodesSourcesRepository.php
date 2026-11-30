@@ -307,7 +307,7 @@ class NodesSourcesRepository extends StatusAwareRepository
      * mirroring NodesSourcesRealmExtension so findBy/findOneBy/searchBy/countBy and
      * references offer the same protection as the API Platform endpoints.
      *
-     * Skipped for back-end users: see the note on ROLE_BACKEND_USER below.
+     * Skipped for back-end users and AllStatusesNodesSourcesRepository: see the notes below.
      *
      * Deliberately NOT called from findOneByIdentifierAndTranslation() nor
      * findOneHomeByTranslation(): they back NodesSourcesPathResolver. Its API caller
@@ -333,6 +333,17 @@ class NodesSourcesRepository extends StatusAwareRepository
             return;
         }
 
+        /*
+         * AllStatusesNodesSourcesRepository serves system reads (translation, duplication,
+         * workers without a token, where every realm is denied): filtering there would make
+         * existing sources look missing. Checked on the class, not on the mutable
+         * setDisplayingAllNodesStatuses() flag of this shared service, which a back-office
+         * request may leave set for the next public request of a long-running worker.
+         */
+        if ($this instanceof AllStatusesNodesSourcesRepository) {
+            return;
+        }
+
         $deniedRealms = $this->realmResolver->getDeniedRealms();
         $deniedRealmIds = $this->getRealmIds($deniedRealms, RealmInterface::BEHAVIOUR_DENY);
         if ([] !== $deniedRealmIds) {
@@ -342,12 +353,8 @@ class NodesSourcesRepository extends StatusAwareRepository
             ))->setParameter('deniedRealmIds', $deniedRealmIds);
         }
 
-        /*
-         * All-statuses repositories serve system reads (translation, duplication, workers
-         * without a user): hiding blocks there would make existing sources look missing.
-         */
         $hidingBlocksRealmIds = $this->getRealmIds($deniedRealms, RealmInterface::BEHAVIOUR_HIDE_BLOCKS);
-        if ([] === $hidingBlocksRealmIds || null === $this->nodeTypes || $this->isDisplayingAllNodesStatuses()) {
+        if ([] === $hidingBlocksRealmIds || null === $this->nodeTypes) {
             return;
         }
         $blockNodeTypeNames = array_map(
