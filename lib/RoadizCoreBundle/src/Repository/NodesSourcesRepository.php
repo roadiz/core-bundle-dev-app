@@ -232,6 +232,31 @@ class NodesSourcesRepository extends StatusAwareRepository
         return $query->getOneOrNullResult();
     }
 
+    /**
+     * Finds the home page source for path resolution: DENY realms are checked by
+     * the caller (401), see filterByDeniedRealms().
+     *
+     * @return T|null
+     */
+    public function findOneHomeByTranslation(TranslationInterface $translation): ?NodesSources
+    {
+        $qb = $this->createQueryBuilder(self::NODESSOURCES_ALIAS);
+        $qb->select([self::NODESSOURCES_ALIAS, static::NODE_ALIAS, 'ua'])
+            ->innerJoin(self::NODESSOURCES_ALIAS.'.node', self::NODE_ALIAS)
+            ->leftJoin(self::NODESSOURCES_ALIAS.'.urlAliases', 'ua')
+            ->andWhere($qb->expr()->eq(self::NODE_ALIAS.'.home', ':home'))
+            ->andWhere($qb->expr()->eq(self::NODESSOURCES_ALIAS.'.translation', ':translation'))
+            ->setParameter('home', true)
+            ->setParameter('translation', $translation)
+            ->setMaxResults(1);
+
+        $this->alterQueryBuilderWithAuthorizationChecker($qb);
+        $query = $qb->getQuery();
+        $query->setCacheable(true);
+
+        return $query->getOneOrNullResult();
+    }
+
     #[\Override]
     public function alterQueryBuilderWithAuthorizationChecker(
         QueryBuilder $qb,
@@ -284,11 +309,12 @@ class NodesSourcesRepository extends StatusAwareRepository
      *
      * Skipped for back-end users: see the note on ROLE_BACKEND_USER below.
      *
-     * Deliberately NOT called from findOneByIdentifierAndTranslation(): that method
-     * only backs NodesSourcesPathResolver, whose caller (web_response_by_path) already
-     * performs an equivalent, more specific DENY-realm check via
-     * RealmsAwareWebResponseOutputDataTransformerTrait::injectRealms() and returns 401.
-     * Filtering here too would make the row invisible earlier and surface as a 404 instead.
+     * Deliberately NOT called from findOneByIdentifierAndTranslation() nor
+     * findOneHomeByTranslation(): they back NodesSourcesPathResolver. Its API caller
+     * (web_response_by_path) performs an equivalent, more specific DENY-realm check via
+     * RealmsAwareWebResponseOutputDataTransformerTrait::injectRealms() and returns 401;
+     * filtering here too would make the row invisible earlier and surface as a 404 instead.
+     * Its Twig front-end caller (NodeUrlMatcher) checks no realm: project controllers must.
      */
     private function filterByDeniedRealms(QueryBuilder $qb): void
     {
