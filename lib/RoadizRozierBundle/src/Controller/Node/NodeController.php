@@ -284,6 +284,10 @@ final class NodeController extends AbstractController
         $form = $this->createForm($this->nodeFormTypeClass, $node, [
             'nodeName' => $node->getNodeName(),
         ]);
+        // The home page is a site-wide setting, out of reach of chrooted users.
+        if ($form->has('home') && null !== $this->nodeChrootResolver->getChroot($this->getUser())) {
+            $form->remove('home');
+        }
         try {
             if ($this->nodeTypesBag->get($node->getNodeTypeName())?->isReachable() && !$node->isHome()) {
                 $oldPaths = $this->nodeMover->getNodeSourcesUrls($node);

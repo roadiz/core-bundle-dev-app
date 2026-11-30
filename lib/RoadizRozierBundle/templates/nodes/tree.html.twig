@@ -42,7 +42,7 @@
                     type="button"
                     data-children-node-type="{{ nodeType.name }}"
                     data-children-parent-node="{{ node.id }}"
-                    {% if specificNodeTree.tag %}data-filter-tag="{{ specificNodeTree.tag.id }}"{% endif %}
+                    {% if specificNodeTree.tag and is_granted('ROLE_ACCESS_TAGS') %}data-filter-tag="{{ specificNodeTree.tag.id }}"{% endif %}
                     class="uk-button rz-add-child-node"
                 ><i class="uk-icon-rz-plus-simple"></i> {{ nodeType.displayName }}</button>
             {% endfor %}
