@@ -314,7 +314,7 @@ class NodesSourcesRepository extends StatusAwareRepository
      * (web_response_by_path) performs an equivalent, more specific DENY-realm check via
      * RealmsAwareWebResponseOutputDataTransformerTrait::injectRealms() and returns 401;
      * filtering here too would make the row invisible earlier and surface as a 404 instead.
-     * Its Twig front-end caller (NodeUrlMatcher) checks no realm: project controllers must.
+     * Its Twig front-end caller (NodeUrlMatcher) is covered by NodesSourcesRealmSubscriber (401).
      */
     private function filterByDeniedRealms(QueryBuilder $qb): void
     {
