@@ -17,6 +17,10 @@
 
 - Back-office node tree and node explorer are restricted to the user's chroot: a chrooted user can no longer browse the tree outside it, and the node explorer only lists nodes inside the chroot plus **published** nodes outside it (so a shared published page can still be referenced, an unpublished one cannot). Node reference fields refuse newly added unpublished nodes outside the chroot; existing references to them are kept and shown as anonymous items. For chrooted users, the node explorer search uses the database instead of Solr.
 
+## Back-office user form: chrooted managers cannot change other users' email
+
+- In the back-office user form, a chrooted user manager (not superadmin) can no longer change another user's email nor username: both fields are read-only, as the password field is already hidden for other users. Its own email and username stay editable, and unchrooted managers are unaffected. The form now recognizes the edited account as the current user's own by entity id, no longer by comparing the current username with the edited account's username or email.
+
 ## Removed node_types and node_type_fields tables
 
 - Make sure to upgrade to **v2.4.11** first. And perform `bin/console nodetypes:export-files` before upgrading to 2.5.

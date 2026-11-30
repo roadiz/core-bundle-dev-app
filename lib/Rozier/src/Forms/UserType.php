@@ -31,18 +31,25 @@ class UserType extends AbstractType
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        $user = $options['data'] ?? null;
+        $isOwnUser = $user instanceof User && $this->isOwnUser($user);
+        $isOtherExistingUser = $user instanceof User && null !== $user->getId() && !$isOwnUser;
+
         $builder->add('email', EmailType::class, [
             'label' => 'email',
             'empty_data' => '',
+            // The email receives password reset links: same rule as the password.
+            'disabled' => $isOtherExistingUser && !$this->canSetOtherUserCredentials(),
         ])
             ->add('username', TextType::class, [
                 'label' => 'username',
                 'empty_data' => '',
+                // Login identifier, looked up before the email (OpenID identifier claim included).
+                'disabled' => $isOtherExistingUser && !$this->canSetOtherUserCredentials(),
             ])
         ;
 
-        $user = $options['data'] ?? null;
-        if (($user instanceof User && $this->isOwnUser($user)) || $this->canSetOtherUserPassword()) {
+        if ($isOwnUser || $this->canSetOtherUserCredentials()) {
             $builder->add('plainPassword', CreatePasswordType::class, [
                 'invalid_message' => 'password.must.match',
             ]);
@@ -50,9 +57,9 @@ class UserType extends AbstractType
     }
 
     /**
-     * A chrooted user manager does not choose other users' passwords: they are invited to set their own.
+     * A chrooted user manager does not choose other users' passwords nor emails: they are invited to set their own.
      */
-    private function canSetOtherUserPassword(): bool
+    private function canSetOtherUserCredentials(): bool
     {
         return null === $this->security
             || null === $this->chrootResolver
@@ -65,6 +72,9 @@ class UserType extends AbstractType
         $currentUser = $this->security?->getUser();
         if (!$currentUser instanceof UserInterface || null === $user->getId()) {
             return false;
+        }
+        if ($currentUser instanceof User) {
+            return $currentUser->getId() === $user->getId();
         }
         $identifier = $currentUser->getUserIdentifier();
 
