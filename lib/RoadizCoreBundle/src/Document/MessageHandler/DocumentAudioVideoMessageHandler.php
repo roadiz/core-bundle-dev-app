@@ -9,7 +9,6 @@ use League\Flysystem\FilesystemOperator;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
 use RZ\Roadiz\CoreBundle\Document\Message\AbstractDocumentMessage;
-use RZ\Roadiz\CoreBundle\Document\PrivateDocumentFactory;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\Documents\Models\HasThumbnailInterface;
@@ -37,7 +36,6 @@ final class DocumentAudioVideoMessageHandler extends AbstractLockingDocumentMess
         ManagerRegistry $managerRegistry,
         LoggerInterface $messengerLogger,
         FilesystemOperator $documentsStorage,
-        private readonly PrivateDocumentFactory $privateDocumentFactory
     ) {
         parent::__construct($managerRegistry, $messengerLogger, $documentsStorage);
     }
@@ -110,7 +108,8 @@ final class DocumentAudioVideoMessageHandler extends AbstractLockingDocumentMess
 
     protected function extractMediaThumbnail(DocumentInterface $document, string $localMediaPath): void
     {
-        if (!$document->isVideo() || !is_string($this->ffmpegPath)) {
+        // Private thumbnails are never displayed (Document::getThumbnails()).
+        if (!$document->isVideo() || $document->isPrivate() || !is_string($this->ffmpegPath)) {
             return;
         }
 
@@ -126,12 +125,10 @@ final class DocumentAudioVideoMessageHandler extends AbstractLockingDocumentMess
             $process->mustRun();
             $process->wait();
 
-            // A private video gets a private, never shared, thumbnail.
-            $documentFactory = $document->isPrivate() ? $this->privateDocumentFactory : $this->documentFactory;
-            $thumbnailDocument = $documentFactory
+            $thumbnailDocument = $this->documentFactory
                 ->setFolder($document->getFolders()->first() ?: null)
                 ->setFile(new File($thumbnailPath))
-                ->getDocument(false, $document->isPrivate());
+                ->getDocument();
             if ($thumbnailDocument instanceof HasThumbnailInterface && $document instanceof HasThumbnailInterface) {
                 $thumbnailDocument->setOriginal($document);
                 $document->getThumbnails()->add($thumbnailDocument);

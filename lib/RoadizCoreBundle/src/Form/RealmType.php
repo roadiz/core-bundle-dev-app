@@ -7,16 +7,26 @@ namespace RZ\Roadiz\CoreBundle\Form;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormEvent;
+use Symfony\Component\Form\FormEvents;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 class RealmType extends AbstractType
 {
+    public function __construct(private readonly Security $security)
+    {
+    }
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        // Serialization groups widen API normalization context: superadmin only.
+        $canEditSerializationGroup = $this->security->isGranted('ROLE_SUPERADMIN');
+
         $builder->add('name', TextType::class, [
             'label' => 'name',
             'empty_data' => '',
@@ -51,6 +61,7 @@ class RealmType extends AbstractType
             'empty_data' => null,
             'by_reference' => true,
             'required' => false,
+            'disabled' => !$canEditSerializationGroup,
         ])->add('roleEntity', RoleEntityType::class, [
             'label' => 'realm.role',
             'help' => 'realm.role.help',
@@ -61,6 +72,23 @@ class RealmType extends AbstractType
             'help' => 'realm.users.help',
             'required' => false,
         ]);
+
+        if ($canEditSerializationGroup) {
+            return;
+        }
+
+        // Realm::setName() also derives a group from the name: keep the original one.
+        $originalGroup = null;
+        $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use (&$originalGroup): void {
+            $realm = $event->getForm()->getData();
+            $originalGroup = $realm instanceof Realm ? $realm->getSerializationGroup() : null;
+        });
+        $builder->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) use (&$originalGroup): void {
+            $realm = $event->getData();
+            if ($realm instanceof Realm) {
+                $realm->setSerializationGroup($originalGroup);
+            }
+        }, 1);
     }
 
     public function configureOptions(OptionsResolver $resolver): void
