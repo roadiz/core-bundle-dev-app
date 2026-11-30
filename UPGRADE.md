@@ -96,6 +96,11 @@ A batch of quick security fixes landed with sensible built-in defaults — **no 
 - `UniqueNodeGenerator::generateFromDto()` (back-office node creation, `POST /rz-admin/nodes/create`) now requires `ROLE_ACCESS_TAGS` when a tag is given, and refuses the creation otherwise. `UniqueNodeGenerator::generate()` is unchanged and performs no access check (fixtures, project code).
 - In the back-office node settings form, the "home" checkbox is removed for chrooted users (`NodeController::editAction`, whatever the configured `roadiz_rozier.node_form`): only users without chroot can choose the home page.
 - Users referenced by node-source fields (e.g. a `User` many-to-one or many-to-many field) no longer expose `pictureUrl`, `groupNames`, `locale` nor their API IRI (`@id`, or the IRI-only reference) in API responses, whatever the serialization groups declared in your `config/api_resources/*.yml` (`user` group included). Fields from groups you added on purpose (`human`, `user_personal`, `user_public`) are kept. Set `roadiz_core.exposeNodesSourcesUsersData: true` to restore the previous output.
+- Only superadmins can set a realm serialization group in the back-office realm form; the field is read-only for other realm managers, and realms they create no longer get a group derived from their name.
+- Deleting a custom form answer, a custom form field or a whole custom form now also deletes the private documents attached to it, as `custom-form-answer:prune` already did (`CustomFormAttachmentRemoveSubscriber`). Public documents linked to an answer are kept.
+- Private PDF and video documents no longer get a thumbnail (private thumbnails were never displayed). Existing private thumbnails are kept.
+- Audio and video custom form attachments get their duration and dimensions extracted again (still without thumbnail).
+- Recommended web server change: serve public SVG, HTML and XML documents from `/files/` with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, as the example `docker/nginx/conf.d/default.dev.conf` and `docker/frankenphp/Caddyfile` now do. Apply it to your own nginx or Caddy configuration.
 
 ## New custom-form webhook system
 

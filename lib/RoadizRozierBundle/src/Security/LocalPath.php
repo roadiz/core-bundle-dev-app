@@ -15,6 +15,6 @@ final class LocalPath
      */
     public static function isLocal(mixed $path): bool
     {
-        return \is_string($path) && 1 === preg_match('#^/(?![/\\\\])[^\x00-\x1F\x7F]*$#', $path);
+        return \is_string($path) && 1 === preg_match('#^/(?![/\\\\])[^\x00-\x1F\x7F]*$#D', $path);
     }
 }
