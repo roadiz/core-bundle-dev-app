@@ -2,6 +2,22 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.5.61](https://github.com/roadiz/core-bundle-dev-app/compare/v2.5.60...v2.5.61) - 2026-11-30
+
+### Bug Fixes
+
+- **(documents)** restrict custom form attachments - ([911e1b8](https://github.com/roadiz/core-bundle-dev-app/commit/911e1b821297478f7ade546ffe4f7e239fc65a09))
+- **(documents)** sandbox active types on download - ([d7c296e](https://github.com/roadiz/core-bundle-dev-app/commit/d7c296ea2336a5e97536bf0c14f857968e77ed4a))
+- **(node)** keep realms, check parent on duplicate - ([389190a](https://github.com/roadiz/core-bundle-dev-app/commit/389190acdc3eafde79ecab56d27d2db44c420f68))
+- **(nodes)** enforce node status and move rules - ([b44f26f](https://github.com/roadiz/core-bundle-dev-app/commit/b44f26fa039e921cdbc6b85daa52d8eea6660c28))
+- **(realm)** hide denied blocks in references - ([63454df](https://github.com/roadiz/core-bundle-dev-app/commit/63454df6d70f9ed78f856b3195c4793fdb7b59c5))
+- **(rozier)** scope node tree and explorer to chroot - ([d171ac5](https://github.com/roadiz/core-bundle-dev-app/commit/d171ac5ecd21ab2126cfc44d2ff8c93fb835e19d))
+- **(users)** lock new users into creator's chroot - ([5ba9671](https://github.com/roadiz/core-bundle-dev-app/commit/5ba967131c41411d2945b0c305531d75ad82d806))
+
+### CI/CD
+
+- add test database services (2.5) - ([91afd96](https://github.com/roadiz/core-bundle-dev-app/commit/91afd9602b3c7903cdffea73c43549c74d4c4456))
+
 ## [2.5.60](https://github.com/roadiz/core-bundle-dev-app/compare/v2.5.59...v2.5.60) - 2026-11-29
 
 ### Bug Fixes
