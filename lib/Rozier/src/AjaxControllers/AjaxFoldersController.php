@@ -117,6 +117,7 @@ class AjaxFoldersController extends AbstractAjaxController
             $parent = $this->em()->find(Folder::class, (int) $parameters['newParent']);
 
             if ($parent !== null) {
+                $this->denyMoveUnderItself($folder, $parent);
                 $folder->setParent($parent);
             }
         } else {

@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Themes\Rozier\AjaxControllers;
 
+use RZ\Roadiz\Core\AbstractEntities\LeafInterface;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Themes\Rozier\RozierApp;
 
 /**
@@ -64,6 +66,21 @@ abstract class AbstractAjaxController extends RozierApp
         }
 
         return true;
+    }
+
+    /**
+     * No move under the item itself or one of its descendants.
+     * Visited ancestors are remembered: a cycle already stored in database must not loop forever.
+     */
+    protected function denyMoveUnderItself(LeafInterface $item, LeafInterface $parent): void
+    {
+        $visited = [];
+        for ($ancestor = $parent; null !== $ancestor; $ancestor = $ancestor->getParent()) {
+            if ($ancestor === $item || isset($visited[spl_object_id($ancestor)])) {
+                throw new UnprocessableEntityHttpException('An item cannot be moved under itself or one of its descendants.');
+            }
+            $visited[spl_object_id($ancestor)] = true;
+        }
     }
 
     protected function sortIsh(array &$arr, array $map): array

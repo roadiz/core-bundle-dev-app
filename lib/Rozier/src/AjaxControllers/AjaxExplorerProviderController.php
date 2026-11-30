@@ -10,6 +10,7 @@ use Psr\Container\NotFoundExceptionInterface;
 use RZ\Roadiz\CoreBundle\Explorer\AbstractExplorerProvider;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemInterface;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderInterface;
+use RZ\Roadiz\CoreBundle\Explorer\RoleAwareExplorerProviderInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -57,6 +58,9 @@ class AjaxExplorerProviderController extends AbstractAjaxController
         }
 
         $provider = $this->getProvider($providerClass);
+        if ($provider instanceof RoleAwareExplorerProviderInterface) {
+            $this->denyAccessUnlessGranted($provider->getRequiredRole());
+        }
         if ($provider instanceof AbstractExplorerProvider) {
             $provider->setContainer($this->psrContainer);
         }

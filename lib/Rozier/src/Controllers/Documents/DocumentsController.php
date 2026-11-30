@@ -15,11 +15,13 @@ use RZ\Roadiz\CoreBundle\Document\MediaFinder\YoutubeEmbedFinder;
 use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
+use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\EntityHandler\DocumentHandler;
 use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
 use RZ\Roadiz\CoreBundle\ListManager\SessionListFilters;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
 use RZ\Roadiz\Documents\Events\DocumentFileUpdatedEvent;
@@ -47,6 +49,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\String\UnicodeString;
@@ -570,6 +573,9 @@ class DocumentsController extends RozierApp
     public function randomAction(Request $request, ?int $folderId = null): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
+        if (!$this->isCsrfTokenValid('document_random', $request->request->getString('_token'))) {
+            throw new BadRequestHttpException('Bad CSRF token');
+        }
 
         try {
             $document = $this->randomDocument($folderId);
@@ -779,7 +785,10 @@ class DocumentsController extends RozierApp
         }
 
         $this->assignation['document'] = $document;
-        $this->assignation['usages'] = $document->getNodesSourcesByFields();
+        // Only list node-sources the user can read (chroot).
+        $this->assignation['usages'] = $document->getNodesSourcesByFields()->filter(
+            fn (NodesSourcesDocuments $usage) => $this->isGranted(NodeVoter::READ, $usage->getNodeSource()->getNode())
+        );
         $this->assignation['attributes'] = $document->getAttributeDocuments()
             ->map(function (AttributeDocuments $attributeDocument) {
                 return $attributeDocument->getAttribute();

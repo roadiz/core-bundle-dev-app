@@ -31,10 +31,12 @@
            title="{% trans %}customForm.show{% endtrans %}"
            data-uk-tooltip="{animation:true}" target="_blank"><i class="uk-icon-rz-visibility"></i></a>
 
-        <a class="uk-button uk-button-content uk-button-small rz-no-ajax-link"
-           href="{{ path('customFormsDuplicatePage', { id: item.getId }) }}"
-           title="{% trans %}customForm.duplicate{% endtrans %}"
-           data-uk-tooltip="{animation:true}"><i class="uk-icon-rz-duplicate"></i></a>
+        <form class="uk-display-inline-block" action="{{ path('customFormsDuplicatePage', { id: item.getId }) }}" method="POST">
+            <input type="hidden" name="_token" value="{{ csrf_token('custom_form_duplicate') }}">
+            <button type="submit" class="uk-button uk-button-content uk-button-small"
+                    title="{% trans %}customForm.duplicate{% endtrans %}"
+                    data-uk-tooltip="{animation:true}"><i class="uk-icon-rz-duplicate"></i></button>
+        </form>
 
         <a class="uk-button uk-button-content uk-button-small uk-button-success rz-no-ajax-link"
            href="{{ path('customFormsExportPage', { id: item.getId }) }}"

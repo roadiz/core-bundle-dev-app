@@ -74,8 +74,9 @@ final class AjaxAttributeValuesController extends AbstractAjaxController
         if (!empty($parameters['afterAttributeValueId']) && is_numeric($parameters['afterAttributeValueId'])) {
             /** @var AttributeValue|null $afterAttributeValue */
             $afterAttributeValue = $this->em()->find(AttributeValue::class, (int) $parameters['afterAttributeValueId']);
-            if (null === $afterAttributeValue) {
-                throw new BadRequestHttpException('afterAttributeValueId does not exist');
+            // The reference value must belong to the same node.
+            if (null === $afterAttributeValue || $afterAttributeValue->getAttributable() !== $attributable) {
+                throw new BadRequestHttpException('afterAttributeValueId does not exist on this node');
             }
             $attributeValue->setPosition($afterAttributeValue->getPosition() + 0.5);
             $this->em()->flush();
@@ -91,8 +92,9 @@ final class AjaxAttributeValuesController extends AbstractAjaxController
         if (!empty($parameters['beforeAttributeValueId']) && is_numeric($parameters['beforeAttributeValueId'])) {
             /** @var AttributeValue|null $beforeAttributeValue */
             $beforeAttributeValue = $this->em()->find(AttributeValue::class, (int) $parameters['beforeAttributeValueId']);
-            if (null === $beforeAttributeValue) {
-                throw new BadRequestHttpException('beforeAttributeValueId does not exist');
+            // The reference value must belong to the same node.
+            if (null === $beforeAttributeValue || $beforeAttributeValue->getAttributable() !== $attributable) {
+                throw new BadRequestHttpException('beforeAttributeValueId does not exist on this node');
             }
             $attributeValue->setPosition($beforeAttributeValue->getPosition() - 0.5);
             $this->em()->flush();

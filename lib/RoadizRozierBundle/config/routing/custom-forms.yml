@@ -24,6 +24,7 @@ customFormsUsagePage:
         _controller: RZ\Roadiz\RozierBundle\Controller\CustomForm\CustomFormUsageController::usageAction
 customFormsDuplicatePage:
     path:     /duplicate/{id}
+    methods:  [POST]
     requirements: { id : "[0-9]+" }
     defaults:
         _controller: Themes\Rozier\Controllers\CustomForms\CustomFormsUtilsController::duplicateAction

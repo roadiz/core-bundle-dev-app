@@ -83,6 +83,7 @@
                         <td>{{ type.displayName }}</td>
                         <td>
                             <form action="{{ path('nodesRemoveStackTypePage', {nodeId:node.id, typeId:type.id}) }}" method="POST">
+                                <input type="hidden" name="_token" value="{{ csrf_token('remove_stack_type') }}">
                                 <button type="submit" class="uk-button uk-button-danger"><i class="uk-icon-trash-o"></i> {% trans %}remove{% endtrans %}</button>
                             </form>
                         </td>

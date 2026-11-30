@@ -50,6 +50,7 @@ documentsUploadPage:
         _format : "html|json"
 documentsRandomPage:
     path:     /random/{folderId}
+    methods:  [POST]
     defaults:
         _controller: Themes\Rozier\Controllers\Documents\DocumentsController::randomAction
         folderId: null

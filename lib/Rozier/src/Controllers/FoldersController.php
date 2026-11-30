@@ -114,7 +114,7 @@ class FoldersController extends RozierApp
      */
     public function deleteAction(Request $request, int $folderId): Response
     {
-        $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
+        $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS_DELETE');
 
         /** @var Folder|null $folder */
         $folder = $this->em()->find(Folder::class, $folderId);

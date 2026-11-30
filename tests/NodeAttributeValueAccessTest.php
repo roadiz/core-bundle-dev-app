@@ -19,7 +19,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
  * Deleting or resetting a node attribute value from the back-office only works
- * on attribute values that belong to the node of the URL.
+ * on attribute values that belong to the node of the URL, and reordering an attribute value
+ * only accepts a reference value of the same node.
  */
 final class NodeAttributeValueAccessTest extends WebTestCase
 {
@@ -102,6 +103,54 @@ final class NodeAttributeValueAccessTest extends WebTestCase
         $client->request('GET', $this->url($inside, $value, $action));
 
         self::assertResponseIsSuccessful();
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function positionReferenceProvider(): iterable
+    {
+        yield 'after' => ['afterAttributeValueId'];
+        yield 'before' => ['beforeAttributeValueId'];
+    }
+
+    /**
+     * @dataProvider positionReferenceProvider
+     */
+    public function testPositionReferenceOfAnotherNodeIsRejected(string $reference): void
+    {
+        $client = self::createClient();
+        $chroot = $this->createNode();
+        $value = $this->createAttributeValue($this->createNode($chroot));
+        $foreignValue = $this->createAttributeValue($this->createNode());
+        $client->loginUser($this->createUser($chroot), 'main');
+
+        $client->request('POST', '/rz-admin/ajax/attribute-values/edit/' . $value->getId(), [
+            '_action' => 'updatePosition',
+            $reference => $foreignValue->getId(),
+        ]);
+
+        self::assertResponseStatusCodeSame(400);
+    }
+
+    /**
+     * @dataProvider positionReferenceProvider
+     */
+    public function testPositionReferenceOfSameNodeIsAccepted(string $reference): void
+    {
+        $client = self::createClient();
+        $chroot = $this->createNode();
+        $inside = $this->createNode($chroot);
+        $value = $this->createAttributeValue($inside);
+        $sibling = $this->createAttributeValue($inside);
+        $client->loginUser($this->createUser($chroot), 'main');
+
+        $client->request('POST', '/rz-admin/ajax/attribute-values/edit/' . $value->getId(), [
+            '_action' => 'updatePosition',
+            $reference => $sibling->getId(),
+        ]);
+
+        self::assertResponseStatusCodeSame(206);
     }
 
     private function url(Node $node, AttributeValue $attributeValue, string $action): string

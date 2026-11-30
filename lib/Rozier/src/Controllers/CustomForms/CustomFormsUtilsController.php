@@ -12,6 +12,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Themes\Rozier\RozierApp;
@@ -85,6 +86,9 @@ class CustomFormsUtilsController extends RozierApp
     public function duplicateAction(Request $request, int $id): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+        if (!$this->isCsrfTokenValid('custom_form_duplicate', $request->request->getString('_token'))) {
+            throw new BadRequestHttpException('Bad CSRF token');
+        }
         $existingCustomForm = $this->managerRegistry->getRepository(CustomForm::class)->find($id);
         if (null === $existingCustomForm) {
             throw $this->createNotFoundException();

@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use RZ\Roadiz\RozierBundle\Security\LocalPath;
 use Symfony\Component\Form\ClickableInterface;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
@@ -22,7 +23,6 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Component\String\UnicodeString;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Component\Workflow\Registry;
@@ -298,7 +298,7 @@ class NodesTreesController extends RozierApp
                             ],
                         ]);
 
-        if (null !== $referer && (new UnicodeString($referer))->startsWith('/')) {
+        if (LocalPath::isLocal($referer)) {
             $builder->add('referer', HiddenType::class, [
                 'data' => $referer,
             ]);
@@ -553,7 +553,7 @@ class NodesTreesController extends RozierApp
             ])
         ;
 
-        if (null !== $referer && (new UnicodeString($referer))->startsWith('/')) {
+        if (LocalPath::isLocal($referer)) {
             $builder->add('referer', HiddenType::class, [
                 'data' => $referer,
             ]);

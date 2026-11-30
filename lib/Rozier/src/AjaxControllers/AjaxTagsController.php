@@ -310,6 +310,7 @@ class AjaxTagsController extends AbstractAjaxController
                            ->find(Tag::class, (int) $parameters['newParent']);
 
             if ($parent !== null) {
+                $this->denyMoveUnderItself($tag, $parent);
                 $tag->setParent($parent);
             }
         } else {

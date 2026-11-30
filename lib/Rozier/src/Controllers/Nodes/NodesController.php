@@ -26,14 +26,15 @@ use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use RZ\Roadiz\RozierBundle\Security\LocalPath;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Component\String\UnicodeString;
 use Symfony\Component\Workflow\Registry;
 use Themes\Rozier\RozierApp;
 use Themes\Rozier\Traits\NodesTrait;
@@ -275,6 +276,9 @@ final class NodesController extends RozierApp
             throw new ResourceNotFoundException(sprintf('Node #%s does not exist.', $nodeId));
         }
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_SETTING, $node);
+        if (!$this->isCsrfTokenValid('remove_stack_type', $request->request->getString('_token'))) {
+            throw new BadRequestHttpException('Bad CSRF token');
+        }
 
         /** @var NodeType|null $type */
         $type = $this->em()->find(NodeType::class, $typeId);
@@ -531,10 +535,8 @@ final class NodesController extends RozierApp
             $this->publishConfirmMessage($request, $msg, $node->getNodeSources()->first() ?: $node);
 
             $referrer = $request->query->get('referer');
-            if (
-                \is_string($referrer) &&
-                (new UnicodeString($referrer))->trim()->startsWith('/')
-            ) {
+            // Only local paths: "//host" and "/\host" are external URLs for browsers.
+            if (LocalPath::isLocal($referrer)) {
                 return $this->redirect($referrer);
             }
             if (null !== $parent) {
