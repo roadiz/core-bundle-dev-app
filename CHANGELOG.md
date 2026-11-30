@@ -2,6 +2,12 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.3.56](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.55...v2.3.56) - 2026-12-01
+
+### Bug Fixes
+
+- **(rozier)** record last login of OpenID users - ([4811f73](https://github.com/roadiz/core-bundle-dev-app/commit/4811f73a01a7b97b46301699294f1f02a0b4b91d))
+
 ## [2.3.55](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.54...v2.3.55) - 2026-11-30
 
 ### Bug Fixes
