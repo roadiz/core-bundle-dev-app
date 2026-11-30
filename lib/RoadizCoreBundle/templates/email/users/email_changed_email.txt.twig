@@ -1,0 +1,13 @@
+{% extends '@RoadizCore/email/base_email.txt.twig' %}
+
+{% block title %}{{ 'email.changed.notification'|trans({}, null, locale) }}{% endblock %}
+
+{% block content_table %}
+{{ 'the.email.of.your.account.%username%.was.changed.on.%site%.at.%date%'|trans({
+    '%username%': username,
+    '%site%': meta.siteName,
+    '%date%': changedAt|format_datetime('medium', 'short', locale=locale),
+}, null, locale) }}
+
+{{ 'if.you.did.not.change.your.email.contact.your.administrator'|trans({}, null, locale) }}
+{% endblock %}

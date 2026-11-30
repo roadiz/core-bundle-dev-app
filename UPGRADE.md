@@ -26,6 +26,10 @@
 
 - Twig front-end pages routed by `NodeRouter` now apply DENY-behaviour realms like `GET /api/web_response_by_path`: a visitor the realm does not grant gets a 401 with the realm `WWW-Authenticate` challenge, before your controller runs (`NodesSourcesRealmSubscriber`). Projects whose controllers only denied access have nothing to do. Controllers that answered a denied visitor themselves (password form, redirection to a login page) are no longer called for that visitor: handle `UnauthorizedHttpException` in a `kernel.exception` listener for `cmf_routing_object` routes, or switch the realm to `hide_blocks`/`none` and keep the check in the controller. If a project deliberately rendered a DENY-realm page to everyone, switch that realm to another behaviour. Pages served by your own routes (a custom home page route, for example) are not covered: their controllers must still call `RealmResolverInterface::denyUnlessGranted()`.
 
+## Previous address is notified on user email change
+
+- Whenever a user email changes (own profile, back-office user form, API, console command…), the previous address now receives a notification email (`@RoadizCore/email/users/email_changed_email.*.twig`), sent once the change is saved. It does not show the new address. No email is sent on account creation or when the email stays the same.
+
 ## Removed node_types and node_type_fields tables
 
 - Make sure to upgrade to **v2.4.11** first. And perform `bin/console nodetypes:export-files` before upgrading to 2.5.
