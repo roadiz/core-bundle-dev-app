@@ -263,6 +263,16 @@ services:
         class: 'RZ\Roadiz\CoreBundle\Serializer\Normalizer\NodesSourcesPrivateDocumentsNormalizer'
         decorates: 'api_platform.serializer.normalizer.item'
         decoration_priority: 4
+    # NodesSources users
+    RZ\Roadiz\CoreBundle\Serializer\Normalizer\NodesSourcesUsersNormalizer:
+        # By default, .inner is passed as argument
+        decorates: 'api_platform.jsonld.normalizer.item'
+        decoration_priority: 4
+    # Need a different name to avoid duplicate YAML key
+    roadiz_core.serializer.normalizer.nodes_sources_users.json:
+        class: 'RZ\Roadiz\CoreBundle\Serializer\Normalizer\NodesSourcesUsersNormalizer'
+        decorates: 'api_platform.serializer.normalizer.item'
+        decoration_priority: 4
     # NodesTypes
     RZ\Roadiz\CoreBundle\Serializer\Normalizer\NodeTypeFieldNormalizer:
         tags:
