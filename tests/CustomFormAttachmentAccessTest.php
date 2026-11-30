@@ -33,6 +33,7 @@ use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\TraceableMessageBus;
+use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
 /**
@@ -221,8 +222,31 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         }
         self::assertContains(DocumentFilesizeMessage::class, $dispatched);
         self::assertNotContains(DocumentRawMessage::class, $dispatched);
-        self::assertNotContains(DocumentAudioVideoMessage::class, $dispatched);
         self::assertNotContains(DocumentPdfMessage::class, $dispatched);
+        // Media metadata (duration, dimensions) are still extracted, without thumbnail.
+        self::assertContains(DocumentAudioVideoMessage::class, $dispatched);
+    }
+
+    public function testAttachmentVideoGetsMetadataWithoutThumbnail(): void
+    {
+        if (null === (new ExecutableFinder())->find('ffmpeg')) {
+            self::markTestSkipped('ffmpeg is not installed.');
+        }
+        $path = sys_get_temp_dir().'/'.uniqid('cf_video_').'.mp4';
+        (new Process(['ffmpeg', '-y', '-f', 'lavfi', '-i', sprintf('color=c=0x%06x:s=32x24:d=2', random_int(0, 0xFFFFFF)), '-pix_fmt', 'yuv420p', $path]))->mustRun();
+        $attachment = $this->createAttachment(null, (string) file_get_contents($path), 'answer.mp4', 'video/mp4');
+        unlink($path);
+
+        static::getContainer()->get(DocumentAudioVideoMessageHandler::class)(new DocumentAudioVideoMessage((int) $attachment->getId()));
+
+        $this->assertHasNoThumbnail($attachment);
+        if (\class_exists('getID3')) {
+            $attachment = $this->em()->find(Document::class, $attachment->getId());
+            self::assertInstanceOf(Document::class, $attachment);
+            self::assertSame(32, $attachment->getImageWidth());
+            self::assertSame(24, $attachment->getImageHeight());
+            self::assertSame(2, $attachment->getMediaDuration());
+        }
     }
 
     public function testPrivateImageIsNotDownscaled(): void
@@ -259,7 +283,7 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         self::assertResponseStatusCodeSame(403);
     }
 
-    public function testVideoThumbnailOfPrivateDocumentIsPrivate(): void
+    public function testPrivateVideoGetsNoThumbnail(): void
     {
         $path = sys_get_temp_dir().'/'.uniqid('cf_video_').'.mp4';
         (new Process(['ffmpeg', '-y', '-f', 'lavfi', '-i', sprintf('color=c=0x%06x:s=32x32:d=1', random_int(0, 0xFFFFFF)), '-pix_fmt', 'yuv420p', $path]))->mustRun();
@@ -268,12 +292,7 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
 
         static::getContainer()->get(DocumentAudioVideoMessageHandler::class)(new DocumentAudioVideoMessage((int) $document->getId()));
 
-        $this->em()->clear();
-        $thumbnail = $this->em()->getRepository(Document::class)->findOneBy(['original' => $document->getId()]);
-        self::assertInstanceOf(Document::class, $thumbnail);
-        $this->created[] = [Document::class, (int) $thumbnail->getId()];
-        $this->folders[] = (string) $thumbnail->getFolder();
-        self::assertTrue($thumbnail->isPrivate());
+        $this->assertHasNoThumbnail($document);
     }
 
     public function testPublicThumbnailOfAttachmentIsDenied(): void
@@ -312,7 +331,7 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         self::assertFalse($document->isPrivate());
     }
 
-    public function testPdfThumbnailOfAttachmentIsPrivateAndDenied(): void
+    public function testPrivatePdfGetsNoThumbnail(): void
     {
         $image = new \Imagick();
         $image->newImage(20, 20, sprintf('#%06x', random_int(0, 0xFFFFFF)));
@@ -322,21 +341,74 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         } catch (\ImagickException $exception) {
             self::markTestSkipped('The ImageMagick security policy disables the PDF coder: '.$exception->getMessage());
         }
-        $attachment = $this->createAttachment(null, $pdf);
+        $document = $this->createPrivateDocument(null, $pdf);
 
-        static::getContainer()->get(DocumentPdfMessageHandler::class)(new DocumentPdfMessage((int) $attachment->getId()));
+        static::getContainer()->get(DocumentPdfMessageHandler::class)(new DocumentPdfMessage((int) $document->getId()));
 
+        $this->assertHasNoThumbnail($document);
+    }
+
+    private function assertHasNoThumbnail(Document $document): void
+    {
         $this->em()->clear();
         // Private thumbnails are filtered out of getThumbnails(): look them up by original.
-        $thumbnail = $this->em()->getRepository(Document::class)->findOneBy(['original' => $attachment->getId()]);
-        self::assertInstanceOf(Document::class, $thumbnail);
-        $this->created[] = [Document::class, (int) $thumbnail->getId()];
-        $this->folders[] = (string) $thumbnail->getFolder();
-        self::assertTrue($thumbnail->isPrivate());
+        $thumbnail = $this->em()->getRepository(Document::class)->findOneBy(['original' => $document->getId()]);
+        if (null !== $thumbnail) {
+            $this->created[] = [Document::class, (int) $thumbnail->getId()];
+            $this->folders[] = (string) $thumbnail->getFolder();
+        }
+        self::assertNull($thumbnail, 'A private document must not get a thumbnail.');
+    }
 
-        $this->client->loginUser($this->createUser(self::DOCUMENTS_ROLES), 'main');
-        $this->client->request('GET', '/rz-admin/documents/download/'.$thumbnail->getId());
-        self::assertResponseStatusCodeSame(403);
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function attachmentOwnerProvider(): iterable
+    {
+        yield 'answer' => [CustomFormAnswer::class];
+        yield 'field' => [CustomFormField::class];
+        yield 'custom form' => [CustomForm::class];
+    }
+
+    /**
+     * @dataProvider attachmentOwnerProvider
+     */
+    public function testDeletingOwnerDeletesAttachments(string $ownerClass): void
+    {
+        $attachment = $this->createAttachment();
+        $id = $attachment->getId();
+        $path = (string) $attachment->getMountPath();
+        self::assertTrue($this->storage()->fileExists($path));
+
+        $this->em()->remove($this->attachmentOwner($attachment, $ownerClass));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        self::assertNull($this->em()->find(Document::class, $id));
+        self::assertFalse($this->storage()->fileExists($path));
+    }
+
+    public function testDeletingAnswerKeepsPublicDocument(): void
+    {
+        $document = $this->attachToAnswer($this->createPublicDocument('<p>public '.uniqid().'</p>'));
+
+        $this->em()->remove($this->attachmentOwner($document, CustomFormAnswer::class));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        self::assertNotNull($this->em()->find(Document::class, $document->getId()));
+    }
+
+    private function attachmentOwner(Document $document, string $ownerClass): object
+    {
+        $attribute = $document->getCustomFormFieldAttributes()->first();
+        self::assertInstanceOf(CustomFormFieldAttribute::class, $attribute);
+
+        return match ($ownerClass) {
+            CustomFormAnswer::class => $attribute->getCustomFormAnswer(),
+            CustomFormField::class => $attribute->getCustomFormField(),
+            default => $attribute->getCustomFormAnswer()->getCustomForm(),
+        };
     }
 
     /**

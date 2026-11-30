@@ -147,6 +147,16 @@ final class BackofficeMinorAccessTest extends WebTestCase
         self::assertStringNotContainsString('evil.example', (string) $this->client->getResponse()->headers->get('Location'));
     }
 
+    public function testFormRedirectionIgnoresRefererWithTrailingNewline(): void
+    {
+        $this->login(['ROLE_ACCESS_SETTINGS']);
+
+        $this->addSettingGroup("/rz-admin/settings\n");
+
+        self::assertResponseRedirects();
+        self::assertStringNotContainsString("\n", (string) $this->client->getResponse()->headers->get('Location'));
+    }
+
     public function testFormRedirectionFollowsLocalReferer(): void
     {
         $this->login(['ROLE_ACCESS_SETTINGS']);

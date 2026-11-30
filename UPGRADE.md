@@ -1,5 +1,13 @@
 # Upgrade to 2.5
 
+## Realms, custom form attachments and served files
+
+- Only superadmins can set a realm serialization group in the back-office realm form; the field is read-only for other realm managers, and realms they create no longer get a group derived from their name.
+- Deleting a custom form answer, a custom form field or a whole custom form now also deletes the private documents attached to it, as `custom-form-answer:prune` already did (`CustomFormAttachmentRemoveSubscriber`). Public documents linked to an answer are kept.
+- Private PDF and video documents no longer get a thumbnail (private thumbnails were never displayed). Existing private thumbnails are kept.
+- Audio and video custom form attachments get their duration and dimensions extracted again (still without thumbnail).
+- Recommended web server change: serve public SVG, HTML and XML documents from `/files/` with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, as the example `docker/nginx/conf.d/default.dev.conf` and `docker/frankenphp/Caddyfile` now do. Apply it to your own nginx or Caddy configuration.
+
 ## Back-office access rules
 
 - `roadiz/rozier` now uses `RZ\Roadiz\RozierBundle\Security\LocalPath` from `roadiz/rozier-bundle`: update both packages together (as with every `roadiz/*` package, e.g. `composer update "roadiz/*"`).
