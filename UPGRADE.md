@@ -3,7 +3,7 @@
 ## Realms, custom form attachments and served files
 
 - Only superadmins can set a realm serialization group in the back-office realm form; the field is read-only for other realm managers, and realms they create no longer get a group derived from their name.
-- Deleting a custom form answer, a custom form field or a whole custom form now also deletes the private documents attached to it, as `custom-form-answer:prune` already did (`CustomFormAttachmentRemoveSubscriber`). Public documents linked to an answer are kept.
+- Deleting a custom form answer, a custom form field or a whole custom form now also deletes the private documents attached to it, with their thumbnails and raw originals (`CustomFormAttachmentRemoveSubscriber`), unless they are still used elsewhere: by another answer, a node-source, a tag, an attribute or a setting. Public documents linked to an answer are kept. `custom-form-answer:prune` now keeps the documents still used elsewhere too, and deletes their thumbnails.
 - Cleaning realm inheritance (`CleanRealmNodeInheritanceMessage`, sent when a node leaves a realm or is updated) no longer removes a realm still given by a `root` realm node: it does nothing while one of the node ancestors still holds the realm as `root`, and keeps descendant nodes holding it as `root` along with their own descendants.
 - Private PDF and video documents no longer get a thumbnail (private thumbnails were never displayed). Existing private thumbnails are kept.
 - Audio and video custom form attachments get their duration and dimensions extracted again (still without thumbnail).

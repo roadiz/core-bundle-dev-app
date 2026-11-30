@@ -6,6 +6,7 @@ namespace App\Tests;
 
 use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\FilesystemOperator;
+use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Captcha\CaptchaServiceInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormHelperFactory;
 use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
@@ -22,13 +23,20 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
+use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\Role;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
+use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\Documents\DocumentFolderGenerator;
 use RZ\Roadiz\Documents\DownscaleImageManager;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
@@ -399,6 +407,137 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         self::assertNotNull($this->em()->find(Document::class, $document->getId()));
     }
 
+    public function testDeletingAnswerKeepsDocumentSharedWithAnotherAnswer(): void
+    {
+        $document = $this->attachToAnswer($this->createAttachment());
+        $id = $document->getId();
+        $path = (string) $document->getMountPath();
+        [$first, $second] = $this->answerIds($document);
+
+        $this->removeAndClear(CustomFormAnswer::class, $first);
+        self::assertNotNull($this->em()->find(Document::class, $id));
+        self::assertTrue($this->storage()->fileExists($path));
+
+        $this->removeAndClear(CustomFormAnswer::class, $second);
+        self::assertNull($this->em()->find(Document::class, $id));
+        self::assertFalse($this->storage()->fileExists($path));
+    }
+
+    public function testDeletingAnswerKeepsDocumentUsedByNodeSource(): void
+    {
+        $document = $this->createAttachment();
+        $source = $this->createSource();
+        $source->addDocumentsByFields((new NodesSourcesDocuments($source, $this->em()->find(Document::class, $document->getId())))->setFieldName('images'));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $this->removeAndClear(CustomFormAnswer::class, $this->answerIds($document)[0]);
+
+        self::assertNotNull($this->em()->find(Document::class, $document->getId()));
+        self::assertTrue($this->storage()->fileExists((string) $document->getMountPath()));
+    }
+
+    public function testDeletingCustomFormOnlyDeletesDocumentsOfItsAnswers(): void
+    {
+        $own = $this->createAttachment();
+        $customForm = $this->attachmentOwner($own, CustomForm::class);
+        self::assertInstanceOf(CustomForm::class, $customForm);
+        $customFormId = (int) $customForm->getId();
+        // Two answers of the same form share a document, a third document is shared with another form.
+        $ownId = $this->attachToAnswer($own, $customFormId)->getId();
+        $sharedId = $this->attachToAnswer($this->createAttachment(), $customFormId)->getId();
+
+        $this->removeAndClear(CustomForm::class, $customFormId);
+
+        self::assertNull($this->em()->find(Document::class, $ownId));
+        self::assertNotNull($this->em()->find(Document::class, $sharedId));
+    }
+
+    public function testDeletingAnswerDeletesAttachmentThumbnail(): void
+    {
+        $attachment = $this->createAttachment();
+        $thumbnail = $this->createPublicDocument('<p>thumbnail '.uniqid().'</p>');
+        $thumbnail->setOriginal($this->em()->find(Document::class, $attachment->getId()));
+        $this->em()->flush();
+        $this->em()->clear();
+        $path = (string) $thumbnail->getMountPath();
+
+        $this->removeAndClear(CustomFormAnswer::class, $this->answerIds($attachment)[0]);
+
+        self::assertNull($this->em()->find(Document::class, $attachment->getId()));
+        self::assertNull($this->em()->find(Document::class, $thumbnail->getId()));
+        self::assertFalse($this->storage()->fileExists($path));
+    }
+
+    public function testPruneKeepsDocumentsStillUsedByRecentAnswers(): void
+    {
+        $shared = $this->createAttachment();
+        $customForm = $this->attachmentOwner($shared, CustomForm::class);
+        self::assertInstanceOf(CustomForm::class, $customForm);
+        $customFormId = (int) $customForm->getId();
+        $oldAnswerId = $this->answerIds($shared)[0];
+        // Also attached to a recent answer.
+        $sharedId = $this->attachToAnswer($shared, $customFormId)->getId();
+        // Prune still deletes the public documents of old answers.
+        $legacy = $this->attachToAnswer($this->createPublicDocument('<p>legacy '.uniqid().'</p>'), $customFormId);
+        $legacyId = $legacy->getId();
+        foreach ([$oldAnswerId, $this->answerIds($legacy)[0]] as $answerId) {
+            $this->em()->find(CustomFormAnswer::class, $answerId)?->setSubmittedAt(new \DateTime('-2 days'));
+        }
+        $this->em()->find(CustomForm::class, $customFormId)?->setRetentionTime('P1D');
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $tester = new CommandTester((new Application(self::$kernel))->find('custom-form-answer:prune'));
+        $tester->execute([], ['interactive' => false]);
+        $tester->assertCommandIsSuccessful();
+        $this->em()->clear();
+
+        self::assertNull($this->em()->find(CustomFormAnswer::class, $oldAnswerId));
+        self::assertNotNull($this->em()->find(Document::class, $sharedId));
+        self::assertNull($this->em()->find(Document::class, $legacyId));
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function answerIds(Document $document): array
+    {
+        $document = $this->em()->find(Document::class, $document->getId());
+        self::assertInstanceOf(Document::class, $document);
+
+        return array_values($document->getCustomFormFieldAttributes()
+            ->map(fn (CustomFormFieldAttribute $attribute): int => (int) $attribute->getCustomFormAnswer()->getId())
+            ->toArray());
+    }
+
+    /**
+     * @param class-string $class
+     */
+    private function removeAndClear(string $class, int $id): void
+    {
+        $entity = $this->em()->find($class, $id);
+        self::assertNotNull($entity);
+        $this->em()->remove($entity);
+        $this->em()->flush();
+        $this->em()->clear();
+    }
+
+    private function createSource(): NodesSources
+    {
+        $container = static::getContainer();
+        $nodeType = $container->get(NodeTypes::class)->get('Page');
+        $translation = $container->get(TranslationRepository::class)->findDefault();
+        self::assertNotNull($nodeType);
+        self::assertNotNull($translation);
+
+        $source = $container->get(UniqueNodeGenerator::class)->generate(nodeType: $nodeType, translation: $translation);
+        $this->em()->flush();
+        $this->created[] = [Node::class, (int) $source->getNode()->getId()];
+
+        return $source;
+    }
+
     private function attachmentOwner(Document $document, string $ownerClass): object
     {
         $attribute = $document->getCustomFormFieldAttributes()->first();
@@ -490,9 +629,10 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         return $customForm;
     }
 
-    private function attachToAnswer(Document $document): Document
+    private function attachToAnswer(Document $document, ?int $customFormId = null): Document
     {
-        $customForm = $this->createCustomForm();
+        $customForm = null !== $customFormId ? $this->em()->find(CustomForm::class, $customFormId) : $this->createCustomForm();
+        self::assertInstanceOf(CustomForm::class, $customForm);
         $field = $customForm->getFields()->first();
         self::assertInstanceOf(CustomFormField::class, $field);
 

@@ -589,7 +589,10 @@ final class DocumentRepository extends EntityRepository implements DocumentRepos
         return $this->getAllUnusedQueryBuilder()->getQuery()->getResult();
     }
 
-    protected function getAllDocumentsIdUsedInSettings(): array
+    /**
+     * @return array<int>
+     */
+    public function getAllDocumentsIdUsedInSettings(): array
     {
         $qb2 = $this->_em->createQueryBuilder();
 
@@ -799,6 +802,20 @@ final class DocumentRepository extends EntityRepository implements DocumentRepos
             ->getArrayResult();
 
         return $results;
+    }
+
+    /**
+     * Thumbnails of a document, private ones included (unlike Document::getThumbnails()).
+     *
+     * @return array<Document>
+     */
+    public function findThumbnailsIncludingPrivate(Document $original): array
+    {
+        return $this->createQueryBuilder('d')
+            ->andWhere('d.original = :original')
+            ->setParameter('original', $original)
+            ->getQuery()
+            ->getResult();
     }
 
     /**
