@@ -164,9 +164,10 @@ final class NodeExplorerChrootTest extends WebTestCase
 
     /**
      * References set by a user without chroot survive an untouched save by a chrooted user:
-     * the edit form is submitted as the back-office drawer does (initial ids, then explorer list
-     * by ids, then one hidden input per listed item id), and references are checked in database.
-     * MenuLink has no required field, so the form is valid and saved.
+     * the edit form is submitted as the back-office <rz-drawer> does (ids from its `items` attribute,
+     * explorer list by ids, then one hidden input `name[index]` per listed item), with a regular
+     * form submission, and references are checked in database. MenuLink has no required field,
+     * so the form is valid and saved.
      */
     public function testReferenceFieldKeepsExistingNodesOutsideChroot(): void
     {
@@ -185,27 +186,29 @@ final class NodeExplorerChrootTest extends WebTestCase
         $uri = sprintf('/rz-admin/nodes/edit/%d/source/%d', $link->getNode()->getId(), $link->getTranslation()->getId());
         $crawler = $this->client->request('GET', $uri);
         self::assertResponseIsSuccessful();
-        $drawer = $crawler->filter('form#edit-node-source-form div.drawer-widget.entity-node');
+        self::assertStringNotContainsString($this->token.' outside', (string) $this->client->getResponse()->getContent());
+        $drawer = $crawler->filter('form#edit-node-source-form rz-drawer[accept-entity="node"]');
         self::assertCount(1, $drawer);
-        self::assertSame($expectedIds, json_decode((string) $drawer->attr('data-initial-items'), true, 512, \JSON_THROW_ON_ERROR));
+        self::assertSame($expectedIds, json_decode((string) $drawer->attr('items'), true, 512, \JSON_THROW_ON_ERROR));
 
+        // NodeApi.getNodesByIds()
         $this->client->request('GET', '/rz-admin/ajax/nodes/list', [
             '_action' => 'nodesByIds',
+            '_locale' => $drawer->attr('locale'),
             'ids' => $expectedIds,
         ], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
         self::assertResponseIsSuccessful();
-        // DrawerItem renders a hidden input only for items with an id.
-        $submittedIds = array_values(array_filter(array_column($this->json()['items'], 'id')));
+        self::assertStringNotContainsString($this->token.' outside', (string) $this->client->getResponse()->getContent());
+        $items = $this->json()['items'];
 
-        $form = $crawler->filter('form#edit-node-source-form')->form();
-        $values = $form->getPhpValues();
-        foreach ($submittedIds as $index => $id) {
+        // createDrawerItemElement() appends one hidden input `name[index]` per listed item.
+        $values = $crawler->filter('form#edit-node-source-form')->form()->getPhpValues();
+        foreach (array_column($items, 'id') as $index => $id) {
             parse_str($drawer->attr('name').'['.$index.']='.$id, $input);
             $values = array_replace_recursive($values, $input);
         }
-        $this->client->request('POST', $uri, $values, [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
-        self::assertResponseIsSuccessful();
-        self::assertSame('success', $this->json()['status']);
+        $this->client->request('POST', $uri, $values);
+        self::assertResponseRedirects();
 
         $this->em()->clear();
         $references = $this->em()->getRepository(NodesToNodes::class)->findBy(

@@ -36,7 +36,7 @@ final class NodeDuplicateAccessTest extends WebTestCase
 
         $crawler = $client->request('GET', '/rz-admin/nodes/duplicate/'.$source->getId());
         self::assertResponseIsSuccessful();
-        $client->submit($crawler->filter('button.uk-button-warning[type=submit]')->form());
+        $client->submit($crawler->filter('form[name=form] button[type=submit]')->form());
         self::assertResponseRedirects();
         preg_match('#/nodes/edit/(\d+)#', (string) $client->getResponse()->headers->get('Location'), $matches);
         self::assertArrayHasKey(1, $matches);
