@@ -15,6 +15,7 @@ use RZ\Roadiz\CoreBundle\Repository\NotPublishedNodeRepository;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\RozierBundle\Security\LocalPath;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\ClickableInterface;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -28,7 +29,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Component\String\UnicodeString;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Component\Workflow\Registry;
@@ -295,7 +295,7 @@ final class NodesTreesController extends AbstractController
                             ],
                         ]);
 
-        if (null !== $referer && (new UnicodeString($referer))->startsWith('/')) {
+        if (LocalPath::isLocal($referer)) {
             $builder->add('referer', HiddenType::class, [
                 'data' => $referer,
             ]);
@@ -523,7 +523,7 @@ final class NodesTreesController extends AbstractController
             ])
         ;
 
-        if (null !== $referer && (new UnicodeString($referer))->startsWith('/')) {
+        if (LocalPath::isLocal($referer)) {
             $builder->add('referer', HiddenType::class, [
                 'data' => $referer,
             ]);

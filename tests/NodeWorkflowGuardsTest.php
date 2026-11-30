@@ -12,14 +12,18 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Security\Core\Authorization\AuthorizationChecker;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * Back-office node workflow honours each node permission separately:
  * trashing and restoring a node through the status endpoint requires the delete permission,
- * status and locked are only set at creation by users allowed to edit statuses,
- * and a node cannot be moved under itself or one of its descendants.
+ * status, locked, visible and hideChildren are only set at creation by users allowed to edit statuses
+ * under the new node parent (a project NodeVoter is honoured),
+ * and a node cannot be moved under itself, one of its descendants or an existing cycle.
  */
 final class NodeWorkflowGuardsTest extends WebTestCase
 {
@@ -127,6 +131,35 @@ final class NodeWorkflowGuardsTest extends WebTestCase
         self::assertSame([], $this->childrenOf($parent));
     }
 
+    public function testCreationCannotSetDisplayFlagsWithoutStatusRole(): void
+    {
+        $parent = $this->createNode('parent-display');
+        $this->login(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES']);
+
+        $crawler = $this->client->request('GET', '/rz-admin/nodes/add-child/'.$parent->getId());
+        self::assertResponseIsSuccessful();
+        $form = $crawler->filter('form#add-node-form')->form();
+        self::assertFalse($form->has('childnode[visible]'));
+        self::assertFalse($form->has('childnode[hideChildren]'));
+
+        // Forged submission with the display fields.
+        $values = $form->getPhpValues();
+        $values['childnode']['title'] = $this->token.' forged display';
+        $values['childnode']['nodeTypeName'] = 'Page';
+        $values['childnode']['hideChildren'] = '1';
+        $this->client->request('POST', '/rz-admin/nodes/add-child/'.$parent->getId(), $values);
+
+        // Unknown fields invalidate the form: nothing is created.
+        self::assertResponseIsSuccessful();
+        self::assertSame([], $this->childrenOf($parent));
+
+        // A regular submission keeps the default display flags.
+        $children = $this->submitAddChild($parent, []);
+        self::assertCount(1, $children);
+        self::assertTrue($children[0]->isVisible());
+        self::assertFalse($children[0]->isHidingChildren());
+    }
+
     public function testCreationWithoutStatusRoleCreatesDraft(): void
     {
         $parent = $this->createNode('parent-draft');
@@ -145,10 +178,46 @@ final class NodeWorkflowGuardsTest extends WebTestCase
         $children = $this->submitAddChild($parent, [
             'childnode[status]' => (string) NodeStatus::PUBLISHED->value,
             'childnode[locked]' => true,
+            'childnode[hideChildren]' => true,
         ]);
         self::assertCount(1, $children);
         self::assertTrue($children[0]->getStatus()->isPublished());
         self::assertTrue($children[0]->isLocked());
+        self::assertTrue($children[0]->isHidingChildren());
+    }
+
+    public function testCreationHonoursStricterStatusVoter(): void
+    {
+        // Before any service uses the authorization checker.
+        $this->denyEditStatusOn('wfg-'.$this->token.'-strict-parent');
+        $parent = $this->createNode('strict-parent');
+        $this->login(self::STATUS_ROLES);
+
+        $crawler = $this->client->request('GET', '/rz-admin/nodes/add-child/'.$parent->getId());
+        self::assertResponseIsSuccessful();
+        $form = $crawler->filter('form#add-node-form')->form();
+        self::assertFalse($form->has('childnode[status]'));
+        self::assertFalse($form->has('childnode[locked]'));
+
+        $values = $form->getPhpValues();
+        $values['childnode']['title'] = $this->token.' forged strict';
+        $values['childnode']['nodeTypeName'] = 'Page';
+        $values['childnode']['status'] = (string) NodeStatus::PUBLISHED->value;
+        $this->client->request('POST', '/rz-admin/nodes/add-child/'.$parent->getId(), $values);
+        self::assertResponseIsSuccessful();
+        self::assertSame([], $this->childrenOf($parent));
+    }
+
+    public function testChrootedStatusUserCanPublishChildOfChroot(): void
+    {
+        $chroot = $this->createNode('chroot');
+        $this->login(self::STATUS_ROLES, $chroot);
+
+        $children = $this->submitAddChild($chroot, [
+            'childnode[status]' => (string) NodeStatus::PUBLISHED->value,
+        ]);
+        self::assertCount(1, $children);
+        self::assertTrue($children[0]->getStatus()->isPublished());
     }
 
     public function testNodeCannotBeMovedUnderItsDescendant(): void
@@ -163,6 +232,30 @@ final class NodeWorkflowGuardsTest extends WebTestCase
             $this->postPosition($top, $descendant, $csrf);
             self::assertResponseStatusCodeSame(422);
             self::assertNull($this->reload($top)->getParent());
+        }
+    }
+
+    public function testMoveUnderExistingCycleIsRefused(): void
+    {
+        // A cycle left in the database by an earlier move must not loop forever.
+        set_time_limit(30);
+        $first = $this->createNode('cycle-a');
+        $second = $this->createNode('cycle-b', $first);
+        $node = $this->createNode('cycle-node');
+        $em = $this->em();
+        $em->find(Node::class, $first->getId())?->setParent($em->find(Node::class, $second->getId()));
+        $em->flush();
+        $this->login(self::MOVE_ROLES);
+
+        try {
+            $this->postPosition($node, $first, $this->ajaxToken());
+            self::assertResponseStatusCodeSame(422);
+            self::assertNull($this->reload($node)->getParent());
+        } finally {
+            set_time_limit(0);
+            // Break the cycle so that tearDown can remove both nodes.
+            $this->reload($first)->setParent(null);
+            $this->em()->flush();
         }
     }
 
@@ -275,9 +368,36 @@ final class NodeWorkflowGuardsTest extends WebTestCase
     }
 
     /**
+     * Simulates a project NodeVoter that is stricter than the default one:
+     * EDIT_STATUS is denied on the node with the given name, whatever the user roles.
+     */
+    private function denyEditStatusOn(string $deniedNodeName): void
+    {
+        $container = static::getContainer();
+        $checker = new AuthorizationChecker(
+            $container->get('security.token_storage'),
+            $container->get('security.access.decision_manager'),
+        );
+        $container->set('security.authorization_checker', new class($checker, $deniedNodeName) implements AuthorizationCheckerInterface {
+            public function __construct(private readonly AuthorizationCheckerInterface $inner, private readonly string $deniedNodeName)
+            {
+            }
+
+            public function isGranted(mixed $attribute, mixed $subject = null): bool
+            {
+                if (NodeVoter::EDIT_STATUS === $attribute && $subject instanceof Node && $subject->getNodeName() === $this->deniedNodeName) {
+                    return false;
+                }
+
+                return $this->inner->isGranted($attribute, $subject);
+            }
+        });
+    }
+
+    /**
      * @param list<string> $roles
      */
-    private function login(array $roles): void
+    private function login(array $roles, ?Node $chroot = null): void
     {
         $user = new User();
         $user->setUsername('node-workflow-'.uniqid().'@test.test');
@@ -287,6 +407,9 @@ final class NodeWorkflowGuardsTest extends WebTestCase
             $user->addRoleEntity($this->em()->getRepository(Role::class)->findOneByName($role));
         }
         $user->setEnabled(true);
+        if (null !== $chroot) {
+            $user->setChroot($this->em()->find(Node::class, $chroot->getId()));
+        }
         $this->em()->persist($user);
         $this->em()->flush();
         $this->created[] = [User::class, (int) $user->getId()];

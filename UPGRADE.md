@@ -1,5 +1,16 @@
 # Upgrade to 2.5
 
+## Back-office access rules
+
+- `roadiz/rozier` now uses `RZ\Roadiz\RozierBundle\Security\LocalPath` from `roadiz/rozier-bundle`: update both packages together (as with every `roadiz/*` package, e.g. `composer update "roadiz/*"`).
+- In the back-office node creation forms, the *visible* and *hide children* checkboxes are only shown to users allowed to edit node statuses (`ROLE_ACCESS_NODES_STATUS`), like status and locked already were. Other users create nodes with the default values (visible, children shown).
+- Back-office node creation now asks `NodeVoter::EDIT_STATUS` on the new node's parent before showing the status, locked, visible and hide children fields, so a project voter that overrides `EDIT_STATUS` is honoured. Creating at root or directly under the user's chroot still only requires `ROLE_ACCESS_NODES_STATUS`.
+- Back-office document usage page only lists the node-sources the user can read (`NodeVoter::READ`, so chrooted users only see usages inside their chroot).
+- Back-office explorer providers can require a role by implementing the new optional `RZ\Roadiz\CoreBundle\Explorer\RoleAwareExplorerProviderInterface` (`getRequiredRole()`). Providers that do not implement it still only require `ROLE_BACKEND_USER`; built-in providers are unchanged.
+- Back-office redirections after a form (`referer` parameter) only follow local paths: values starting with `//` or `/\`, or holding a control character, are ignored.
+- Deleting a back-office folder requires `ROLE_ACCESS_DOCUMENTS_DELETE`, like deleting a document; the delete buttons are hidden for other users.
+- Back-office actions `nodesRemoveStackTypePage`, `customFormsDuplicatePage` and `documentsRandomPage` only accept `POST` requests with a CSRF token; built-in templates submit a form. If your project links to these routes or overrides their templates, use a `POST` form with `csrf_token('remove_stack_type')`, `csrf_token('custom_form_duplicate')` or `csrf_token('document_random')` in a `_token` field.
+
 ## Document uploads reject web-executable file extensions
 
 - `AbstractDocumentFactory::getDocument()` and `updateDocument()` now throw `RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException` for a denylist of web-executable extensions (`.php`, `.phtml`, `.html`, `.js`, `.htaccess`, etc., checked on every dot-separated segment of the file name, see `getForbiddenFileExtensions()`). Back-office uploads show an error, custom-form answers are saved without the refused file. Catch this exception if your own code creates documents from user files.

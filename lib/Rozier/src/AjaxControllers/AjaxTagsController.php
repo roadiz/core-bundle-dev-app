@@ -274,6 +274,7 @@ final class AjaxTagsController extends AbstractAjaxExplorerController
         ) {
             $parent = $this->managerRegistry->getRepository(Tag::class)->find((int) $parameters['newParent']);
             if (null !== $parent) {
+                $this->denyMoveUnderItself($tag, $parent);
                 $tag->setParent($parent);
             }
         } else {

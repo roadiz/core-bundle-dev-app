@@ -7,7 +7,9 @@ namespace RZ\Roadiz\RozierBundle\Controller\Document;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -37,7 +39,10 @@ final class DocumentUsageController extends AbstractController
 
         return $this->render('@RoadizRozier/documents/usage.html.twig', [
             'document' => $document,
-            'usages' => $document->getNodesSourcesByFields(),
+            // Only list node-sources the user can read (chroot).
+            'usages' => $document->getNodesSourcesByFields()->filter(
+                fn (NodesSourcesDocuments $usage) => $this->isGranted(NodeVoter::READ, $usage->getNodeSource()->getNode())
+            ),
             'attributes' => $document->getAttributeDocuments()
                 ->map(function (AttributeDocuments $attributeDocument) {
                     return $attributeDocument->getAttribute();

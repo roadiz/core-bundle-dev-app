@@ -103,6 +103,7 @@ final class AjaxFoldersController extends AbstractAjaxController
             $parent = $this->managerRegistry->getRepository(Folder::class)->find((int) $parameters['newParent']);
 
             if (null !== $parent) {
+                $this->denyMoveUnderItself($folder, $parent);
                 $folder->setParent($parent);
             }
         } else {

@@ -50,6 +50,7 @@ documentsUploadPage:
         _format : "html|json"
 documentsRandomPage:
     path:     /random/{folderId}
+    methods:  [POST]
     defaults:
         _controller: RZ\Roadiz\RozierBundle\Controller\Document\DocumentEmbedController::randomAction
         folderId: null

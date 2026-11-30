@@ -70,8 +70,9 @@ final class AjaxAttributeValuesController extends AbstractAjaxController
             $afterAttributeValue = $this->managerRegistry
                 ->getRepository(AttributeValue::class)
                 ->find((int) $parameters['afterAttributeValueId']);
-            if (null === $afterAttributeValue) {
-                throw new BadRequestHttpException('afterAttributeValueId does not exist');
+            // The reference value must belong to the same node.
+            if (null === $afterAttributeValue || $afterAttributeValue->getAttributable() !== $attributable) {
+                throw new BadRequestHttpException('afterAttributeValueId does not exist on this node');
             }
             $attributeValue->setPosition($afterAttributeValue->getPosition() + 0.5);
             $this->managerRegistry->getManager()->flush();
@@ -90,8 +91,9 @@ final class AjaxAttributeValuesController extends AbstractAjaxController
             $beforeAttributeValue = $this->managerRegistry
                 ->getRepository(AttributeValue::class)
                 ->find((int) $parameters['beforeAttributeValueId']);
-            if (null === $beforeAttributeValue) {
-                throw new BadRequestHttpException('beforeAttributeValueId does not exist');
+            // The reference value must belong to the same node.
+            if (null === $beforeAttributeValue || $beforeAttributeValue->getAttributable() !== $attributable) {
+                throw new BadRequestHttpException('beforeAttributeValueId does not exist on this node');
             }
             $attributeValue->setPosition($beforeAttributeValue->getPosition() - 0.5);
             $this->managerRegistry->getManager()->flush();

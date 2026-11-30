@@ -9,13 +9,13 @@ use JMS\Serializer\SerializationContext;
 use JMS\Serializer\SerializerInterface;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\ListManager\SessionListFilters;
+use RZ\Roadiz\RozierBundle\Security\LocalPath;
 use Symfony\Component\Form\Exception\InvalidConfigurationException;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Component\String\UnicodeString;
 use Symfony\Contracts\EventDispatcher\Event;
 use Themes\Rozier\RozierApp;
 
@@ -387,13 +387,10 @@ abstract class AbstractAdminController extends RozierApp
         $referrer = $request->query->get('referer');
 
         /*
-         * Force redirect to avoid resending form when refreshing page
+         * Force redirect to avoid resending form when refreshing page.
+         * Only local paths: "//host" and "/\host" are external URLs for browsers.
          */
-        if (
-            \is_string($referrer)
-            && '' !== $referrer
-            && (new UnicodeString($referrer))->trim()->startsWith('/')
-        ) {
+        if (LocalPath::isLocal($referrer)) {
             return $this->redirect($referrer);
         }
 
