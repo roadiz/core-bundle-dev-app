@@ -78,6 +78,7 @@
                                                     action="{{ path('nodesRemoveStackTypePage', {nodeId:node.id, typeName:nodeType.name}) }}"
                                                     method="POST"
                                                 >
+                                                    <input type="hidden" name="_token" value="{{ csrf_token('remove_stack_type') }}">
                                                     {{ _self.button({
                                                         iconClass: 'rz-icon-ri--delete-bin-7-line',
                                                         color: 'danger',

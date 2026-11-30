@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Console;
 
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormAttachmentRemover;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
 use RZ\Roadiz\CoreBundle\Entity\Document;
-use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -17,7 +19,6 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 #[AsCronTask(expression: '0 3 * * *', jitter: 120, arguments: '-n -q')]
 #[AsCommand(
@@ -28,7 +29,7 @@ final class CustomFormAnswerPurgeCommand extends Command
 {
     public function __construct(
         private readonly ManagerRegistry $managerRegistry,
-        private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly CustomFormAttachmentRemover $attachmentRemover,
         private readonly LoggerInterface $logger,
         ?string $name = null,
     ) {
@@ -105,23 +106,34 @@ final class CustomFormAnswerPurgeCommand extends Command
                 $purgeBefore->format('Y-m-d H:i')
             ), false))
         ) {
-            $this->managerRegistry
-                ->getRepository(CustomFormAnswer::class)
-                ->deleteByCustomFormSubmittedBefore($customForm, $purgeBefore);
-
+            $entityManager = $this->managerRegistry->getManagerForClass(Document::class);
+            if (!$entityManager instanceof EntityManagerInterface) {
+                throw new \RuntimeException('No entity manager found for documents.');
+            }
+            // Documents still used elsewhere (node-sources, other answers…) are kept.
+            $isAttributeDeleted = fn (CustomFormFieldAttribute $attribute): bool => $attribute->getCustomFormAnswer()->getCustomForm()->getId() === $customForm->getId()
+                && $attribute->getCustomFormAnswer()->getSubmittedAt() <= $purgeBefore;
+            $documentsCount = 0;
+            // Before deleting answers: usages are read from their attributes.
             foreach ($documents as $document) {
-                $this->eventDispatcher->dispatch(
-                    new DocumentDeletedEvent($document)
-                );
+                if (!$this->attachmentRemover->remove($document, $isAttributeDeleted, $entityManager)) {
+                    continue;
+                }
+                ++$documentsCount;
                 if ($output->isVeryVerbose()) {
                     $io->info(\sprintf(
                         '“%s” document has been deleted',
                         $document->getRelativePath()
                     ));
                 }
-                $this->managerRegistry->getManager()->remove($document);
             }
-            $this->managerRegistry->getManager()->flush();
+
+            $this->managerRegistry
+                ->getRepository(CustomFormAnswer::class)
+                ->deleteByCustomFormSubmittedBefore($customForm, $purgeBefore);
+            $entityManager->flush();
+            // Deleted answers must not be read again as usages by the next custom form.
+            $entityManager->clear();
             $this->logger->info(\sprintf(
                 '%d answer(s) and %d document(s) were deleted from “%s” custom-form before %s',
                 $count,

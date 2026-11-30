@@ -55,7 +55,7 @@
                             <td>
                                 {% embed '@RoadizRozier/ui/components/rz_table_actions.html.twig' with {
                                     'editHref': path('foldersEditPage', { folderId: folder.id }),
-                                    'deleteHref': path('foldersDeletePage', { folderId: folder.id }),
+                                    'deleteHref': (not folder.locked and is_granted('ROLE_ACCESS_DOCUMENTS_DELETE')) ? path('foldersDeletePage', { folderId: folder.id }) : null,
                                 } %}
                                     {% block other_actions %}
                                         {{ _self.button({

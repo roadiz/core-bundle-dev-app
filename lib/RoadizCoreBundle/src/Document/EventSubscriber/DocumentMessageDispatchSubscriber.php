@@ -55,8 +55,9 @@ final readonly class DocumentMessageDispatchSubscriber implements EventSubscribe
             $this->bus->dispatch(new Envelope(new DocumentAverageColorMessage($id)));
             $this->bus->dispatch(new Envelope(new DocumentExifMessage($id)));
             $this->bus->dispatch(new Envelope(new DocumentSvgMessage($id)));
+            // Attachments are private: media metadata only, no thumbnail.
+            $this->bus->dispatch(new Envelope(new DocumentAudioVideoMessage($id)));
             if (!$isAttachment) {
-                $this->bus->dispatch(new Envelope(new DocumentAudioVideoMessage($id)));
                 $this->bus->dispatch(new Envelope(new DocumentPdfMessage($id)));
             }
         }

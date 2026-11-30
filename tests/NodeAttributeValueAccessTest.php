@@ -14,11 +14,13 @@ use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
  * Deleting or resetting a node attribute value from the back-office only works
- * on attribute values that belong to the node of the URL.
+ * on attribute values that belong to the node of the URL, and reordering an attribute value
+ * only accepts a reference value of the same node.
  */
 final class NodeAttributeValueAccessTest extends WebTestCase
 {
@@ -86,6 +88,66 @@ final class NodeAttributeValueAccessTest extends WebTestCase
         $client->request('GET', $this->url($inside, $value, $action));
 
         self::assertResponseIsSuccessful();
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function positionReferenceProvider(): iterable
+    {
+        yield 'next' => ['nextId'];
+        yield 'previous' => ['prevId'];
+    }
+
+    /**
+     * @dataProvider positionReferenceProvider
+     */
+    public function testPositionReferenceOfAnotherNodeIsRejected(string $reference): void
+    {
+        $client = self::createClient();
+        $chroot = $this->createNode();
+        $value = $this->createAttributeValue($this->createNode($chroot));
+        $foreignValue = $this->createAttributeValue($this->createNode());
+        $client->loginUser($this->createUser($chroot), 'main');
+
+        $client->jsonRequest('POST', '/rz-admin/ajax/attribute-values/edit/position', [
+            'csrfToken' => $this->ajaxToken($client),
+            'id' => $value->getId(),
+            $reference => $foreignValue->getId(),
+        ]);
+
+        self::assertResponseStatusCodeSame(400);
+    }
+
+    /**
+     * @dataProvider positionReferenceProvider
+     */
+    public function testPositionReferenceOfSameNodeIsAccepted(string $reference): void
+    {
+        $client = self::createClient();
+        $chroot = $this->createNode();
+        $inside = $this->createNode($chroot);
+        $value = $this->createAttributeValue($inside);
+        $sibling = $this->createAttributeValue($inside);
+        $client->loginUser($this->createUser($chroot), 'main');
+
+        $client->jsonRequest('POST', '/rz-admin/ajax/attribute-values/edit/position', [
+            'csrfToken' => $this->ajaxToken($client),
+            'id' => $value->getId(),
+            $reference => $sibling->getId(),
+        ]);
+
+        self::assertResponseStatusCodeSame(206);
+    }
+
+    private function ajaxToken(KernelBrowser $client): string
+    {
+        $client->request('GET', '/rz-admin');
+        self::assertResponseIsSuccessful();
+        preg_match("/ajaxToken['\"]?\s*:\s*'([^']+)'/", (string) $client->getResponse()->getContent(), $matches);
+        self::assertArrayHasKey(1, $matches);
+
+        return $matches[1];
     }
 
     private function url(Node $node, AttributeValue $attributeValue, string $action): string

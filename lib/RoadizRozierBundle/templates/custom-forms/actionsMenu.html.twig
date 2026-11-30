@@ -7,12 +7,16 @@
         {% if (is_granted('ROLE_ACCESS_CUSTOMFORMS_DELETE')) %}
             {% if item.id %}
                 {{ _self.deleteItem({ attributes: { href: path('customFormsDeletePage', { id: item.id }) } }) }}
+                <form id="custom-form-duplicate-{{ item.id }}" action="{{ path('customFormsDuplicatePage', { id: item.id }) }}" method="POST" hidden>
+                    <input type="hidden" name="_token" value="{{ csrf_token('custom_form_duplicate') }}">
+                </form>
                 {{ _self.item({ button: {
                     label: 'customForm.duplicate',
                     emphasis: 'tertiary',
                     iconClass: 'rz-icon-ri--file-copy-line',
                     attributes: {
-                        href: path('customFormsDuplicatePage', { id: item.id}),
+                        type: 'submit',
+                        form: 'custom-form-duplicate-' ~ item.id,
                     },
                 } }) }}
             {% endif %}

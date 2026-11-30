@@ -85,13 +85,16 @@
 									}
 								}) }}
 
-								{{ _self.button({
-									iconClass: 'rz-icon-ri--file-copy-line',
-									attributes: {
-										href: path('customFormsDuplicatePage', { id: item.getId }),
-										title: 'customForm.duplicate'|trans,
-									}
-								}) }}
+								<form action="{{ path('customFormsDuplicatePage', { id: item.getId }) }}" method="POST">
+									<input type="hidden" name="_token" value="{{ csrf_token('custom_form_duplicate') }}">
+									{{ _self.button({
+										iconClass: 'rz-icon-ri--file-copy-line',
+										attributes: {
+											type: 'submit',
+											title: 'customForm.duplicate'|trans,
+										}
+									}) }}
+								</form>
 
 								{{ _self.button({
 									iconClass: 'rz-icon-ri--download-line',

@@ -63,7 +63,7 @@
                             class: 'rz-button-group__button',
                             'data-children-node-type': nodeType.name,
                             'data-children-parent-node': node.id,
-                        }|merge(specificNodeTree.tag.id is defined ? { 'data-filter-tag': specificNodeTree.tag.id } : {}),
+                        }|merge(specificNodeTree.tag.id is defined and is_granted('ROLE_ACCESS_TAGS') ? { 'data-filter-tag': specificNodeTree.tag.id } : {}),
                     }) }}
                 {% endfor %}
             </div>

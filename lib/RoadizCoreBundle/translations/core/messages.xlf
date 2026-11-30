@@ -19,6 +19,18 @@
                 <source>if.you.did.not.change.your.password.reset.it.now</source>
                 <target/>
             </trans-unit>
+            <trans-unit id="email.changed.notification">
+                <source>email.changed.notification</source>
+                <target/>
+            </trans-unit>
+            <trans-unit id="the.email.of.your.account.%username%.was.changed.on.%site%.at.%date%">
+                <source>the.email.of.your.account.%username%.was.changed.on.%site%.at.%date%</source>
+                <target/>
+            </trans-unit>
+            <trans-unit id="if.you.did.not.change.your.email.contact.your.administrator">
+                <source>if.you.did.not.change.your.email.contact.your.administrator</source>
+                <target/>
+            </trans-unit>
             <trans-unit id="your.user.account">
                 <source>your.user.account</source>
                 <target/>

@@ -27,6 +27,14 @@
 	}
 
 	root * /app/public
+
+	# Public documents able to run scripts (SVG, HTML, XML) are sandboxed,
+	# so that they never run on the site origin.
+	@activeFiles path_regexp (?i)^/files/.*\.(svg|html?|xml)$
+	header @activeFiles {
+		Content-Security-Policy "sandbox"
+		X-Content-Type-Options "nosniff"
+	}
 	encode zstd br gzip
 
 	php_server

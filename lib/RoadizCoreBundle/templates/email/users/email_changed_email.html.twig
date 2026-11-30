@@ -1,0 +1,33 @@
+{% extends '@RoadizCore/email/base_email.html.twig' %}
+
+{% block title %}<title>{% trans %}email.changed.notification{% endtrans %}</title>{% endblock %}
+
+{% block content_table %}
+<table width="100%" cellpadding="0" cellspacing="0">
+    <tr>
+        <td class="content-block">
+            <h1 itemprop="name">{% trans %}email.changed.notification{% endtrans %}</h1>
+        </td>
+    </tr>
+    <tr>
+        <td class="content-block">
+            <table class="invoice">
+                <tr>
+                    <td class="content-block">
+                        <h2>{{ 'the.email.of.your.account.%username%.was.changed.on.%site%.at.%date%'|trans({
+                            '%username%': username,
+                            '%site%': meta.siteName,
+                            '%date%': changedAt|format_datetime('medium', 'short'),
+                        })|escape }}</h2>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <p>{% trans %}if.you.did.not.change.your.email.contact.your.administrator{% endtrans %}</p>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+{% endblock %}

@@ -13,8 +13,10 @@ render restricted content, hide blocks, or redirect the user to an authenticatio
 Realm authentication is enforced wherever `WebResponseDataTransformerInterface` is used:
 on the **API WebResponse** endpoint, and on any **Twig-rendered controller** that extends or
 invokes `DefaultNodeSourceController` (which calls the same transformer internally).
-Custom Twig controllers that do **not** go through `DefaultNodeSourceController` must call
-`RealmResolver::denyUnlessGranted()` themselves if they need realm enforcement.
+DENY-behaviour realms are also enforced for every Twig page routed by `NodeRouter`, before its
+controller runs (`NodesSourcesRealmSubscriber`, 401 with the realm `WWW-Authenticate` challenge).
+Custom Twig controllers that do **not** go through `DefaultNodeSourceController` must still check
+`HIDE_BLOCKS` realms themselves (`RealmResolver::isGranted()`).
 :::
 
 ---

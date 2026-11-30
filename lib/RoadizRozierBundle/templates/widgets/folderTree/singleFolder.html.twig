@@ -73,7 +73,7 @@
                                         title: "add.folder.%name%.child"|trans({'%name%': folderName})
                                     }
                                 }) }}
-                                {% if not item.locked %}
+                                {% if not item.locked and is_granted('ROLE_ACCESS_DOCUMENTS_DELETE') %}
                                     {{ _self.item({
                                         label: 'delete.folder'|trans,
                                         rightIconClass: 'rz-icon-ri--delete-bin-7-line',

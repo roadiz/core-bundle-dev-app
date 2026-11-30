@@ -25,6 +25,7 @@ use RZ\Roadiz\RozierBundle\Breadcrumbs\BreadcrumbRoots;
 use RZ\Roadiz\RozierBundle\Controller\VersionedControllerTrait;
 use RZ\Roadiz\RozierBundle\Form\TagTranslationType;
 use RZ\Roadiz\RozierBundle\Form\TagType;
+use RZ\Roadiz\RozierBundle\Security\LocalPath;
 use RZ\Roadiz\RozierBundle\Widget\TreeWidgetFactory;
 use RZ\Roadiz\Utils\StringHandler;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
@@ -41,7 +42,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Component\String\UnicodeString;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -646,7 +646,7 @@ final class TagController extends AbstractController
                 ],
             ]);
 
-        if (null !== $referer && (new UnicodeString($referer))->startsWith('/')) {
+        if (LocalPath::isLocal($referer)) {
             $builder->add('referer', HiddenType::class, [
                 'data' => $referer,
             ]);

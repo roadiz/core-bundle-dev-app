@@ -5,7 +5,7 @@
 } only %}
     {% block items %}
         {% if folder.getId %}
-            {% if not folder.locked %}
+            {% if not folder.locked and is_granted('ROLE_ACCESS_DOCUMENTS_DELETE') %}
                 {{ _self.deleteItem({ label: 'delete.folder', attributes: { href: path('foldersDeletePage', { folderId: folder.getId }) } }) }}
             {% endif  %}
             {{ _self.item({ button: {

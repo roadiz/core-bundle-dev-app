@@ -113,6 +113,9 @@ final readonly class UniqueNodeGenerator
     public function generateFromDto(NodeCreationDto $nodeCreationDto): NodesSources
     {
         if ($nodeCreationDto->tagId > 0) {
+            if (!$this->security->isGranted('ROLE_ACCESS_TAGS')) {
+                throw new AccessDeniedException('You are not allowed to tag nodes.');
+            }
             $tag = $this->tagRepository->find($nodeCreationDto->tagId);
         } else {
             $tag = null;

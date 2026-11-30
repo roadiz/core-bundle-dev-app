@@ -84,6 +84,10 @@ class Configuration implements ConfigurationInterface
             ->booleanNode('useGravatar')
                 ->defaultTrue()
             ->end()
+            ->booleanNode('exposeNodesSourcesUsersData')
+                ->defaultFalse()
+                ->info('Expose avatar URL, groups names and API IRI of users referenced by node-source fields in API responses.')
+            ->end()
             ->booleanNode('useConstraintViolationList')
                 ->defaultTrue()
                 ->info(<<<EOT

@@ -858,7 +858,10 @@ class DocumentRepository extends EntityRepository implements DocumentRepositoryI
         return $this->getAllUnusedQueryBuilder()->getQuery()->getResult();
     }
 
-    protected function getAllDocumentsIdUsedInSettings(): array
+    /**
+     * @return array<int>
+     */
+    public function getAllDocumentsIdUsedInSettings(): array
     {
         $qb2 = $this->getEntityManager()->createQueryBuilder();
 
@@ -984,5 +987,125 @@ class DocumentRepository extends EntityRepository implements DocumentRepositoryI
     public function findDuplicates(): array
     {
         return $this->getDuplicatesQueryBuilder()->getQuery()->getResult();
+    }
+
+    /**
+     * Ids of public documents that are a thumbnail (original) or a raw copy (downscaled document) of a
+     * private document, or of a document selected here (derivatives of derivatives are included), and
+     * that no node-source, tag, attribute or setting uses, nor their raw copy (Document::setPrivate()
+     * also makes the raw copy private). Used to make legacy public derivatives private.
+     *
+     * @return array<int>
+     */
+    public function findUnusedPublicDerivativeIdsOfPrivateDocuments(): array
+    {
+        $settingIds = [0, ...$this->getAllDocumentsIdUsedInSettings()];
+        $ids = [];
+        do {
+            // Seeded with 0 (never an id): DQL does not accept an empty IN list.
+            $selected = [0, ...$ids];
+            $found = $this->createQueryBuilder('d')
+                ->select('DISTINCT d.id')
+                ->leftJoin('d.original', 'o')
+                ->leftJoin('d.downscaledDocuments', 's')
+                ->leftJoin('d.rawDocument', 'r')
+                ->andWhere('d.private = false')
+                // Only documents with a file: the private flag change moves it.
+                ->andWhere('d.filename IS NOT NULL')
+                ->andWhere('d.filename <> \'\'')
+                ->andWhere('d.id NOT IN (:selected)')
+                ->andWhere('o.private = true OR o.id IN (:selected) OR s.private = true OR s.id IN (:selected)')
+                ->andWhere('d.nodesSourcesByFields IS EMPTY')
+                ->andWhere('d.tagTranslations IS EMPTY')
+                ->andWhere('d.attributeDocuments IS EMPTY')
+                ->andWhere('d.id NOT IN (:settingIds)')
+                ->andWhere('r.id IS NULL OR (r.nodesSourcesByFields IS EMPTY AND r.tagTranslations IS EMPTY AND r.attributeDocuments IS EMPTY AND r.id NOT IN (:settingIds))')
+                ->setParameter('selected', $selected)
+                ->setParameter('settingIds', $settingIds)
+                ->getQuery()
+                ->getSingleColumnResult();
+            $ids = [...$ids, ...array_map(intval(...), $found)];
+        } while ([] !== $found);
+
+        return $ids;
+    }
+
+    /**
+     * Ids of the other public derivatives of private documents: used elsewhere, to review by hand.
+     *
+     * @param array<int> $excludedIds derivatives already selected by findUnusedPublicDerivativeIdsOfPrivateDocuments()
+     *
+     * @return array<int>
+     */
+    public function findUsedPublicDerivativeIdsOfPrivateDocuments(array $excludedIds): array
+    {
+        $excludedIds = [0, ...$excludedIds];
+
+        return array_map(intval(...), $this->createQueryBuilder('d')
+            ->select('DISTINCT d.id')
+            ->leftJoin('d.original', 'o')
+            ->leftJoin('d.downscaledDocuments', 's')
+            ->andWhere('d.private = false')
+            ->andWhere('d.id NOT IN (:excludedIds)')
+            ->andWhere('o.private = true OR o.id IN (:excludedIds) OR s.private = true OR s.id IN (:excludedIds)')
+            ->setParameter('excludedIds', $excludedIds)
+            ->getQuery()
+            ->getSingleColumnResult());
+    }
+
+    /**
+     * Public documents linked to custom form answers, with their answer id.
+     *
+     * @param array<int> $excludedIds
+     *
+     * @return list<array{id: int, answer: int|string|null}>
+     */
+    public function findPublicCustomFormAnswerDocumentIds(array $excludedIds = []): array
+    {
+        /** @var list<array{id: int, answer: int|string|null}> $results */
+        $results = $this->createQueryBuilder('d')
+            ->select('DISTINCT d.id AS id, IDENTITY(a.customFormAnswer) AS answer')
+            ->innerJoin('d.customFormFieldAttributes', 'a')
+            ->andWhere('d.private = false')
+            ->andWhere('d.id NOT IN (:excludedIds)')
+            ->setParameter('excludedIds', [0, ...$excludedIds])
+            ->getQuery()
+            ->getArrayResult();
+
+        return $results;
+    }
+
+    /**
+     * Thumbnails of a document, private ones included (unlike Document::getThumbnails()).
+     *
+     * @return array<Document>
+     */
+    public function findThumbnailsIncludingPrivate(Document $original): array
+    {
+        return $this->createQueryBuilder('d')
+            ->andWhere('d.original = :original')
+            ->setParameter('original', $original)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Documents by ids, raw documents included (unlike findBy()).
+     *
+     * @param array<int> $ids
+     *
+     * @return array<Document>
+     */
+    public function findByIdsIncludingRaw(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        return $this->createQueryBuilder('d')
+            ->andWhere('d.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->getResult();
     }
 }

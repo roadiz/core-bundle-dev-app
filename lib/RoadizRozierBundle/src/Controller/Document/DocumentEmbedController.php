@@ -24,6 +24,7 @@ use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\String\UnicodeString;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface;
@@ -117,6 +118,9 @@ final class DocumentEmbedController extends AbstractController
     public function randomAction(Request $request, ?int $folderId = null): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
+        if (!$this->isCsrfTokenValid('document_random', $request->request->getString('_token'))) {
+            throw new BadRequestHttpException('Bad CSRF token');
+        }
 
         try {
             $document = $this->randomDocument($folderId);

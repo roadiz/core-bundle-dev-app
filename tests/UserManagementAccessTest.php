@@ -228,6 +228,82 @@ final class UserManagementAccessTest extends WebTestCase
         self::assertCount(2, $crawler->filter('input[name^="user[plainPassword]"]'));
     }
 
+    public function testChrootedManagerCannotChangeOtherUserEmail(): void
+    {
+        $chroot = $this->createNode();
+        $target = $this->createUser(['ROLE_BACKEND_USER'], $chroot);
+        $this->client->loginUser($this->createUser(self::MANAGER_ROLES, $chroot), 'main');
+
+        $crawler = $this->client->request('GET', '/rz-admin/users/edit/'.$target->getId());
+        self::assertResponseIsSuccessful();
+
+        // Its password reset would be sent to the new email.
+        $this->client->request('POST', '/rz-admin/users/edit/'.$target->getId(), ['user' => [
+            'email' => 'forged-'.uniqid().'@test.test',
+            'username' => $target->getUsername(),
+            '_token' => $crawler->filter('input[name="user[_token]"]')->attr('value'),
+        ]]);
+        self::assertSame($target->getEmail(), $this->reload($target)?->getEmail());
+        self::assertCount(1, $crawler->filter('input[name="user[email]"][disabled]'));
+    }
+
+    public function testChrootedManagerCannotChangeOtherUserUsername(): void
+    {
+        $chroot = $this->createNode();
+        $target = $this->createUser(['ROLE_BACKEND_USER'], $chroot);
+        $manager = $this->createUser(self::MANAGER_ROLES, $chroot);
+        $this->client->loginUser($manager, 'main');
+
+        $crawler = $this->client->request('GET', '/rz-admin/users/edit/'.$target->getId());
+        self::assertResponseIsSuccessful();
+
+        // The username is looked up before the email at login (OpenID identifier claim included).
+        $this->client->request('POST', '/rz-admin/users/edit/'.$target->getId(), ['user' => [
+            'email' => $target->getEmail(),
+            'username' => $manager->getEmail(),
+            '_token' => $crawler->filter('input[name="user[_token]"]')->attr('value'),
+        ]]);
+        self::assertSame($target->getUsername(), $this->reload($target)?->getUsername());
+        self::assertCount(1, $crawler->filter('input[name="user[username]"][disabled]'));
+    }
+
+    public function testManagersKeepChangingEmailsTheyAreAllowedTo(): void
+    {
+        // A chrooted manager still changes its own email.
+        $manager = $this->createUser(self::MANAGER_ROLES, $this->createNode());
+        $this->client->loginUser($manager, 'main');
+        $this->assertEditFormChangesEmail($manager);
+
+        // An unchrooted manager changes another user's email.
+        $this->client->loginUser($this->createUser(self::MANAGER_ROLES), 'main');
+        $this->assertEditFormChangesEmail($this->createUser(['ROLE_BACKEND_USER']));
+    }
+
+    public function testOtherUserWithManagerUsernameAsEmailIsNotOwnUser(): void
+    {
+        $manager = $this->createUser(self::MANAGER_ROLES);
+        $manager->setEmail('manager-'.uniqid().'@test.test');
+        $this->em()->flush();
+        $target = $this->createUser(['ROLE_BACKEND_USER']);
+        $target->setEmail($manager->getUsername());
+        $this->em()->flush();
+        $this->client->loginUser($manager, 'main');
+
+        $crawler = $this->client->request('GET', '/rz-admin/users/edit/'.$target->getId());
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('input[name="user[currentPassword]"]'));
+    }
+
+    private function assertEditFormChangesEmail(User $user): void
+    {
+        $crawler = $this->client->request('GET', '/rz-admin/users/edit/'.$user->getId());
+        self::assertResponseIsSuccessful();
+        $email = 'changed-'.uniqid().'@test.test';
+        $this->client->submit($crawler->filter('form#edit-user-form')->form(['user[email]' => $email]));
+        self::assertResponseRedirects();
+        self::assertSame($email, $this->reload($user)?->getEmail());
+    }
+
     /**
      * @param array<string, string> $values
      */

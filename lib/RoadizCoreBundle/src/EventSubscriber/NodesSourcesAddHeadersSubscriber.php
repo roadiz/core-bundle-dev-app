@@ -50,6 +50,14 @@ final readonly class NodesSourcesAddHeadersSubscriber implements EventSubscriber
             return;
         }
 
+        // A response to a request carrying credentials must never be stored by shared caches.
+        if ($request->headers->has('Authorization')) {
+            $response->setPrivate();
+            $response->headers->removeCacheControlDirective('s-maxage');
+
+            return;
+        }
+
         if ($this->security->isGranted('IS_AUTHENTICATED')) {
             return;
         }
