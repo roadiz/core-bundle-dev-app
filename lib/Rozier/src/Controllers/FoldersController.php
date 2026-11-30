@@ -329,11 +329,23 @@ class FoldersController extends RozierApp
             throw new ResourceNotFoundException();
         }
 
+        /** @var array<Document> $documents */
         $documents = $this->em()
             ->getRepository(Document::class)
             ->findBy([
                 'folders' => [$folder],
             ]);
+        if (!$this->isGranted('ROLE_ACCESS_CUSTOMFORMS')) {
+            // Custom form answer attachments require the custom forms role.
+            $allowedDocuments = array_filter(
+                $documents,
+                fn (Document $document) => !$document->isCustomFormAttachment()
+            );
+            if ([] === $allowedDocuments && [] !== $documents) {
+                $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+            }
+            $documents = $allowedDocuments;
+        }
 
         return $this->documentArchiver->archiveAndServe(
             $documents,

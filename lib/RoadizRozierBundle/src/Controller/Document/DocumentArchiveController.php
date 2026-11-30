@@ -52,6 +52,12 @@ final class DocumentArchiveController extends RozierApp
             ->findBy([
                 'id' => $documentsIds,
             ]);
+        foreach ($documents as $document) {
+            if ($document->isCustomFormAttachment()) {
+                // Custom form answer attachments also require the custom forms role.
+                $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+            }
+        }
 
         if (count($documents) > 0) {
             $this->assignation['documents'] = $documents;

@@ -202,6 +202,10 @@ class DocumentsController extends RozierApp
         if (!$document->isLocal()) {
             throw new ResourceNotFoundException('Document is not local');
         }
+        if ($document->isCustomFormAttachment()) {
+            // Custom form answer attachments also require the custom forms role.
+            $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+        }
 
         // Assign document
         $this->assignation['document'] = $document;
@@ -294,6 +298,10 @@ class DocumentsController extends RozierApp
         $document = $this->em()->find(Document::class, $documentId);
         if ($document === null) {
             throw new ResourceNotFoundException();
+        }
+        if ($document->isCustomFormAttachment()) {
+            // Custom form answer attachments also require the custom forms role.
+            $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
         }
 
         $form = $this->createForm(DocumentEditType::class, $document, [
@@ -602,6 +610,10 @@ class DocumentsController extends RozierApp
         $document = $this->em()->find(Document::class, $documentId);
 
         if ($document !== null) {
+            if ($document->isCustomFormAttachment()) {
+                // Custom form answer attachments also require the custom forms role.
+                $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+            }
             /** @var DocumentHandler $handler */
             $handler = $this->handlerFactory->getHandler($document);
 
@@ -627,6 +639,10 @@ class DocumentsController extends RozierApp
         $document = $this->em()->find(Document::class, $documentId);
 
         if ($document !== null) {
+            if ($document->isCustomFormAttachment()) {
+                // Custom form answer attachments also require the custom forms role.
+                $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+            }
             /** @var DocumentHandler $handler */
             $handler = $this->handlerFactory->getHandler($document);
 

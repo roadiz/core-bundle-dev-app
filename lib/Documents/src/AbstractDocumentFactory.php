@@ -252,7 +252,8 @@ abstract class AbstractDocumentFactory
          */
         if (false !== $fileHash && !$allowDuplicates) {
             $existingDocument = $this->documentFinder->findOneByHashAndAlgorithm($fileHash, $this->getHashAlgorithm());
-            if (null !== $existingDocument) {
+            // Never reuse a private document: its file and metadata must not be shared with the uploader.
+            if (null !== $existingDocument && !$existingDocument->isPrivate()) {
                 if (
                     $existingDocument->isRaw() &&
                     null !== $existingDownscaledDocument = $existingDocument->getDownscaledDocument()

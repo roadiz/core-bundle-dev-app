@@ -34,7 +34,8 @@ final class DownscaleImageManager
      */
     public function processAndOverrideDocument(?DocumentInterface $document = null): void
     {
-        if (null !== $document && $document->isLocal() && $this->maxPixelSize > 0) {
+        // Private documents are never processed, like in DocumentInterface::isProcessable().
+        if (null !== $document && $document->isLocal() && !$document->isPrivate() && $this->maxPixelSize > 0) {
             $mountPath = $document->getMountPath();
             if (null === $mountPath) {
                 return;
@@ -66,7 +67,8 @@ final class DownscaleImageManager
      */
     public function processDocumentFromExistingRaw(?DocumentInterface $document = null): void
     {
-        if (null !== $document && $document->isLocal() && $this->maxPixelSize > 0) {
+        // Private documents are never processed, like in DocumentInterface::isProcessable().
+        if (null !== $document && $document->isLocal() && !$document->isPrivate() && $this->maxPixelSize > 0) {
             if (null !== $document->getRawDocument() && $document->getRawDocument()->isLocal()) {
                 $documentPath = $document->getRawDocument()->getMountPath();
             } else {

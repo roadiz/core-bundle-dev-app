@@ -34,6 +34,10 @@ class DocumentPreviewController extends RozierApp
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
 
         $document = $documentId;
+        if ($document->isCustomFormAttachment()) {
+            // Custom form answer attachments also require the custom forms role.
+            $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+        }
 
         $this->assignation['document'] = $document;
         $this->assignation['thumbnailFormat'] = [
