@@ -101,6 +101,9 @@ class UniqueNodeGenerator
         }
 
         if ($request->get('tagId') > 0) {
+            if (!$this->security->isGranted('ROLE_ACCESS_TAGS')) {
+                throw new AccessDeniedException('You are not allowed to tag nodes.');
+            }
             $tag = $this->managerRegistry
                 ->getRepository(Tag::class)
                 ->find((int) $request->get('tagId'));

@@ -24,8 +24,25 @@ final class NodesSourcesAddHeadersSubscriber implements EventSubscriberInterface
     public static function getSubscribedEvents(): array
     {
         return [
-            KernelEvents::RESPONSE => ['onKernelResponse', 0]
+            KernelEvents::RESPONSE => [
+                ['onKernelResponse', 0],
+                // After API Platform AddHeadersListener (-1), which would make the response public again.
+                ['onAuthorizedResponse', -2],
+            ],
         ];
+    }
+
+    /**
+     * A response to a request carrying credentials must never be stored by shared caches.
+     */
+    public function onAuthorizedResponse(ResponseEvent $event): void
+    {
+        if (!$event->getRequest()->headers->has('Authorization')) {
+            return;
+        }
+        $response = $event->getResponse();
+        $response->setPrivate();
+        $response->headers->removeCacheControlDirective('s-maxage');
     }
 
     public function onKernelResponse(ResponseEvent $event): void

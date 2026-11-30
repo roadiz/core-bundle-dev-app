@@ -40,7 +40,7 @@
             {% for stackType in node.stackTypes %}
             <a data-children-node-type="{{ stackType.id }}"
                data-children-parent-node="{{ node.id }}"
-               {% if specificNodeTree.tag %}data-filter-tag="{{ specificNodeTree.tag.id }}"{% endif %}
+               {% if specificNodeTree.tag and is_granted('ROLE_ACCESS_TAGS') %}data-filter-tag="{{ specificNodeTree.tag.id }}"{% endif %}
                class="uk-button rz-no-ajax-link rz-add-child-node"
                href="#"><i class="uk-icon-rz-plus-simple"></i> {{ stackType.displayName }}</a>
             {% endfor %}

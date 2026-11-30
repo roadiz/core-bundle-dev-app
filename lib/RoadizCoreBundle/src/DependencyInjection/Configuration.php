@@ -57,6 +57,10 @@ class Configuration implements ConfigurationInterface
             ->booleanNode('useGravatar')
                 ->defaultTrue()
             ->end()
+            ->booleanNode('exposeNodesSourcesUsersData')
+                ->defaultFalse()
+                ->info('Expose avatar URL, groups names, locale and API IRI of users referenced by node-source fields in API responses.')
+            ->end()
             ->scalarNode('documentsLibDir')->defaultValue(
                 'vendor/roadiz/documents/src'
             )->info('Relative path to Roadiz Documents lib sources from project directory.')->end()

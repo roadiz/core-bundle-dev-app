@@ -212,6 +212,10 @@ final class NodesController extends RozierApp
         $form = $this->createForm($this->nodeFormTypeClass, $node, [
             'nodeName' => $node->getNodeName(),
         ]);
+        // The home page is a site-wide setting, out of reach of chrooted users.
+        if ($form->has('home') && null !== $this->nodeChrootResolver->getChroot($this->getUser())) {
+            $form->remove('home');
+        }
         try {
             if ($node->getNodeType()->isReachable() && !$node->isHome()) {
                 $oldPaths = $this->nodeMover->getNodeSourcesUrls($node);

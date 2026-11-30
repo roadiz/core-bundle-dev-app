@@ -182,6 +182,10 @@ EOD
                 ->booleanNode('output_utf8_bom')
                     ->defaultFalse()
                 ->end()
+                ->booleanNode('csv_escape_formulas')
+                    ->defaultTrue()
+                    ->info('Prefix cells starting with =, +, - or @ so that spreadsheets do not run them as formulas.')
+                ->end()
             ->end();
 
         return $node;

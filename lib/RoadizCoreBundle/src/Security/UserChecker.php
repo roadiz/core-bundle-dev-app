@@ -16,14 +16,8 @@ final class UserChecker implements UserCheckerInterface
 {
     public function checkPreAuth(UserInterface $user): void
     {
-        if (!$user instanceof User) {
-            return;
-        }
-
-        if (!$user->isEnabled()) {
-            // the message passed to this exception is meant to be displayed to the user
-            throw new UserNotEnabledException('Your user account is not enabled. Contact an administrator.');
-        }
+        // Account status is only checked once credentials are verified (checkPostAuth),
+        // so that a wrong password gets the same answer whatever the account status.
     }
 
     public function checkPostAuth(UserInterface $user): void
@@ -32,6 +26,10 @@ final class UserChecker implements UserCheckerInterface
             return;
         }
 
+        if (!$user->isEnabled()) {
+            // the message passed to this exception is meant to be displayed to the user
+            throw new UserNotEnabledException('Your user account is not enabled. Contact an administrator.');
+        }
         if (!$user->isAccountNonLocked()) {
             // the message passed to this exception is meant to be displayed to the user
             throw new UserLockedException('Your user account is locked. Contact an administrator.');
