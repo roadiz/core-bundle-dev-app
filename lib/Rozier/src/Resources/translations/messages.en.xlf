@@ -4897,6 +4897,10 @@
         <source>group.import.roles_not_granted.%roles%</source>
         <target state="translated">Import refused, you do not hold the following roles: %roles%.</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="node.outside_of_chroot">
+        <source>node.outside_of_chroot</source>
+        <target state="translated">Node outside of your access scope</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

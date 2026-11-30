@@ -1378,6 +1378,7 @@
             <trans-unit xml:space="preserve" id="sort_attributes_by_weight_for_this_type"><source>sort_attributes_by_weight_for_this_type</source></trans-unit>
             <trans-unit xml:space="preserve" id="ip_address"><source>ip_address</source></trans-unit>
             <trans-unit xml:space="preserve" id="group.import.roles_not_granted.%roles%"><source>group.import.roles_not_granted.%roles%</source></trans-unit>
+            <trans-unit xml:space="preserve" id="node.outside_of_chroot"><source>node.outside_of_chroot</source></trans-unit>
         </body>
     </file>
 </xliff>

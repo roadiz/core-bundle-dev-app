@@ -4897,6 +4897,10 @@
         <source>group.import.roles_not_granted.%roles%</source>
         <target state="translated">Import refusé, vous ne possédez pas les rôles suivants : %roles%.</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="node.outside_of_chroot">
+        <source>node.outside_of_chroot</source>
+        <target state="translated">Nœud hors de votre périmètre d’accès</target>
+      </trans-unit>
       </body>
   </file>
 </xliff>

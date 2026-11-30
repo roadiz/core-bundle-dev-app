@@ -9,6 +9,7 @@ use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Themes\Rozier\Widgets\NodeTreeWidget;
@@ -37,16 +38,19 @@ class AjaxNodeTreeController extends AbstractAjaxController
              * Inner node edit for nodeTree
              */
             case 'requestNodeTree':
+                $node = null;
                 if ($request->get('parentNodeId') > 0) {
                     $node = $this->em()
                                 ->find(
                                     Node::class,
                                     (int) $request->get('parentNodeId')
                                 );
+                }
+                if (null !== $node) {
+                    $this->denyAccessUnlessGranted(NodeVoter::READ, $node);
                 } elseif (null !== $this->getUser()) {
+                    // Unknown or missing parent: start from the user chroot (root tree without chroot).
                     $node = $this->nodeChrootResolver->getChroot($this->getUser());
-                } else {
-                    $node = null;
                 }
 
                 $nodeTree = $this->treeWidgetFactory->createNodeTree($node, $translation);

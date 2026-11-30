@@ -8,13 +8,16 @@ use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Exception\NotSupported;
 use JMS\Serializer\SerializationContext;
 use JMS\Serializer\SerializerInterface;
+use RZ\Roadiz\CoreBundle\Doctrine\ORM\Filter\NodePublishedOrIdFilter;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\EntityApi\NodeTypeApi;
+use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\SearchEngine\ClientRegistry;
 use RZ\Roadiz\CoreBundle\SearchEngine\NodeSourceSearchHandlerInterface;
 use RZ\Roadiz\CoreBundle\SearchEngine\SolrSearchResultItem;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -34,6 +37,8 @@ final class AjaxNodesExplorerController extends AbstractAjaxController
         private readonly NodeTypeApi $nodeTypeApi,
         private readonly UrlGeneratorInterface $urlGenerator,
         private readonly Security $security,
+        private readonly NodeChrootResolver $nodeChrootResolver,
+        private readonly NodeOffspringResolverInterface $nodeOffspringResolver,
     ) {
     }
 
@@ -44,7 +49,23 @@ final class AjaxNodesExplorerController extends AbstractAjaxController
 
     protected function isSearchEngineAvailable(Request $request): bool
     {
-        return $request->get('search') !== '' && null !== $this->clientRegistry->getClient();
+        // Node ancestors are not indexed: a chrooted user search cannot be restricted to its chroot.
+        return $request->get('search') !== ''
+            && null !== $this->clientRegistry->getClient()
+            && null === $this->getChrootOffspringIds();
+    }
+
+    /**
+     * Ids of the current user chroot and its descendants (chroot node included, as NodeVoter::READ does),
+     * null when the user has no chroot.
+     *
+     * @return array<int>|null
+     */
+    private function getChrootOffspringIds(): ?array
+    {
+        $chroot = $this->nodeChrootResolver->getChroot($this->getUser());
+
+        return null !== $chroot ? $this->nodeOffspringResolver->getAllOffspringIds($chroot) : null;
     }
 
     /**
@@ -83,6 +104,12 @@ final class AjaxNodesExplorerController extends AbstractAjaxController
         $arrayFilter = [
             'status' => ['<=', Node::ARCHIVED],
         ];
+
+        // Chrooted users can pick nodes inside their chroot, and published nodes anywhere.
+        $chrootOffspringIds = $this->getChrootOffspringIds();
+        if (null !== $chrootOffspringIds) {
+            $arrayFilter[NodePublishedOrIdFilter::PARAMETER] = $chrootOffspringIds;
+        }
 
         if ($request->query->has('tagId') && $request->get('tagId') > 0) {
             $tag = $this->em()
@@ -238,6 +265,28 @@ final class AjaxNodesExplorerController extends AbstractAjaxController
             // Sort array by ids given in request
             $nodes = $this->sortIsh($nodes, $cleanNodeIds);
             $nodesArray = $this->normalizeNodes($nodes);
+
+            /*
+             * Unpublished nodes outside the user chroot are kept as anonymous references (id only),
+             * so that saving a node does not drop references the user cannot see.
+             */
+            $chrootOffspringIds = $this->getChrootOffspringIds();
+            if (null !== $chrootOffspringIds) {
+                $visibleIds = [
+                    ...$chrootOffspringIds,
+                    ...array_map(fn (Node $node) => $node->getId(), array_filter($nodes, fn (Node $node) => $node->isPublished())),
+                ];
+                $nodesArray = array_map(fn (array $item) => \in_array($item['id'], $visibleIds, true) ? $item : [
+                    'id' => $item['id'],
+                    'title' => $this->getTranslator()->trans('node.outside_of_chroot'),
+                    'nodeName' => '',
+                    'thumbnail' => null,
+                    'isPublished' => false,
+                    'nodeType' => [
+                        'color' => '#000000',
+                    ],
+                ], $nodesArray);
+            }
         }
 
         return $this->createSerializedResponse([

@@ -7,21 +7,28 @@ namespace Themes\Rozier\Forms\NodeSource;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
 use RZ\Roadiz\CoreBundle\Repository\NodeRepository;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
  * @package RZ\Roadiz\CMS\Forms\NodeSource
  */
 final class NodeSourceNodeType extends AbstractNodeSourceFieldType
 {
-    public function __construct(ManagerRegistry $managerRegistry, private readonly NodeHandler $nodeHandler)
-    {
+    public function __construct(
+        ManagerRegistry $managerRegistry,
+        private readonly NodeHandler $nodeHandler,
+        private readonly AuthorizationCheckerInterface $authorizationChecker
+    ) {
         parent::__construct($managerRegistry);
     }
 
@@ -98,6 +105,10 @@ final class NodeSourceNodeType extends AbstractNodeSourceFieldType
         /** @var NodeTypeField $nodeTypeField */
         $nodeTypeField = $event->getForm()->getConfig()->getOption('nodeTypeField');
 
+        $existingIds = $nodeSource->getNode()->getBNodesByField($nodeTypeField)
+            ->map(fn (NodesToNodes $ntn) => $ntn->getNodeB()->getId())
+            ->toArray();
+
         $this->nodeHandler->setNode($nodeSource->getNode());
         $this->nodeHandler->cleanNodesFromField($nodeTypeField, false);
 
@@ -109,6 +120,14 @@ final class NodeSourceNodeType extends AbstractNodeSourceFieldType
                 $tempNode = $manager->find(Node::class, (int) $nodeId);
 
                 if ($tempNode !== null) {
+                    // New references must be published or readable nodes, existing ones are kept as is.
+                    if (
+                        !\in_array($tempNode->getId(), $existingIds, true)
+                        && !$tempNode->isPublished()
+                        && !$this->authorizationChecker->isGranted(NodeVoter::READ, $tempNode)
+                    ) {
+                        throw new AccessDeniedException('Node #' . $nodeId . ' cannot be referenced.');
+                    }
                     $this->nodeHandler->addNodeForField($tempNode, $nodeTypeField, false, $position);
                     $position++;
                 } else {

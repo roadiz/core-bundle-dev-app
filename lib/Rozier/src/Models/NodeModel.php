@@ -73,22 +73,30 @@ final class NodeModel implements ModelInterface
 
         $parent = $this->node->getParent();
 
-        if ($parent instanceof Node) {
+        if ($parent instanceof Node && $this->isAncestorDisclosed($parent)) {
             $result['parent'] = [
                 'title' => $parent->getNodeSources()->first() ?
                     $parent->getNodeSources()->first()->getTitle() :
                     $parent->getNodeName()
             ];
-            $subParent = $parent->getParent();
-            if ($subParent instanceof Node) {
-                $result['subparent'] = [
-                    'title' => $subParent->getNodeSources()->first() ?
-                        $subParent->getNodeSources()->first()->getTitle() :
-                        $subParent->getNodeName()
-                ];
-            }
+        }
+        $subParent = $parent?->getParent();
+        if ($subParent instanceof Node && $this->isAncestorDisclosed($subParent)) {
+            $result['subparent'] = [
+                'title' => $subParent->getNodeSources()->first() ?
+                    $subParent->getNodeSources()->first()->getTitle() :
+                    $subParent->getNodeName()
+            ];
         }
 
         return $result;
+    }
+
+    /**
+     * Do not disclose unpublished ancestors the user cannot read (outside its chroot).
+     */
+    private function isAncestorDisclosed(Node $ancestor): bool
+    {
+        return $ancestor->isPublished() || $this->security->isGranted(NodeVoter::READ, $ancestor);
     }
 }
