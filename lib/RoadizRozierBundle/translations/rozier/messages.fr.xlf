@@ -34,6 +34,14 @@
         <source>document.%name%.updated</source>
         <target state="final">Le document %name% a été mis à jour.</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="document.%name%.made_public" approved="yes">
+        <source>document.%name%.made_public</source>
+        <target state="final">Le document %name% est désormais public.</target>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="document.%name%.made_private" approved="yes">
+        <source>document.%name%.made_private</source>
+        <target state="final">Le document %name% est désormais privé.</target>
+      </trans-unit>
       <trans-unit xml:space="preserve" id="8" approved="yes">
         <source>document.%name%.deleted</source>
         <target state="final">Le document %name% a été supprimé.</target>
@@ -5158,6 +5166,10 @@
       <trans-unit xml:space="preserve" id="group.import.roles_not_granted.%roles%" approved="yes">
         <source>group.import.roles_not_granted.%roles%</source>
         <target state="final">Import refusé, vous ne possédez pas les rôles suivants : %roles%.</target>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="node.outside_of_chroot" approved="yes">
+        <source>node.outside_of_chroot</source>
+        <target state="final">Nœud hors de votre périmètre d’accès</target>
       </trans-unit>
     </body>
   </file>

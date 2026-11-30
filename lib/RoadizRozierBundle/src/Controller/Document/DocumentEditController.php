@@ -45,16 +45,27 @@ final class DocumentEditController extends AbstractController
         if (null === $document) {
             throw new ResourceNotFoundException();
         }
+        if ($document->isCustomFormAttachment()) {
+            // Custom form answer attachments also require the custom forms role.
+            $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+        }
 
         $form = $this->createForm(DocumentEditType::class, $document, [
             'referer' => $request->get('referer'),
             'document_platforms' => $this->documentPlatforms,
         ]);
+        $wasPrivate = $document->isPrivate();
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
                 $this->managerRegistry->getManager()->flush();
+                if ($wasPrivate !== $document->isPrivate()) {
+                    $this->logTrail->publishConfirmMessage($request, $this->translator->trans(
+                        $document->isPrivate() ? 'document.%name%.made_private' : 'document.%name%.made_public',
+                        ['%name%' => (string) $document]
+                    ), $document);
+                }
                 /*
                 * Update document file
                 * if present

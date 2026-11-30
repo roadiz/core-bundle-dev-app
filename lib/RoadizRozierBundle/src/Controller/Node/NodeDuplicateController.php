@@ -48,6 +48,13 @@ final class NodeDuplicateController extends AbstractController
         Node $existingNode,
     ): Response {
         $this->denyAccessUnlessGranted(NodeVoter::DUPLICATE, $existingNode);
+        // The duplicated node is created next to the original one.
+        $parentNode = $existingNode->getParent();
+        if (null === $parentNode) {
+            $this->denyAccessUnlessGranted(NodeVoter::CREATE_AT_ROOT);
+        } else {
+            $this->denyAccessUnlessGranted(NodeVoter::CREATE, $parentNode);
+        }
 
         $form = $this->createFormBuilder()->getForm();
         $form->handleRequest($request);

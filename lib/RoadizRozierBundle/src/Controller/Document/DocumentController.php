@@ -163,6 +163,10 @@ final class DocumentController extends AbstractController
             ->find($documentId);
 
         if (null !== $document) {
+            if ($document->isCustomFormAttachment()) {
+                // Custom form answer attachments also require the custom forms role.
+                $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+            }
             /** @var DocumentHandler $handler */
             $handler = $this->handlerFactory->getHandler($document);
 
@@ -187,6 +191,10 @@ final class DocumentController extends AbstractController
             ->find($documentId);
 
         if (null !== $document) {
+            if ($document->isCustomFormAttachment()) {
+                // Custom form answer attachments also require the custom forms role.
+                $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+            }
             /** @var DocumentHandler $handler */
             $handler = $this->handlerFactory->getHandler($document);
 

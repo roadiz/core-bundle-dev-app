@@ -120,10 +120,7 @@ final readonly class NodesSourcesPathResolver implements PathResolverInterface
     private function getHome(?TranslationInterface $translation): NodesSources
     {
         $translation ??= $this->translationRepository->findDefault() ?? throw new ResourceNotFoundException('No default translation found.');
-        $nodeSource = $this->nodesSourcesRepository->findOneBy([
-            'node.home' => true,
-            'translation' => $translation,
-        ]);
+        $nodeSource = $this->nodesSourcesRepository->findOneHomeByTranslation($translation);
 
         if (null === $nodeSource) {
             throw new ResourceNotFoundException('Home node source not found for translation: '.$translation->getLocale());

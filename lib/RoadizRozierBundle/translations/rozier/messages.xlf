@@ -10,6 +10,8 @@
             <trans-unit xml:space="preserve" id="5"><source>node.has_no.field.%field%</source></trans-unit>
             <trans-unit xml:space="preserve" id="6"><source>node.id.not_specified</source></trans-unit>
             <trans-unit xml:space="preserve" id="7"><source>document.%name%.updated</source></trans-unit>
+            <trans-unit xml:space="preserve" id="document.%name%.made_public"><source>document.%name%.made_public</source></trans-unit>
+            <trans-unit xml:space="preserve" id="document.%name%.made_private"><source>document.%name%.made_private</source></trans-unit>
             <trans-unit xml:space="preserve" id="8"><source>document.%name%.deleted</source></trans-unit>
             <trans-unit xml:space="preserve" id="9"><source>document.%name%.cannot_delete</source></trans-unit>
             <trans-unit xml:space="preserve" id="10"><source>document.%name%.uploaded</source></trans-unit>
@@ -1349,6 +1351,7 @@
             <trans-unit xml:space="preserve" id="translate_assistant.error.provider_unreachable"><source>translate_assistant.error.provider_unreachable</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.error.check_integration"><source>translate_assistant.error.check_integration</source></trans-unit>
             <trans-unit xml:space="preserve" id="group.import.roles_not_granted.%roles%"><source>group.import.roles_not_granted.%roles%</source></trans-unit>
+            <trans-unit xml:space="preserve" id="node.outside_of_chroot"><source>node.outside_of_chroot</source></trans-unit>
         </body>
     </file>
 </xliff>

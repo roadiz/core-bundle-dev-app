@@ -42,12 +42,17 @@ final class DocumentHandler extends AbstractHandler
             $documentPath = $this->getDocument()->getMountPath();
 
             if (null !== $documentPath && $this->documentStorage->fileExists($documentPath)) {
+                $mimeType = $this->documentStorage->mimeType($documentPath);
                 $headers = [
-                    'Content-Type' => $this->documentStorage->mimeType($documentPath),
+                    'Content-Type' => $mimeType,
                     'Content-Length' => $this->documentStorage->fileSize($documentPath),
+                    'X-Content-Type-Options' => 'nosniff',
                 ];
-                if ($asAttachment) {
+                // Only passive types may be rendered inline: anything able to run scripts
+                // (HTML, SVG, XML…) is always downloaded, in a sandbox.
+                if ($asAttachment || !self::isPassiveMimeType($mimeType)) {
                     $headers['Content-disposition'] = 'attachment; filename="'.basename($this->getDocument()->getFilename()).'"';
+                    $headers['Content-Security-Policy'] = 'sandbox';
                 }
 
                 return new StreamedResponse(function () use ($documentPath) {
@@ -57,6 +62,17 @@ final class DocumentHandler extends AbstractHandler
         }
 
         throw new ResourceNotFoundException();
+    }
+
+    private static function isPassiveMimeType(string $mimeType): bool
+    {
+        $mimeType = strtolower(trim(explode(';', $mimeType)[0]));
+
+        return 'application/pdf' === $mimeType
+            || 'text/plain' === $mimeType
+            || str_starts_with($mimeType, 'audio/')
+            || str_starts_with($mimeType, 'video/')
+            || (str_starts_with($mimeType, 'image/') && !str_contains($mimeType, 'svg') && !str_contains($mimeType, 'xml'));
     }
 
     /**
