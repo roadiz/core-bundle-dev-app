@@ -5,7 +5,7 @@
         <span class="label"><span class="label-text">{% trans %}download{% endtrans %}</span></span>
     </a>
     {# Delete current folder #}
-        {% if not folder.Locked %}
+        {% if not folder.Locked and is_granted('ROLE_ACCESS_DOCUMENTS_DELETE') %}
             <a class="uk-button uk-button-danger" href="{{ path('foldersDeletePage', { folderId: folder.getId}) }}">
                 <span class="icon-container"><i class="uk-icon-rz-trash-mini-o"></i></span>
                 <span class="label"><span class="label-text">{% trans %}delete.folder{% endtrans %}</span></span>

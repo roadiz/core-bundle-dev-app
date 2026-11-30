@@ -32,7 +32,7 @@
                             <i class="uk-icon-rz-plus"></i> {% trans %}add.child.folder{% endtrans %}
                         </a>
                     </p>
-                    {% if not folder.Locked %}
+                    {% if not folder.Locked and is_granted('ROLE_ACCESS_DOCUMENTS_DELETE') %}
                         <p>
                             <a title="{{ "delete.folder.%name%"|trans({'%name%': folderName}) }}"
                                href="{{ path('foldersDeletePage', { folderId:folder.id }) }}">

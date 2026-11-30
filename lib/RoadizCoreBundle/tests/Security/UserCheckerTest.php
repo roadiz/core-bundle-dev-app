@@ -28,24 +28,24 @@ final class UserCheckerTest extends TestCase
         return new UserChecker();
     }
 
-    public function testCheckPreAuthThrowsForDisabledUser(): void
+    public function testCheckPreAuthPassesForDisabledUser(): void
+    {
+        $user = new User();
+        $user->setEnabled(false);
+
+        $this->createUserChecker()->checkPreAuth($user);
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function testCheckPostAuthThrowsForDisabledUser(): void
     {
         $user = new User();
         $user->setEnabled(false);
 
         $this->expectException(UserNotEnabledException::class);
 
-        $this->createUserChecker()->checkPreAuth($user);
-    }
-
-    public function testCheckPreAuthPassesForEnabledUser(): void
-    {
-        $user = new User();
-        $user->setEnabled(true);
-
-        $this->createUserChecker()->checkPreAuth($user);
-
-        $this->addToAssertionCount(1);
+        $this->createUserChecker()->checkPostAuth($user);
     }
 
     public function testCheckPostAuthThrowsForLockedUser(): void

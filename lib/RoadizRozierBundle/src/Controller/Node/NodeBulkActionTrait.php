@@ -9,6 +9,7 @@ use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use RZ\Roadiz\RozierBundle\Security\LocalPath;
 use Symfony\Component\Form\ClickableInterface;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
@@ -19,7 +20,6 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Component\String\UnicodeString;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Twig\Error\RuntimeError;
@@ -180,7 +180,7 @@ trait NodeBulkActionTrait
                 ],
             ]);
 
-        if (null !== $referer && (new UnicodeString($referer))->startsWith('/')) {
+        if (LocalPath::isLocal($referer)) {
             $builder->add('referer', HiddenType::class, [
                 'data' => $referer,
             ]);
@@ -406,7 +406,7 @@ trait NodeBulkActionTrait
             ])
         ;
 
-        if (null !== $referer && (new UnicodeString($referer))->startsWith('/')) {
+        if (LocalPath::isLocal($referer)) {
             $builder->add('referer', HiddenType::class, [
                 'data' => $referer,
             ]);

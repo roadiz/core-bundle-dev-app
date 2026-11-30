@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemInterface;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderInterface;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderLocator;
+use RZ\Roadiz\CoreBundle\Explorer\RoleAwareExplorerProviderInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -46,7 +47,12 @@ class AjaxExplorerProviderController extends AbstractAjaxController
             throw new InvalidParameterException('providerClass is not a valid ExplorerProviderInterface class.');
         }
 
-        return $this->explorerProviderLocator->getProvider($providerClass);
+        $provider = $this->explorerProviderLocator->getProvider($providerClass);
+        if ($provider instanceof RoleAwareExplorerProviderInterface) {
+            $this->denyAccessUnlessGranted($provider->getRequiredRole());
+        }
+
+        return $provider;
     }
 
     #[Route(

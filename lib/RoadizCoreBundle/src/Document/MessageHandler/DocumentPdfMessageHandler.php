@@ -10,7 +10,6 @@ use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
 use RZ\Roadiz\CoreBundle\Document\Message\AbstractDocumentMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentPdfMessage;
-use RZ\Roadiz\CoreBundle\Document\PrivateDocumentFactory;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\Documents\Models\HasThumbnailInterface;
@@ -30,7 +29,6 @@ final class DocumentPdfMessageHandler extends AbstractLockingDocumentMessageHand
         ManagerRegistry $managerRegistry,
         LoggerInterface $messengerLogger,
         FilesystemOperator $documentsStorage,
-        private readonly PrivateDocumentFactory $privateDocumentFactory,
     ) {
         parent::__construct($lockFactory, $managerRegistry, $messengerLogger, $documentsStorage);
     }
@@ -38,8 +36,10 @@ final class DocumentPdfMessageHandler extends AbstractLockingDocumentMessageHand
     #[\Override]
     protected function supports(DocumentInterface $document): bool
     {
+        // Private thumbnails are never displayed (Document::getThumbnails()).
         return $document->isLocal()
             && $document->isPdf()
+            && !$document->isPrivate()
             && \class_exists('\Imagick')
             && \class_exists('\ImagickException');
     }
@@ -99,12 +99,10 @@ final class DocumentPdfMessageHandler extends AbstractLockingDocumentMessageHand
             if ($im->readImage($localPdfPath.'[0]')) {
                 $im->writeImages($thumbnailPath, false);
 
-                // A private PDF gets a private, never shared, thumbnail.
-                $documentFactory = $document->isPrivate() ? $this->privateDocumentFactory : $this->documentFactory;
-                $thumbnailDocument = $documentFactory
+                $thumbnailDocument = $this->documentFactory
                     ->setFolder($document->getFolders()->first() ?: null)
                     ->setFile(new File($thumbnailPath))
-                    ->getDocument(false, $document->isPrivate());
+                    ->getDocument();
                 if ($thumbnailDocument instanceof HasThumbnailInterface && $document instanceof HasThumbnailInterface) {
                     $thumbnailDocument->setOriginal($document);
                     $document->getThumbnails()->add($thumbnailDocument);

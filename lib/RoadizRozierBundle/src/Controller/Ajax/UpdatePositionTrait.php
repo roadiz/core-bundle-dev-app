@@ -8,6 +8,7 @@ use Doctrine\Persistence\ObjectRepository;
 use RZ\Roadiz\Core\AbstractEntities\LeafInterface;
 use RZ\Roadiz\Core\AbstractEntities\PositionedInterface;
 use RZ\Roadiz\RozierBundle\Model\PositionDto;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 trait UpdatePositionTrait
 {
@@ -22,6 +23,14 @@ trait UpdatePositionTrait
         if (null !== $positionDto->newParentId && $positionDto->newParentId > 0) {
             $parent = $repository->find($positionDto->newParentId);
             if (null !== $parent) {
+                // Same guard as NodeMover: no move under the item itself or one of its descendants.
+                $visited = [];
+                for ($ancestor = $parent; null !== $ancestor; $ancestor = $ancestor->getParent()) {
+                    if ($ancestor === $item || isset($visited[spl_object_id($ancestor)])) {
+                        throw new UnprocessableEntityHttpException('An item cannot be moved under itself or one of its descendants.');
+                    }
+                    $visited[spl_object_id($ancestor)] = true;
+                }
                 $item->setParent($parent);
             }
         } else {
