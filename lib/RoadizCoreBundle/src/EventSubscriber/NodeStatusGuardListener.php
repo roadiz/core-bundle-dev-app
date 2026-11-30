@@ -26,6 +26,7 @@ final readonly class NodeStatusGuardListener implements EventSubscriberInterface
             'workflow.node.guard.publish' => ['guardPublish'],
             'workflow.node.guard.archive' => ['guardArchive'],
             'workflow.node.guard.delete' => ['guardDelete'],
+            'workflow.node.guard.undelete' => ['guardUndelete'],
             'workflow.node.completed.publish' => ['onPublish'],
         ];
     }
@@ -90,6 +91,16 @@ final readonly class NodeStatusGuardListener implements EventSubscriberInterface
         if (!$this->security->isGranted(NodeVoter::DELETE, $event->getSubject())) {
             $event->addTransitionBlocker(new TransitionBlocker(
                 'User is not allowed to delete this node.',
+                '1'
+            ));
+        }
+    }
+
+    public function guardUndelete(GuardEvent $event): void
+    {
+        if (!$this->security->isGranted(NodeVoter::DELETE, $event->getSubject())) {
+            $event->addTransitionBlocker(new TransitionBlocker(
+                'User is not allowed to restore this node.',
                 '1'
             ));
         }

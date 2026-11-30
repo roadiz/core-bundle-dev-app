@@ -46,6 +46,7 @@ use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -407,6 +408,7 @@ final class NodeController extends AbstractController
         $form = $this->createForm($this->addNodeFormTypeClass, $node, [
             'nodeName' => '',
         ]);
+        $this->removeStatusFieldsUnlessGranted($form);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
@@ -484,6 +486,7 @@ final class NodeController extends AbstractController
         $form = $this->createForm($this->addNodeFormTypeClass, $node, [
             'nodeName' => '',
         ]);
+        $this->removeStatusFieldsUnlessGranted($form);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
@@ -517,6 +520,23 @@ final class NodeController extends AbstractController
             'parentNode' => $parentNode,
             'nodeTypesCount' => $nodeTypesCount,
         ]);
+    }
+
+    /*
+     * Status, lock and shadow flags are only set at creation by users allowed to edit node statuses.
+     * The new node is always created inside the user chroot (parent is checked or forced above),
+     * so the status role alone grants the same right as EDIT_STATUS on the created node.
+     */
+    private function removeStatusFieldsUnlessGranted(FormInterface $form): void
+    {
+        if ($this->isGranted('ROLE_ACCESS_NODES_STATUS')) {
+            return;
+        }
+        foreach (['status', 'locked', 'shadow'] as $name) {
+            if ($form->has($name)) {
+                $form->remove($name);
+            }
+        }
     }
 
     #[Route(

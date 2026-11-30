@@ -397,6 +397,35 @@ class Document implements \Stringable, AdvancedDocumentInterface, HasThumbnailIn
         return $this->attributeDocuments;
     }
 
+    /**
+     * @return Collection<int, CustomFormFieldAttribute>
+     */
+    #[SymfonySerializer\Ignore]
+    public function getCustomFormFieldAttributes(): Collection
+    {
+        return $this->customFormFieldAttributes;
+    }
+
+    /**
+     * Whether this is a private document attached to a custom form answer,
+     * or any document derived from one (thumbnail, raw original), private or not.
+     */
+    #[SymfonySerializer\Ignore]
+    public function isCustomFormAttachment(): bool
+    {
+        foreach ([$this, $this->original, $this->isRaw() ? $this->getDownscaledDocument() : null] as $source) {
+            if (
+                $source instanceof self
+                && $source->isPrivate()
+                && !$source->getCustomFormFieldAttributes()->isEmpty()
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     #[\Override]
     public function addFolder(FolderInterface $folder): static
     {

@@ -10,6 +10,7 @@ use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
+use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Doctrine\Event\QueryBuilder\QueryBuilderNodesSourcesApplyEvent;
 use RZ\Roadiz\CoreBundle\Doctrine\Event\QueryBuilder\QueryBuilderNodesSourcesBuildEvent;
 use RZ\Roadiz\CoreBundle\Doctrine\Event\QueryNodesSourcesEvent;
@@ -17,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Doctrine\ORM\SimpleQueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
+use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
@@ -43,6 +45,7 @@ class NodesSourcesRepository extends StatusAwareRepository
      * drop any new constructor parameter added here.
      */
     private ?RealmResolverInterface $realmResolver = null;
+    private ?NodeTypes $nodeTypes = null;
 
     /**
      * @param class-string<NodesSources> $entityClass
@@ -61,6 +64,15 @@ class NodesSourcesRepository extends StatusAwareRepository
     public function setRealmResolver(RealmResolverInterface $realmResolver): void
     {
         $this->realmResolver = $realmResolver;
+    }
+
+    /**
+     * Setter-injected for the same reason as setRealmResolver().
+     */
+    #[Required]
+    public function setNodeTypes(NodeTypes $nodeTypes): void
+    {
+        $this->nodeTypes = $nodeTypes;
     }
 
     /**
@@ -220,6 +232,31 @@ class NodesSourcesRepository extends StatusAwareRepository
         return $query->getOneOrNullResult();
     }
 
+    /**
+     * Finds the home page source for path resolution: DENY realms are checked by
+     * the caller (401), see filterByDeniedRealms().
+     *
+     * @return T|null
+     */
+    public function findOneHomeByTranslation(TranslationInterface $translation): ?NodesSources
+    {
+        $qb = $this->createQueryBuilder(self::NODESSOURCES_ALIAS);
+        $qb->select([self::NODESSOURCES_ALIAS, static::NODE_ALIAS, 'ua'])
+            ->innerJoin(self::NODESSOURCES_ALIAS.'.node', self::NODE_ALIAS)
+            ->leftJoin(self::NODESSOURCES_ALIAS.'.urlAliases', 'ua')
+            ->andWhere($qb->expr()->eq(self::NODE_ALIAS.'.home', ':home'))
+            ->andWhere($qb->expr()->eq(self::NODESSOURCES_ALIAS.'.translation', ':translation'))
+            ->setParameter('home', true)
+            ->setParameter('translation', $translation)
+            ->setMaxResults(1);
+
+        $this->alterQueryBuilderWithAuthorizationChecker($qb);
+        $query = $qb->getQuery();
+        $query->setCacheable(true);
+
+        return $query->getOneOrNullResult();
+    }
+
     #[\Override]
     public function alterQueryBuilderWithAuthorizationChecker(
         QueryBuilder $qb,
@@ -272,16 +309,18 @@ class NodesSourcesRepository extends StatusAwareRepository
 
     /**
      * Excludes NodesSources gated by a DENY-behaviour Realm the current user isn't
-     * granted, mirroring NodesSourcesRealmExtension so findBy/findOneBy/searchBy/countBy
-     * offer the same protection as the API Platform endpoints.
+     * granted, and blocks (non-reachable node-types) of nodes gated by a HIDE_BLOCKS one,
+     * mirroring NodesSourcesRealmExtension so findBy/findOneBy/searchBy/countBy and
+     * references offer the same protection as the API Platform endpoints.
      *
-     * Skipped for back-end users: see the note on ROLE_BACKEND_USER below.
+     * Skipped for back-end users and AllStatusesNodesSourcesRepository: see the notes below.
      *
-     * Deliberately NOT called from findOneByIdentifierAndTranslation(): that method
-     * only backs NodesSourcesPathResolver, whose caller (web_response_by_path) already
-     * performs an equivalent, more specific DENY-realm check via
-     * RealmsAwareWebResponseOutputDataTransformerTrait::injectRealms() and returns 401.
-     * Filtering here too would make the row invisible earlier and surface as a 404 instead.
+     * Deliberately NOT called from findOneByIdentifierAndTranslation() nor
+     * findOneHomeByTranslation(): they back NodesSourcesPathResolver. Its API caller
+     * (web_response_by_path) performs an equivalent, more specific DENY-realm check via
+     * RealmsAwareWebResponseOutputDataTransformerTrait::injectRealms() and returns 401;
+     * filtering here too would make the row invisible earlier and surface as a 404 instead.
+     * Its Twig front-end caller (NodeUrlMatcher) checks no realm: project controllers must.
      */
     private function filterByDeniedRealms(QueryBuilder $qb): void
     {
@@ -300,22 +339,58 @@ class NodesSourcesRepository extends StatusAwareRepository
             return;
         }
 
-        $deniedRealmIds = array_values(array_map(
-            fn (RealmInterface $realm) => $realm->getId(),
-            array_filter(
-                $this->realmResolver->getDeniedRealms(),
-                fn (RealmInterface $realm) => RealmInterface::BEHAVIOUR_DENY === $realm->getBehaviour()
-            )
-        ));
+        /*
+         * AllStatusesNodesSourcesRepository serves system reads (translation, duplication,
+         * workers without a token, where every realm is denied): filtering there would make
+         * existing sources look missing. Checked on the class, not on the mutable
+         * setDisplayingAllNodesStatuses() flag of this shared service, which a back-office
+         * request may leave set for the next public request of a long-running worker.
+         */
+        if ($this instanceof AllStatusesNodesSourcesRepository) {
+            return;
+        }
 
-        if ([] === $deniedRealmIds) {
+        $deniedRealms = $this->realmResolver->getDeniedRealms();
+        $deniedRealmIds = $this->getRealmIds($deniedRealms, RealmInterface::BEHAVIOUR_DENY);
+        if ([] !== $deniedRealmIds) {
+            $qb->andWhere($qb->expr()->notIn(
+                static::NODE_ALIAS.'.id',
+                sprintf('SELECT IDENTITY(rn.node) FROM %s rn WHERE rn.realm IN (:deniedRealmIds)', RealmNode::class)
+            ))->setParameter('deniedRealmIds', $deniedRealmIds);
+        }
+
+        $hidingBlocksRealmIds = $this->getRealmIds($deniedRealms, RealmInterface::BEHAVIOUR_HIDE_BLOCKS);
+        if ([] === $hidingBlocksRealmIds || null === $this->nodeTypes) {
+            return;
+        }
+        $blockNodeTypeNames = array_map(
+            fn (NodeType $nodeType) => $nodeType->getName(),
+            $this->nodeTypes->allReachable(false)
+        );
+        if ([] === $blockNodeTypeNames) {
             return;
         }
 
         $qb->andWhere($qb->expr()->notIn(
             static::NODE_ALIAS.'.id',
-            sprintf('SELECT IDENTITY(rn.node) FROM %s rn WHERE rn.realm IN (:deniedRealmIds)', RealmNode::class)
-        ))->setParameter('deniedRealmIds', $deniedRealmIds);
+            sprintf(
+                'SELECT IDENTITY(hbrn.node) FROM %s hbrn INNER JOIN hbrn.node hbn WHERE hbrn.realm IN (:hidingBlocksRealmIds) AND hbn.nodeTypeName IN (:blockNodeTypeNames)',
+                RealmNode::class
+            )
+        ))
+            ->setParameter('hidingBlocksRealmIds', $hidingBlocksRealmIds)
+            ->setParameter('blockNodeTypeNames', $blockNodeTypeNames);
+    }
+
+    /**
+     * @param RealmInterface[] $realms
+     */
+    private function getRealmIds(array $realms, string $behaviour): array
+    {
+        return array_values(array_map(
+            fn (RealmInterface $realm) => $realm->getId(),
+            array_filter($realms, fn (RealmInterface $realm) => $behaviour === $realm->getBehaviour())
+        ));
     }
 
     /**

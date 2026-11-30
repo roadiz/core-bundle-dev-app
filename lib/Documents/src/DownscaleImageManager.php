@@ -282,7 +282,8 @@ final readonly class DownscaleImageManager
      */
     private function isValidDocument(?DocumentInterface $document): bool
     {
-        return null !== $document && $document->isLocal() && $this->maxPixelSize > 0;
+        // Private documents are never processed, like in DocumentInterface::isProcessable().
+        return null !== $document && $document->isLocal() && !$document->isPrivate() && $this->maxPixelSize > 0;
     }
 
     /**

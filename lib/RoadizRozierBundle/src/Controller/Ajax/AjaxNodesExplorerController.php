@@ -6,17 +6,19 @@ namespace RZ\Roadiz\RozierBundle\Controller\Ajax;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
+use RZ\Roadiz\CoreBundle\Doctrine\ORM\Filter\NodePublishedOrIdFilter;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
-use RZ\Roadiz\CoreBundle\Explorer\AbstractExplorerItem;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemFactoryInterface;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\Repository\NotPublishedNodeRepository;
 use RZ\Roadiz\CoreBundle\SearchEngine\NodeSourceSearchHandlerInterface;
 use RZ\Roadiz\CoreBundle\SearchEngine\SearchResultItemInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,6 +35,8 @@ final class AjaxNodesExplorerController extends AbstractAjaxExplorerController
         private readonly ?NodeSourceSearchHandlerInterface $nodeSourceSearchHandler,
         private readonly NodeTypes $nodeTypesBag,
         private readonly NotPublishedNodeRepository $notPublishedNodeRepository,
+        private readonly NodeChrootResolver $nodeChrootResolver,
+        private readonly NodeOffspringResolverInterface $nodeOffspringResolver,
         ExplorerItemFactoryInterface $explorerItemFactory,
         EventDispatcherInterface $eventDispatcher,
         EntityListManagerFactoryInterface $entityListManagerFactory,
@@ -57,7 +61,23 @@ final class AjaxNodesExplorerController extends AbstractAjaxExplorerController
 
     protected function isSearchEngineAvailable(Request $request): bool
     {
-        return null !== $this->nodeSourceSearchHandler && '' !== $request->get('search');
+        // Node ancestors are not indexed: a chrooted user search cannot be restricted to its chroot.
+        return null !== $this->nodeSourceSearchHandler
+            && '' !== $request->get('search')
+            && null === $this->getChrootOffspringIds();
+    }
+
+    /**
+     * Ids of the current user chroot and its descendants (chroot node included, as NodeVoter::READ does),
+     * null when the user has no chroot.
+     *
+     * @return array<int>|null
+     */
+    private function getChrootOffspringIds(): ?array
+    {
+        $chroot = $this->nodeChrootResolver->getChroot($this->getUser());
+
+        return null !== $chroot ? $this->nodeOffspringResolver->getAllOffspringIds($chroot) : null;
     }
 
     #[Route(
@@ -93,6 +113,12 @@ final class AjaxNodesExplorerController extends AbstractAjaxExplorerController
         $arrayFilter = [
             'status' => ['<=', NodeStatus::ARCHIVED],
         ];
+
+        // Chrooted users can pick nodes inside their chroot, and published nodes anywhere.
+        $chrootOffspringIds = $this->getChrootOffspringIds();
+        if (null !== $chrootOffspringIds) {
+            $arrayFilter[NodePublishedOrIdFilter::PARAMETER] = $chrootOffspringIds;
+        }
 
         if ($request->query->has('tagId') && $request->get('tagId') > 0) {
             $tag = $this->managerRegistry->getRepository(Tag::class)->find($request->get('tagId'));
@@ -232,6 +258,27 @@ final class AjaxNodesExplorerController extends AbstractAjaxExplorerController
             // Sort array by ids given in request
             $nodes = $this->sortIsh($nodes, $cleanNodeIds);
             $nodesArray = $this->normalizeNodes($nodes);
+
+            /*
+             * Unpublished nodes outside the user chroot are kept as anonymous references (id only),
+             * so that saving a node does not drop references the user cannot see.
+             */
+            $chrootOffspringIds = $this->getChrootOffspringIds();
+            if (null !== $chrootOffspringIds) {
+                $visibleIds = [
+                    ...$chrootOffspringIds,
+                    ...array_map(fn (Node $node) => $node->getId(), array_filter($nodes, fn (Node $node) => $node->isPublished())),
+                ];
+                $nodesArray = array_map(fn (array $item) => \in_array($item['id'], $visibleIds, true) ? $item : [
+                    'id' => $item['id'],
+                    'classname' => '',
+                    'displayable' => $this->translator->trans('node.outside_of_chroot'),
+                    'editItem' => null,
+                    'thumbnail' => null,
+                    'published' => false,
+                    'color' => null,
+                ], $nodesArray);
+            }
         }
 
         return $this->createSerializedResponse([
@@ -246,7 +293,7 @@ final class AjaxNodesExplorerController extends AbstractAjaxExplorerController
      *
      * @param iterable<Node|NodesSources|SearchResultItemInterface> $nodes
      *
-     * @return array<AbstractExplorerItem>
+     * @return array<array<string, mixed>>
      */
     private function normalizeNodes(iterable $nodes): array
     {

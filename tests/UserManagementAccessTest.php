@@ -134,6 +134,133 @@ final class UserManagementAccessTest extends WebTestCase
         self::assertFalse($this->reload($target)?->isEnabled());
     }
 
+    public function testChrootedManagerCreatesUsersInsideItsChroot(): void
+    {
+        $chroot = $this->createNode();
+        $this->client->loginUser($this->createUser(self::MANAGER_ROLES, $chroot), 'main');
+
+        $created = $this->submitAddForm();
+
+        self::assertSame($chroot->getId(), $created->getChroot()?->getId());
+    }
+
+    public function testChrootedManagerCannotSetNewUserPassword(): void
+    {
+        $this->client->loginUser($this->createUser(self::MANAGER_ROLES, $this->createNode()), 'main');
+
+        $crawler = $this->client->request('GET', '/rz-admin/users/add');
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('input[name^="add_user[plainPassword]"]'));
+
+        // A forged password is not accepted either: the new account goes through the invitation.
+        $token = $crawler->filter('input[name="add_user[_token]"]')->attr('value');
+        $username = 'user-management-'.uniqid().'@test.test';
+        $this->client->request('POST', '/rz-admin/users/add', ['add_user' => [
+            'email' => $username,
+            'username' => $username,
+            'plainPassword' => ['first' => 'forged-password', 'second' => 'forged-password'],
+            '_token' => $token,
+        ]]);
+        $user = $this->findCreatedUser($username);
+        self::assertTrue(null === $user || null !== $user->getConfirmationToken());
+    }
+
+    public function testUnchrootedManagerStillCreatesUnchrootedUsersWithPassword(): void
+    {
+        $this->client->loginUser($this->createUser(self::MANAGER_ROLES), 'main');
+
+        $created = $this->submitAddForm(['add_user[plainPassword][first]' => 'Kv7#pQ2!wZr9xLm4', 'add_user[plainPassword][second]' => 'Kv7#pQ2!wZr9xLm4']);
+
+        self::assertNull($created->getChroot());
+        self::assertNull($created->getConfirmationToken());
+        self::assertNotSame('', $created->getPassword());
+    }
+
+    public function testChrootedSuperAdminCreatesUnchrootedUsersWithPassword(): void
+    {
+        $this->client->loginUser($this->createUser(['ROLE_SUPERADMIN', 'ROLE_BACKEND_USER'], $this->createNode()), 'main');
+
+        $created = $this->submitAddForm(['add_user[plainPassword][first]' => 'Kv7#pQ2!wZr9xLm4', 'add_user[plainPassword][second]' => 'Kv7#pQ2!wZr9xLm4']);
+
+        self::assertNull($created->getChroot());
+        self::assertNull($created->getConfirmationToken());
+    }
+
+    public function testChrootedManagerCannotSetOtherUserPassword(): void
+    {
+        $chroot = $this->createNode();
+        $target = $this->createUser(['ROLE_BACKEND_USER'], $chroot);
+        $this->client->loginUser($this->createUser(self::MANAGER_ROLES, $chroot), 'main');
+
+        $crawler = $this->client->request('GET', '/rz-admin/users/edit/'.$target->getId());
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('input[name^="user[plainPassword]"]'));
+
+        // A forged password is not accepted either.
+        $this->client->request('POST', '/rz-admin/users/edit/'.$target->getId(), ['user' => [
+            'email' => $target->getEmail(),
+            'username' => $target->getUsername(),
+            'plainPassword' => ['first' => 'Kv7#pQ2!wZr9xLm4', 'second' => 'Kv7#pQ2!wZr9xLm4'],
+            '_token' => $crawler->filter('input[name="user[_token]"]')->attr('value'),
+        ]]);
+        self::assertSame('not-used', $this->reload($target)?->getPassword());
+    }
+
+    public function testManagersKeepSettingPasswordsTheyAreAllowedTo(): void
+    {
+        // An unchrooted manager sets another user's password.
+        $target = $this->createUser(['ROLE_BACKEND_USER']);
+        $this->client->loginUser($this->createUser(self::MANAGER_ROLES), 'main');
+        $crawler = $this->client->request('GET', '/rz-admin/users/edit/'.$target->getId());
+        self::assertResponseIsSuccessful();
+        $this->client->submit($crawler->filter('form#edit-user-form')->form([
+            'user[plainPassword][first]' => 'Kv7#pQ2!wZr9xLm4',
+            'user[plainPassword][second]' => 'Kv7#pQ2!wZr9xLm4',
+        ]));
+        self::assertResponseRedirects();
+        self::assertNotSame('not-used', $this->reload($target)?->getPassword());
+
+        // A chrooted manager still changes its own password.
+        $manager = $this->createUser(self::MANAGER_ROLES, $this->createNode());
+        $this->client->loginUser($manager, 'main');
+        $crawler = $this->client->request('GET', '/rz-admin/users/edit/'.$manager->getId());
+        self::assertResponseIsSuccessful();
+        self::assertCount(2, $crawler->filter('input[name^="user[plainPassword]"]'));
+    }
+
+    /**
+     * @param array<string, string> $values
+     */
+    private function submitAddForm(array $values = []): User
+    {
+        $crawler = $this->client->request('GET', '/rz-admin/users/add');
+        self::assertResponseIsSuccessful();
+        $username = 'user-management-'.uniqid().'@test.test';
+        $form = $crawler->filter('form#add-user-form')->form([
+            'add_user[email]' => $username,
+            'add_user[username]' => $username,
+            ...$values,
+        ]);
+        $this->client->submit($form);
+        self::assertResponseRedirects();
+
+        $user = $this->findCreatedUser($username);
+        self::assertNotNull($user);
+
+        return $user;
+    }
+
+    private function findCreatedUser(string $username): ?User
+    {
+        $this->em()->clear();
+        $user = $this->em()->getRepository(User::class)->findOneBy(['username' => $username]);
+        if (null !== $user) {
+            $this->created[] = [User::class, (int) $user->getId()];
+        }
+
+        return $user;
+    }
+
     /**
      * @param array<int|string> $ids
      */

@@ -34,6 +34,14 @@
         <source>document.%name%.updated</source>
         <target state="final">Document "%name%" has been updated.</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="document.%name%.made_public" approved="yes">
+        <source>document.%name%.made_public</source>
+        <target state="final">Document "%name%" is now public.</target>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="document.%name%.made_private" approved="yes">
+        <source>document.%name%.made_private</source>
+        <target state="final">Document "%name%" is now private.</target>
+      </trans-unit>
       <trans-unit xml:space="preserve" id="8" approved="yes">
         <source>document.%name%.deleted</source>
         <target state="final">Document "%name%" has been deleted.</target>
@@ -5390,6 +5398,10 @@
       <trans-unit xml:space="preserve" id="group.import.roles_not_granted.%roles%" approved="yes">
         <source>group.import.roles_not_granted.%roles%</source>
         <target state="final">Import refused, you do not hold the following roles: %roles%.</target>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="node.outside_of_chroot" approved="yes">
+        <source>node.outside_of_chroot</source>
+        <target state="final">Node outside of your access scope</target>
       </trans-unit>
     </body>
   </file>

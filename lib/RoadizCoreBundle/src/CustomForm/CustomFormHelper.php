@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
+use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Event\CustomFormAnswer\CustomFormAnswerSubmittedEvent;
 use RZ\Roadiz\CoreBundle\Form\CustomFormsType;
@@ -163,7 +164,8 @@ final readonly class CustomFormHelper
         $this->documentFactory->setFolder($this->getDocumentFolderForCustomForm());
 
         try {
-            $document = $this->documentFactory->getDocument();
+            // Never reuse an existing document with the same content: each attachment is a new document.
+            $document = $this->documentFactory->getDocument(false, true);
         } catch (DocumentTypeNotAllowedException $exception) {
             $this->logger->warning(
                 'Rejected custom-form file upload with a forbidden file type.',
@@ -175,6 +177,10 @@ final readonly class CustomFormHelper
 
         if (null !== $document) {
             $fieldAttr->getDocuments()->add($document);
+            // Keep the inverse side in sync: the document is checked before being reloaded.
+            if ($document instanceof Document) {
+                $document->getCustomFormFieldAttributes()->add($fieldAttr);
+            }
             $fieldAttr->setValue($fieldAttr->getValue().', '.$file->getPathname());
         }
 

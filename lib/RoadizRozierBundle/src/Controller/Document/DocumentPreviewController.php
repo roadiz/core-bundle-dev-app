@@ -21,6 +21,10 @@ final class DocumentPreviewController extends AbstractController
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
 
         $document = $documentId;
+        if ($document->isCustomFormAttachment()) {
+            // Custom form answer attachments also require the custom forms role.
+            $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+        }
         $assignation = [];
         $assignation['document'] = $document;
         $assignation['thumbnailFormat'] = [

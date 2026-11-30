@@ -21,6 +21,7 @@ use Symfony\Cmf\Component\Routing\RouteObjectInterface;
 use Symfony\Component\Cache\ResettableInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -58,6 +59,12 @@ final readonly class NodeMover
     ): Node {
         if ($node->isLocked() && false === $force) {
             throw new BadRequestHttpException('Locked node cannot be moved.');
+        }
+
+        for ($ancestor = $parentNode; null !== $ancestor; $ancestor = $ancestor->getParent()) {
+            if ($ancestor === $node) {
+                throw new UnprocessableEntityHttpException('A node cannot be moved under itself or one of its descendants.');
+            }
         }
 
         if ($node->getParent() !== $parentNode) {

@@ -10,6 +10,7 @@ use RZ\Roadiz\CoreBundle\Form\DocumentCollectionType;
 use RZ\Roadiz\Documents\UrlGenerators\DocumentUrlGeneratorInterface;
 use RZ\Roadiz\Utils\StringHandler;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ColorType;
@@ -30,8 +31,12 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 final class DocumentEditType extends AbstractType
 {
-    public function __construct(private readonly Security $security, private readonly DocumentUrlGeneratorInterface $documentUrlGenerator)
-    {
+    public function __construct(
+        private readonly Security $security,
+        private readonly DocumentUrlGeneratorInterface $documentUrlGenerator,
+        #[Autowire(param: 'security.role_hierarchy.roles')]
+        private readonly array $rolesHierarchy = [],
+    ) {
     }
 
     #[\Override]
@@ -80,6 +85,7 @@ final class DocumentEditType extends AbstractType
                     'label' => 'private',
                     'help' => 'document.private.help',
                     'required' => false,
+                    'disabled' => !$this->canChangePrivacy(),
                 ])
             ;
         }
@@ -181,6 +187,19 @@ final class DocumentEditType extends AbstractType
                 ],
             ]);
         }
+    }
+
+    /**
+     * Changing privacy moves the stored file between private and public storages: it requires
+     * ROLE_ACCESS_DOCUMENTS_PRIVACY, unless the role hierarchy does not declare this role yet.
+     */
+    private function canChangePrivacy(): bool
+    {
+        $role = 'ROLE_ACCESS_DOCUMENTS_PRIVACY';
+        $declared = \array_key_exists($role, $this->rolesHierarchy)
+            || \in_array($role, array_merge(...array_values($this->rolesHierarchy)), true);
+
+        return !$declared || $this->security->isGranted($role);
     }
 
     #[\Override]

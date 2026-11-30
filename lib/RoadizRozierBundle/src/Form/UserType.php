@@ -6,6 +6,7 @@ namespace RZ\Roadiz\RozierBundle\Form;
 
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Form\CreatePasswordType;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -25,6 +26,7 @@ class UserType extends AbstractType
     public function __construct(
         private readonly Security $security,
         private readonly PasswordHasherFactoryInterface $passwordHasherFactory,
+        private readonly ?NodeChrootResolver $chrootResolver = null,
     ) {
     }
 
@@ -42,7 +44,8 @@ class UserType extends AbstractType
             ]);
 
         $user = $options['data'] ?? null;
-        if ($user instanceof User && $this->isOwnUser($user)) {
+        $isOwnUser = $user instanceof User && $this->isOwnUser($user);
+        if ($isOwnUser) {
             // Changing own password requires current password, even with SSO sessions.
             // Keep the stored hash now: User::setPlainPassword() overwrites it before validation.
             $currentHash = $user->getPassword();
@@ -64,10 +67,13 @@ class UserType extends AbstractType
             ]);
         }
 
-        $builder
-            ->add('plainPassword', CreatePasswordType::class, [
+        if ($isOwnUser || $this->canSetOtherUserPassword()) {
+            $builder->add('plainPassword', CreatePasswordType::class, [
                 'invalid_message' => 'password.must.match',
-            ])
+            ]);
+        }
+
+        $builder
             ->add('locale', ChoiceType::class, [
                 'label' => 'user.backoffice.language',
                 'required' => false,
@@ -78,6 +84,16 @@ class UserType extends AbstractType
                 'placeholder' => 'use.website.default_language',
             ])
         ;
+    }
+
+    /**
+     * A chrooted user manager does not choose other users' passwords: they are invited to set their own.
+     */
+    private function canSetOtherUserPassword(): bool
+    {
+        return null === $this->chrootResolver
+            || $this->security->isGranted('ROLE_SUPERADMIN')
+            || null === $this->chrootResolver->getChroot($this->security->getUser());
     }
 
     private function isOwnUser(User $user): bool
