@@ -33,6 +33,7 @@ use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\TraceableMessageBus;
+use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
 /**
@@ -261,6 +262,9 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
 
     public function testVideoThumbnailOfPrivateDocumentIsPrivate(): void
     {
+        if (null === (new ExecutableFinder())->find('ffmpeg')) {
+            self::markTestSkipped('ffmpeg is not installed.');
+        }
         $path = sys_get_temp_dir().'/'.uniqid('cf_video_').'.mp4';
         (new Process(['ffmpeg', '-y', '-f', 'lavfi', '-i', sprintf('color=c=0x%06x:s=32x32:d=1', random_int(0, 0xFFFFFF)), '-pix_fmt', 'yuv420p', $path]))->mustRun();
         $document = $this->createPrivateDocument(null, (string) file_get_contents($path), 'video.mp4', 'video/mp4');
@@ -319,8 +323,9 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         $image->setImageFormat('pdf');
         try {
             $pdf = $image->getImagesBlob();
+            (new \Imagick())->readImageBlob($pdf);
         } catch (\ImagickException $exception) {
-            self::markTestSkipped('The ImageMagick security policy disables the PDF coder: '.$exception->getMessage());
+            self::markTestSkipped('ImageMagick cannot write or read PDF files (Ghostscript delegate or security policy): '.$exception->getMessage());
         }
         $attachment = $this->createAttachment(null, $pdf);
 
