@@ -19,6 +19,18 @@
         <source>if.you.did.not.change.your.password.reset.it.now</source>
         <target state="final">If you did not make this change, reset your password immediately and contact your administrator.</target>
       </trans-unit>
+      <trans-unit id="email.changed.notification">
+        <source>email.changed.notification</source>
+        <target state="final">Your account email address has been changed</target>
+      </trans-unit>
+      <trans-unit id="the.email.of.your.account.%username%.was.changed.on.%site%.at.%date%">
+        <source>the.email.of.your.account.%username%.was.changed.on.%site%.at.%date%</source>
+        <target state="final">The email address of your account “%username%” on %site% was changed on %date%. This address will no longer receive messages for this account.</target>
+      </trans-unit>
+      <trans-unit id="if.you.did.not.change.your.email.contact.your.administrator">
+        <source>if.you.did.not.change.your.email.contact.your.administrator</source>
+        <target state="final">If you did not make this change, contact your administrator immediately.</target>
+      </trans-unit>
       <trans-unit id="your.user.account" approved="yes">
         <source>your.user.account</source>
         <target state="final">Your user account</target>
