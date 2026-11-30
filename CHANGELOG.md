@@ -2,6 +2,18 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.3.54](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.53...v2.3.54) - 2026-11-30
+
+### Bug Fixes
+
+- **(documents)** restrict custom form attachments - ([7a001ef](https://github.com/roadiz/core-bundle-dev-app/commit/7a001efd2cce2b34e312ebc3626234761128d87c))
+- **(documents)** sandbox active types on download - ([c32be56](https://github.com/roadiz/core-bundle-dev-app/commit/c32be5646ef268328cf8399386f7802aaf742ea6))
+- **(rozier)** scope node tree and explorer to chroot - ([d3abf51](https://github.com/roadiz/core-bundle-dev-app/commit/d3abf516016fd76276283781d5ca7fb35f9e0965))
+
+### CI/CD
+
+- add test database services (2.3) - ([f48a289](https://github.com/roadiz/core-bundle-dev-app/commit/f48a2892c2e3216956113bfba8cd4784c839e958))
+
 ## [2.3.53](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.52...v2.3.53) - 2026-11-29
 
 ### Bug Fixes
