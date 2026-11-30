@@ -1,0 +1,180 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests;
+
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
+use Psr\Log\NullLogger;
+use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
+use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\Realm;
+use RZ\Roadiz\CoreBundle\Entity\RealmNode;
+use RZ\Roadiz\CoreBundle\Message\ApplyRealmNodeInheritanceMessage;
+use RZ\Roadiz\CoreBundle\Message\CleanRealmNodeInheritanceMessage;
+use RZ\Roadiz\CoreBundle\Message\Handler\ApplyRealmNodeInheritanceMessageHandler;
+use RZ\Roadiz\CoreBundle\Message\Handler\CleanRealmNodeInheritanceMessageHandler;
+use RZ\Roadiz\CoreBundle\Message\Handler\SearchRealmNodeInheritanceMessageHandler;
+use RZ\Roadiz\CoreBundle\Message\SearchRealmNodeInheritanceMessage;
+use RZ\Roadiz\CoreBundle\Model\RealmInterface;
+use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
+use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
+
+/**
+ * A node inside a realm stays protected whatever the order async workers
+ * handle the realm inheritance messages in.
+ */
+final class RealmInheritanceOrderTest extends KernelTestCase
+{
+    /** @var list<array{class-string, int}> */
+    private array $created = [];
+
+    protected function tearDown(): void
+    {
+        $em = $this->em();
+        $em->clear();
+        foreach (array_reverse($this->created) as [$class, $id]) {
+            $entity = $em->find($class, $id);
+            if (null !== $entity) {
+                $em->remove($entity);
+                $em->flush();
+            }
+        }
+        parent::tearDown();
+    }
+
+    public function testNodeStaysProtectedWhenApplyRunsBeforeClean(): void
+    {
+        $ancestor = $this->createNode();
+        $node = $this->createNode($ancestor);
+        $child = $this->createNode($node);
+
+        $realmId = $this->createRealm([
+            [$ancestor, RealmInterface::INHERITANCE_ROOT],
+            [$node, RealmInterface::INHERITANCE_AUTO],
+            [$child, RealmInterface::INHERITANCE_AUTO],
+        ])->getId();
+        $nodeId = $node->getId();
+        $childId = $child->getId();
+
+        // Node updated: collect the messages SearchRealmNodeInheritanceMessage leads to.
+        $bus = new class implements MessageBusInterface {
+            /** @var list<object> */
+            public array $messages = [];
+
+            public function dispatch(object $message, array $stamps = []): Envelope
+            {
+                $envelope = Envelope::wrap($message, $stamps);
+                $this->messages[] = $envelope->getMessage();
+
+                return $envelope;
+            }
+        };
+        $container = self::getContainer();
+        (new SearchRealmNodeInheritanceMessageHandler(
+            $container->get(ManagerRegistry::class),
+            $container->get(HandlerFactoryInterface::class),
+            $bus,
+            new NullLogger(),
+        ))(new SearchRealmNodeInheritanceMessage($nodeId));
+
+        // Two workers: every Apply is handled before any Clean.
+        $apply = $container->get(ApplyRealmNodeInheritanceMessageHandler::class);
+        $clean = $container->get(CleanRealmNodeInheritanceMessageHandler::class);
+        foreach ($bus->messages as $message) {
+            if ($message instanceof ApplyRealmNodeInheritanceMessage) {
+                $apply($message);
+            }
+        }
+        foreach ($bus->messages as $message) {
+            if ($message instanceof CleanRealmNodeInheritanceMessage) {
+                $clean($message);
+            }
+        }
+
+        $this->em()->clear();
+        foreach ([$nodeId, $childId] as $id) {
+            self::assertCount(1, $this->em()->getRepository(RealmNode::class)->findBy([
+                'node' => $id,
+                'realm' => $realmId,
+            ]), 'Node ' . $id . ' must stay in the realm');
+        }
+    }
+
+    public function testCleanStillRemovesRealmLeftByAncestor(): void
+    {
+        $ancestor = $this->createNode();
+        $source = $this->createNode($ancestor);
+        $nestedRoot = $this->createNode($source);
+        $nestedChild = $this->createNode($nestedRoot);
+
+        $realm = $this->createRealm([
+            [$ancestor, RealmInterface::INHERITANCE_ROOT],
+            [$source, RealmInterface::INHERITANCE_AUTO],
+            [$nestedRoot, RealmInterface::INHERITANCE_ROOT],
+            [$nestedChild, RealmInterface::INHERITANCE_AUTO],
+        ]);
+        $realmId = $realm->getId();
+        $ancestorId = $ancestor->getId();
+        $rows = $this->em()->getRepository(RealmNode::class);
+
+        // The ancestor leaves the realm (NodeLeftRealmEvent): like RealmNodeController,
+        // the Clean message may be handled before the removal is flushed.
+        $this->em()->remove($rows->findOneBy(['node' => $ancestor, 'realm' => $realm]) ?? throw new \LogicException());
+        self::getContainer()->get(CleanRealmNodeInheritanceMessageHandler::class)(
+            new CleanRealmNodeInheritanceMessage($ancestorId, $realmId)
+        );
+
+        $this->em()->flush();
+        $this->em()->clear();
+        self::assertCount(0, $rows->findBy(['node' => $ancestorId, 'realm' => $realmId]));
+        self::assertCount(0, $rows->findBy(['node' => $source->getId(), 'realm' => $realmId]));
+        self::assertCount(1, $rows->findBy(['node' => $nestedRoot->getId(), 'realm' => $realmId]));
+        self::assertCount(1, $rows->findBy(['node' => $nestedChild->getId(), 'realm' => $realmId]));
+    }
+
+    /**
+     * @param list<array{Node, string}> $realmNodes
+     */
+    private function createRealm(array $realmNodes): Realm
+    {
+        $realm = new Realm();
+        $realm->setName('inheritance-order-' . uniqid());
+        $realm->setType(RealmInterface::TYPE_ROLE);
+        $realm->setBehaviour(RealmInterface::BEHAVIOUR_DENY);
+        $this->em()->persist($realm);
+        foreach ($realmNodes as [$node, $type]) {
+            $this->em()->persist((new RealmNode())->setNode($node)->setRealm($realm)->setInheritanceType($type));
+        }
+        $this->em()->flush();
+        $this->created[] = [Realm::class, (int) $realm->getId()];
+
+        return $realm;
+    }
+
+    private function createNode(?Node $parent = null): Node
+    {
+        $container = self::getContainer();
+        $nodeType = $container->get(NodeTypes::class)->get('Page');
+        $translation = $container->get(TranslationRepository::class)->findDefault();
+        self::assertNotNull($nodeType);
+        self::assertNotNull($translation);
+
+        $node = $container->get(UniqueNodeGenerator::class)
+            ->generate(nodeType: $nodeType, translation: $translation, parent: $parent)
+            ->getNode();
+        $this->created[] = [Node::class, (int) $node->getId()];
+
+        return $node;
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return self::getContainer()->get(EntityManagerInterface::class);
+    }
+}
