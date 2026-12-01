@@ -11,11 +11,35 @@
 
 # Upgrade to 2.8
 
-## ⚠ Doctrine ORM 3 upgrade
+Roadiz 2.8 is built from 2.7 and ships three changes: **Doctrine ORM 3**, **PHP 8.5** support and a built-in
+**`unpublishedAt`** field on node-sources. The back-office is the same as in 2.7.
 
-Roadiz 2.8 upgrades to **Doctrine ORM 3.6**, **Doctrine DBAL 4.4**, and **Doctrine Persistence 4.2**. This is a major dependency change that requires updates in your project code.
+## Done by the bundles
 
-### Updated packages
+Nothing to change in your project for these, once the packages are updated:
+
+- **Migrations**: `RoadizCoreBundle` registers its own migrations directory, so `bin/console doctrine:migrations:migrate`
+  runs the ORM 3 migrations (`user_log_entries.data` converted from PHP-serialized to JSON, column types) and the
+  `unpublishedAt` one (`nodes_sources.unpublished_at` column and indexes).
+- **Expired content is hidden**: on the public side, a node-source whose `unpublishedAt` is reached is filtered out by
+  the node-source repository, the API Platform query extensions, the Solr default filter and `NodesSources::isPublished()`.
+  Preview mode bypasses it, as for `publishedAt`.
+- **API filters keep their names** (`unpublishedAt[after]`, `unpublishedAt[before]`…): frontends that already filtered
+  on a custom `unpublishedAt` field need no change.
+- **Existing column and index are kept**: the migration does not add `nodes_sources.unpublished_at` when it already
+  exists, and replaces a legacy `nsapp_unpublished_at` index with the built-in `ns_unpublished_at`.
+
+## To do in your project
+
+### ⚠ Doctrine ORM 3
+
+Roadiz 2.8 requires **Doctrine ORM 3**, **Doctrine DBAL 4** and **Doctrine Persistence 4**.
+
+A project that requires `doctrine/orm` `^2.20` or `~2.20.0` stays on Roadiz 2.7 on `composer update`, even with a
+`^2.7` constraint on Roadiz packages: moving to 2.8 is always a deliberate change of your `composer.json`.
+A third-party bundle that requires `doctrine/orm` 2 blocks the upgrade until it supports ORM 3.
+
+#### Updated packages
 
 | Package | Old version | New version |
 |---------|------------|-------------|
@@ -43,7 +67,7 @@ Update your `composer.json` accordingly:
  }
 ```
 
-### Doctrine configuration changes
+#### Doctrine configuration changes
 
 Remove `enable_lazy_ghost_objects` from your `config/packages/doctrine.yaml` (always-on in ORM 3):
 
@@ -65,7 +89,10 @@ Register the backward-compatible `array` Doctrine DBAL type. The built-in `array
 +                class: RZ\Roadiz\CoreBundle\Doctrine\DBAL\Types\ArrayType
 ```
 
-### Code changes required in your project
+The reference configuration shipped in `vendor/roadiz/core-bundle/config/packages/doctrine.yaml` is up to date.
+If your mappings still use `type: annotation`, switch them to `type: attribute`: ORM 3 removed the annotation driver.
+
+#### Code changes required in your project
 
 **1. Replace `$this->_em` with `$this->getEntityManager()` in custom repositories**
 
@@ -127,6 +154,76 @@ ORM 3 rejects `#[ORM\JoinTable]` on the inverse side (`mappedBy`) of a ManyToMan
 **9. Remove `@throws` annotations for `ORMException` and `OptimisticLockException`**
 
 These classes are no longer `Throwable` in ORM 3. Remove any `@throws` PHPDoc annotations referencing them.
+
+Then run PHPStan with `phpstan/phpstan-doctrine` to find the remaining calls to removed APIs.
+
+### Built-in `unpublishedAt` field
+
+`NodesSources` now has a nullable `unpublishedAt` date-time (`nodes_sources.unpublished_at`), symmetrical to
+`publishedAt`. A node-source is publicly visible only when:
+
+```
+node.status = PUBLISHED
+AND publishedAt <= now
+AND (unpublishedAt IS NULL OR unpublishedAt > now)
+```
+
+`unpublishedAt` defaults to `null` (*never expires*), so existing content is not affected.
+
+#### Every project
+
+1. Regenerate your node-source entities, then run the migrations:
+
+   ```bash
+   bin/console generate:nsentities
+   bin/console doctrine:migrations:migrate
+   ```
+
+   Generated `NS*` classes now implement `isUnpublishable()`. Classes that are not regenerated inherit the
+   `NodesSources` method, which throws a `RuntimeException`.
+2. Add `unpublishable: true` to the node-types (`config/node_types/*.yaml`) that should show the unpublication date
+   field in the back-office, as you do with `publishable`.
+3. If you implement `NodeTypeInterface` yourself, add the new `isUnpublishable(): bool` method
+   (`roadiz/nodetype-contracts` `^4.0.0`).
+
+#### ⚠ Projects that already declared an `unpublished_at` node-type field
+
+`unpublishedAt` is now a **reserved field name** and a property of `NodesSources`. A project that keeps a custom
+`unpublished_at` field **breaks when it updates**: its node-type file is rejected when node-types are loaded, and the
+generated `NS*` class would map `unpublishedAt` a second time. Migrate together with the update:
+
+1. Remove the `unpublished_at` field from your node-type YAML files and add `unpublishable: true` to these node-types.
+2. Regenerate the entities: `bin/console generate:nsentities`.
+3. Keep your data:
+   - With `single_table` inheritance (the default), the column already is `nodes_sources.unpublished_at`:
+     data is kept, nothing more to do.
+   - With `joined` inheritance, add a project migration that copies the per-type column before it is dropped.
+     Adapt the table names to your node-types:
+
+     ```php
+     public function up(Schema $schema): void
+     {
+         // The bundle migration skips the column when it already exists, whichever runs first.
+         if (!$schema->getTable('nodes_sources')->hasColumn('unpublished_at')) {
+             $this->addSql('ALTER TABLE nodes_sources ADD unpublished_at DATETIME DEFAULT NULL');
+         }
+         if ($schema->hasTable('ns_article') && $schema->getTable('ns_article')->hasColumn('unpublished_at')) {
+             $this->addSql('UPDATE nodes_sources ns INNER JOIN ns_article a ON a.id = ns.id SET ns.unpublished_at = a.unpublished_at WHERE a.unpublished_at IS NOT NULL');
+             $this->addSql('ALTER TABLE ns_article DROP unpublished_at');
+         }
+     }
+     ```
+4. Run the migrations and check the schema:
+
+   ```bash
+   bin/console doctrine:migrations:migrate
+   bin/console doctrine:schema:validate
+   ```
+5. Remove the project code that filtered expired content (a query extension, a Doctrine SQL filter, a Solr filter):
+   the bundles now do it.
+
+A legacy field declared `universal: true` was shared across translations. The built-in field is set per translation:
+existing values are kept, but editors now set the date in each language.
 
 # Upgrade to 2.7
 
@@ -230,66 +327,6 @@ A batch of quick security fixes landed with sensible built-in defaults — **no 
 - Built-in providers include Brevo, Mailchimp, HubSpot, Zoho CRM, and a generic HTTP option; you can also plug in custom providers.
 - Field mapping and provider settings are configured per form in the admin UI; this controls how form fields map to provider-specific fields.
 - The system is idempotent per CustomFormAnswer ID and uses Messenger retry policies on failure
-
-## Built-in `unpublishedAt` scheduled expiration field
-
-`NodesSources` now provides a built-in, nullable `unpublishedAt` date-time column (`nodes_sources.unpublished_at`),
-symmetrical to `publishedAt`. It lets editors schedule content **expiration**: a node-source is publicly
-visible only when
-
-```
-node.status = PUBLISHED
-AND publishedAt <= now
-AND (unpublishedAt IS NULL OR unpublishedAt > now)
-```
-
-Enable it per node-type with the new `unpublishable: true` option (mirroring `publishable`). `unpublishedAt`
-defaults to `null` (*never expires*), so enabling it is backward-compatible for existing content.
-
-A core bundle migration adds the column and its indexes. It is **guarded**: if `nodes_sources.unpublished_at`
-already exists it is a no-op, so it will not clash with a column you added yourself.
-
-### If your project already has an `unpublished_at`
-
-`unpublishedAt` is now a reserved name and a built-in property, so an existing project-level `unpublished_at`
-**will collide** (a custom node-type field named `unpublished_at` would generate a duplicate `$unpublishedAt`
-property on the generated entity). You must remove the legacy definition and reconcile the schema:
-
-1. **Remove the custom field from your node-type(s).** Delete the `unpublished_at` field from every
-   `config/node_types/*.yaml` (or from the node-type definition in database), then regenerate entities:
-
-   ```bash
-   bin/console app:node-types:regenerate   # or your project's node-type sync/update command
-   ```
-
-2. **Add a project migration** (`bin/console make:migration`, then adjust it) to preserve legacy data and
-   drop the legacy schema. Adapt the table name(s) to your node-type(s):
-
-   ```php
-   public function up(Schema $schema): void
-   {
-       // Copy legacy per-node-type values up into the built-in column, then drop the custom column.
-       if ($schema->hasTable('ns_article') && $schema->getTable('ns_article')->hasColumn('unpublished_at')) {
-           $this->addSql('UPDATE nodes_sources ns INNER JOIN ns_article a ON a.id = ns.id SET ns.unpublished_at = a.unpublished_at WHERE a.unpublished_at IS NOT NULL');
-           $this->addSql('ALTER TABLE ns_article DROP unpublished_at');
-       }
-
-       // If you previously added a project-level column/index on nodes_sources, drop the redundant index
-       // so it does not conflict with the built-in one created by the core bundle migration.
-       if ($schema->getTable('nodes_sources')->hasIndex('nsapp_unpublished_at')) {
-           $this->addSql('DROP INDEX nsapp_unpublished_at ON nodes_sources');
-       }
-   }
-   ```
-
-3. **Run the migrations** and verify the schema is in sync:
-
-   ```bash
-   bin/console doctrine:migrations:migrate
-   bin/console doctrine:schema:validate
-   ```
-
-If you implement `NodeTypeInterface` yourself, also add the new `isUnpublishable(): bool` method.
 
 ## Other changes
 
