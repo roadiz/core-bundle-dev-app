@@ -61,6 +61,8 @@ make test
 
 Note that _phpstan_ can issue wrong errors if your `lib/*` bundles are symlinked.
 
+PHPUnit runs with `APP_DEBUG=0` (forced in `phpunit.xml.dist`) for faster kernel boots; `tests/bootstrap.php` deletes `var/cache/test*` whenever config, sources, templates, translations or dependencies changed since the last run, so tests never run on a stale container.
+
 ## Monorepo tools
 
 Roadiz development env uses: https://github.com/symplify/monorepo-builder
