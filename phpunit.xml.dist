@@ -44,6 +44,7 @@
         <testsuite name="Roadiz Monorepo Test Suite">
             <directory>tests</directory>
             <directory>lib/Models/tests</directory>
+            <directory>lib/RoadizApiBundle/tests</directory>
             <directory>lib/RoadizCoreBundle/tests</directory>
             <directory>lib/Documents/tests</directory>
             <directory>lib/EntityGenerator/tests</directory>
@@ -70,6 +71,7 @@
         <exclude>
             <directory>lib/EntityGenerator/tests</directory>
             <directory>tests</directory>
+            <directory>lib/RoadizApiBundle/tests</directory>
             <directory>lib/RoadizCoreBundle/tests</directory>
             <directory>lib/Models/tests</directory>
             <directory>lib/Documents/tests</directory>

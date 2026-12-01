@@ -13,6 +13,11 @@ roadiz_rozier:
 roadiz_two_factor:
     resource: "@RoadizTwoFactorBundle/config/routing.yaml"
 
+# Empty while roadiz_api.admin.enabled is false (default)
+roadiz_api:
+    resource: .
+    type: roadiz_api
+
 rz_intervention_request:
     resource: "@RZInterventionRequestBundle/Resources/config/routing.yml"
     prefix:   /

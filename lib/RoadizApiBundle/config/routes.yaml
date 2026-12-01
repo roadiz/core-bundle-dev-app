@@ -1,0 +1,2 @@
+# Routes of the administration surface, imported by the `roadiz_api` route loader
+# only when `roadiz_api.admin.enabled` is true.

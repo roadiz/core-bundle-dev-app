@@ -1,0 +1,7 @@
+services:
+    # Always registered, whatever roadiz_api.admin.enabled: the project routing
+    # imports this loader, which returns an empty collection when the surface is disabled.
+    RZ\Roadiz\ApiBundle\Routing\RoadizApiRouteLoader:
+        arguments:
+            $adminEnabled: '%roadiz_api.admin.enabled%'
+        tags: ['routing.loader']

@@ -111,6 +111,17 @@ A batch of quick security fixes landed with sensible built-in defaults — **no 
 - Field mapping and provider settings are configured per form in the admin UI; this controls how form fields map to provider-specific fields.
 - The system is idempotent per CustomFormAnswer ID and uses Messenger retry policies on failure
 
+## Optional `roadiz/api-bundle`
+
+- New optional bundle `RZ\Roadiz\ApiBundle\RoadizApiBundle`. Registering it changes nothing until its administration surface is enabled: `roadiz_api.admin.enabled` is `false` by default and is a static value (environment variables are rejected). Your `security.yaml` can stay unchanged while it is disabled.
+- Import its routes in `config/routes.yaml`; the loader returns no route while the surface is disabled:
+  ```yaml
+  roadiz_api:
+      resource: .
+      type: roadiz_api
+  ```
+- Its migrations live in the `RZ\Roadiz\RoadizApiBundle\Migrations` namespace and depend on Core tables. They run after Core migrations when your project compares migrations **by class-name timestamp** (a comparator such as the development app's `App\Doctrine\ProjectVersionComparator`, set as the `Doctrine\Migrations\Version\Comparator` service in `doctrine_migrations.yaml`): this is the supported setup. Doctrine's default comparator also runs them after Core migrations (the namespace sorts after `RZ\Roadiz\Migrations`), but it already runs your own `DoctrineMigrations` before Core's. If you use another comparator, make sure the bundle's migrations still run after Core's.
+
 ## Other changes
 
 - Roadiz can integrate with external translation services to automatically translate Markdown fields.

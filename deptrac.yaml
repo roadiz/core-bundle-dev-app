@@ -86,6 +86,11 @@ deptrac:
               - type: 'directory'
                 value: 'lib/Random/*'
 
+        - name: 'RoadizApiBundle'
+          collectors:
+              - type: 'directory'
+                value: 'lib/RoadizApiBundle/*'
+
         - name: 'RoadizCoreBundle'
           collectors:
               - type: 'directory'
@@ -124,6 +129,15 @@ deptrac:
             - 'Jwt'
             - 'Models'
             - 'Random'
+        # One-way dependency: RoadizCoreBundle must never depend on RoadizApiBundle.
+        RoadizApiBundle:
+            - 'RoadizCoreBundle'
+            - 'Documents'
+            - 'Models'
+            - 'Jwt'
+            - 'Random'
+            - 'DocGenerator'
+            - 'DtsGenerator'
         RoadizCoreBundle:
             - 'DocGenerator'
             - 'Documents'
