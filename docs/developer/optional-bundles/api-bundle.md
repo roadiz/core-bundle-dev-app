@@ -1,0 +1,475 @@
+# API Bundle
+
+The Roadiz API Bundle (`roadiz/api-bundle`) adds an **administration REST surface** under `/api/admin/*`,
+meant for scripts, command-line clients and CI jobs that act on behalf of a back-office user.
+
+It is distinct from the public headless API described in the [API section](../api/intro.md): the headless API serves
+published content to your front-end, while the administration surface exposes back-office data (drafts included) to
+authenticated back-office users, with the same rights they have in the back-office.
+
+::: warning Experimental
+The administration surface is opt-in and disabled by default. Its contract is versioned on its own
+(`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
+This page describes contract version **`0.2.0`**, which is read-only apart from personal token management.
+:::
+
+## Features
+
+- **Personal API tokens** (`rzp_…`): issued from the console or by a password login, optionally read-only, always
+  expiring, revocable, and revoked automatically when the user's credentials change
+- **Password login for command-line clients** (`POST /api/cli/token`), with two-factor authentication support
+- **Back-office rights**: roles, voters and node chroot apply as in the back-office
+- **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree and relation field candidates
+- **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read rate limit
+- **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
+
+## Installation
+
+Install the bundle using Composer:
+
+```bash
+composer require roadiz/api-bundle
+```
+
+If you're not using Symfony Flex, enable the bundle in `config/bundles.php`:
+
+```php
+// config/bundles.php
+
+return [
+    // ...
+    \RZ\Roadiz\ApiBundle\RoadizApiBundle::class => ['all' => true],
+];
+```
+
+Import its routes in `config/routes.yaml`. The loader returns no route while the surface is disabled:
+
+```yaml
+# config/routes.yaml
+roadiz_api:
+    resource: .
+    type: roadiz_api
+```
+
+Then run the migrations: the bundle registers its own migration path and creates an `api_tokens` table, even while
+the surface is disabled.
+
+```bash
+bin/console doctrine:migrations:migrate
+```
+
+::: tip
+The bundle migrations depend on Core tables and must run after Core migrations. This is the case when your project
+compares migrations by class-name timestamp (the supported setup), and with Doctrine's default comparator. If you use
+another comparator, make sure the bundle migrations still run after Core's.
+:::
+
+Registering the bundle changes nothing else: no route, no API resource and no `security.yaml` change are needed until
+you enable the surface.
+
+## Enabling the administration surface
+
+### Step 1: Enable it
+
+```yaml
+# config/packages/roadiz_api.yaml
+roadiz_api:
+    admin:
+        enabled: true
+```
+
+`enabled` is read when the container is built: it must be a static boolean, environment variables are not supported.
+Use `when@dev` / `when@prod` blocks to enable it per environment.
+
+### Step 2: Declare the firewalls
+
+Add the `api_cli` and `api_admin` firewalls **before** your `api` firewall (whose `^/api` pattern would otherwise
+serve these paths), and their `access_control` rules before your `^/api` rules:
+
+```yaml
+# config/packages/security.yaml
+security:
+    firewalls:
+        # …dev, api_login…
+
+        # Password login (POST /api/cli/token) for a personal token
+        api_cli:
+            pattern: ^/api/cli/
+            stateless: true
+            provider: roadiz_user_provider
+            user_checker: RZ\Roadiz\CoreBundle\Security\UserChecker
+            login_throttling:
+                max_attempts: 3
+            json_login:
+                check_path: /api/cli/token
+                username_path: username
+                password_path: password
+                success_handler: RZ\Roadiz\ApiBundle\Security\CliTokenSuccessHandler
+                failure_handler: RZ\Roadiz\ApiBundle\Security\CliLoginFailureHandler
+
+        # Personal API tokens (rzp_…) only: no JWT, no session
+        api_admin:
+            pattern: ^/api/admin/
+            stateless: true
+            provider: roadiz_user_provider
+            user_checker: RZ\Roadiz\CoreBundle\Security\UserChecker
+            access_token:
+                token_handler: RZ\Roadiz\ApiBundle\Security\ApiTokenHandler
+
+        api:
+            pattern: ^/api
+            # …unchanged
+
+    access_control:
+        # …rz-admin and 2fa rules
+        - { path: ^/api/cli/token$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/, roles: ROLE_BACKEND_USER }
+        - { path: ^/api/admin/, roles: ROLE_BACKEND_USER }
+        # …^/api rules
+```
+
+### Startup guard
+
+When the surface is enabled, the bundle checks these firewalls while the container compiles and refuses to compile
+(`roadiz_api.admin.enabled is true but the "…" firewall is not safe: …`) when:
+
+- `/api/admin/` is not served by `api_admin`, or `/api/cli/token` by `api_cli` (missing firewall, or declared after `api`);
+- a firewall is not `stateless: true`, does not use Core's `UserChecker`, or its provider does not reload the
+  `User` entity (`roadiz_user_provider`);
+- `api_admin` uses anything else than the `access_token` authenticator (JWT, session, `remember_me`, `switch_user`…),
+  another token handler than `ApiTokenHandler`, or reads tokens from somewhere else than the `Authorization` header;
+- `api_cli` uses anything else than a throttled `json_login`, or other success and failure handlers than the bundle ones.
+
+### Step 3: Run a Messenger worker
+
+Every issued token sends an email to its owner (asynchronous `ApiTokenIssuedMessage`, never carrying the secret).
+Run a worker on your `async` transport so these notifications are delivered.
+
+## Authentication
+
+The administration surface only accepts **personal API tokens**, sent as a bearer token:
+
+```http
+Authorization: Bearer rzp_0123…
+```
+
+Tokens are only issued to back-office users (`ROLE_BACKEND_USER`) accepted by the `UserChecker`. The secret is
+shown once: only its SHA-256 hash is stored.
+
+### Password login (`POST /api/cli/token`) {#password-login}
+
+Command-line clients exchange a back-office user's password for a personal token. The body is JSON
+(`Content-Type: application/json`):
+
+| Field        | Required | Description                                                                                      |
+|--------------|----------|--------------------------------------------------------------------------------------------------|
+| `username`   | yes      | Back-office username                                                                             |
+| `password`   | yes      | Password                                                                                         |
+| `_auth_code` | with 2FA | TOTP or backup code, required when the account has two-factor authentication enabled             |
+| `name`       | no       | Token name (1 to 255 characters), e.g. the machine using it. Defaults to `CLI`                   |
+| `readOnly`   | no       | Boolean, `false` by default                                                                      |
+| `expiresIn`  | no       | Lifetime in days (integer), defaults to `token_default_lifetime`, bounded by `token_max_lifetime` |
+
+```bash
+curl -X POST https://example.com/api/cli/token \
+    -H 'Content-Type: application/json' \
+    -d '{"username": "jane", "password": "…", "_auth_code": "123456", "name": "laptop", "readOnly": true, "expiresIn": 7}'
+```
+
+```json
+{
+    "token": "rzp_9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "id": 42,
+    "name": "laptop",
+    "readOnly": true,
+    "createdFrom": "password",
+    "expiresAt": "2026-12-08T10:00:00+00:00"
+}
+```
+
+The response is a `201 Created`. Errors:
+
+- `401`: every credential or account failure (wrong password, unknown, disabled, locked or expired account) gets the
+  same `Invalid credentials.` problem document, so the endpoint does not reveal which accounts exist. Only two other
+  messages are exposed: `Two-factor authentication code required.` (right password, missing or wrong code), and the
+  throttling message after 3 failed attempts (`login_throttling`).
+- `403`: the user is not a back-office user (front-office account).
+- `400`: invalid `name`, `readOnly` or `expiresIn`, or a request without a JSON body.
+
+The two-factor code is checked by [roadiz/two-factor-bundle](./two-factor-bundle.md), only after the password.
+A token is never issued from another credential: a JWT, a personal token or a back-office session does not
+authenticate this endpoint.
+
+### Creating a token from the console
+
+For service accounts and CI jobs, issue a token without a password:
+
+```bash
+bin/console api:token:create <username> --name <name> [--expires <days>] [--read-only]
+```
+
+| Option        | Description                                                      |
+|---------------|------------------------------------------------------------------|
+| `--name`      | Token name, e.g. the machine or the CI job using it (required)   |
+| `--expires`   | Lifetime in days, defaults to `token_default_lifetime`           |
+| `--read-only` | Refuse every write with this token                               |
+
+```bash
+bin/console api:token:create ci-bot --name "GitLab CI" --expires 90 --read-only
+```
+
+The secret is printed once, on its own line after the success message: copy it into your secret store.
+
+### Read-only tokens
+
+A read-only token is refused (`403 This API token is read-only.`) on every unsafe request (`POST`, `PUT`, `PATCH`,
+`DELETE`), with one exception: it may revoke itself (`DELETE /api/admin/me/tokens/{id}` on its own id).
+`/api/admin/capabilities` reports write attributes as `false` for a read-only token.
+
+### Expiry and lifetime
+
+Every token expires. Its lifetime is requested in days (`expiresIn`, `--expires`), defaults to
+`roadiz_api.admin.token_default_lifetime` (30 days) and cannot exceed `roadiz_api.admin.token_max_lifetime`
+(90 days). An expired token gets a `401`. Each token records when it was last used (`lastUsedAt`, updated at most once
+every 5 minutes).
+
+### Listing and revoking your tokens
+
+```bash
+# Active tokens of the current user, most recent first
+curl https://example.com/api/admin/me/tokens -H "Authorization: Bearer $API_TOKEN"
+
+# Revoke one of them (204 No Content)
+curl -X DELETE https://example.com/api/admin/me/tokens/42 -H "Authorization: Bearer $API_TOKEN"
+```
+
+Each token exposes `id`, `name`, `readOnly`, `createdFrom` (`password`, `console`…), `createdAt`, `expiresAt`,
+`lastUsedAt` and `current` (whether it authenticates the request). Revoked and expired tokens are not listed, and
+tokens of other users answer `404`. Revoking the current token logs the client out: its next request gets a `401`.
+
+### Automatic revocation
+
+Every token of a user is revoked when the `User` entity's **password**, **email**, `enabled` (disabling) or `locked`
+(locking) changes, whatever writes it (back-office, password reset, `users:password` command, API), and when
+two-factor authentication is **activated or disabled**.
+
+::: warning
+Revocation relies on Doctrine's unit of work: DQL or SQL updates of the `users` table do not revoke tokens. Account
+and credentials expiration dates do not revoke tokens either: expired accounts are refused by the `UserChecker` on
+every request instead.
+:::
+
+### Why JWT is not accepted
+
+JWTs issued by `/api/token` are stateless until they expire and cannot be revoked one by one, and a session cookie
+would bypass read-only tokens and revocation. The `api_admin` firewall therefore only accepts personal tokens, which
+are looked up and checked on every request; the startup guard enforces it.
+
+## Security model
+
+- **Back-office users only**: every endpoint requires `ROLE_BACKEND_USER`. The `User` entity is reloaded and checked
+  by the `UserChecker` on every request, so a disabled, locked or expired account is refused immediately.
+- **Same rights as the back-office**: roles and voters (`NodeVoter`, `NodeTypeFieldVoter`…) decide what each request
+  may read, and the user's node chroot restricts nodes to the chroot and its descendants. Realms do not restrict these
+  endpoints, as in the back-office. A node the user may not read answers `404`, not `403`.
+- **Stateless**: no session, no cookie. Each request carries its token.
+- **Rate limited**: reads are limited per user (whatever the token or IP) by the `roadiz_api_admin_read` limiter,
+  a sliding window of 600 requests per minute. Beyond, a `429` with a `Retry-After` header.
+
+The limiter uses the `cache.rate_limiter` pool (`cache.app` by default): share it between servers and workers.
+Override it in your own configuration if needed:
+
+```yaml
+# config/packages/framework.yaml
+framework:
+    rate_limiter:
+        roadiz_api_admin_read:
+            policy: sliding_window
+            limit: 1200
+            interval: '1 minute'
+```
+
+## Conventions
+
+### Responses
+
+Responses are JSON-LD by default (`application/ld+json`, collections as `hydra:member`, `hydra:totalItems` and
+`hydra:view`); send `Accept: application/json` for plain JSON. Null values are always serialized, so a field is never
+missing from a response. Select fields with `properties[]`, e.g. `?properties[]=id&properties[]=nodeName`.
+
+Every response under `/api/admin/` and `/api/cli/`, errors included, is sent with `Cache-Control: no-store, private`.
+
+### Errors
+
+Every error, including authentication failures and unknown routes, is an
+[RFC 7807](https://www.rfc-editor.org/rfc/rfc7807) `application/problem+json` document:
+
+```json
+{
+    "type": "/errors/401",
+    "title": "Unauthorized",
+    "status": 401,
+    "detail": "Unauthorized"
+}
+```
+
+An invalid, expired or revoked token also gets a
+`WWW-Authenticate: Bearer error="invalid_token",error_description="Invalid credentials."` header.
+
+### Pagination
+
+Collections are paginated with `page` and `itemsPerPage`. The default page size is your API Platform
+`pagination_items_per_page`; `itemsPerPage` is capped by the operation's `paginationMaximumItemsPerPage` (your API
+Platform default, else 100).
+
+```bash
+curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorization: Bearer $API_TOKEN"
+```
+
+### Capabilities and versioning
+
+`GET /api/admin/capabilities` tells a client what the current token may do, so it can adapt before trying:
+
+- without parameter: the effective roles and the subject-less node attributes `SEARCH`, `READ_AT_ROOT` and
+  `CREATE_AT_ROOT`;
+- with `?node={id}`: the node voter attributes on that node (`READ`, `READ_LOGS`, `CREATE`, `DUPLICATE`,
+  `EDIT_CONTENT`, `EDIT_SETTING`, `EDIT_STATUS`, `EDIT_TAGS`, `EDIT_REALMS`, `EDIT_ATTRIBUTE`, `DELETE`), or a `404`
+  when the node is not readable.
+
+```json
+{
+    "apiVersion": "0.2.0",
+    "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
+    "node": null,
+    "attributes": {
+        "SEARCH": true,
+        "READ_AT_ROOT": true,
+        "CREATE_AT_ROOT": false
+    }
+}
+```
+
+`apiVersion` (semantic versioning) is the version of the administration API contract, also returned by
+`/api/admin/me`: check it from your scripts. The attribute list is versioned by it.
+
+## Endpoint reference
+
+All endpoints are `GET` unless stated otherwise and require a personal token, except `POST /api/cli/token`.
+
+| Method | Path                                                     | Required right                     | Notes                                                                                                   |
+|--------|----------------------------------------------------------|------------------------------------|---------------------------------------------------------------------------------------------------------|
+| POST   | `/api/cli/token`                                         | password (+ 2FA code)              | Issues a personal token, see [Password login](#password-login)                      |
+| GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, current `token` (id, name, readOnly, expiresAt) |
+| GET    | `/api/admin/me/tokens`                                   | `ROLE_BACKEND_USER`                | Active tokens of the current user                                                                       |
+| GET    | `/api/admin/me/tokens/{id}`                              | owner                              | `404` for another user's, revoked or expired token                                                     |
+| DELETE | `/api/admin/me/tokens/{id}`                              | owner                              | `204`; a read-only token may only revoke itself                                                         |
+| GET    | `/api/admin/capabilities`                                | `ROLE_BACKEND_USER`                | `?node={id}` for node attributes                                                                        |
+| GET    | `/api/admin/translations`, `/api/admin/translations/{id}` | `ROLE_BACKEND_USER`               | Available or not, default translation first                                                             |
+| GET    | `/api/admin/node_types`, `/api/admin/node_types/{name}`  | `ROLE_ACCESS_NODES`                | Node-type schemas, decorators applied, fields filtered by `NodeTypeFieldVoter::VIEW`                    |
+| GET    | `/api/admin/node_types/{name}/fields/{field}/candidates` | `ROLE_ACCESS_NODES`                | Values a relation field accepts (`id`, `label`), `?search=`                                             |
+| GET    | `/api/admin/nodes`                                       | `NodeVoter::SEARCH`                | Readable nodes of any status but `deleted`, sorted by id, see [filters](#node-filters)                 |
+| GET    | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`)     | Node, node-sources and their field values                                                               |
+| GET    | `/api/admin/tree`                                        | `NodeVoter::READ_AT_ROOT`          | Root nodes and children down to `?depth=` (default 1); refused to chrooted users                        |
+| GET    | `/api/admin/nodes/{id}/tree`                             | `NodeVoter::READ` (else `404`)     | Node and children down to `?depth=` (default 1, 0 for none)                                            |
+| GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
+
+### Nodes
+
+A node exposes its settings (`nodeName`, `nodeType`, `status`, `visible`, `locked`, `shadow`, `home`, `position`,
+`parent`…) and its node-sources (one per translation, default first, with `locale`, `title`, `publishedAt` and
+`fields`). On the item endpoint, `fields` holds the node-type field values; it is `null` in collections.
+
+- Fields the user may not view (`NodeTypeFieldVoter::VIEW`) are omitted; `documents` fields are not exposed yet.
+- Relations are lists of `{id, label, accessible}` (a single object or `null` for a many-to-one field). A related node
+  the user cannot read is `{id, label: null, accessible: false}`.
+- `parent` is `null` at root or when the parent is outside the user's chroot.
+
+#### Node filters
+
+| Filter                                            | Description                                                                 |
+|---------------------------------------------------|-----------------------------------------------------------------------------|
+| `search`                                          | Titles and node names                                                       |
+| `nodeType` / `nodeType[]`                         | Node-type names                                                             |
+| `status` / `status[]`                             | `draft`, `pending`, `published`, `archived`, `deleted` (all but `deleted` by default) |
+| `parent`                                          | Parent node id (`404` when not readable)                                    |
+| `tags[]`                                          | Tag ids (any of them)                                                       |
+| `nodeName`                                        | Exact node name                                                             |
+| `path`                                            | Path as in public URLs (`/en/about`, `/` for the home), drafts included     |
+| `visible`, `locked`, `shadow`                     | `true`/`1` or `false`/`0`                                                   |
+| `createdAt[after\|before]`, `updatedAt[after\|before]` | Dates                                                                   |
+| `order[id\|nodeName\|position\|createdAt\|updatedAt]` | `asc` or `desc`                                                         |
+
+An invalid filter value answers `400`.
+
+```bash
+curl 'https://example.com/api/admin/nodes?nodeType[]=Page&status[]=draft&status[]=pending&order[updatedAt]=desc' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
+
+### Node tree
+
+Each tree node exposes `id`, `nodeName`, `nodeType`, `status`, `visible`, `position`, its translations (`sources`,
+with `locale` and `title`), `childrenCount`, `proposedChildTypes` (a hint, not enforced: defaults of the node-type
+`children-nodes` fields, then the node stack types), `children` and `childrenNext`.
+
+- Children and counts only include nodes the user may read, deleted nodes excluded, sorted by position then id.
+- Each level holds at most `?childrenPerPage=` children (default 50, max 100); `childrenCount` is always the total.
+- `children` is `null` when the requested depth is reached, or when the node hides its children from the back-office
+  tree (`hideChildren`, node-type `hidingNodes`, i.e. stacks): such children are counted but not loaded.
+- **Partial levels**: `childrenNext` is `null` when `children` holds every child. Otherwise it is the URL of the next
+  page of children on `/api/admin/nodes/{id}/children`: page 2 when the level was cut at `childrenPerPage`, page 1
+  when `children` is `null`. A client completes a level by following `childrenNext`, then the `hydra:view`
+  `hydra:next` links of each page.
+- `/api/admin/nodes/{id}/children` returns the same tree nodes as a paginated collection (`page`, `itemsPerPage`),
+  with their own `childrenCount` and `childrenNext`, and their children down to `?depth=` (default 0).
+- A tree of more than `roadiz_api.admin.tree_max_nodes` loaded nodes is refused with a `422`: lower `depth` or
+  `childrenPerPage`. Wide levels alone do not trigger it, since each level is capped.
+- A chrooted user cannot read `/api/admin/tree`: read the tree of its chroot (`chroot.id` in `/api/admin/me`) instead.
+
+```bash
+curl 'https://example.com/api/admin/nodes/1/tree?depth=3' -H "Authorization: Bearer $API_TOKEN"
+```
+
+A truncated level, then its next page:
+
+```json
+{
+    "@id": "/api/admin/nodes/12/tree",
+    "id": 12,
+    "nodeType": "Page",
+    "childrenCount": 5,
+    "children": [{ "id": 13, "...": "..." }, { "id": 14, "...": "..." }],
+    "childrenNext": "/api/admin/nodes/12/children?page=2&itemsPerPage=2"
+}
+```
+
+```bash
+curl 'https://example.com/api/admin/nodes/12/children?page=2&itemsPerPage=2' -H "Authorization: Bearer $API_TOKEN"
+```
+
+### Relation field candidates
+
+`/api/admin/node_types/{name}/fields/{field}/candidates?search=` lists the values a `nodes`, `many-to-many`,
+`many-to-one`, `custom-forms`, `single-provider` or `multiple-provider` field accepts, with the back-office explorer
+rules: nodes the user may read (or published nodes) of the allowed node-types, entities searched in their searchable
+fields, custom forms, and explorer provider items (a provider may require its own role, else `403`). Other fields and
+fields the user may not view answer `404`.
+
+## Configuration reference
+
+```yaml
+# config/packages/roadiz_api.yaml
+roadiz_api:
+    admin:
+        enabled: false
+        token_default_lifetime: 30
+        token_max_lifetime: 90
+        tree_max_nodes: 1000
+```
+
+| Option                                     | Default | Description                                                                                                                          |
+|--------------------------------------------|---------|--------------------------------------------------------------------------------------------------------------------------------------|
+| `roadiz_api.admin.enabled`                 | `false` | Enables the administration surface (`/api/admin/*`, `/api/cli/*`). Static value, read when the container is built: environment variables are not supported |
+| `roadiz_api.admin.token_default_lifetime`  | `30`    | Lifetime of a personal token, in days, when none is requested. Cannot exceed `token_max_lifetime`                                     |
+| `roadiz_api.admin.token_max_lifetime`      | `90`    | Maximum lifetime of a personal token, in days                                                                                        |
+| `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded nodes of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`): beyond, `422`                           |

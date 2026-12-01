@@ -4,6 +4,9 @@ Roadiz provides several optional bundles that extend the core functionality with
 
 ## Available Optional Bundles
 
+### [API Bundle](./api-bundle.md)
+Experimental administration REST API (`/api/admin/*`) for scripts and command-line clients, authenticated with revocable personal API tokens.
+
 ### [Solr Bundle](./solr-bundle.md)
 Full-text search engine integration using Apache Solr for indexing and searching NodesSources and Documents.
 

@@ -183,6 +183,10 @@ export default ({ mode }) => {
                                     link: "/developer/optional-bundles/",
                                 },
                                 {
+                                    text: "API Bundle",
+                                    link: "/developer/optional-bundles/api-bundle",
+                                },
+                                {
                                     text: "Solr Bundle",
                                     link: "/developer/optional-bundles/solr-bundle",
                                 },
