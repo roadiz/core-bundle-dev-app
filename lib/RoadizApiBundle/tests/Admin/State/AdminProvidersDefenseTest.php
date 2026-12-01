@@ -15,6 +15,7 @@ use RZ\Roadiz\ApiBundle\Admin\State\FieldCandidateProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\MeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\NodeTreeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeTypeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\TranslationProvider;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
@@ -41,6 +42,7 @@ final class AdminProvidersDefenseTest extends KernelTestCase
             MeProvider::class => false,
             NodeCollectionProvider::class => true,
             NodeItemProvider::class => false,
+            NodeTreeProvider::class => true,
             NodeTypeProvider::class => true,
             TranslationProvider::class => true,
         ] as $class => $collection) {

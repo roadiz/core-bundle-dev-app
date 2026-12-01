@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Repository;
 
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesTags;
+use RZ\Roadiz\CoreBundle\Entity\StackType;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 
 /**
@@ -39,6 +42,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
      *     nodeTypes?: list<string>,
      *     statuses?: list<NodeStatus>,
      *     parent?: int,
+     *     root?: true,
      *     tags?: list<int>,
      *     nodeName?: string,
      *     id?: int,
@@ -95,6 +99,10 @@ final class AdminNodeRepository extends ServiceEntityRepository
             $qb->andWhere($qb->expr()->in('n.nodeTypeName', ':nodeTypes'))->setParameter('nodeTypes', $filters['nodeTypes']);
         }
 
+        if (isset($filters['root'])) {
+            $qb->andWhere('n.parent IS NULL');
+        }
+
         foreach ([
             'parent' => 'IDENTITY(n.parent) = :parent',
             'nodeName' => 'n.nodeName = :nodeName',
@@ -117,6 +125,129 @@ final class AdminNodeRepository extends ServiceEntityRepository
         }
         if (!isset($order['id'])) {
             $qb->addOrderBy('n.id', 'ASC');
+        }
+
+        return $qb;
+    }
+
+    /**
+     * Number of children (all statuses but deleted) of each parent, inside the scope.
+     *
+     * @param list<int>       $parentIds
+     * @param array<int>|null $scope     ids of the actor's chroot and its descendants, null without chroot
+     *
+     * @return array<int, int> count by parent id, parents without children omitted
+     */
+    public function countChildren(array $parentIds, ?array $scope): array
+    {
+        if ([] === $parentIds) {
+            return [];
+        }
+        $rows = $this->createChildrenQueryBuilder($parentIds, $scope)
+            ->select('IDENTITY(n.parent) AS parent', 'COUNT(n.id) AS children')
+            ->groupBy('n.parent')
+            ->getQuery()
+            ->getScalarResult();
+
+        return array_combine(
+            array_map(fn (array $row) => (int) $row['parent'], $rows),
+            array_map(fn (array $row) => (int) $row['children'], $rows),
+        );
+    }
+
+    /**
+     * First children (all statuses but deleted) of each given parent inside the scope, at most
+     * `$perParent` per parent, with their node-sources, sorted by position then id. One ranking
+     * query (window function) and one entity query, whatever the number of parents.
+     *
+     * @param list<int>       $parentIds
+     * @param array<int>|null $scope     ids of the actor's chroot and its descendants, null without chroot
+     *
+     * @return list<Node>
+     */
+    public function findChildren(array $parentIds, ?array $scope, int $perParent): array
+    {
+        if ([] === $parentIds) {
+            return [];
+        }
+
+        // DQL has no window function: rank the children in SQL, then load the first ones.
+        $params = ['parents' => $parentIds, 'maxStatus' => NodeStatus::ARCHIVED->value, 'perParent' => $perParent];
+        $types = ['parents' => ArrayParameterType::INTEGER, 'maxStatus' => ParameterType::INTEGER, 'perParent' => ParameterType::INTEGER];
+        if (null !== $scope) {
+            $params['scope'] = array_values($scope);
+            $types['scope'] = ArrayParameterType::INTEGER;
+        }
+        $ids = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT id FROM (
+                SELECT n.id, ROW_NUMBER() OVER (PARTITION BY n.parent_node_id ORDER BY n.position, n.id) AS child_rank
+                FROM nodes n
+                WHERE n.parent_node_id IN (:parents) AND n.status <= :maxStatus'.(null !== $scope ? ' AND n.id IN (:scope)' : '').'
+            ) ranked WHERE child_rank <= :perParent',
+            $params,
+            $types,
+        );
+        if ([] === $ids) {
+            return [];
+        }
+
+        /** @var list<Node> $children */
+        $children = $this->createQueryBuilder('n')
+            ->addSelect('ns', 't')
+            ->leftJoin('n.nodeSources', 'ns')
+            ->leftJoin('ns.translation', 't')
+            ->andWhere('n.id IN (:ids)')
+            ->setParameter('ids', array_map(intval(...), $ids))
+            ->addOrderBy('n.position', 'ASC')
+            ->addOrderBy('n.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $children;
+    }
+
+    /**
+     * Stack types (node-types proposed as blocks) of the given nodes.
+     *
+     * @param list<int> $nodeIds
+     *
+     * @return array<int, list<string>> node-type names by node id
+     */
+    public function findStackTypeNames(array $nodeIds): array
+    {
+        if ([] === $nodeIds) {
+            return [];
+        }
+        $rows = $this->getEntityManager()->createQueryBuilder()
+            ->select('IDENTITY(st.node) AS node', 'st.nodeTypeName AS nodeTypeName')
+            ->from(StackType::class, 'st')
+            ->andWhere('IDENTITY(st.node) IN (:nodes)')
+            ->setParameter('nodes', $nodeIds)
+            ->addOrderBy('st.nodeTypeName', 'ASC')
+            ->getQuery()
+            ->getScalarResult();
+
+        $names = [];
+        foreach ($rows as $row) {
+            $names[(int) $row['node']][] = (string) $row['nodeTypeName'];
+        }
+
+        return $names;
+    }
+
+    /**
+     * @param list<int>       $parentIds
+     * @param array<int>|null $scope
+     */
+    private function createChildrenQueryBuilder(array $parentIds, ?array $scope): QueryBuilder
+    {
+        $qb = $this->createQueryBuilder('n')
+            ->andWhere('IDENTITY(n.parent) IN (:parents)')
+            ->andWhere('n.status <= :maxStatus')
+            ->setParameter('parents', $parentIds)
+            ->setParameter('maxStatus', NodeStatus::ARCHIVED);
+        if (null !== $scope) {
+            $qb->andWhere('n.id IN (:scope)')->setParameter('scope', $scope);
         }
 
         return $qb;

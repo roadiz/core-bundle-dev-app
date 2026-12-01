@@ -36,6 +36,9 @@ final class AdminReadAccessTest extends ApiTestCase
         // The chroot node of the chrooted personas, readable by every node editor.
         'node' => '/api/admin/nodes/{chrootNodeId}',
         'node_capabilities' => '/api/admin/capabilities?node={chrootNodeId}',
+        'node_tree' => '/api/admin/nodes/{chrootNodeId}/tree',
+        'node_children' => '/api/admin/nodes/{chrootNodeId}/children',
+        'tree' => '/api/admin/tree?depth=0',
     ];
 
     /** Operations needing ROLE_ACCESS_NODES: 403, or 404 when an item is not readable. */
@@ -46,7 +49,13 @@ final class AdminReadAccessTest extends ApiTestCase
         'nodes' => 403,
         'node' => 404,
         'node_capabilities' => 404,
+        'node_tree' => 404,
+        'node_children' => 403,
+        'tree' => 403,
     ];
+
+    /** Operations at the root of the tree (NodeVoter::READ_AT_ROOT): refused to chrooted users. */
+    private const array ROOT_OPERATIONS = ['tree'];
 
     /**
      * @return iterable<string, array{Persona|CredentialPersona|null, string, int}>
@@ -66,8 +75,11 @@ final class AdminReadAccessTest extends ApiTestCase
             yield 'anonymous '.$operation => [null, $operation, 401];
             yield 'full_jwt '.$operation => [CredentialPersona::FULL_JWT, $operation, 401];
             foreach ($personas as $label => [$persona, $nodeEditor]) {
-                $denied = !$nodeEditor && isset(self::NODE_EDITOR_OPERATIONS[$operation]);
-                yield $label.' '.$operation => [$persona, $operation, $denied ? self::NODE_EDITOR_OPERATIONS[$operation] : 200];
+                yield $label.' '.$operation => [$persona, $operation, match (true) {
+                    !$nodeEditor && isset(self::NODE_EDITOR_OPERATIONS[$operation]) => self::NODE_EDITOR_OPERATIONS[$operation],
+                    $persona instanceof Persona && $persona->isChrooted() && \in_array($operation, self::ROOT_OPERATIONS, true) => 403,
+                    default => 200,
+                }];
             }
         }
     }

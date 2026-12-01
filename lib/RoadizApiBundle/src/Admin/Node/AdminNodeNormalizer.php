@@ -50,10 +50,6 @@ final readonly class AdminNodeNormalizer
     public function toResource(Node $node, bool $withFields): AdminNode
     {
         $parent = $node->getParent();
-        $nodeType = $withFields ? $this->nodeTypes->get($node->getNodeTypeName()) : null;
-        $sources = $node->getNodeSources()->toArray();
-        usort($sources, fn (NodesSources $a, NodesSources $b) => [!$a->getTranslation()->isDefaultTranslation(), $a->getTranslation()->getId()]
-            <=> [!$b->getTranslation()->isDefaultTranslation(), $b->getTranslation()->getId()]);
 
         return new AdminNode(
             $node,
@@ -73,13 +69,30 @@ final readonly class AdminNodeNormalizer
             $parent instanceof Node && $this->authorizationChecker->isGranted(NodeVoter::READ, $parent) ? $parent->getId() : null,
             $node->getCreatedAt(),
             $node->getUpdatedAt(),
-            array_map(fn (NodesSources $source) => new AdminNodeSource(
-                $source->getTranslation()->getLocale(),
-                $source->getTitle(),
-                $source->getPublishedAt(),
-                $withFields ? $this->normalizeFields($source, $nodeType) : null,
-            ), $sources),
+            $this->sources($node, $withFields),
         );
+    }
+
+    /**
+     * Node-sources of a node, default translation first.
+     *
+     * @param bool $withFields whether node-type fields are read (relations cost queries)
+     *
+     * @return list<AdminNodeSource>
+     */
+    public function sources(Node $node, bool $withFields): array
+    {
+        $nodeType = $withFields ? $this->nodeTypes->get($node->getNodeTypeName()) : null;
+        $sources = $node->getNodeSources()->toArray();
+        usort($sources, fn (NodesSources $a, NodesSources $b) => [!$a->getTranslation()->isDefaultTranslation(), $a->getTranslation()->getId()]
+            <=> [!$b->getTranslation()->isDefaultTranslation(), $b->getTranslation()->getId()]);
+
+        return array_map(fn (NodesSources $source) => new AdminNodeSource(
+            $source->getTranslation()->getLocale(),
+            $source->getTitle(),
+            $source->getPublishedAt(),
+            $withFields ? $this->normalizeFields($source, $nodeType) : null,
+        ), $sources);
     }
 
     /**

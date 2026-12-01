@@ -1,0 +1,15 @@
+meta {
+  name: Node children
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseUrl}}/api/admin/nodes/1/children?page=1&itemsPerPage=50
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

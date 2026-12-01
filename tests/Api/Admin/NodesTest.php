@@ -16,6 +16,7 @@ use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use Zenstruck\Foundry\Test\Factories;
@@ -266,6 +267,35 @@ final class NodesTest extends ApiTestCase
         // Children are listed with ?parent=; documents are not read yet.
         self::assertArrayNotHasKey('children', $fields);
         self::assertArrayNotHasKey('images', $fields);
+    }
+
+    /**
+     * Every editable content of a node, in all its translations, in one call (`rz source view
+     * 12 --all-locales`): default translation first.
+     */
+    public function testItemReadsEveryTranslation(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $nodeId = $this->nodeId('Page level 3');
+        $node = $em->find(Node::class, $nodeId);
+        $french = $em->getRepository(Translation::class)->findOneBy(['locale' => 'fr']);
+        self::assertInstanceOf(Node::class, $node);
+        self::assertInstanceOf(Translation::class, $french);
+        $source = (new NSPage($node, $french))->setSubTitle('Sous-titre');
+        $source->setTitle('Page niveau 3');
+        $em->persist($source);
+        $em->flush();
+
+        try {
+            $sources = $this->getNode($nodeId, Persona::EDITOR_CHROOTED)['sources'];
+            self::assertSame(['en', 'fr'], array_column($sources, 'locale'));
+            self::assertSame(['Page level 3', 'Page niveau 3'], array_column($sources, 'title'));
+            self::assertSame('Sous-titre', $sources[1]['fields']['sub_title']);
+            self::assertNotSame('Sous-titre', $sources[0]['fields']['sub_title']);
+            self::assertSame(array_keys($sources[0]['fields']), array_keys($sources[1]['fields']));
+        } finally {
+            $this->connection()->executeStatement('DELETE FROM nodes_sources WHERE id = ?', [$source->getId()]);
+        }
     }
 
     /**
