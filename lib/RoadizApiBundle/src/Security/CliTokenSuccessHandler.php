@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Security;
 
+use RZ\Roadiz\ApiBundle\Http\ProblemJsonResponse;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -36,7 +37,7 @@ final readonly class CliTokenSuccessHandler implements AuthenticationSuccessHand
     {
         $user = $token->getUser();
         if (!$user instanceof User) {
-            return new JsonResponse(['error' => 'API tokens are only issued to back-office users.'], Response::HTTP_FORBIDDEN);
+            return new ProblemJsonResponse(Response::HTTP_FORBIDDEN, 'API tokens are only issued to back-office users.');
         }
 
         try {
@@ -49,15 +50,15 @@ final readonly class CliTokenSuccessHandler implements AuthenticationSuccessHand
         $readOnly = $data['readOnly'] ?? false;
         $expiresIn = $data['expiresIn'] ?? null;
         if (!\is_string($name) || !\is_bool($readOnly) || (null !== $expiresIn && !\is_int($expiresIn))) {
-            return new JsonResponse(['error' => '"name" must be a string, "readOnly" a boolean and "expiresIn" an integer number of days.'], Response::HTTP_BAD_REQUEST);
+            return new ProblemJsonResponse(Response::HTTP_BAD_REQUEST, '"name" must be a string, "readOnly" a boolean and "expiresIn" an integer number of days.');
         }
 
         try {
             ['token' => $apiToken, 'secret' => $secret] = $this->issuer->issue($user, $name, ApiTokenOrigin::PASSWORD, $readOnly, $expiresIn);
         } catch (\InvalidArgumentException $exception) {
-            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_BAD_REQUEST);
+            return new ProblemJsonResponse(Response::HTTP_BAD_REQUEST, $exception->getMessage());
         } catch (AuthenticationException $exception) {
-            return new JsonResponse(['error' => $exception->getMessageKey()], Response::HTTP_FORBIDDEN);
+            return new ProblemJsonResponse(Response::HTTP_FORBIDDEN, $exception->getMessageKey());
         }
 
         return new JsonResponse([

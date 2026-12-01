@@ -1,0 +1,120 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Api\Admin;
+
+use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
+use App\Story\Persona;
+use App\Tests\Helper\PersonaClientTrait;
+use RZ\Roadiz\ApiBundle\RoadizApiBundle;
+use RZ\Roadiz\CoreBundle\Entity\Node;
+use Zenstruck\Foundry\Test\Factories;
+
+/**
+ * `GET /api/admin/me` and `GET /api/admin/capabilities`: effective rights of the token serving
+ * the request, without any personal or security data.
+ */
+final class MeTest extends ApiTestCase
+{
+    use PersonaClientTrait;
+    use Factories;
+
+    protected static ?bool $alwaysBootKernel = true;
+
+    /**
+     * @return iterable<string, array{Persona, bool}>
+     */
+    public static function personaProvider(): iterable
+    {
+        foreach ([Persona::BACKEND_MINIMAL, Persona::EDITOR, Persona::EDITOR_CHROOTED, Persona::ADMIN, Persona::SUPERADMIN] as $persona) {
+            yield $persona->value => [$persona, false];
+            yield $persona->value.' read-only' => [$persona, true];
+        }
+    }
+
+    /**
+     * @dataProvider personaProvider
+     */
+    public function testMe(Persona $persona, bool $readOnly): void
+    {
+        ['token' => $token, 'secret' => $secret] = self::personaApiToken($persona, $readOnly);
+        $user = self::persona($persona);
+
+        $response = self::createClient()->request('GET', '/api/admin/me', ['auth_bearer' => $secret]);
+
+        self::assertResponseIsSuccessful();
+        $me = $response->toArray();
+        // Exact key set: no email, password, 2FA, confirmation token nor security dates.
+        self::assertSame(['@context', '@id', '@type', 'apiVersion', 'id', 'username', 'roles', 'chroot', 'token'], array_keys($me));
+        self::assertSame('/api/admin/me', $me['@id']);
+        self::assertSame(RoadizApiBundle::API_VERSION, $me['apiVersion']);
+        self::assertSame($user->getId(), $me['id']);
+        self::assertSame($user->getUserIdentifier(), $me['username']);
+        self::assertEqualsCanonicalizing(
+            self::getContainer()->get('security.role_hierarchy')->getReachableRoleNames($user->getRoles()),
+            $me['roles'],
+        );
+        self::assertSame([
+            'id' => $token->getId(),
+            'name' => $token->getName(),
+            'readOnly' => $readOnly,
+            'expiresAt' => $token->getExpiresAt()->format(\DATE_ATOM),
+        ], $me['token']);
+
+        $chroot = $user->getChroot();
+        self::assertSame(
+            $chroot instanceof Node ? ['id' => $chroot->getId(), 'nodeName' => $chroot->getNodeName()] : null,
+            $me['chroot'],
+        );
+        if (Persona::EDITOR_CHROOTED === $persona) {
+            self::assertNotNull($me['chroot']);
+        }
+        self::assertStringNotContainsString($secret, (string) $response->getContent());
+    }
+
+    /**
+     * Persona × token mode ⇒ subject-less node attributes.
+     *
+     * @return iterable<string, array{Persona, bool, array<string, bool>}>
+     */
+    public static function capabilitiesProvider(): iterable
+    {
+        $none = ['SEARCH' => false, 'READ_AT_ROOT' => false, 'CREATE_AT_ROOT' => false];
+        $all = ['SEARCH' => true, 'READ_AT_ROOT' => true, 'CREATE_AT_ROOT' => true];
+        $readOnly = array_merge($all, ['CREATE_AT_ROOT' => false]);
+
+        yield 'backend_minimal' => [Persona::BACKEND_MINIMAL, false, $none];
+        yield 'user_manager' => [Persona::USER_MANAGER, false, $none];
+        yield 'editor' => [Persona::EDITOR, false, $all];
+        yield 'editor read-only' => [Persona::EDITOR, true, $readOnly];
+        yield 'editor_chrooted' => [Persona::EDITOR_CHROOTED, false, ['SEARCH' => true, 'READ_AT_ROOT' => false, 'CREATE_AT_ROOT' => false]];
+        yield 'admin' => [Persona::ADMIN, false, $all];
+        yield 'superadmin' => [Persona::SUPERADMIN, false, $all];
+        yield 'superadmin read-only' => [Persona::SUPERADMIN, true, $readOnly];
+    }
+
+    /**
+     * @dataProvider capabilitiesProvider
+     *
+     * @param array<string, bool> $attributes
+     */
+    public function testCapabilities(Persona $persona, bool $readOnly, array $attributes): void
+    {
+        $user = self::persona($persona);
+
+        $response = self::createClient()->request('GET', '/api/admin/capabilities', [
+            'auth_bearer' => self::personaApiToken($persona, $readOnly)['secret'],
+        ]);
+
+        self::assertResponseIsSuccessful();
+        $capabilities = $response->toArray();
+        self::assertSame(['@context', '@id', '@type', 'apiVersion', 'roles', 'attributes'], array_keys($capabilities));
+        self::assertSame(RoadizApiBundle::API_VERSION, $capabilities['apiVersion']);
+        self::assertSame($attributes, $capabilities['attributes']);
+        self::assertEqualsCanonicalizing(
+            self::getContainer()->get('security.role_hierarchy')->getReachableRoleNames($user->getRoles()),
+            $capabilities['roles'],
+        );
+    }
+}

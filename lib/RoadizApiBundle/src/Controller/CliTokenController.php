@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Controller;
 
-use Symfony\Component\HttpFoundation\JsonResponse;
+use RZ\Roadiz\ApiBundle\Http\ProblemJsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 
@@ -18,9 +18,9 @@ final readonly class CliTokenController
 {
     public function __invoke(): Response
     {
-        return new JsonResponse(
-            ['error' => 'Send a JSON body (Content-Type: application/json) with "username" and "password".'],
+        return new ProblemJsonResponse(
             Response::HTTP_BAD_REQUEST,
+            'Send a JSON body (Content-Type: application/json) with "username" and "password".',
         );
     }
 }

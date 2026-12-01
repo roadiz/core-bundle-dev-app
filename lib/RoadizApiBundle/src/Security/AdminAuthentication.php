@@ -70,6 +70,16 @@ final readonly class AdminAuthentication
     }
 
     /**
+     * Same rule as ReadOnlyTokenListener: only an explicit `false` makes a token writable.
+     *
+     * @throws UnauthorizedHttpException
+     */
+    public function isReadOnly(): bool
+    {
+        return false !== ($this->getToken()->getAttributes()[self::READ_ONLY] ?? true);
+    }
+
+    /**
      * @throws UnauthorizedHttpException
      */
     private function getToken(): TokenInterface

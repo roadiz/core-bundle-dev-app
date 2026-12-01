@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
+use ApiPlatform\State\Pagination\TraversablePaginator;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminApiToken;
 use RZ\Roadiz\ApiBundle\Entity\ApiToken;
 use RZ\Roadiz\ApiBundle\Repository\ApiTokenRepository;
@@ -20,21 +21,23 @@ final readonly class ApiTokenCollectionProvider implements AdminFilteredCollecti
     public function __construct(
         private AdminAuthentication $adminAuthentication,
         private ApiTokenRepository $apiTokenRepository,
+        private AdminPagination $pagination,
     ) {
     }
 
     /**
-     * @return list<AdminApiToken>
+     * @return TraversablePaginator<AdminApiToken>
      */
     #[\Override]
-    public function provide(Operation $operation, array $uriVariables = [], array $context = []): array
+    public function provide(Operation $operation, array $uriVariables = [], array $context = []): TraversablePaginator
     {
-        $user = $this->adminAuthentication->getUser();
         $currentTokenId = $this->adminAuthentication->getApiTokenId();
 
-        return array_map(
+        return $this->pagination->paginateQuery(
+            $this->apiTokenRepository->createActiveByUserQueryBuilder($this->adminAuthentication->getUser()),
             fn (ApiToken $token) => AdminApiToken::fromEntity($token, $currentTokenId),
-            $this->apiTokenRepository->findActiveByUser($user),
+            $operation,
+            $context,
         );
     }
 }

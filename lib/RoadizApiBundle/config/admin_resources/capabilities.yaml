@@ -1,0 +1,13 @@
+# Subject-less rights of the current token (`rz can`). Rights on an object: `?node=`.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminCapabilities:
+        shortName: AdminCapabilities
+        description: Subject-less rights of the current personal token (roles and node attributes).
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_capabilities_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/capabilities
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CapabilitiesProvider

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Security;
 
+use RZ\Roadiz\ApiBundle\Http\ProblemJsonResponse;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Security\Exception\UserNotEnabledException;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
@@ -49,6 +49,6 @@ final readonly class CliLoginFailureHandler implements AuthenticationFailureHand
             ? $this->translator->trans($exception->getMessageKey(), $exception->getMessageData(), 'security')
             : $this->translator->trans(self::GENERIC_MESSAGE, [], 'security');
 
-        return new JsonResponse(['error' => $message], Response::HTTP_UNAUTHORIZED);
+        return new ProblemJsonResponse(Response::HTTP_UNAUTHORIZED, $message);
     }
 }

@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\ApiBundle\Tests\Admin\State;
+
+use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\State\ProviderInterface;
+use Lexik\Bundle\JWTAuthenticationBundle\Security\Authenticator\Token\JWTPostAuthenticationToken;
+use RZ\Roadiz\ApiBundle\Admin\State\ApiTokenCollectionProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\ApiTokenItemProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\CapabilitiesProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\MeProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\NodeTypeProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\TranslationProvider;
+use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
+use RZ\Roadiz\CoreBundle\Entity\User;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
+
+/**
+ * Defense in depth: every admin provider refuses a request not authenticated by a personal token
+ * of the api_admin firewall (e.g. a JWT accepted by a project's misconfigured firewall).
+ */
+final class AdminProvidersDefenseTest extends KernelTestCase
+{
+    /**
+     * @return iterable<string, array{class-string<ProviderInterface<object>>, bool}>
+     */
+    public static function providerProvider(): iterable
+    {
+        foreach ([
+            ApiTokenCollectionProvider::class => true,
+            ApiTokenItemProvider::class => false,
+            CapabilitiesProvider::class => false,
+            MeProvider::class => false,
+            NodeTypeProvider::class => true,
+            TranslationProvider::class => true,
+        ] as $class => $collection) {
+            yield (new \ReflectionClass($class))->getShortName().($collection ? ' collection' : ' item') => [$class, $collection];
+            if ($collection) {
+                yield (new \ReflectionClass($class))->getShortName().' item' => [$class, false];
+            }
+        }
+    }
+
+    /**
+     * @dataProvider providerProvider
+     *
+     * @param class-string<ProviderInterface<object>> $class
+     */
+    public function testJwtIsRefused(string $class, bool $collection): void
+    {
+        $user = new User();
+        $user->setUsername('defense');
+        $jwt = new JWTPostAuthenticationToken($user, 'api', ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES'], 'jwt');
+        $jwt->setAttribute(AdminAuthentication::TOKEN_ID, 1);
+        static::getContainer()->get('security.token_storage')->setToken($jwt);
+        $provider = static::getContainer()->get($class);
+        self::assertInstanceOf(ProviderInterface::class, $provider);
+
+        $this->expectException(UnauthorizedHttpException::class);
+        $provider->provide($collection ? new GetCollection() : new Get(), ['id' => 1, 'name' => 'Page']);
+    }
+}

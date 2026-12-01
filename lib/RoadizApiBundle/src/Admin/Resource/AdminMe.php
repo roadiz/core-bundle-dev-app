@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\ApiBundle\Admin\Resource;
+
+use RZ\Roadiz\ApiBundle\Entity\ApiToken;
+use Symfony\Component\Serializer\Attribute\Ignore;
+
+/**
+ * The current actor (`GET /api/admin/me`): who the personal token authenticates, with which
+ * effective rights. Voted VIEW_OWN on the current token (ApiTokenVoter).
+ *
+ * Only identifiers and rights: no email, password, 2FA or security dates.
+ */
+final readonly class AdminMe implements AdminResourceInterface
+{
+    /**
+     * @param list<string>                                                    $roles  effective roles (role hierarchy applied)
+     * @param array{id: int, nodeName: string}|null                           $chroot
+     * @param array{id: int, name: string, readOnly: bool, expiresAt: string} $token
+     */
+    public function __construct(
+        private ApiToken $currentToken,
+        /** Version of the administration API contract (semantic versioning). */
+        public string $apiVersion,
+        /** Id of the current user. */
+        public int $id,
+        /** Username of the current user. */
+        public string $username,
+        /** Effective roles of the current user, role hierarchy applied. */
+        public array $roles,
+        /** Node chroot of the current user: only this node and its descendants are readable. */
+        public ?array $chroot,
+        /** Personal token authenticating the request: id, name, readOnly, expiresAt. */
+        public array $token,
+    ) {
+    }
+
+    #[\Override]
+    #[Ignore]
+    public function getEntity(): ApiToken
+    {
+        return $this->currentToken;
+    }
+}

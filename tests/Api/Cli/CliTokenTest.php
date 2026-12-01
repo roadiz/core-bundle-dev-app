@@ -192,7 +192,7 @@ final class CliTokenTest extends ApiTestCase
 
         $response = self::login(self::credentials(Persona::USER_2FA));
         self::assertResponseStatusCodeSame(401);
-        self::assertSame(['error' => 'Two-factor authentication code required.'], $response->toArray(false));
+        self::assertSame(self::unauthorizedProblem('Two-factor authentication code required.'), $response->toArray(false));
 
         self::login(self::credentials(Persona::USER_2FA, ['_auth_code' => '000000']));
         self::assertResponseStatusCodeSame(401);
@@ -210,7 +210,7 @@ final class CliTokenTest extends ApiTestCase
         $response = self::login(['username' => Persona::USER_2FA->username(), 'password' => 'wrong', '_auth_code' => '000000']);
 
         self::assertResponseStatusCodeSame(401);
-        self::assertSame(['error' => self::INVALID_CREDENTIALS], $response->toArray(false));
+        self::assertSame(self::unauthorizedProblem(self::INVALID_CREDENTIALS), $response->toArray(false));
     }
 
     /**
@@ -235,7 +235,8 @@ final class CliTokenTest extends ApiTestCase
         ] as $case => $body) {
             $response = self::login($body);
             self::assertSame(401, $response->getStatusCode(), $case);
-            self::assertSame(['error' => self::INVALID_CREDENTIALS], $response->toArray(false), $case);
+            self::assertSame(self::unauthorizedProblem(self::INVALID_CREDENTIALS), $response->toArray(false), $case);
+            self::assertSame('application/problem+json', $response->getHeaders(false)['content-type'][0] ?? null, $case);
             self::assertNoStore();
         }
         self::assertSame($count, self::tokenCount());
@@ -255,7 +256,7 @@ final class CliTokenTest extends ApiTestCase
         $response = self::login(['username' => $user->getUsername(), 'password' => PersonaStory::TEST_PASSWORD], $options, $client);
 
         self::assertResponseStatusCodeSame(401);
-        self::assertStringContainsString('Too many failed login attempts', $response->toArray(false)['error']);
+        self::assertStringContainsString('Too many failed login attempts', $response->toArray(false)['detail']);
         self::assertSame(0, self::tokenCount($user));
     }
 
@@ -363,5 +364,15 @@ final class CliTokenTest extends ApiTestCase
         self::getContainer()->get(EntityManagerInterface::class)->persist($user);
 
         return $user;
+    }
+
+    /**
+     * Problem document of a CLI login error (application/problem+json).
+     *
+     * @return array<string, int|string>
+     */
+    private static function unauthorizedProblem(string $detail): array
+    {
+        return ['type' => '/errors/401', 'title' => 'Unauthorized', 'status' => 401, 'detail' => $detail];
     }
 }

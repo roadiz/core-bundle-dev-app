@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\DependencyInjection;
 
+use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Extension\Extension;
@@ -38,6 +39,17 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
          */
         $container->prependExtensionConfig('api_platform', [
             'mapping' => ['paths' => [\dirname(__DIR__, 2).'/config/admin_resources']],
+        ]);
+
+        // Prepended: the project's framework.rate_limiter configuration may override it.
+        $container->prependExtensionConfig('framework', [
+            'rate_limiter' => [
+                AdminRateLimitListener::LIMITER => [
+                    'policy' => 'sliding_window',
+                    'limit' => 600,
+                    'interval' => '1 minute',
+                ],
+            ],
         ]);
     }
 

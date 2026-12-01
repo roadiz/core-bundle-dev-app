@@ -4,26 +4,50 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Security;
 
+use RZ\Roadiz\ApiBundle\Http\ProblemJsonResponse;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
- * Responses of the `api_admin` and `api_cli` firewalls (errors included) are never stored by a
- * cache: `Cache-Control: no-store, private`. `POST /api/cli/token` returns a secret.
+ * Every response under /api/admin/ and /api/cli/ (errors included, even those raised before the
+ * firewall such as an unknown route):
+ *
+ * - is never stored by a cache: `Cache-Control: no-store, private` (`POST /api/cli/token`
+ *   returns a secret);
+ * - is an `application/problem+json` document when it is an error: a JSON error body rendered
+ *   outside API Platform (router, Symfony error renderer) gets the problem content type, and an
+ *   empty one (e.g. the `access_token` authenticator failure, which keeps its
+ *   `WWW-Authenticate` header) gets a problem body.
  */
 #[AsEventListener(event: KernelEvents::RESPONSE, priority: -10)]
 final readonly class AdminResponseHeadersListener
 {
+    public function __construct(
+        #[Autowire(param: 'roadiz_api.admin.enabled')]
+        private bool $adminEnabled,
+    ) {
+    }
+
     public function __invoke(ResponseEvent $event): void
     {
-        if (!\in_array($event->getRequest()->attributes->get('_firewall_context'), [
-            'security.firewall.map.context.'.AdminAuthentication::FIREWALL,
-            'security.firewall.map.context.'.CliTokenSuccessHandler::FIREWALL,
-        ], true)) {
+        // Disabled surface: these paths may belong to the project.
+        if (!$this->adminEnabled || 1 !== preg_match('#^/api/(admin|cli)/#', $event->getRequest()->getPathInfo())) {
             return;
         }
 
-        $event->getResponse()->headers->set('Cache-Control', 'no-store, private');
+        $response = $event->getResponse();
+        if ($response->getStatusCode() >= 400) {
+            if ('' === $response->getContent() && !$event->getRequest()->isMethod('HEAD')) {
+                $problem = new ProblemJsonResponse($response->getStatusCode());
+                $response->setContent((string) $problem->getContent());
+                $response->headers->set('Content-Type', ProblemJsonResponse::CONTENT_TYPE);
+            } elseif (1 === preg_match('#^application/(ld\+)?json\b#', (string) $response->headers->get('Content-Type'))) {
+                $response->headers->set('Content-Type', ProblemJsonResponse::CONTENT_TYPE);
+            }
+        }
+
+        $response->headers->set('Cache-Control', 'no-store, private');
     }
 }

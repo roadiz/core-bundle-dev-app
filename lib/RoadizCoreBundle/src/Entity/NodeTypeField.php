@@ -228,6 +228,19 @@ final class NodeTypeField extends AbstractField implements NodeTypeFieldInterfac
         return $this;
     }
 
+    /**
+     * Whether the field value differs per translation: not universal and of a translatable type
+     * (FieldType::translatableTypes()). Read it on a decorated node-type (DecoratedNodeTypes), as
+     * decorators may change `universal`.
+     *
+     * `excludeFromTranslation` is unrelated: it only excludes the field from automatic translation.
+     */
+    #[Serializer\Ignore]
+    public function isTranslatable(): bool
+    {
+        return !$this->isUniversal() && \in_array($this->getType(), FieldType::translatableTypes(), true);
+    }
+
     public function isExcludedFromTranslation(): bool
     {
         return $this->excludeFromTranslation;

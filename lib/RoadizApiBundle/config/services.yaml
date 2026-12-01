@@ -12,6 +12,7 @@ services:
             - '../src/Admin/Resource/'
             - '../src/DependencyInjection/'
             - '../src/Entity/'
+            - '../src/Http/'
             - '../src/Message/ApiTokenIssuedMessage.php'
             - '../src/Notifier/'
             - '../src/Token/ApiTokenOrigin.php'
@@ -21,3 +22,18 @@ services:
         arguments:
             $adminEnabled: '%roadiz_api.admin.enabled%'
         tags: ['routing.loader']
+
+    # Registered whatever the switch: the limiter only exists when the surface is enabled.
+    RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener:
+        arguments:
+            $readLimiter: '@?limiter.roadiz_api_admin_read'
+
+    RZ\Roadiz\ApiBundle\Admin\Metadata\AdminConventionsResourceMetadataCollectionFactory:
+        # Inside the metadata cache (-10), after the API Platform factories.
+        decorates: api_platform.metadata.resource.metadata_collection_factory
+        decoration_priority: 0
+        arguments: ['@.inner']
+
+    roadiz_api.admin.property_filter:
+        parent: api_platform.serializer.property_filter
+        tags: ['api_platform.filter']

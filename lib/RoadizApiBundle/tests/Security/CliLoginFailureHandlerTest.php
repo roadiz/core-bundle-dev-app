@@ -46,6 +46,7 @@ final class CliLoginFailureHandlerTest extends TestCase
         $response = (new CliLoginFailureHandler(new IdentityTranslator(), $factory))->onAuthenticationFailure(new Request(), $exception);
 
         self::assertSame(401, $response->getStatusCode());
-        self::assertSame(json_encode(['error' => $message]), $response->getContent());
+        self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
+        self::assertSame(['type' => '/errors/401', 'title' => 'Unauthorized', 'status' => 401, 'detail' => $message], json_decode((string) $response->getContent(), true));
     }
 }

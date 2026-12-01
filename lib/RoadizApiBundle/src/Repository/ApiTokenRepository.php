@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Repository;
 
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\ApiBundle\Entity\ApiToken;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -34,23 +35,18 @@ final class ApiTokenRepository extends ServiceEntityRepository
     }
 
     /**
-     * @return list<ApiToken> active (not revoked, not expired) tokens of $user, newest first
+     * Active (not revoked, not expired) tokens of $user, newest first.
      */
-    public function findActiveByUser(User $user): array
+    public function createActiveByUserQueryBuilder(User $user): QueryBuilder
     {
-        /** @var list<ApiToken> $tokens */
-        $tokens = $this->createQueryBuilder('t')
+        return $this->createQueryBuilder('t')
             ->andWhere('t.user = :user')
             ->andWhere('t.revokedAt IS NULL')
             ->andWhere('t.expiresAt > :now')
             ->orderBy('t.createdAt', 'DESC')
             ->addOrderBy('t.id', 'DESC')
             ->setParameter('user', $user)
-            ->setParameter('now', new \DateTimeImmutable())
-            ->getQuery()
-            ->getResult();
-
-        return $tokens;
+            ->setParameter('now', new \DateTimeImmutable());
     }
 
     /**

@@ -96,8 +96,8 @@ final class ApiTokenFirewallTest extends ApiTestCase
         $current = array_values(array_filter($members, fn (array $member) => $member['id'] === $token->getId()))[0];
         self::assertTrue($current['current']);
         self::assertSame('/api/admin/me/tokens/'.$token->getId(), $current['@id']);
-        // lastUsedAt is skipped while null (skip_null_values).
-        self::assertSame(['@id', '@type', 'id', 'name', 'readOnly', 'createdFrom', 'createdAt', 'expiresAt', 'current'], array_keys($current));
+        // Admin output is stable: null values are serialized (lastUsedAt).
+        self::assertSame(['@id', '@type', 'id', 'name', 'readOnly', 'createdFrom', 'createdAt', 'expiresAt', 'lastUsedAt', 'current'], array_keys($current));
         self::assertStringNotContainsString($secret, (string) $response->getContent());
         self::assertStringNotContainsString($token->getSecretHash(), (string) $response->getContent());
     }

@@ -10,6 +10,12 @@ use Symfony\Component\HttpKernel\Bundle\Bundle;
 
 final class RoadizApiBundle extends Bundle
 {
+    /**
+     * Version of the administration API contract, exposed by `GET /api/admin/me` (semantic
+     * versioning: 0.x while the contract may still change).
+     */
+    public const string API_VERSION = '0.1.0';
+
     #[\Override]
     public function getPath(): string
     {
