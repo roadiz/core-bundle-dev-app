@@ -1,0 +1,15 @@
+meta {
+  name: Tag translation versions
+  type: http
+  seq: 37
+}
+
+get {
+  url: {{baseUrl}}/api/admin/tag_translations/1/versions
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

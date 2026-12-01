@@ -7,7 +7,6 @@ namespace RZ\Roadiz\ApiBundle\Repository;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
-use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\UserLogEntry;
 
 /**
@@ -23,21 +22,24 @@ final class AdminLogEntryRepository extends ServiceEntityRepository
     }
 
     /**
-     * Versions of a node-source, newest first (version numbers are unique per node-source).
+     * Versions of an entity, newest first (version numbers are unique per entity).
+     *
+     * @param string $id entity id, as Gedmo stores it
      */
-    public function createVersionsQueryBuilder(NodesSources $source): QueryBuilder
+    public function createVersionsQueryBuilder(object $subject, string $id): QueryBuilder
     {
         return $this->createQueryBuilder('e')
             ->andWhere('e.objectClass = :objectClass')
             ->andWhere('e.objectId = :objectId')
-            // Gedmo stores the generated class name (never a proxy) and the id as a string.
-            ->setParameter('objectClass', $this->getEntityManager()->getClassMetadata($source::class)->getName())
-            ->setParameter('objectId', (string) $source->getId())
+            // Gedmo stores the mapped class name (never a proxy: the concrete NS* class of a
+            // node-source) and the id as a string.
+            ->setParameter('objectClass', $this->getEntityManager()->getClassMetadata($subject::class)->getName())
+            ->setParameter('objectId', $id)
             ->addOrderBy('e.version', 'DESC');
     }
 
     /**
-     * A version of a node-source and the values of its versioned properties at that version, by
+     * A version of an entity and the values of its versioned properties at that version, by
      * property name: Gedmo only records changed values, so they are replayed from the latest entry
      * down as LogEntryRepository::revert() does, without touching the entity (a flush would save
      * it). Null when the version does not exist.
@@ -47,10 +49,10 @@ final class AdminLogEntryRepository extends ServiceEntityRepository
      *
      * @return array{UserLogEntry, array<string, mixed>}|null
      */
-    public function findVersionState(NodesSources $source, int $version): ?array
+    public function findVersionState(object $subject, string $id, int $version): ?array
     {
         /** @var list<UserLogEntry> $entries */
-        $entries = $this->createVersionsQueryBuilder($source)
+        $entries = $this->createVersionsQueryBuilder($subject, $id)
             ->andWhere('e.version <= :version')
             ->setParameter('version', $version)
             ->getQuery()

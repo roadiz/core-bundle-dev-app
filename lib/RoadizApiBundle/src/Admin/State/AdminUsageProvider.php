@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
-use ApiPlatform\Metadata\ResourceAccessCheckerInterface;
 use ApiPlatform\State\ProviderInterface;
-use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage;
 use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributorInterface;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
@@ -19,7 +17,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * `GET /api/admin/{resource}/{id}/usage` of any entity. The operation declares the extra property
  * `roadiz_api.usage: {class: <entity class>, security: <expression>}`: the subject is loaded by
  * its id and must be granted by `security` (default `is_granted('READ', object)`, `object` being
- * the entity), else null (404) before anything else is read.
+ * the entity), else null (404) before anything else is read (see AdminSubject).
  *
  * Then one group per AdminUsageContributorInterface supporting the subject, each filtered by its
  * contributor (readable items only, totals included), at most `itemsPerPage` (default 50, 1 to
@@ -31,7 +29,6 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 final readonly class AdminUsageProvider implements ProviderInterface
 {
     public const string EXTRA_PROPERTY = 'roadiz_api.usage';
-    public const string DEFAULT_SECURITY = "is_granted('READ', object)";
     public const int ITEMS_PER_GROUP = 50;
     public const int MAX_ITEMS_PER_GROUP = 100;
 
@@ -40,8 +37,7 @@ final readonly class AdminUsageProvider implements ProviderInterface
      */
     public function __construct(
         private AdminAuthentication $adminAuthentication,
-        private ManagerRegistry $managerRegistry,
-        private ResourceAccessCheckerInterface $resourceAccessChecker,
+        private AdminSubject $adminSubject,
         private UrlGeneratorInterface $urlGenerator,
         #[AutowireIterator(AdminUsageContributorInterface::class)]
         private iterable $contributors,
@@ -54,19 +50,11 @@ final readonly class AdminUsageProvider implements ProviderInterface
         // Defense in depth: only a personal token of the api_admin firewall (401 otherwise).
         $this->adminAuthentication->getUser();
 
-        $config = $operation->getExtraProperties()[self::EXTRA_PROPERTY] ?? null;
-        $class = \is_array($config) ? ($config['class'] ?? null) : null;
-        $security = \is_array($config) ? ($config['security'] ?? self::DEFAULT_SECURITY) : null;
-        if (!\is_string($class) || !class_exists($class) || !\is_string($security)) {
-            throw new \LogicException(\sprintf('The usage operation "%s" must declare its subject: extraProperties.%s.class.', $operation->getName(), self::EXTRA_PROPERTY));
-        }
-
-        // ponytail: integer ids only; accept other identifiers when a subject needs them.
-        $id = AdminQueryFilters::itemId($uriVariables['id'] ?? null);
-        $subject = null !== $id ? $this->managerRegistry->getRepository($class)->find($id) : null;
-        if (null === $subject || !$this->resourceAccessChecker->isGranted($class, $security, ['object' => $subject])) {
+        $subject = $this->adminSubject->find($operation, self::EXTRA_PROPERTY, $uriVariables['id'] ?? null);
+        if (null === $subject) {
             return null;
         }
+        $id = $this->adminSubject->id($subject);
 
         $filters = $context['filters'] ?? [];
         $group = AdminQueryFilters::string($filters, 'group');
@@ -82,7 +70,7 @@ final readonly class AdminUsageProvider implements ProviderInterface
                 continue;
             }
             if (isset($contributors[$contributor->getKey()])) {
-                throw new \LogicException(\sprintf('Two usage contributors of %s use the "%s" key.', $class, $contributor->getKey()));
+                throw new \LogicException(\sprintf('Two usage contributors of %s use the "%s" key.', $subject::class, $contributor->getKey()));
             }
             $contributors[$contributor->getKey()] = $contributor;
         }

@@ -91,6 +91,7 @@ final readonly class TagProvider implements AdminFilteredCollectionProviderInter
             $tag->getChildrenOrder(),
             $tag->getChildrenOrderDirection(),
             array_map(fn (TagTranslation $translation) => [
+                'id' => (int) $translation->getId(),
                 'locale' => $translation->getTranslation()->getLocale(),
                 'name' => $translation->getName(),
                 'description' => $translation->getDescription(),

@@ -126,7 +126,9 @@ final class DocumentsTest extends ApiTestCase
             'imageHeight', 'mediaDuration', 'imageAverageColor', 'filesize', 'hotspot', 'imageCropAlignment',
             'copyrightValidSince', 'copyrightValidUntil', 'url', 'original', 'folders', 'translations', 'createdAt', 'updatedAt',
         ], array_keys($member));
-        self::assertSame([['locale' => 'en', 'name' => 'Public document', 'description' => null, 'copyright' => null, 'externalUrl' => null]], $member['translations']);
+        // `id`: /api/admin/document_translations/{id}/versions.
+        $translationId = $this->connection()->fetchOne('SELECT id FROM documents_translations WHERE document_id = ?', [$public->getId()]);
+        self::assertSame([['id' => (int) $translationId, 'locale' => 'en', 'name' => 'Public document', 'description' => null, 'copyright' => null, 'externalUrl' => null]], $member['translations']);
     }
 
     public function testItemIsReadWithItsRights(): void

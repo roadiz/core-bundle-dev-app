@@ -103,7 +103,7 @@ final class FoldersTagsTest extends ApiTestCase
         self::assertSame(['devops'], array_column($this->get('/api/admin/tags?search=DevOps', Persona::EDITOR)['hydra:member'], 'tagName'));
 
         $item = $this->get('/api/admin/tags/'.$this->tagId('api'), Persona::EDITOR);
-        self::assertSame(['locale', 'name', 'description', 'documents'], array_keys($item['translations'][1]));
+        self::assertSame(['id', 'locale', 'name', 'description', 'documents'], array_keys($item['translations'][1]));
         self::assertSame('API', $item['translations'][1]['name']);
         self::assertSame([], $item['translations'][0]['documents']);
     }

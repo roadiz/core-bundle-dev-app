@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.6.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.7.0`**, which is read-only apart from personal token management.
 :::
 
 ## Features
@@ -22,7 +22,7 @@ This page describes contract version **`0.6.0`**, which is read-only apart from 
 - **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, relation field
   candidates, documents, folders and tags (with their trees), content statistics
 - **Usage**: where a document, node, tag or custom form is used, extensible to project entities
-- **History and versions**: logs of a node (extensible to project entities) and recorded versions of its node-sources, to read before overwriting them
+- **History and versions**: logs of nodes, documents, folders, tags and translations, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
 - **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read rate limit
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
 
@@ -347,7 +347,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.6.0",
+    "apiVersion": "0.7.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -393,8 +393,12 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/tags/{id}/usage`                             | `TagVoter::READ` (else `404`)      | Nodes tagged with the tag, see [Usage](#usage)                                                          |
 | GET    | `/api/admin/custom_forms/{id}/usage`                     | `ROLE_ACCESS_CUSTOMFORMS`          | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                            |
 | GET    | `/api/admin/nodes/{id}/logs`                             | `NodeVoter::READ` (else `404`), `READ_LOGS` (else `403`) | Logs of the node and its node-sources, newest first, see [History and versions](#history-and-versions) |
-| GET    | `/api/admin/nodes/{id}/sources/{locale}/versions`        | `ROLE_ACCESS_VERSIONS` (else `403`), `NodeVoter::READ` (else `404`) | Versions of a node-source, newest first                                         |
-| GET    | `/api/admin/nodes/{id}/sources/{locale}/versions/{version}` | `ROLE_ACCESS_VERSIONS` (else `403`), `NodeVoter::READ` (else `404`) | A version and its field values                                               |
+| GET    | `/api/admin/documents/{id}/logs`, `/api/admin/folders/{id}/logs`, `/api/admin/tags/{id}/logs` | `ROLE_ACCESS_DOCUMENTS` or `ROLE_ACCESS_TAGS` (else `403`), readable entity (else `404`), `ROLE_ACCESS_LOGS` (else `403`) | Logs of the entity, see [History and versions](#history-and-versions) |
+| GET    | `/api/admin/translations/{id}/logs`                      | `ROLE_BACKEND_USER`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the translation                                                                 |
+| GET    | `/api/admin/nodes/{id}/versions[/{version}]`             | `NodeVoter::READ` (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the node settings, see [Versions](#versions)                     |
+| GET    | `/api/admin/node_sources/{id}/versions[/{version}]`      | `NodeVoter::READ` on its node (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of a node-source and its field values                   |
+| GET    | `/api/admin/document_translations/{id}/versions[/{version}]` | readable document (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the translated metadata of a document                        |
+| GET    | `/api/admin/tag_translations/{id}/versions[/{version}]`  | `TagVoter::READ` on its tag (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of a tag translation                                      |
 
 ### Nodes
 
@@ -486,8 +490,8 @@ fields the user may not view answer `404`.
 A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageWidth`, `imageHeight`,
 `mediaDuration`, `imageAverageColor`), `private`, its embed (`embedId`, `embedPlatform`), its default `hotspot` and
 `imageCropAlignment`, its copyright dates, `url`, `original` (the document it is a thumbnail of), `folders` (`id` and
-`label`) and its translated metadata (`translations`, default translation first, with `locale`, `name`,
-`description`, `copyright` and `externalUrl`).
+`label`) and its translated metadata (`translations`, default translation first, with `id`, `locale`, `name`,
+`description`, `copyright` and `externalUrl`; `id` reads their [versions](#versions)).
 
 - A document is readable with `DocumentVoter::READ`, plus `READ_PRIVATE` when it is private. A private document
   attached to a custom form answer, and any document derived from one (e.g. its thumbnail), also needs
@@ -511,7 +515,7 @@ A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageW
     "original": null,
     "folders": [{ "id": 3, "label": "Season 2026" }],
     "translations": [
-        { "locale": "en", "name": "Poster", "description": null, "copyright": "© Studio", "externalUrl": null }
+        { "id": 21, "locale": "en", "name": "Poster", "description": null, "copyright": "© Studio", "externalUrl": null }
     ],
     "...": "..."
 }
@@ -542,7 +546,7 @@ A folder exposes `folderName`, `name` (default translation, else the folder name
 `/api/admin/documents?folder={id}`.
 
 A tag exposes `tagName`, `name`, `color`, `visible`, `locked`, `position`, `parent`, `childrenOrder`,
-`childrenOrderDirection` and its `translations` (`locale`, `name`, `description` and `documents`). Translation
+`childrenOrderDirection` and its `translations` (`id`, `locale`, `name`, `description` and `documents`). Translation
 `documents` are references (`{id, label, accessible}`) read on the item only, `null` in collections. List the nodes
 of a tag with `/api/admin/nodes?tags[]={id}`.
 
@@ -704,18 +708,26 @@ resources:
 ```
 
 The entity then gets the `node_relations` group if node-types reference it, and the groups of your contributors.
-Usage operations must be served by `AdminUsageProvider` (checked by the bundle's security tests) and the entity must
-have an integer id.
+Usage operations must be served by `AdminUsageProvider` (checked by the bundle's security tests). The entity id may be
+an integer (digits only in the URL) or a UUID (RFC 4122 string, e.g. `0190b1e2-…`); any other id answers `404`.
 
 ### History and versions
 
 Read what changed on an entity before overwriting it.
 
-`/api/admin/{resource}/{id}/logs` lists the logs of an entity, newest first (`id` as tiebreaker), paginated. The
-bundle ships it for nodes: `/api/admin/nodes/{id}/logs` lists the logs of the node and of its node-sources, as the
-back-office node history. It answers `404` when the node is not readable (`NodeVoter::READ`), then `403` without
-`NodeVoter::READ_LOGS` (`ROLE_ACCESS_NODES` or `ROLE_ACCESS_LOGS`; unlike `READ`, it excludes a chrooted user's own
-chroot node).
+`/api/admin/{resource}/{id}/logs` lists the logs of an entity, newest first (`id` as tiebreaker), paginated. Every
+administration item of an entity has one (checked by the bundle's tests):
+
+| Logs                                 | Rights                                                                                                   |
+|--------------------------------------|----------------------------------------------------------------------------------------------------------|
+| `/api/admin/nodes/{id}/logs`         | `NodeVoter::SEARCH` (`403`), `NodeVoter::READ` (`404`), `NodeVoter::READ_LOGS` (`403`): the node and its node-sources, as the back-office node history |
+| `/api/admin/documents/{id}/logs`     | `ROLE_ACCESS_DOCUMENTS` (`403`), readable document as its item (`404`), `ROLE_ACCESS_LOGS` (`403`)        |
+| `/api/admin/folders/{id}/logs`       | `ROLE_ACCESS_DOCUMENTS` (`403`), `FolderVoter::READ` (`404`), `ROLE_ACCESS_LOGS` (`403`)                  |
+| `/api/admin/tags/{id}/logs`          | `ROLE_ACCESS_TAGS` (`403`), `TagVoter::READ` (`404`), `ROLE_ACCESS_LOGS` (`403`)                          |
+| `/api/admin/translations/{id}/logs`  | `ROLE_BACKEND_USER`, unknown translation (`404`), `ROLE_ACCESS_LOGS` (`403`)                              |
+
+`NodeVoter::READ_LOGS` needs `ROLE_ACCESS_NODES` or `ROLE_ACCESS_LOGS` and, unlike `READ`, excludes a chrooted user's own
+chroot node.
 
 Each entry has `id`, `loggedAt`, `level` (Monolog level) and `levelName` (`INFO`, `WARNING`…), `message`, `channel`,
 `username`, `userId`, `entityClass` and `entityId` (the entity the entry is about: the node, or one of its node-sources
@@ -757,7 +769,8 @@ resources:
 ```
 
 Logs operations must be served by `AdminLogProvider` and declare `roadiz_api.logs.class` (checked by the bundle's
-security tests), and the entity must have an integer id.
+security tests). The entity id may be an integer or a UUID, compared with the `entityId` the log handler stores (the
+RFC 4122 string of a UUID).
 
 To list the logs of other entities in the history of a subject, as the node-sources of a node, add a service
 implementing `AdminLogScopeInterface` (autoconfigured). Their logs are shown to whoever may read the subject's logs,
@@ -785,24 +798,134 @@ final readonly class EventSessionsLogScope implements AdminLogScopeInterface
 }
 ```
 
-`/api/admin/nodes/{id}/sources/{locale}/versions` lists the recorded versions of a node-source (`version`, `action`:
-`create`, `update` or `remove`, `loggedAt`, `username`), newest first, paginated. `…/versions/{version}` adds the
-values at that version: `title`, `publishedAt` and `fields`, serialized and filtered (`NodeTypeFieldVoter::VIEW`) as
-the node item fields. Compare them with `GET /api/admin/nodes/{id}` before overwriting the node-source. Both need
-`ROLE_ACCESS_VERSIONS` (`403`, checked first, as the back-office versions menu), then a readable node with a node-source
-in `locale` and, for the item, an existing version (`404`).
+#### Versions
 
-- Only versioned columns are recorded: relation fields (`nodes`, `documents`, `custom-forms`, `many-to-many`,
-  `many-to-one`) are never part of a version.
-- Versions only store changed values: those of a version are replayed from the earlier ones. A field without any
-  recorded value up to that version (e.g. after `versions:purge`) is omitted.
+`/api/admin/{resource}/{id}/versions` lists the recorded versions of an entity (`version`, `action`: `create`,
+`update` or `remove`, `loggedAt`, `username`), newest first, paginated. `…/versions/{version}` adds `data`, the values
+at that version, to compare with the current entity before overwriting it. Every Gedmo loggable entity has them
+(checked by the bundle's tests). They answer `404` unless the entity is readable, then `403` without
+`ROLE_ACCESS_VERSIONS`; an unknown version is a `404`.
+
+| Versions                                         | Readable when                                       | `data`                                                     |
+|--------------------------------------------------|-----------------------------------------------------|------------------------------------------------------------|
+| `/api/admin/nodes/{id}/versions`                 | `NodeVoter::READ`                                   | Versioned settings: `visible`, `locked`, `hideChildren`, `ttl`, `childrenOrder`… |
+| `/api/admin/node_sources/{id}/versions`          | `NodeVoter::READ` on its node                       | `title`, `publishedAt` and `fields`, serialized and filtered (`NodeTypeFieldVoter::VIEW`) as the node item fields |
+| `/api/admin/document_translations/{id}/versions` | its document is readable (as `/api/admin/documents/{id}`) | `name`, `description`, `copyright`, `externalUrl`    |
+| `/api/admin/tag_translations/{id}/versions`      | `TagVoter::READ` on its tag                         | `name`, `description`                                      |
+
+Node-source ids are in the node item `sources`, document and tag translation ids in their item `translations`.
+
+- Only versioned properties are recorded: node-source relation fields (`nodes`, `documents`, `custom-forms`,
+  `many-to-many`, `many-to-one`) are never part of a version.
+- Versions only store changed values: those of a version are replayed from the earlier ones, without touching the
+  entity. A value without any record up to that version (e.g. after `versions:purge`) is omitted.
 - A chrooted user can read the versions of their chroot node itself, whose current content they can already read;
   the back-office only shows versions from the content edit page, which excludes the chroot node.
 - Reverting a version is not available yet.
 
 ```bash
-curl 'https://example.com/api/admin/nodes/12/sources/en/versions/3' \
+curl 'https://example.com/api/admin/node_sources/34/versions/3' \
     -H 'Authorization: Bearer rzp_…'
+```
+
+```json
+{
+    "@id": "/api/admin/node_sources/34/versions/3",
+    "@type": "AdminVersion",
+    "version": 3,
+    "action": "update",
+    "loggedAt": "2026-11-30T10:12:00+00:00",
+    "username": "editor@example.com",
+    "data": { "title": "About us", "publishedAt": "2026-11-02T00:00:00+00:00", "fields": { "content": "…" } }
+}
+```
+
+#### Adding versions to your entity
+
+Make the entity loggable with Gedmo, recording its versions with the Roadiz log entry class, and mark the properties to
+record:
+
+```php
+use Gedmo\Mapping\Annotation as Gedmo;
+use RZ\Roadiz\CoreBundle\Entity\UserLogEntry;
+
+#[ORM\Entity, Gedmo\Loggable(logEntryClass: UserLogEntry::class)]
+class Event implements PersistableInterface
+{
+    #[ORM\Column(type: 'string'), Gedmo\Versioned]
+    private string $title = '';
+
+    #[ORM\ManyToOne(targetEntity: Place::class), Gedmo\Versioned]
+    private ?Place $place = null;
+}
+```
+
+Then declare two operations on `AdminVersion` served by `AdminVersionProvider`, with the entity class, the `security`
+expression the provider evaluates on it (`object`) first (`404` when it is not granted) and the `versions_security`
+expression it evaluates next (`403`). The operation `security` is checked before the provider: keep it subject-less.
+
+```yaml
+# config/api_resources/event_versions.yaml
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion:
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_event_versions_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/events/{id}/versions
+                itemUriTemplate: /admin/events/{id}/versions/{version}
+                uriVariables: [id]
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
+                extraProperties:
+                    roadiz_api.versions:
+                        class: App\Entity\Event
+                        # Default: "is_granted('READ', object)"
+                        security: "is_granted('READ', object)"
+                        # Default: "is_granted('ROLE_ACCESS_VERSIONS')"
+                        versions_security: "is_granted('ROLE_ACCESS_VERSIONS')"
+            admin_event_version_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/events/{id}/versions/{version}
+                uriVariables:
+                    id:
+                        fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion
+                        identifiers: [subjectId]
+                    version: version
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
+                extraProperties:
+                    roadiz_api.versions:
+                        class: App\Entity\Event
+```
+
+Versions operations must be served by `AdminVersionProvider` and declare `roadiz_api.versions.class` (checked by the
+bundle's security tests); the entity id may be an integer or a UUID. Without a normalizer, `data` holds the recorded
+values by property name, associations as their id (`"place": {"id": 4}`). To expose other keys, or to hide values
+some users may not see, add a service implementing `AdminVersionNormalizerInterface` (autoconfigured):
+
+```php
+namespace App\Api\Version;
+
+use App\Entity\Event;
+use RZ\Roadiz\ApiBundle\Admin\Version\AdminVersionNormalizerInterface;
+
+final readonly class EventVersionNormalizer implements AdminVersionNormalizerInterface
+{
+    public function supports(object $subject): bool
+    {
+        return $subject instanceof Event;
+    }
+
+    public function normalize(object $subject, array $data): array
+    {
+        return [
+            'title' => $data['title'] ?? null,
+            'placeId' => $data['place']['id'] ?? null,
+        ];
+    }
+}
 ```
 
 ### Statistics

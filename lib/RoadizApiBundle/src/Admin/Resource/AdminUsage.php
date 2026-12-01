@@ -18,7 +18,7 @@ final readonly class AdminUsage implements AdminResourceInterface
     public function __construct(
         private object $subject,
         /** Id of the used entity. */
-        public int $id,
+        public int|string $id,
         /**
          * Usage groups: `total` readable items, the first `items` (at most `itemsPerPage`) and
          * the `next` page of the group, if any.

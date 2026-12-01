@@ -103,6 +103,7 @@ final readonly class AdminDocumentNormalizer
                 array_filter($document->getFolders()->toArray(), fn (mixed $folder) => $folder instanceof Folder && $this->authorizationChecker->isGranted(FolderVoter::READ, $folder)),
             )),
             array_map(fn (DocumentTranslation $translation) => [
+                'id' => (int) $translation->getId(),
                 'locale' => $translation->getTranslation()->getLocale(),
                 'name' => $translation->getName(),
                 'description' => $translation->getDescription(),

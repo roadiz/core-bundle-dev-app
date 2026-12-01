@@ -34,8 +34,8 @@ use Zenstruck\Foundry\Test\Factories;
 /**
  * `GET /api/admin/nodes/{id}/logs` (NodeVoter::READ, else 404, then NodeVoter::READ_LOGS, else
  * 403; IP, raw data and so user email only with ROLE_ACCESS_LOGS) and
- * `GET /api/admin/nodes/{id}/sources/{locale}/versions[/{version}]` (ROLE_ACCESS_VERSIONS, else
- * 403, then NodeVoter::READ, else 404): history of a node and versions of its node-sources.
+ * `GET /api/admin/node_sources/{id}/versions[/{version}]` (NodeVoter::READ on its node, else 404,
+ * then ROLE_ACCESS_VERSIONS, else 403): history of a node and versions of its node-sources.
  */
 final class NodeHistoryTest extends ApiTestCase
 {
@@ -218,7 +218,8 @@ final class NodeHistoryTest extends ApiTestCase
     }
 
     /**
-     * ROLE_ACCESS_VERSIONS first (403, as the back-office), then NodeVoter::READ (404).
+     * NodeVoter::READ on the node first (404), then ROLE_ACCESS_VERSIONS (403): a refusal never
+     * reveals a node-source the user may not read.
      */
     public function testVersionsAccess(): void
     {
@@ -228,9 +229,15 @@ final class NodeHistoryTest extends ApiTestCase
         $insideChroot = $this->uris($this->createPage($this->nodeIdByName(PersonaStory::CHROOT_NODE_NAME)));
 
         foreach (['versions', 'version'] as $operation) {
-            foreach ([Persona::EDITOR, Persona::EDITOR_CHROOTED, Persona::BACKEND_MINIMAL] as $persona) {
+            // Readable node, no ROLE_ACCESS_VERSIONS.
+            $this->request($uris[$operation], Persona::EDITOR);
+            self::assertProblemJson(403);
+            $this->request($insideChroot[$operation], Persona::EDITOR_CHROOTED);
+            self::assertProblemJson(403);
+            // Unreadable node: outside the chroot, or without ROLE_ACCESS_NODES.
+            foreach ([Persona::EDITOR_CHROOTED, Persona::BACKEND_MINIMAL] as $persona) {
                 $this->request($uris[$operation], $persona);
-                self::assertProblemJson(403);
+                self::assertProblemJson(404);
             }
             $this->request($uris[$operation], Persona::ADMIN);
             self::assertResponseIsSuccessful();
@@ -246,14 +253,12 @@ final class NodeHistoryTest extends ApiTestCase
      */
     public static function unknownVersionProvider(): iterable
     {
-        yield 'unknown node' => ['/api/admin/nodes/'.\PHP_INT_MAX.'/sources/en/versions'];
-        yield 'node id not an integer' => ['/api/admin/nodes/abc/sources/en/versions'];
-        yield 'unknown locale' => ['/api/admin/nodes/{id}/sources/xx/versions'];
-        yield 'no source in this locale' => ['/api/admin/nodes/{id}/sources/fr/versions'];
-        yield 'unknown locale, item' => ['/api/admin/nodes/{id}/sources/xx/versions/1'];
-        yield 'unknown version' => ['/api/admin/nodes/{id}/sources/en/versions/99'];
-        yield 'version zero' => ['/api/admin/nodes/{id}/sources/en/versions/0'];
-        yield 'version not an integer' => ['/api/admin/nodes/{id}/sources/en/versions/abc'];
+        yield 'unknown node-source' => ['/api/admin/node_sources/'.\PHP_INT_MAX.'/versions'];
+        yield 'node-source id not an integer' => ['/api/admin/node_sources/abc/versions'];
+        yield 'unknown node-source, item' => ['/api/admin/node_sources/'.\PHP_INT_MAX.'/versions/1'];
+        yield 'unknown version' => ['/api/admin/node_sources/{id}/versions/99'];
+        yield 'version zero' => ['/api/admin/node_sources/{id}/versions/0'];
+        yield 'version not an integer' => ['/api/admin/node_sources/{id}/versions/abc'];
     }
 
     /**
@@ -261,7 +266,7 @@ final class NodeHistoryTest extends ApiTestCase
      */
     public function testUnknownVersionIs404(string $uri): void
     {
-        $this->request(str_replace('{id}', (string) $this->createPage()->getNode()->getId(), $uri), Persona::ADMIN);
+        $this->request(str_replace('{id}', (string) $this->createPage()->getId(), $uri), Persona::ADMIN);
 
         self::assertProblemJson(404);
     }
@@ -279,17 +284,12 @@ final class NodeHistoryTest extends ApiTestCase
         self::assertSame([3, 2], array_column($page['hydra:member'], 'version'));
         self::assertSame($uri.'?itemsPerPage=2&page=2', $page['hydra:view']['hydra:next']);
         $member = $page['hydra:member'][0];
-        self::assertSame([
-            '@id', '@type', 'node', 'locale', 'version', 'action', 'loggedAt', 'username', 'title', 'publishedAt', 'fields',
-        ], array_keys($member));
+        self::assertSame(['@id', '@type', 'version', 'action', 'loggedAt', 'username', 'data'], array_keys($member));
         self::assertSame($uri.'/3', $member['@id']);
-        self::assertSame('AdminNodeSourceVersion', $member['@type']);
-        self::assertSame($source->getNode()->getId(), $member['node']);
-        self::assertSame('en', $member['locale']);
+        self::assertSame('AdminVersion', $member['@type']);
         self::assertSame('update', $member['action']);
         self::assertSame('history_editor', $member['username']);
-        self::assertNull($member['title']);
-        self::assertNull($member['fields']);
+        self::assertNull($member['data']);
 
         self::assertSame('create', $this->get($uri.'?itemsPerPage=2&page=2', Persona::ADMIN)['hydra:member'][0]['action']);
     }
@@ -307,22 +307,26 @@ final class NodeHistoryTest extends ApiTestCase
         self::assertSame($uri.'/1', $first['@id']);
         self::assertSame(1, $first['version']);
         self::assertSame('create', $first['action']);
-        self::assertSame('History v1', $first['title']);
-        self::assertNotNull($first['publishedAt']);
-        self::assertSame('First subtitle', $first['fields']['sub_title']);
-        self::assertSame('First content', $first['fields']['content']);
-        self::assertFalse($first['fields']['sticky']);
-        self::assertArrayNotHasKey('node_references', $first['fields']);
-        self::assertArrayNotHasKey('images', $first['fields']);
+        self::assertSame(['title', 'publishedAt', 'fields'], array_keys($first['data']));
+        self::assertSame('History v1', $first['data']['title']);
+        self::assertNotNull($first['data']['publishedAt']);
+        self::assertSame('First subtitle', $first['data']['fields']['sub_title']);
+        self::assertSame('First content', $first['data']['fields']['content']);
+        self::assertFalse($first['data']['fields']['sticky']);
+        self::assertArrayNotHasKey('node_references', $first['data']['fields']);
+        self::assertArrayNotHasKey('images', $first['data']['fields']);
 
         $second = $this->get($uri.'/2', Persona::ADMIN);
-        self::assertSame('History v2', $second['title']);
-        self::assertSame('First subtitle', $second['fields']['sub_title']);
+        self::assertSame('History v2', $second['data']['title']);
+        self::assertSame('First subtitle', $second['data']['fields']['sub_title']);
 
         $third = $this->get($uri.'/3', Persona::ADMIN);
-        self::assertSame('History v2', $third['title']);
-        self::assertSame('Third subtitle', $third['fields']['sub_title']);
-        self::assertSame('First content', $third['fields']['content']);
+        self::assertSame('History v2', $third['data']['title']);
+        self::assertSame('Third subtitle', $third['data']['fields']['sub_title']);
+        self::assertSame('First content', $third['data']['fields']['content']);
+
+        // Replayed without touching the node-source.
+        self::assertSame('History v2', $this->connection()->fetchOne('SELECT title FROM nodes_sources WHERE id = ?', [$source->getId()]));
     }
 
     /**
@@ -335,7 +339,7 @@ final class NodeHistoryTest extends ApiTestCase
         $client = self::createClient();
         $this->denyViewOn('sub_title');
         $secret = self::personaApiToken(Persona::ADMIN)['secret'];
-        $fields = $client->request('GET', $uri, ['auth_bearer' => $secret])->toArray()['fields'];
+        $fields = $client->request('GET', $uri, ['auth_bearer' => $secret])->toArray()['data']['fields'];
 
         self::assertArrayNotHasKey('sub_title', $fields);
         self::assertSame('First content', $fields['content']);
@@ -461,7 +465,7 @@ final class NodeHistoryTest extends ApiTestCase
      */
     private function uris(NodesSources $source): array
     {
-        $versions = '/api/admin/nodes/'.$source->getNode()->getId().'/sources/'.$source->getTranslation()->getLocale().'/versions';
+        $versions = '/api/admin/node_sources/'.$source->getId().'/versions';
 
         return [
             'logs' => '/api/admin/nodes/'.$source->getNode()->getId().'/logs',

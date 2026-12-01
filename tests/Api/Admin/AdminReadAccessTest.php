@@ -40,7 +40,7 @@ final class AdminReadAccessTest extends ApiTestCase
         'node_children' => '/api/admin/nodes/{chrootNodeId}/children',
         'node_usage' => '/api/admin/nodes/{chrootNodeId}/usage',
         'node_logs' => '/api/admin/nodes/{chrootNodeId}/logs',
-        'node_source_versions' => '/api/admin/nodes/{chrootNodeId}/sources/en/versions',
+        'node_source_versions' => '/api/admin/node_sources/{chrootSourceId}/versions',
         'tree' => '/api/admin/tree?depth=0',
         'documents' => '/api/admin/documents',
         'folders' => '/api/admin/folders',
@@ -85,7 +85,10 @@ final class AdminReadAccessTest extends ApiTestCase
      */
     private const array ROOT_OPERATIONS = ['tree', 'node_logs'];
 
-    /** Operations needing ROLE_ACCESS_VERSIONS (admin group, superadmin): 403 to the others. */
+    /**
+     * Operations needing ROLE_ACCESS_VERSIONS (admin group, superadmin) on a readable subject:
+     * 403 to the other node editors, 404 to users who may not read the node.
+     */
     private const array VERSIONS_OPERATIONS = ['node_source_versions'];
 
     /**
@@ -107,7 +110,11 @@ final class AdminReadAccessTest extends ApiTestCase
             yield 'full_jwt '.$operation => [CredentialPersona::FULL_JWT, $operation, 401];
             foreach ($personas as $label => [$persona, $nodeEditor]) {
                 yield $label.' '.$operation => [$persona, $operation, match (true) {
-                    \in_array($operation, self::VERSIONS_OPERATIONS, true) => \in_array($persona, [Persona::ADMIN, Persona::SUPERADMIN], true) ? 200 : 403,
+                    \in_array($operation, self::VERSIONS_OPERATIONS, true) => match (true) {
+                        \in_array($persona, [Persona::ADMIN, Persona::SUPERADMIN], true) => 200,
+                        $nodeEditor => 403,
+                        default => 404,
+                    },
                     !$nodeEditor && isset(self::NODE_EDITOR_OPERATIONS[$operation]) => self::NODE_EDITOR_OPERATIONS[$operation],
                     $persona instanceof Persona && $persona->isChrooted() && \in_array($operation, self::ROOT_OPERATIONS, true) => 403,
                     default => 200,
@@ -130,6 +137,10 @@ final class AdminReadAccessTest extends ApiTestCase
         $uri = strtr(self::URIS[$operation], [
             '{defaultTranslationId}' => (string) $connection->fetchOne('SELECT id FROM translations WHERE default_translation = 1'),
             '{chrootNodeId}' => (string) $connection->fetchOne('SELECT id FROM nodes WHERE node_name = ?', [PersonaStory::CHROOT_NODE_NAME]),
+            '{chrootSourceId}' => (string) $connection->fetchOne(
+                'SELECT ns.id FROM nodes_sources ns INNER JOIN nodes n ON n.id = ns.node_id INNER JOIN translations t ON t.id = ns.translation_id WHERE n.node_name = ? AND t.locale = ?',
+                [PersonaStory::CHROOT_NODE_NAME, 'en'],
+            ),
             '{tagId}' => (string) $connection->fetchOne("SELECT id FROM tags WHERE tag_name = 'backend'"),
         ]);
 

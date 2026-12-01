@@ -1,10 +1,9 @@
-# History of an entity and versions of node-sources, read before overwriting them.
+# History of an entity, read before overwriting it (versions: versions.yaml).
 # Logs: one operation per entity, all served by AdminLogProvider, which loads the subject
 # (`roadiz_api.logs.class`), answers 404 unless `roadiz_api.logs.security` (default
 # `is_granted('READ', object)`) grants it, then 403 unless `roadiz_api.logs.logs_security` (default
 # `is_granted('ROLE_ACCESS_LOGS')`) does; the IP address and raw data need ROLE_ACCESS_LOGS too.
-# Versions need ROLE_ACCESS_VERSIONS (403) then NodeVoter::READ (404). Unlike the back-office, which reaches
-# versions through EDIT_CONTENT, a chrooted user can read the versions of their chroot node (READ includes it).
+# Every admin item `/admin/{resource}/{id}` of an entity has its logs (AdminHistoryCoverageTest).
 resources:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog:
         shortName: AdminLog
@@ -27,40 +26,53 @@ resources:
                     roadiz_api.logs:
                         class: RZ\Roadiz\CoreBundle\Entity\Node
                         logs_security: "is_granted('READ_LOGS', object)"
+            admin_document_logs_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/documents/{id}/logs
+                description: |
+                    Logs of the document, newest first. 404 unless the document is readable (as its
+                    item), 403 without ROLE_ACCESS_LOGS.
+                uriVariables: [id]
+                security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Document
+                        # As AdminDocumentNormalizer::canRead(); raw copies are never exposed.
+                        security: "is_granted('READ', object) and (not object.isPrivate() or is_granted('READ_PRIVATE', object)) and not object.isRaw()"
+            admin_folder_logs_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/folders/{id}/logs
+                description: Logs of the folder, newest first. 404 unless the folder is readable, 403 without ROLE_ACCESS_LOGS.
+                uriVariables: [id]
+                security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Folder
+            admin_tag_logs_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/tags/{id}/logs
+                description: Logs of the tag, newest first. 404 unless the tag is readable, 403 without ROLE_ACCESS_LOGS.
+                uriVariables: [id]
+                security: "is_granted('ROLE_ACCESS_TAGS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Tag
+            # Translations have no voter: readable by every back-office user, as their item.
+            admin_translation_logs_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/translations/{id}/logs
+                description: Logs of the translation, newest first. 404 for an unknown translation, 403 without ROLE_ACCESS_LOGS.
+                uriVariables: [id]
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Translation
+                        security: "is_granted('ROLE_BACKEND_USER')"
             # Log entries are no resources of their own: their IRI is not dereferenceable.
             admin_logs_not_exposed:
                 class: ApiPlatform\Metadata\NotExposed
                 uriTemplate: /admin/logs/{id}
-    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSourceVersion:
-        shortName: AdminNodeSourceVersion
-        description: A recorded version of a node-source, with its field values on the item.
-        extraProperties:
-            roadiz_api.admin: true
-        operations:
-            admin_node_source_versions_get_collection:
-                class: ApiPlatform\Metadata\GetCollection
-                uriTemplate: /admin/nodes/{id}/sources/{locale}/versions
-                description: |
-                    Versions of the node-source in `locale`, newest first: number, action, date and
-                    username. 403 without ROLE_ACCESS_VERSIONS, 404 unless the node is readable and has a
-                    node-source in that locale.
-                uriVariables: [id, locale]
-                security: "is_granted('ROLE_ACCESS_VERSIONS')"
-                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceVersionProvider
-            admin_node_source_version_get:
-                class: ApiPlatform\Metadata\Get
-                uriTemplate: /admin/nodes/{id}/sources/{locale}/versions/{version}
-                description: |
-                    A version with its `title`, `publishedAt` and node-type `fields` values (filtered and
-                    serialized as the node item fields; relations are not versioned), to compare with
-                    the current node-source before overwriting it. 403 without ROLE_ACCESS_VERSIONS, 404
-                    for an unknown version.
-                # Read from the version properties (`node` for the node id) to generate item IRIs.
-                uriVariables:
-                    id:
-                        fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSourceVersion
-                        identifiers: [node]
-                    locale: locale
-                    version: version
-                security: "is_granted('READ', object.getEntity()) and is_granted('ROLE_ACCESS_VERSIONS')"
-                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceVersionProvider

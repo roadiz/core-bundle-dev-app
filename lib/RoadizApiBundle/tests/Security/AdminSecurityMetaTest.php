@@ -14,6 +14,7 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminFilteredCollectionProviderInterface;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider;
 use RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource as Fixture;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Routing\RouterInterface;
@@ -42,6 +43,10 @@ use Symfony\Component\Routing\RouterInterface;
  *   on the subject and lets contributors filter their items;
  * - a logs operation (path ending with `/logs`) is served by AdminLogProvider and declares its
  *   subject (`roadiz_api.logs.class`), which the provider votes on before reading any log;
+ * - a versions operation (path ending with `/versions` or `/versions/{version}`) is served by
+ *   AdminVersionProvider and declares its subject (`roadiz_api.versions.class`), which the
+ *   provider votes on before reading any version: the version item `security` is then a
+ *   subject-less role, as the collections';
  * - an unsafe operation declares `roadiz_api.safe` or `roadiz_api.dry_run`, or is listed in
  *   $readOnlyRefusedOperations;
  * - a route under /api/admin/ or /api/cli/ is an API Platform operation (its
@@ -131,6 +136,9 @@ final class AdminSecurityMetaTest extends KernelTestCase
             'usage InsecureResource::admin_test_fixture_insecure_usage',
             'logs InsecureResource::admin_test_fixture_insecure_logs',
             'logs InsecureResource::admin_test_fixture_insecure_logs_class',
+            'versions InsecureResource::admin_test_fixture_insecure_versions',
+            'versions InsecureResource::admin_test_fixture_insecure_version',
+            'security InsecureResource::admin_test_fixture_insecure_version_security',
             'admin_path OutsideAdminPathResource::admin_test_fixture_outside_get',
             'admin_path UnmarkedResource::admin_test_fixture_unmarked_get',
             'read_only WriteWithoutReadOnlyPolicyResource::admin_test_fixture_write_patch',
@@ -253,6 +261,7 @@ final class AdminSecurityMetaTest extends KernelTestCase
         $safeMethod = \in_array($operation->getMethod(), ['GET', 'HEAD', 'OPTIONS'], true);
         $provider = $operation->getProvider();
         $filteredProvider = \is_string($provider) && is_a($provider, AdminFilteredCollectionProviderInterface::class, true);
+        $versionItem = 1 === preg_match('#/versions/\{version\}(\{\._format\})?$#', $operation->getUriTemplate() ?? '');
 
         if (isset(self::$subjectlessOperations[$operationName])) {
             if ('' === $security || !$safeMethod) {
@@ -272,6 +281,10 @@ final class AdminSecurityMetaTest extends KernelTestCase
             if (!$this->votesOn($operation->getSecurityPostDenormalize(), 'object\b')) {
                 yield ['security', 'a creation must vote on the denormalized target: securityPostDenormalize: "is_granted(\'<ATTR>\', object…)".'];
             }
+        } elseif ($versionItem) {
+            if ('' === $security) {
+                yield ['security', 'a version item needs a subject-less attribute or a role in security (the provider votes on the subject).'];
+            }
         } elseif (!$this->votesOn($security, 'object\.getEntity\(\)\s*\)')) {
             yield ['security', 'an item operation must vote security: "is_granted(\'<ATTR>\', object.getEntity())".'];
         }
@@ -284,6 +297,13 @@ final class AdminSecurityMetaTest extends KernelTestCase
             $logsClass = $operation->getExtraProperties()[AdminLogProvider::EXTRA_PROPERTY]['class'] ?? null;
             if (AdminLogProvider::class !== $provider || !\is_string($logsClass) || !class_exists($logsClass)) {
                 yield ['logs', \sprintf('a logs operation is served by AdminLogProvider and declares extraProperties.%s.class.', AdminLogProvider::EXTRA_PROPERTY)];
+            }
+        }
+
+        if ($versionItem || 1 === preg_match('#/versions(\{\._format\})?$#', $operation->getUriTemplate() ?? '')) {
+            $versionsClass = $operation->getExtraProperties()[AdminVersionProvider::EXTRA_PROPERTY]['class'] ?? null;
+            if (AdminVersionProvider::class !== $provider || !\is_string($versionsClass) || !class_exists($versionsClass)) {
+                yield ['versions', \sprintf('a versions operation is served by AdminVersionProvider and declares extraProperties.%s.class.', AdminVersionProvider::EXTRA_PROPERTY)];
             }
         }
 

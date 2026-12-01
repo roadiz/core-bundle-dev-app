@@ -13,7 +13,7 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 final readonly class AdminTag implements AdminResourceInterface
 {
     /**
-     * @param list<array{locale: string, name: string, description: string|null, documents: list<array{id: int|null, label: string|null, accessible: bool}>|null}> $translations
+     * @param list<array{id: int, locale: string, name: string, description: string|null, documents: list<array{id: int|null, label: string|null, accessible: bool}>|null}> $translations
      */
     public function __construct(
         private Tag $tag,

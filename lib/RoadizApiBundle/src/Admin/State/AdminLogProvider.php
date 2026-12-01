@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
-use ApiPlatform\Metadata\ResourceAccessCheckerInterface;
 use ApiPlatform\State\Pagination\TraversablePaginator;
-use Doctrine\Persistence\ManagerRegistry;
 use Monolog\Level;
 use RZ\Roadiz\ApiBundle\Admin\Log\AdminLogScopeInterface;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog;
@@ -24,7 +22,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * `roadiz_api.logs: {class: <entity class>, security: <expression>, logs_security: <expression>}`:
  * the subject is loaded by its id, 404 unless `security` grants it (default
  * `is_granted('READ', object)`), then 403 unless `logs_security` does (default
- * `is_granted('ROLE_ACCESS_LOGS')`), `object` being the entity.
+ * `is_granted('ROLE_ACCESS_LOGS')`), `object` being the entity (see AdminSubject).
  *
  * Lists the logs of the subject and of the entities every supporting AdminLogScopeInterface adds
  * (the node-sources of a node…), newest first. The IP address and the raw additional data (user
@@ -35,7 +33,6 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 final readonly class AdminLogProvider implements AdminFilteredCollectionProviderInterface
 {
     public const string EXTRA_PROPERTY = 'roadiz_api.logs';
-    public const string DEFAULT_SECURITY = "is_granted('READ', object)";
     public const string DEFAULT_LOGS_SECURITY = "is_granted('ROLE_ACCESS_LOGS')";
 
     /**
@@ -44,8 +41,7 @@ final readonly class AdminLogProvider implements AdminFilteredCollectionProvider
     public function __construct(
         private AdminAuthentication $adminAuthentication,
         private AuthorizationCheckerInterface $authorizationChecker,
-        private ManagerRegistry $managerRegistry,
-        private ResourceAccessCheckerInterface $resourceAccessChecker,
+        private AdminSubject $adminSubject,
         private AdminLogRepository $logRepository,
         private AdminPagination $pagination,
         #[AutowireIterator(AdminLogScopeInterface::class)]
@@ -62,28 +58,16 @@ final readonly class AdminLogProvider implements AdminFilteredCollectionProvider
         // Defense in depth: only a personal token of the api_admin firewall (401 otherwise).
         $this->adminAuthentication->getUser();
 
-        $config = $operation->getExtraProperties()[self::EXTRA_PROPERTY] ?? null;
-        $class = \is_array($config) ? ($config['class'] ?? null) : null;
-        $security = \is_array($config) ? ($config['security'] ?? self::DEFAULT_SECURITY) : null;
-        $logsSecurity = \is_array($config) ? ($config['logs_security'] ?? self::DEFAULT_LOGS_SECURITY) : null;
-        if (!\is_string($class) || !class_exists($class) || !\is_string($security) || !\is_string($logsSecurity)) {
-            throw new \LogicException(\sprintf('The logs operation "%s" must declare its subject: extraProperties.%s.class.', $operation->getName(), self::EXTRA_PROPERTY));
-        }
-
-        // ponytail: integer ids only; accept other identifiers when a subject needs them.
-        $id = AdminQueryFilters::itemId($uriVariables['id'] ?? null);
-        $subject = null !== $id ? $this->managerRegistry->getRepository($class)->find($id) : null;
-        if (null === $subject || !$this->resourceAccessChecker->isGranted($class, $security, ['object' => $subject])) {
-            throw new NotFoundHttpException('Not Found');
-        }
-        if (!$this->resourceAccessChecker->isGranted($class, $logsSecurity, ['object' => $subject])) {
+        $subject = $this->adminSubject->find($operation, self::EXTRA_PROPERTY, $uriVariables['id'] ?? null)
+            ?? throw new NotFoundHttpException('Not Found');
+        if (!$this->adminSubject->isGranted($operation, self::EXTRA_PROPERTY, 'logs_security', self::DEFAULT_LOGS_SECURITY, $subject)) {
             throw new AccessDeniedHttpException('Access denied to the logs of this entity.');
         }
 
         $full = $this->authorizationChecker->isGranted('ROLE_ACCESS_LOGS');
 
         return $this->pagination->paginateQuery(
-            $this->logRepository->createEntityLogsQueryBuilder($this->entities($subject, $id)),
+            $this->logRepository->createEntityLogsQueryBuilder($this->entities($subject)),
             fn (Log $log) => new AdminLog(
                 $log,
                 (int) $log->getId(),
@@ -109,9 +93,10 @@ final readonly class AdminLogProvider implements AdminFilteredCollectionProvider
      *
      * @return array<string, list<string>> ids by entity class
      */
-    private function entities(object $subject, int $id): array
+    private function entities(object $subject): array
     {
-        $entities = [self::realClass($subject::class) => [(string) $id]];
+        // A UUID is stored as its RFC 4122 string by Log::setEntityId(), as AdminSubject::id() returns it.
+        $entities = [self::realClass($subject::class) => [(string) $this->adminSubject->id($subject)]];
         foreach ($this->scopes as $scope) {
             if (!$scope->supports($subject)) {
                 continue;

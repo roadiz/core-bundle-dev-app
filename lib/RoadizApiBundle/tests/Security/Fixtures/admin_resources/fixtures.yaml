@@ -59,6 +59,24 @@ resources:
                 extraProperties:
                     roadiz_api.logs:
                         class: RZ\Roadiz\CoreBundle\Entity\Node
+            admin_test_fixture_valid_versions:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/valid/{id}/versions
+                uriVariables: [id]
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
+                extraProperties:
+                    roadiz_api.versions:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+            # The provider votes on the subject: a subject-less security is enough.
+            admin_test_fixture_valid_version:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/valid/{id}/versions/{version}
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
+                extraProperties:
+                    roadiz_api.versions:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
 
     # Item operations protected by nothing, by a global role (RoleVoter ignores the subject),
     # by a negation or by a disjunction;
@@ -125,6 +143,30 @@ resources:
                 uriVariables: [id]
                 security: "is_granted('SEARCH')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+
+            # A versions operation without subject class.
+            admin_test_fixture_insecure_versions:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/insecure/{id}/versions
+                uriVariables: [id]
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
+            # A version item served by another provider: nothing votes on the subject.
+            admin_test_fixture_insecure_version:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/versions/{version}
+                security: "is_granted('ROLE_BACKEND_USER')"
+                extraProperties:
+                    roadiz_api.versions:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+            # A version item without security.
+            admin_test_fixture_insecure_version_security:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/security/versions/{version}
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
+                extraProperties:
+                    roadiz_api.versions:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
 
     # Admin resource served outside /api/admin/.
     RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\OutsideAdminPathResource:
