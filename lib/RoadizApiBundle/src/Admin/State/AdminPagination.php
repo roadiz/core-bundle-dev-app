@@ -63,4 +63,20 @@ final readonly class AdminPagination
             \count($items),
         );
     }
+
+    /**
+     * @template T of object
+     *
+     * @param callable(int, int): array{list<T>, int} $fetch returns the authorized items of the page
+     *                                                       (offset, limit) and their total
+     *
+     * @return TraversablePaginator<T>
+     */
+    public function paginate(callable $fetch, Operation $operation, array $context): TraversablePaginator
+    {
+        [$page, $offset, $limit] = $this->pagination->getPagination($operation, $context);
+        [$items, $total] = $fetch($offset, $limit);
+
+        return new TraversablePaginator(new \ArrayIterator($items), $page, $limit, $total);
+    }
 }

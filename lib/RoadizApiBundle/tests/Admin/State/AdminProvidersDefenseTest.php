@@ -11,7 +11,10 @@ use Lexik\Bundle\JWTAuthenticationBundle\Security\Authenticator\Token\JWTPostAut
 use RZ\Roadiz\ApiBundle\Admin\State\ApiTokenCollectionProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\ApiTokenItemProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\CapabilitiesProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\FieldCandidateProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\MeProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeTypeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\TranslationProvider;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
@@ -34,7 +37,10 @@ final class AdminProvidersDefenseTest extends KernelTestCase
             ApiTokenCollectionProvider::class => true,
             ApiTokenItemProvider::class => false,
             CapabilitiesProvider::class => false,
+            FieldCandidateProvider::class => true,
             MeProvider::class => false,
+            NodeCollectionProvider::class => true,
+            NodeItemProvider::class => false,
             NodeTypeProvider::class => true,
             TranslationProvider::class => true,
         ] as $class => $collection) {
@@ -61,6 +67,6 @@ final class AdminProvidersDefenseTest extends KernelTestCase
         self::assertInstanceOf(ProviderInterface::class, $provider);
 
         $this->expectException(UnauthorizedHttpException::class);
-        $provider->provide($collection ? new GetCollection() : new Get(), ['id' => 1, 'name' => 'Page']);
+        $provider->provide($collection ? new GetCollection() : new Get(), ['id' => 1, 'name' => 'Page', 'field' => 'node_references']);
     }
 }

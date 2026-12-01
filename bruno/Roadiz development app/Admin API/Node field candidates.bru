@@ -1,0 +1,15 @@
+meta {
+  name: Node field candidates
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/api/admin/node_types/Page/fields/node_references/candidates?search=page
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

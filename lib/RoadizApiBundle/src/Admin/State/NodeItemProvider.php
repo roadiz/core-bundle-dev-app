@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\ApiBundle\Admin\State;
+
+use ApiPlatform\Metadata\Operation;
+use ApiPlatform\State\ProviderInterface;
+use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNode;
+use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
+use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+
+/**
+ * `GET /api/admin/nodes/{id}`: a node of any status with its node-type fields, or null (404) when
+ * NodeVoter::READ is refused (chroot included): a node outside the actor's scope is not revealed.
+ *
+ * @implements ProviderInterface<AdminNode>
+ */
+final readonly class NodeItemProvider implements ProviderInterface
+{
+    public function __construct(
+        private AdminAuthentication $adminAuthentication,
+        private AuthorizationCheckerInterface $authorizationChecker,
+        private AdminNodeRepository $nodeRepository,
+        private AdminNodeNormalizer $normalizer,
+    ) {
+    }
+
+    #[\Override]
+    public function provide(Operation $operation, array $uriVariables = [], array $context = []): ?AdminNode
+    {
+        // Defense in depth: only a personal token of the api_admin firewall (401 otherwise).
+        $this->adminAuthentication->getUser();
+
+        $id = $uriVariables['id'] ?? null;
+        $node = \is_int($id) || (\is_string($id) && ctype_digit($id)) ? $this->nodeRepository->find((int) $id) : null;
+        if (null === $node || !$this->authorizationChecker->isGranted(NodeVoter::READ, $node)) {
+            return null;
+        }
+
+        return $this->normalizer->toResource($node, true);
+    }
+}

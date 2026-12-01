@@ -109,7 +109,8 @@ final class MeTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         $capabilities = $response->toArray();
-        self::assertSame(['@context', '@id', '@type', 'apiVersion', 'roles', 'attributes'], array_keys($capabilities));
+        self::assertSame(['@context', '@id', '@type', 'apiVersion', 'roles', 'node', 'attributes'], array_keys($capabilities));
+        self::assertNull($capabilities['node']);
         self::assertSame(RoadizApiBundle::API_VERSION, $capabilities['apiVersion']);
         self::assertSame($attributes, $capabilities['attributes']);
         self::assertEqualsCanonicalizing(

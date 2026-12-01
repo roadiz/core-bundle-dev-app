@@ -70,7 +70,8 @@ final class AdminSecurityMetaTest extends KernelTestCase
      * @var array<string, string>
      */
     private static array $subjectlessOperations = [
-        'admin_capabilities_get' => 'subject-less node attributes of the current token: ROLE_BACKEND_USER',
+        'admin_capabilities_get' => 'subject-less node attributes of the current token: ROLE_BACKEND_USER; '
+            .'with ?node=, the provider answers 404 unless NodeVoter::READ is granted on the node (tests/Api/Admin/NodesTest.php)',
         'admin_node_types_get_collection' => 'node-type schemas, fields filtered by NodeTypeFieldVoter::VIEW: ROLE_ACCESS_NODES',
         'admin_node_types_get' => 'node-type schema, fields filtered by NodeTypeFieldVoter::VIEW: ROLE_ACCESS_NODES',
         'admin_translations_get_collection' => 'site translations, no per-item right: ROLE_BACKEND_USER',

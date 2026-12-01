@@ -1,0 +1,25 @@
+# Nodes (`rz node view`, `rz node list`): every item is filtered by NodeVoter::READ (chroot
+# included), whatever its status; realms protect the public website only, as in the back-office.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNode:
+        shortName: AdminNode
+        description: A node and its node-sources, fields serialized according to their node-type field.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_nodes_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/nodes
+                description: |
+                    Nodes the current user may read, sorted by id. Filters: `search` (titles and node names),
+                    `nodeType[]`, `status[]` (all but `deleted` by default), `parent` (id, 404 outside the
+                    chroot), `tags[]` (ids, any), `nodeName`, `path` (as in public URLs, drafts included),
+                    `visible`, `locked`, `shadow`, `createdAt[after|before]`, `updatedAt[after|before]`;
+                    `order[id|nodeName|position|createdAt|updatedAt]=asc|desc`.
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider
+            admin_nodes_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/nodes/{id}
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider

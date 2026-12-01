@@ -6,6 +6,7 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Story\PersonaStory;
 use App\Tests\Helper\CredentialPersona;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
@@ -30,10 +31,22 @@ final class AdminReadAccessTest extends ApiTestCase
         'translation' => '/api/admin/translations/{defaultTranslationId}',
         'node_types' => '/api/admin/node_types',
         'node_type' => '/api/admin/node_types/Page',
+        'node_type_field_candidates' => '/api/admin/node_types/Page/fields/node_references/candidates',
+        'nodes' => '/api/admin/nodes',
+        // The chroot node of the chrooted personas, readable by every node editor.
+        'node' => '/api/admin/nodes/{chrootNodeId}',
+        'node_capabilities' => '/api/admin/capabilities?node={chrootNodeId}',
     ];
 
-    /** Operations needing ROLE_ACCESS_NODES. */
-    private const array NODE_EDITOR_OPERATIONS = ['node_types', 'node_type'];
+    /** Operations needing ROLE_ACCESS_NODES: 403, or 404 when an item is not readable. */
+    private const array NODE_EDITOR_OPERATIONS = [
+        'node_types' => 403,
+        'node_type' => 403,
+        'node_type_field_candidates' => 403,
+        'nodes' => 403,
+        'node' => 404,
+        'node_capabilities' => 404,
+    ];
 
     /**
      * @return iterable<string, array{Persona|CredentialPersona|null, string, int}>
@@ -53,8 +66,8 @@ final class AdminReadAccessTest extends ApiTestCase
             yield 'anonymous '.$operation => [null, $operation, 401];
             yield 'full_jwt '.$operation => [CredentialPersona::FULL_JWT, $operation, 401];
             foreach ($personas as $label => [$persona, $nodeEditor]) {
-                $denied = !$nodeEditor && \in_array($operation, self::NODE_EDITOR_OPERATIONS, true);
-                yield $label.' '.$operation => [$persona, $operation, $denied ? 403 : 200];
+                $denied = !$nodeEditor && isset(self::NODE_EDITOR_OPERATIONS[$operation]);
+                yield $label.' '.$operation => [$persona, $operation, $denied ? self::NODE_EDITOR_OPERATIONS[$operation] : 200];
             }
         }
     }
@@ -69,10 +82,13 @@ final class AdminReadAccessTest extends ApiTestCase
             $persona instanceof CredentialPersona => ['auth_bearer' => self::credential($persona)],
             default => [],
         };
-        $defaultTranslationId = self::getContainer()->get('doctrine')->getConnection()
-            ->fetchOne('SELECT id FROM translations WHERE default_translation = 1');
+        $connection = self::getContainer()->get('doctrine')->getConnection();
+        $uri = strtr(self::URIS[$operation], [
+            '{defaultTranslationId}' => (string) $connection->fetchOne('SELECT id FROM translations WHERE default_translation = 1'),
+            '{chrootNodeId}' => (string) $connection->fetchOne('SELECT id FROM nodes WHERE node_name = ?', [PersonaStory::CHROOT_NODE_NAME]),
+        ]);
 
-        self::createClient()->request('GET', str_replace('{defaultTranslationId}', (string) $defaultTranslationId, self::URIS[$operation]), $options);
+        self::createClient()->request('GET', $uri, $options);
 
         if (200 === $status) {
             self::assertResponseIsSuccessful();

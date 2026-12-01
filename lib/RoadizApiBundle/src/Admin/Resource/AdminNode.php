@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\ApiBundle\Admin\Resource;
+
+use ApiPlatform\Metadata\ApiProperty;
+use RZ\Roadiz\CoreBundle\Entity\Node;
+use Symfony\Component\Serializer\Attribute\Ignore;
+
+/**
+ * A node (`/api/admin/nodes`), whatever its status, with its node-sources (one per translation).
+ */
+final readonly class AdminNode implements AdminResourceInterface
+{
+    /**
+     * @param list<AdminNodeSource> $sources
+     */
+    public function __construct(
+        private Node $node,
+        public int $id,
+        /** Unique node name, used in paths when the node-source has no URL alias. */
+        public string $nodeName,
+        /** Node-type name, see `/api/admin/node_types/{name}`. */
+        public string $nodeType,
+        /** `draft`, `pending`, `published`, `archived` or `deleted`. */
+        public string $status,
+        /** Whether the node is shown in menus and listings. */
+        public bool $visible,
+        public bool $locked,
+        /** Whether the node is a technical container, never reachable. */
+        public bool $shadow,
+        public bool $home,
+        /** Whether children are hidden from the back-office tree. */
+        public bool $hideChildren,
+        public string $childrenOrder,
+        public string $childrenOrderDirection,
+        /** HTTP cache time-to-live, in minutes. */
+        public int $ttl,
+        /** Position among its siblings. */
+        public float $position,
+        /** Parent node id, null at root or when the parent is not readable (outside the chroot). */
+        public ?int $parent,
+        public ?\DateTime $createdAt,
+        public ?\DateTime $updatedAt,
+        /** Node-sources, default translation first. */
+        #[ApiProperty(genId: false)]
+        public array $sources,
+    ) {
+    }
+
+    #[\Override]
+    #[Ignore]
+    public function getEntity(): Node
+    {
+        return $this->node;
+    }
+}
