@@ -34,7 +34,7 @@ final class CreateApiTokenCommand extends Command
     {
         $this
             ->addArgument('username', InputArgument::REQUIRED, 'Username of the token owner')
-            ->addOption('name', null, InputOption::VALUE_REQUIRED, 'Token name, e.g. the machine or the CI job using it')
+            ->addOption('name', null, InputOption::VALUE_REQUIRED, 'Token name (required), e.g. the machine or the CI job using it')
             ->addOption('expires', null, InputOption::VALUE_REQUIRED, 'Lifetime in days (default: roadiz_api.admin.token_default_lifetime)')
             ->addOption('read-only', null, InputOption::VALUE_NONE, 'Refuse every write with this token');
     }
@@ -45,6 +45,11 @@ final class CreateApiTokenCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $username = (string) $input->getArgument('username');
         $name = (string) $input->getOption('name');
+        if ('' === trim($name)) {
+            $io->error('--name is required: name the token after the machine or the CI job using it.');
+
+            return Command::INVALID;
+        }
         $expires = $input->getOption('expires');
         if (null !== $expires && !ctype_digit((string) $expires)) {
             $io->error('--expires must be a number of days.');

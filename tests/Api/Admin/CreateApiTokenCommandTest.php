@@ -72,7 +72,8 @@ final class CreateApiTokenCommandTest extends KernelTestCase
         $editor = Persona::EDITOR->username();
 
         yield 'unknown user' => [['username' => 'nobody_'.bin2hex(random_bytes(4)), '--name' => 'x'], 'does not exist'];
-        yield 'missing name' => [['username' => $editor], 'name'];
+        yield 'missing name' => [['username' => $editor], '--name is required'];
+        yield 'blank name' => [['username' => $editor, '--name' => '  '], '--name is required'];
         yield 'lifetime above maximum' => [['username' => $editor, '--name' => 'x', '--expires' => '91'], 'between 1 and 90 days'];
         yield 'zero lifetime' => [['username' => $editor, '--name' => 'x', '--expires' => '0'], 'between 1 and 90 days'];
         yield 'non numeric lifetime' => [['username' => $editor, '--name' => 'x', '--expires' => '1y'], 'number of days'];
