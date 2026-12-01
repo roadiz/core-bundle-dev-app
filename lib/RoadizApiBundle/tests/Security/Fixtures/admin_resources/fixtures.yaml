@@ -50,6 +50,15 @@ resources:
                 uriTemplate: /admin/test_fixtures/valid/{id}/usage
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider
+            admin_test_fixture_valid_logs:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/valid/{id}/logs
+                uriVariables: [id]
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
 
     # Item operations protected by nothing, by a global role (RoleVoter ignores the subject),
     # by a negation or by a disjunction;
@@ -99,6 +108,23 @@ resources:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/test_fixtures/insecure/{id}/usage
                 security: "is_granted('READ', object.getEntity())"
+            # A logs operation served by another provider than the generic one.
+            admin_test_fixture_insecure_logs:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/insecure/{id}/logs
+                uriVariables: [id]
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+            # A logs operation without subject class.
+            admin_test_fixture_insecure_logs_class:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/insecure/{id}/class/logs
+                uriVariables: [id]
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
 
     # Admin resource served outside /api/admin/.
     RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\OutsideAdminPathResource:

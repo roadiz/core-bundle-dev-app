@@ -246,7 +246,7 @@ final class NodesTest extends ApiTestCase
         self::assertSame($this->nodeId('Page level 1'), $node['parent']);
         self::assertCount(1, $node['sources']);
         $source = $node['sources'][0];
-        self::assertSame(['@type', 'locale', 'title', 'publishedAt', 'fields'], array_keys($source));
+        self::assertSame(['@type', 'id', 'locale', 'title', 'publishedAt', 'fields'], array_keys($source));
         self::assertSame('Fields test node', $source['title']);
         $fields = $source['fields'];
 

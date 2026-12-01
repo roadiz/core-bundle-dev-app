@@ -95,6 +95,7 @@ final readonly class AdminNodeNormalizer
             <=> [!$b->getTranslation()->isDefaultTranslation(), $b->getTranslation()->getId()]);
 
         return array_map(fn (NodesSources $source) => new AdminNodeSource(
+            (int) $source->getId(),
             $source->getTranslation()->getLocale(),
             $source->getTitle(),
             $source->getPublishedAt(),
@@ -126,19 +127,37 @@ final readonly class AdminNodeNormalizer
     }
 
     /**
+     * Node-type field values of a node-source version, serialized and filtered as the current
+     * fields. Fields absent from the recorded values (relations are not versioned) are omitted.
+     *
+     * @param array<string, mixed> $values versioned property values by property name
+     *
      * @return array<string, mixed>
      */
-    private function normalizeFields(NodesSources $source, ?NodeType $nodeType): array
+    public function versionFields(NodesSources $source, array $values): array
+    {
+        return $this->normalizeFields($source, $this->nodeTypes->get($source->getNode()->getNodeTypeName()), $values);
+    }
+
+    /**
+     * @param array<string, mixed>|null $values property values to read instead of the node-source
+     *                                          ones (a version), fields without one being omitted
+     *
+     * @return array<string, mixed>
+     */
+    private function normalizeFields(NodesSources $source, ?NodeType $nodeType, ?array $values = null): array
     {
         $fields = [];
         foreach ($nodeType?->getFields() ?? [] as $field) {
             if (
                 !$field instanceof NodeTypeField
                 || \in_array($field->getType(), self::SKIPPED_TYPES, true)
+                || (null !== $values && !\array_key_exists($field->getVarName(), $values))
                 || !$this->authorizationChecker->isGranted(NodeTypeFieldVoter::VIEW, $field)
             ) {
                 continue;
             }
+            $value = fn (): mixed => null !== $values ? $values[$field->getVarName()] : $this->getValue($source, $field);
 
             $fields[$field->getName()] = match ($field->getType()) {
                 FieldType::NODES_T => array_map(
@@ -153,9 +172,9 @@ final readonly class AdminNodeNormalizer
                     fn (CustomForm $customForm) => ['id' => $customForm->getId(), 'label' => $customForm->getDisplayName(), 'accessible' => true],
                     $this->customFormRepository->findByNodeAndFieldName($source->getNode(), $field->getName()),
                 ),
-                FieldType::MANY_TO_MANY_T, FieldType::MANY_TO_ONE_T => $this->joinReferences($source, $field),
-                FieldType::SINGLE_PROVIDER_T, FieldType::MULTI_PROVIDER_T => $this->providerReferences($source, $field),
-                default => $this->scalarValue($source, $field),
+                FieldType::MANY_TO_MANY_T, FieldType::MANY_TO_ONE_T => $this->joinReferences($source, $field, $value()),
+                FieldType::SINGLE_PROVIDER_T, FieldType::MULTI_PROVIDER_T => $this->providerReferences($source, $field, $value()),
+                default => self::scalarValue($value()),
             };
         }
 
@@ -181,10 +200,8 @@ final readonly class AdminNodeNormalizer
         ];
     }
 
-    private function scalarValue(NodesSources $source, NodeTypeField $field): mixed
+    private static function scalarValue(mixed $value): mixed
     {
-        $value = $this->getValue($source, $field);
-
         return $value instanceof \DateTimeInterface ? $value->format(\DateTimeInterface::ATOM) : $value;
     }
 
@@ -202,7 +219,7 @@ final readonly class AdminNodeNormalizer
      * Many-to-many and many-to-one fields: labelled by the `displayable` method of the field
      * configuration.
      */
-    private function joinReferences(NodesSources $source, NodeTypeField $field): mixed
+    private function joinReferences(NodesSources $source, NodeTypeField $field, mixed $value): mixed
     {
         $displayable = $field->getDefaultValuesAsArray()['displayable'] ?? null;
         $normalize = function (object $entity) use ($displayable, $source): array {
@@ -221,7 +238,6 @@ final readonly class AdminNodeNormalizer
             ];
         };
 
-        $value = $this->getValue($source, $field);
         if (FieldType::MANY_TO_ONE_T === $field->getType()) {
             return \is_object($value) ? $normalize($value) : null;
         }
@@ -233,9 +249,8 @@ final readonly class AdminNodeNormalizer
      * Provider fields store item ids: labelled by the provider, unless it requires a role the user
      * does not have (as the back-office explorer).
      */
-    private function providerReferences(NodesSources $source, NodeTypeField $field): mixed
+    private function providerReferences(NodesSources $source, NodeTypeField $field, mixed $value): mixed
     {
-        $value = $this->getValue($source, $field);
         $ids = array_values(array_filter(\is_array($value) ? $value : [$value], fn (mixed $id) => \is_int($id) || (\is_string($id) && '' !== $id)));
         $single = FieldType::SINGLE_PROVIDER_T === $field->getType();
         $provider = $this->getProvider($field);

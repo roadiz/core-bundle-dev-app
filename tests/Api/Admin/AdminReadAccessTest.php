@@ -39,6 +39,8 @@ final class AdminReadAccessTest extends ApiTestCase
         'node_tree' => '/api/admin/nodes/{chrootNodeId}/tree',
         'node_children' => '/api/admin/nodes/{chrootNodeId}/children',
         'node_usage' => '/api/admin/nodes/{chrootNodeId}/usage',
+        'node_logs' => '/api/admin/nodes/{chrootNodeId}/logs',
+        'node_source_versions' => '/api/admin/nodes/{chrootNodeId}/sources/en/versions',
         'tree' => '/api/admin/tree?depth=0',
         'documents' => '/api/admin/documents',
         'folders' => '/api/admin/folders',
@@ -64,6 +66,7 @@ final class AdminReadAccessTest extends ApiTestCase
         'node_tree' => 404,
         'node_children' => 403,
         'node_usage' => 404,
+        'node_logs' => 403,
         'tree' => 403,
         'documents' => 403,
         'folders' => 403,
@@ -76,8 +79,14 @@ final class AdminReadAccessTest extends ApiTestCase
         'stats_under' => 404,
     ];
 
-    /** Operations at the root of the tree (NodeVoter::READ_AT_ROOT): refused to chrooted users. */
-    private const array ROOT_OPERATIONS = ['tree'];
+    /**
+     * Operations at the root of the tree (NodeVoter::READ_AT_ROOT), or excluding the chroot node
+     * itself (NodeVoter::READ_LOGS): refused to chrooted users.
+     */
+    private const array ROOT_OPERATIONS = ['tree', 'node_logs'];
+
+    /** Operations needing ROLE_ACCESS_VERSIONS (admin group, superadmin): 403 to the others. */
+    private const array VERSIONS_OPERATIONS = ['node_source_versions'];
 
     /**
      * @return iterable<string, array{Persona|CredentialPersona|null, string, int}>
@@ -98,6 +107,7 @@ final class AdminReadAccessTest extends ApiTestCase
             yield 'full_jwt '.$operation => [CredentialPersona::FULL_JWT, $operation, 401];
             foreach ($personas as $label => [$persona, $nodeEditor]) {
                 yield $label.' '.$operation => [$persona, $operation, match (true) {
+                    \in_array($operation, self::VERSIONS_OPERATIONS, true) => \in_array($persona, [Persona::ADMIN, Persona::SUPERADMIN], true) ? 200 : 403,
                     !$nodeEditor && isset(self::NODE_EDITOR_OPERATIONS[$operation]) => self::NODE_EDITOR_OPERATIONS[$operation],
                     $persona instanceof Persona && $persona->isChrooted() && \in_array($operation, self::ROOT_OPERATIONS, true) => 403,
                     default => 200,

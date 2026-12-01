@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.5.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.6.0`**, which is read-only apart from personal token management.
 :::
 
 ## Features
@@ -22,6 +22,7 @@ This page describes contract version **`0.5.0`**, which is read-only apart from 
 - **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, relation field
   candidates, documents, folders and tags (with their trees), content statistics
 - **Usage**: where a document, node, tag or custom form is used, extensible to project entities
+- **History and versions**: logs of a node (extensible to project entities) and recorded versions of its node-sources, to read before overwriting them
 - **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read rate limit
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
 
@@ -346,7 +347,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.5.0",
+    "apiVersion": "0.6.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -391,12 +392,15 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/nodes/{id}/usage`                            | `NodeVoter::READ` (else `404`)     | Nodes referencing the node in a `nodes` field, see [Usage](#usage)                                      |
 | GET    | `/api/admin/tags/{id}/usage`                             | `TagVoter::READ` (else `404`)      | Nodes tagged with the tag, see [Usage](#usage)                                                          |
 | GET    | `/api/admin/custom_forms/{id}/usage`                     | `ROLE_ACCESS_CUSTOMFORMS`          | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                            |
+| GET    | `/api/admin/nodes/{id}/logs`                             | `NodeVoter::READ` (else `404`), `READ_LOGS` (else `403`) | Logs of the node and its node-sources, newest first, see [History and versions](#history-and-versions) |
+| GET    | `/api/admin/nodes/{id}/sources/{locale}/versions`        | `ROLE_ACCESS_VERSIONS` (else `403`), `NodeVoter::READ` (else `404`) | Versions of a node-source, newest first                                         |
+| GET    | `/api/admin/nodes/{id}/sources/{locale}/versions/{version}` | `ROLE_ACCESS_VERSIONS` (else `403`), `NodeVoter::READ` (else `404`) | A version and its field values                                               |
 
 ### Nodes
 
 A node exposes its settings (`nodeName`, `nodeType`, `status`, `visible`, `locked`, `shadow`, `home`, `position`,
-`parent`…) and its node-sources (one per translation, default first, with `locale`, `title`, `publishedAt` and
-`fields`). On the item endpoint, `fields` holds the node-type field values; it is `null` in collections.
+`parent`…) and its node-sources (one per translation, default first, with `id`, `locale`, `title`, `publishedAt`
+and `fields`). On the item endpoint, `fields` holds the node-type field values; it is `null` in collections.
 
 - Fields the user may not view (`NodeTypeFieldVoter::VIEW`) are omitted.
 - Relations are lists of `{id, label, accessible}` (a single object or `null` for a many-to-one field). A related node
@@ -431,7 +435,7 @@ curl 'https://example.com/api/admin/nodes?nodeType[]=Page&status[]=draft&status[
 ### Node tree
 
 Each tree node exposes `id`, `nodeName`, `nodeType`, `status`, `visible`, `position`, its translations (`sources`,
-with `locale` and `title`), `childrenCount`, `proposedChildTypes` (a hint, not enforced: defaults of the node-type
+with `id`, `locale` and `title`), `childrenCount`, `proposedChildTypes` (a hint, not enforced: defaults of the node-type
 `children-nodes` fields, then the node stack types), `children` and `childrenNext`.
 
 - Children and counts only include nodes the user may read, deleted nodes excluded, sorted by position then id.
@@ -702,6 +706,104 @@ resources:
 The entity then gets the `node_relations` group if node-types reference it, and the groups of your contributors.
 Usage operations must be served by `AdminUsageProvider` (checked by the bundle's security tests) and the entity must
 have an integer id.
+
+### History and versions
+
+Read what changed on an entity before overwriting it.
+
+`/api/admin/{resource}/{id}/logs` lists the logs of an entity, newest first (`id` as tiebreaker), paginated. The
+bundle ships it for nodes: `/api/admin/nodes/{id}/logs` lists the logs of the node and of its node-sources, as the
+back-office node history. It answers `404` when the node is not readable (`NodeVoter::READ`), then `403` without
+`NodeVoter::READ_LOGS` (`ROLE_ACCESS_NODES` or `ROLE_ACCESS_LOGS`; unlike `READ`, it excludes a chrooted user's own
+chroot node).
+
+Each entry has `id`, `loggedAt`, `level` (Monolog level) and `levelName` (`INFO`, `WARNING`…), `message`, `channel`,
+`username`, `userId`, `entityClass` and `entityId` (the entity the entry is about: the node, or one of its node-sources
+as `RZ\Roadiz\CoreBundle\Entity\NodesSources`, whose `id` is in the node item `sources`). `clientIp` and `additionalData` (the raw log context, user email
+included) are `null` without `ROLE_ACCESS_LOGS`.
+
+```bash
+curl 'https://example.com/api/admin/nodes/12/logs?itemsPerPage=20' \
+    -H 'Authorization: Bearer rzp_…'
+```
+
+#### Adding logs to your entity
+
+The Doctrine log handler records the entity of a log when you pass it as `entity` in the log context
+(`$logger->info('Event published', ['entity' => $event])`). To list these logs, declare an operation on `AdminLog`
+served by `AdminLogProvider`, with the entity class, the `security` expression the provider evaluates on it
+(`object`) first (`404` when it is not granted) and the `logs_security` expression it evaluates next (`403`):
+
+```yaml
+# config/api_resources/event_logs.yaml
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog:
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_event_logs_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/events/{id}/logs
+                uriVariables: [id]
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: App\Entity\Event
+                        # Default: "is_granted('READ', object)"
+                        security: "is_granted('READ', object)"
+                        # Default: "is_granted('ROLE_ACCESS_LOGS')"
+                        logs_security: "is_granted('ROLE_ACCESS_LOGS')"
+```
+
+Logs operations must be served by `AdminLogProvider` and declare `roadiz_api.logs.class` (checked by the bundle's
+security tests), and the entity must have an integer id.
+
+To list the logs of other entities in the history of a subject, as the node-sources of a node, add a service
+implementing `AdminLogScopeInterface` (autoconfigured). Their logs are shown to whoever may read the subject's logs,
+without any other check: only return entities that are part of the subject. For instance, the logs of the sessions of
+an event:
+
+```php
+namespace App\Api\Log;
+
+use App\Entity\Event;
+use App\Entity\EventSession;
+use RZ\Roadiz\ApiBundle\Admin\Log\AdminLogScopeInterface;
+
+final readonly class EventSessionsLogScope implements AdminLogScopeInterface
+{
+    public function supports(object $subject): bool
+    {
+        return $subject instanceof Event;
+    }
+
+    public function getLogEntities(object $subject): array
+    {
+        return [EventSession::class => $subject->getSessions()->map(fn (EventSession $session) => $session->getId())->getValues()];
+    }
+}
+```
+
+`/api/admin/nodes/{id}/sources/{locale}/versions` lists the recorded versions of a node-source (`version`, `action`:
+`create`, `update` or `remove`, `loggedAt`, `username`), newest first, paginated. `…/versions/{version}` adds the
+values at that version: `title`, `publishedAt` and `fields`, serialized and filtered (`NodeTypeFieldVoter::VIEW`) as
+the node item fields. Compare them with `GET /api/admin/nodes/{id}` before overwriting the node-source. Both need
+`ROLE_ACCESS_VERSIONS` (`403`, checked first, as the back-office versions menu), then a readable node with a node-source
+in `locale` and, for the item, an existing version (`404`).
+
+- Only versioned columns are recorded: relation fields (`nodes`, `documents`, `custom-forms`, `many-to-many`,
+  `many-to-one`) are never part of a version.
+- Versions only store changed values: those of a version are replayed from the earlier ones. A field without any
+  recorded value up to that version (e.g. after `versions:purge`) is omitted.
+- A chrooted user can read the versions of their chroot node itself, whose current content they can already read;
+  the back-office only shows versions from the content edit page, which excludes the chroot node.
+- Reverting a version is not available yet.
+
+```bash
+curl 'https://example.com/api/admin/nodes/12/sources/en/versions/3' \
+    -H 'Authorization: Bearer rzp_…'
+```
 
 ### Statistics
 

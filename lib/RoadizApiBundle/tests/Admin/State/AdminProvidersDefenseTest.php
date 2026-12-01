@@ -8,6 +8,7 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\State\ProviderInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Security\Authenticator\Token\JWTPostAuthenticationToken;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\ApiTokenCollectionProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\ApiTokenItemProvider;
@@ -19,6 +20,7 @@ use RZ\Roadiz\ApiBundle\Admin\State\LeafTreeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\MeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\NodeSourceVersionProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeTreeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeTypeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\StatsProvider;
@@ -41,6 +43,7 @@ final class AdminProvidersDefenseTest extends KernelTestCase
     public static function providerProvider(): iterable
     {
         foreach ([
+            AdminLogProvider::class => true,
             AdminUsageProvider::class => false,
             ApiTokenCollectionProvider::class => true,
             ApiTokenItemProvider::class => false,
@@ -52,6 +55,7 @@ final class AdminProvidersDefenseTest extends KernelTestCase
             MeProvider::class => false,
             NodeCollectionProvider::class => true,
             NodeItemProvider::class => false,
+            NodeSourceVersionProvider::class => true,
             NodeTreeProvider::class => true,
             NodeTypeProvider::class => true,
             StatsProvider::class => false,

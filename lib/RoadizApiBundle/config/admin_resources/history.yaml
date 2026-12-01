@@ -1,0 +1,66 @@
+# History of an entity and versions of node-sources, read before overwriting them.
+# Logs: one operation per entity, all served by AdminLogProvider, which loads the subject
+# (`roadiz_api.logs.class`), answers 404 unless `roadiz_api.logs.security` (default
+# `is_granted('READ', object)`) grants it, then 403 unless `roadiz_api.logs.logs_security` (default
+# `is_granted('ROLE_ACCESS_LOGS')`) does; the IP address and raw data need ROLE_ACCESS_LOGS too.
+# Versions need ROLE_ACCESS_VERSIONS (403) then NodeVoter::READ (404). Unlike the back-office, which reaches
+# versions through EDIT_CONTENT, a chrooted user can read the versions of their chroot node (READ includes it).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog:
+        shortName: AdminLog
+        description: An entry of the history of an entity, or of an entity of its history (the node-sources of a node…).
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_node_logs_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/nodes/{id}/logs
+                description: |
+                    Logs of the node and of its node-sources, newest first (id as tiebreaker). 404 unless
+                    the node is readable, 403 unless its logs are (NodeVoter::READ_LOGS, which excludes
+                    a chrooted user's own chroot node). `clientIp` and `additionalData` (user email…)
+                    are null without ROLE_ACCESS_LOGS.
+                uriVariables: [id]
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+                        logs_security: "is_granted('READ_LOGS', object)"
+            # Log entries are no resources of their own: their IRI is not dereferenceable.
+            admin_logs_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/logs/{id}
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSourceVersion:
+        shortName: AdminNodeSourceVersion
+        description: A recorded version of a node-source, with its field values on the item.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_node_source_versions_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/nodes/{id}/sources/{locale}/versions
+                description: |
+                    Versions of the node-source in `locale`, newest first: number, action, date and
+                    username. 403 without ROLE_ACCESS_VERSIONS, 404 unless the node is readable and has a
+                    node-source in that locale.
+                uriVariables: [id, locale]
+                security: "is_granted('ROLE_ACCESS_VERSIONS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceVersionProvider
+            admin_node_source_version_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/nodes/{id}/sources/{locale}/versions/{version}
+                description: |
+                    A version with its `title`, `publishedAt` and node-type `fields` values (filtered and
+                    serialized as the node item fields; relations are not versioned), to compare with
+                    the current node-source before overwriting it. 403 without ROLE_ACCESS_VERSIONS, 404
+                    for an unknown version.
+                # Read from the version properties (`node` for the node id) to generate item IRIs.
+                uriVariables:
+                    id:
+                        fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSourceVersion
+                        identifiers: [node]
+                    locale: locale
+                    version: version
+                security: "is_granted('READ', object.getEntity()) and is_granted('ROLE_ACCESS_VERSIONS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceVersionProvider

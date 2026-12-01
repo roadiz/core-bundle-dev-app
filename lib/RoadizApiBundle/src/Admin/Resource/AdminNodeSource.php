@@ -13,6 +13,8 @@ final readonly class AdminNodeSource
      * @param array<string, mixed>|null $fields
      */
     public function __construct(
+        /** Node-source id, the `entityId` of its logs. */
+        public int $id,
         /** Translation locale, see `/api/admin/translations`. */
         public string $locale,
         public ?string $title,

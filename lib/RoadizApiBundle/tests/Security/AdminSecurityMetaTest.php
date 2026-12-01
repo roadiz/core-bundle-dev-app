@@ -12,6 +12,7 @@ use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInter
 use ApiPlatform\Metadata\Resource\Factory\ResourceNameCollectionFactoryInterface;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminFilteredCollectionProviderInterface;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
 use RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource as Fixture;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -39,6 +40,8 @@ use Symfony\Component\Routing\RouterInterface;
  *   disjunction;
  * - a usage operation (path ending with `/usage`) is served by AdminUsageProvider, which votes
  *   on the subject and lets contributors filter their items;
+ * - a logs operation (path ending with `/logs`) is served by AdminLogProvider and declares its
+ *   subject (`roadiz_api.logs.class`), which the provider votes on before reading any log;
  * - an unsafe operation declares `roadiz_api.safe` or `roadiz_api.dry_run`, or is listed in
  *   $readOnlyRefusedOperations;
  * - a route under /api/admin/ or /api/cli/ is an API Platform operation (its
@@ -126,6 +129,8 @@ final class AdminSecurityMetaTest extends KernelTestCase
             'security InsecureResource::admin_test_fixture_insecure_filtered_get',
             'security InsecureResource::admin_test_fixture_insecure_parent_vote',
             'usage InsecureResource::admin_test_fixture_insecure_usage',
+            'logs InsecureResource::admin_test_fixture_insecure_logs',
+            'logs InsecureResource::admin_test_fixture_insecure_logs_class',
             'admin_path OutsideAdminPathResource::admin_test_fixture_outside_get',
             'admin_path UnmarkedResource::admin_test_fixture_unmarked_get',
             'read_only WriteWithoutReadOnlyPolicyResource::admin_test_fixture_write_patch',
@@ -273,6 +278,13 @@ final class AdminSecurityMetaTest extends KernelTestCase
 
         if (1 === preg_match('#/usage(\{\._format\})?$#', $operation->getUriTemplate() ?? '') && AdminUsageProvider::class !== $provider) {
             yield ['usage', 'a usage operation is served by AdminUsageProvider.'];
+        }
+
+        if (1 === preg_match('#/logs(\{\._format\})?$#', $operation->getUriTemplate() ?? '')) {
+            $logsClass = $operation->getExtraProperties()[AdminLogProvider::EXTRA_PROPERTY]['class'] ?? null;
+            if (AdminLogProvider::class !== $provider || !\is_string($logsClass) || !class_exists($logsClass)) {
+                yield ['logs', \sprintf('a logs operation is served by AdminLogProvider and declares extraProperties.%s.class.', AdminLogProvider::EXTRA_PROPERTY)];
+            }
         }
 
         $extraProperties = $operation->getExtraProperties();
