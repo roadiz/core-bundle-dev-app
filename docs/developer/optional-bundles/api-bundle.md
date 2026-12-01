@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.8.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.9.0`**, which is read-only apart from personal token management.
 :::
 
 ## Features
@@ -19,8 +19,8 @@ This page describes contract version **`0.8.0`**, which is read-only apart from 
   expiring, revocable, and revoked automatically when the user's credentials change
 - **Password login for command-line clients** (`POST /api/cli/token`), with two-factor authentication support
 - **Back-office rights**: roles, voters and node chroot apply as in the back-office
-- **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, relation field
-  candidates, documents, folders and tags (with their trees), content statistics
+- **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, subtree
+  export, relation field candidates, documents, folders and tags (with their trees), content statistics
 - **Usage**: where a document, node, tag or custom form is used, extensible to project entities
 - **Search**: text search across node-sources (every text field), documents and tags, extensible to project entities
 - **History and versions**: logs of nodes, documents, folders, tags and translations, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
@@ -348,7 +348,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.8.0",
+    "apiVersion": "0.9.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -382,6 +382,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/tree`                                        | `NodeVoter::READ_AT_ROOT`          | Root nodes and children down to `?depth=` (default 1); refused to chrooted users                        |
 | GET    | `/api/admin/nodes/{id}/tree`                             | `NodeVoter::READ` (else `404`)     | Node and children down to `?depth=` (default 1, 0 for none)                                            |
 | GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
+| GET    | `/api/admin/nodes/{id}/export`                           | `NodeVoter::READ` (else `404`)     | Node and descendants down to `?depth=` (default 1) as node items, `?locale[]=`, see [Node export](#node-export) |
 | GET    | `/api/admin/documents`                                   | `ROLE_ACCESS_DOCUMENTS`            | Readable documents, private ones included, sorted by id, see [filters](#document-filters)               |
 | GET    | `/api/admin/documents/{id}`                              | `DocumentVoter::READ` (else `404`) | Document, its translated metadata and folders; `READ_PRIVATE` too for a private document                |
 | GET    | `/api/admin/documents/{id}/usage`                        | `DocumentVoter::READ` (else `404`) | Node-sources, tags, attributes and custom form answers holding the document, see [Usage](#usage)       |
@@ -477,6 +478,37 @@ A truncated level, then its next page:
 
 ```bash
 curl 'https://example.com/api/admin/nodes/12/children?page=2&itemsPerPage=2' -H "Authorization: Bearer $API_TOKEN"
+```
+
+### Node export
+
+`/api/admin/nodes/{id}/export` exports a subtree in one call: the node and its descendants down to `?depth=`
+(default 1, 0 for the node only), each with the content of `/api/admin/nodes/{id}` (settings, node-sources and their
+field values, filtered and serialized the same way), plus `children`.
+
+- `children` lists the readable children, deleted nodes excluded, sorted by position then id, **including** children
+  hidden from the back-office tree (stacks): an export holds the whole content. It is `null` when the requested depth
+  is reached, `[]` for a node without children.
+- `?locale[]=fr&locale[]=en` (or `?locale=fr`) keeps the node-sources of these locales only, default: all. A node
+  without a node-source in these locales is exported with empty `sources`; an unknown locale answers `400`.
+- A chrooted user exports its chroot or one of its descendants (else `404`). Related nodes the user cannot read are
+  `{id, label: null, accessible: false}`, as on the node item.
+- A subtree of more than `roadiz_api.admin.tree_max_nodes` nodes is refused with a `422`, before its nodes are loaded:
+  lower `depth`, or export the children one by one.
+
+```bash
+curl 'https://example.com/api/admin/nodes/12/export?depth=2&locale[]=fr&locale[]=en' -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+    "@id": "/api/admin/nodes/12/export",
+    "@type": "AdminNodeExport",
+    "id": 12,
+    "nodeType": "Page",
+    "sources": [{ "id": 31, "locale": "fr", "title": "Saison", "fields": { "...": "..." } }],
+    "children": [{ "@id": "/api/admin/nodes/13/export", "id": 13, "...": "...", "children": [] }]
+}
 ```
 
 ### Relation field candidates
@@ -1088,4 +1120,4 @@ roadiz_api:
 | `roadiz_api.admin.enabled`                 | `false` | Enables the administration surface (`/api/admin/*`, `/api/cli/*`). Static value, read when the container is built: environment variables are not supported |
 | `roadiz_api.admin.token_default_lifetime`  | `30`    | Lifetime of a personal token, in days, when none is requested. Cannot exceed `token_max_lifetime`                                     |
 | `roadiz_api.admin.token_max_lifetime`      | `90`    | Maximum lifetime of a personal token, in days                                                                                        |
-| `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded items of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`, folder and tag trees): beyond, `422`     |
+| `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded items of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`, `/nodes/{id}/export`, folder and tag trees): beyond, `422` |

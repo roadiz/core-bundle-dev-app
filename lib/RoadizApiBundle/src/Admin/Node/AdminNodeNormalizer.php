@@ -52,9 +52,10 @@ final readonly class AdminNodeNormalizer
     }
 
     /**
-     * @param bool $withFields whether node-type fields are read (item only: relations cost queries)
+     * @param bool              $withFields whether node-type fields are read (item only: relations cost queries)
+     * @param list<string>|null $locales    locales of the node-sources to keep, null for all of them
      */
-    public function toResource(Node $node, bool $withFields): AdminNode
+    public function toResource(Node $node, bool $withFields, ?array $locales = null): AdminNode
     {
         $parent = $node->getParent();
 
@@ -76,21 +77,25 @@ final readonly class AdminNodeNormalizer
             $parent instanceof Node && $this->authorizationChecker->isGranted(NodeVoter::READ, $parent) ? $parent->getId() : null,
             $node->getCreatedAt(),
             $node->getUpdatedAt(),
-            $this->sources($node, $withFields),
+            $this->sources($node, $withFields, $locales),
         );
     }
 
     /**
      * Node-sources of a node, default translation first.
      *
-     * @param bool $withFields whether node-type fields are read (relations cost queries)
+     * @param bool              $withFields whether node-type fields are read (relations cost queries)
+     * @param list<string>|null $locales    locales of the node-sources to keep, null for all of them
      *
      * @return list<AdminNodeSource>
      */
-    public function sources(Node $node, bool $withFields): array
+    public function sources(Node $node, bool $withFields, ?array $locales = null): array
     {
         $nodeType = $withFields ? $this->nodeTypes->get($node->getNodeTypeName()) : null;
-        $sources = $node->getNodeSources()->toArray();
+        $sources = array_filter(
+            $node->getNodeSources()->toArray(),
+            fn (NodesSources $source) => null === $locales || \in_array($source->getTranslation()->getLocale(), $locales, true),
+        );
         usort($sources, fn (NodesSources $a, NodesSources $b) => [!$a->getTranslation()->isDefaultTranslation(), $a->getTranslation()->getId()]
             <=> [!$b->getTranslation()->isDefaultTranslation(), $b->getTranslation()->getId()]);
 

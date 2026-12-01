@@ -1,0 +1,15 @@
+meta {
+  name: Node export
+  type: http
+  seq: 41
+}
+
+get {
+  url: {{baseUrl}}/api/admin/nodes/1/export?depth=2&locale[]=en
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

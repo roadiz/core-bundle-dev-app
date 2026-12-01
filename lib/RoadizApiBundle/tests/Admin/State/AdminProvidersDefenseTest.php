@@ -21,6 +21,7 @@ use RZ\Roadiz\ApiBundle\Admin\State\FolderProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\LeafTreeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\MeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\NodeExportProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeTreeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeTypeProvider;
@@ -57,6 +58,7 @@ final class AdminProvidersDefenseTest extends KernelTestCase
             LeafTreeProvider::class => true,
             MeProvider::class => false,
             NodeCollectionProvider::class => true,
+            NodeExportProvider::class => false,
             NodeItemProvider::class => false,
             NodeTreeProvider::class => true,
             NodeTypeProvider::class => true,

@@ -23,3 +23,21 @@ resources:
                 uriTemplate: /admin/nodes/{id}
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+    # Subtree export: same filtering as the node item, descendants restricted to the chroot.
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeExport:
+        shortName: AdminNodeExport
+        description: A node as its item (node-sources and their fields) with its children, down to the requested depth.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_node_export_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/nodes/{id}/export
+                description: |
+                    A node and its descendants down to `depth` (default 1, 0 for the node only), each with
+                    its node-sources and field values as `/api/admin/nodes/{id}`, nested in `children`
+                    (sorted by position then id, stacks included, deleted nodes excluded). `locale[]`
+                    restricts the node-sources to these locales (default: all; an unknown locale is a 400).
+                    A subtree of more than `roadiz_api.admin.tree_max_nodes` nodes is a 422.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeExportProvider

@@ -8,6 +8,7 @@ use ApiPlatform\Metadata\CollectionOperationInterface;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\TraversablePaginator;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
+use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeTreeLoader;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTypeField;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminTreeNode;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
@@ -21,9 +22,7 @@ use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeFieldVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
@@ -53,12 +52,11 @@ final readonly class NodeTreeProvider implements AdminFilteredCollectionProvider
         private NodeChrootResolver $chrootResolver,
         private NodeOffspringResolverInterface $offspringResolver,
         private AdminNodeRepository $nodeRepository,
+        private AdminNodeTreeLoader $treeLoader,
         private DecoratedNodeTypes $nodeTypes,
         private AdminNodeNormalizer $normalizer,
         private AdminPagination $pagination,
         private UrlGeneratorInterface $urlGenerator,
-        #[Autowire(param: 'roadiz_api.admin.tree_max_nodes')]
-        private int $maxNodes,
     ) {
     }
 
@@ -115,9 +113,6 @@ final readonly class NodeTreeProvider implements AdminFilteredCollectionProvider
     }
 
     /**
-     * Loads the trees level by level: one count and one children query per level, at most
-     * `$perPage` children per node.
-     *
      * @param list<Node>      $roots
      * @param array<int>|null $scope
      *
@@ -125,32 +120,17 @@ final readonly class NodeTreeProvider implements AdminFilteredCollectionProvider
      */
     private function build(array $roots, int $depth, int $perPage, ?array $scope): array
     {
-        $total = \count($roots);
-        $counts = [];
-        /** @var array<int, list<Node>> $children children by parent id, for the nodes whose children are loaded */
-        $children = [];
-        $level = $roots;
-        for ($levelDepth = 0; [] !== $level; ++$levelDepth) {
-            $levelCounts = $this->nodeRepository->countChildren(self::ids($level), $scope);
-            $counts += $levelCounts;
-            if ($levelDepth === $depth) {
-                break;
-            }
-
-            $loaded = self::ids(array_filter($level, fn (Node $node) => !$this->hidesChildren($node)));
-            $total += array_sum(array_map(fn (int $count) => min($count, $perPage), array_intersect_key($levelCounts, array_flip($loaded))));
-            if ($total > $this->maxNodes) {
-                throw new UnprocessableEntityHttpException(\sprintf('The tree has more than %d nodes: lower "depth" or "childrenPerPage", or list children with /api/admin/nodes/{id}/children.', $this->maxNodes));
-            }
-            $children += array_fill_keys($loaded, []);
-            $level = $this->nodeRepository->findChildren(array_values(array_filter($loaded, fn (int $id) => isset($levelCounts[$id]))), $scope, $perPage);
-            foreach ($level as $child) {
-                $children[(int) $child->getParent()?->getId()][] = $child;
-            }
-        }
+        [$children, $counts] = $this->treeLoader->load(
+            $roots,
+            $depth,
+            $scope,
+            $perPage,
+            false,
+            'lower "depth" or "childrenPerPage", or list children with /api/admin/nodes/{id}/children.',
+        );
 
         $nodes = array_merge($roots, ...array_values($children));
-        $stackTypes = $this->nodeRepository->findStackTypeNames(self::ids($nodes));
+        $stackTypes = $this->nodeRepository->findStackTypeNames(AdminNodeTreeLoader::ids($nodes));
         $proposed = [];
         foreach ($nodes as $node) {
             $proposed[$node->getNodeTypeName()] ??= $this->proposedChildTypes($node->getNodeTypeName());
@@ -198,16 +178,6 @@ final readonly class NodeTreeProvider implements AdminFilteredCollectionProvider
     }
 
     /**
-     * Whether the back-office tree hides the children of the node (they are listed apart).
-     */
-    private function hidesChildren(Node $node): bool
-    {
-        $nodeType = $this->nodeTypes->get($node->getNodeTypeName());
-
-        return $node->isHidingChildren() || ($nodeType instanceof NodeType && $nodeType->isHidingNodes());
-    }
-
-    /**
      * Defaults of the `children-nodes` fields the user may view.
      *
      * @return list<string>
@@ -227,15 +197,5 @@ final readonly class NodeTreeProvider implements AdminFilteredCollectionProvider
         }
 
         return $types;
-    }
-
-    /**
-     * @param array<Node> $nodes
-     *
-     * @return list<int>
-     */
-    private static function ids(array $nodes): array
-    {
-        return array_values(array_map(fn (Node $node) => (int) $node->getId(), $nodes));
     }
 }
