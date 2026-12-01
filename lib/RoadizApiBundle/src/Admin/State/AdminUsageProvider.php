@@ -10,8 +10,6 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage;
 use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributorInterface;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
  * `GET /api/admin/{resource}/{id}/usage` of any entity. The operation declares the extra property
@@ -20,17 +18,17 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * the entity), else null (404) before anything else is read (see AdminSubject).
  *
  * Then one group per AdminUsageContributorInterface supporting the subject, each filtered by its
- * contributor (readable items only, totals included), at most `itemsPerPage` (default 50, 1 to
- * 100) items per group: `next` links the next page of a group (`?group={key}&page=`), which
- * returns this group alone. An unknown group is a 400.
+ * contributor (readable items only, totals included), paged by AdminGroupPager: at most
+ * `itemsPerPage` (default 50, 1 to 100) items per group, `next` links the next page of a group
+ * (`?group={key}&page=`), which returns this group alone. An unknown group is a 400.
  *
  * @implements ProviderInterface<AdminUsage>
  */
 final readonly class AdminUsageProvider implements ProviderInterface
 {
     public const string EXTRA_PROPERTY = 'roadiz_api.usage';
-    public const int ITEMS_PER_GROUP = 50;
-    public const int MAX_ITEMS_PER_GROUP = 100;
+    public const int ITEMS_PER_GROUP = AdminGroupPager::ITEMS_PER_GROUP;
+    public const int MAX_ITEMS_PER_GROUP = AdminGroupPager::MAX_ITEMS_PER_GROUP;
 
     /**
      * @param iterable<AdminUsageContributorInterface> $contributors
@@ -38,7 +36,7 @@ final readonly class AdminUsageProvider implements ProviderInterface
     public function __construct(
         private AdminAuthentication $adminAuthentication,
         private AdminSubject $adminSubject,
-        private UrlGeneratorInterface $urlGenerator,
+        private AdminGroupPager $groupPager,
         #[AutowireIterator(AdminUsageContributorInterface::class)]
         private iterable $contributors,
     ) {
@@ -56,49 +54,20 @@ final readonly class AdminUsageProvider implements ProviderInterface
         }
         $id = $this->adminSubject->id($subject);
 
-        $filters = $context['filters'] ?? [];
-        $group = AdminQueryFilters::string($filters, 'group');
-        $limit = AdminQueryFilters::integer($filters, 'itemsPerPage', self::ITEMS_PER_GROUP, 1, self::MAX_ITEMS_PER_GROUP);
-        $page = AdminQueryFilters::integer($filters, 'page', 1, 1, 999999);
-        if (null === $group && isset($filters['page'])) {
-            throw new BadRequestHttpException('"page" pages one group: add "group".');
-        }
-
         $contributors = [];
         foreach ($this->contributors as $contributor) {
-            if (!$contributor->supports($subject)) {
-                continue;
+            if ($contributor->supports($subject)) {
+                $contributors[] = $contributor;
             }
-            if (isset($contributors[$contributor->getKey()])) {
-                throw new \LogicException(\sprintf('Two usage contributors of %s use the "%s" key.', $subject::class, $contributor->getKey()));
-            }
-            $contributors[$contributor->getKey()] = $contributor;
         }
-        if (null !== $group) {
-            if (!isset($contributors[$group])) {
-                throw new BadRequestHttpException(\sprintf('Unknown usage group "%s": %s.', $group, implode(', ', array_keys($contributors))));
-            }
-            $contributors = [$group => $contributors[$group]];
-        }
-
-        $groups = [];
-        foreach ($contributors as $key => $contributor) {
-            [$items, $total] = $contributor->getUsage($subject, ($page - 1) * $limit, $limit);
-            $groups[] = [
-                'key' => $key,
-                'label' => $contributor->getLabel(),
-                'total' => $total,
-                'items' => $items,
-                'next' => $page * $limit < $total
-                    ? $this->urlGenerator->generate((string) $operation->getName(), array_filter([
-                        'id' => $id,
-                        'group' => $key,
-                        'page' => $page + 1,
-                        'itemsPerPage' => isset($filters['itemsPerPage']) ? $limit : null,
-                    ]))
-                    : null,
-            ];
-        }
+        $groups = $this->groupPager->groups(
+            $operation,
+            $context['filters'] ?? [],
+            $contributors,
+            fn (AdminUsageContributorInterface $contributor, int $offset, int $limit) => $contributor->getUsage($subject, $offset, $limit),
+            ['id' => $id],
+            'usage',
+        );
 
         return new AdminUsage($subject, $id, $groups);
     }

@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\Usage;
 
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
+use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
@@ -15,7 +16,7 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
- * What the usage contributors listing nodes may show, applied in their queries: the nodes of
+ * What the usage and search contributors listing nodes may show, applied in their queries: the nodes of
  * NodeVoter::READ (ROLE_ACCESS_NODES, inside the actor's chroot, every status) and the node-type
  * fields of NodeTypeFieldVoter::VIEW.
  */
@@ -33,16 +34,19 @@ final readonly class NodeUsageScope
     /**
      * Ids of the nodes the actor may read: null for every node, an empty list for none.
      *
+     * @param Node|null $under restricts the nodes to its subtree (itself included); it must be
+     *                         readable (NodeVoter::READ), hence inside the chroot
+     *
      * @return list<int>|null
      */
-    public function nodeIds(): ?array
+    public function nodeIds(?Node $under = null): ?array
     {
         if (!$this->authorizationChecker->isGranted(NodeVoter::SEARCH)) {
             return [];
         }
-        $chroot = $this->chrootResolver->getChroot($this->adminAuthentication->getUser());
+        $root = $under ?? $this->chrootResolver->getChroot($this->adminAuthentication->getUser());
 
-        return null !== $chroot ? array_values($this->offspringResolver->getAllOffspringIds($chroot)) : null;
+        return null !== $root ? array_values($this->offspringResolver->getAllOffspringIds($root)) : null;
     }
 
     /**

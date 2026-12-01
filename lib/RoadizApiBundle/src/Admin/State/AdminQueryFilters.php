@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Admin\State;
 
+use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 /**
@@ -44,6 +45,24 @@ final class AdminQueryFilters
         $values = array_values(array_filter(array_map(trim(...), $values ?? []), fn (string $value) => '' !== $value));
 
         return [] !== $values ? $values : null;
+    }
+
+    /**
+     * Node statuses by label (`status[]=draft&status[]=published`).
+     *
+     * @param array<string, mixed> $query
+     *
+     * @return non-empty-list<NodeStatus>|null
+     */
+    public static function nodeStatuses(array $query, string $name = 'status'): ?array
+    {
+        $labels = self::strings($query, $name);
+
+        return null !== $labels ? array_map(
+            fn (string $label) => NodeStatus::tryFrom(NodeStatus::allLabelsAndValues()[$label] ?? 0)
+                ?? throw new BadRequestHttpException(\sprintf('Unknown status "%s".', $label)),
+            $labels,
+        ) : null;
     }
 
     /**

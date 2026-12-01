@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.7.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.8.0`**, which is read-only apart from personal token management.
 :::
 
 ## Features
@@ -22,6 +22,7 @@ This page describes contract version **`0.7.0`**, which is read-only apart from 
 - **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, relation field
   candidates, documents, folders and tags (with their trees), content statistics
 - **Usage**: where a document, node, tag or custom form is used, extensible to project entities
+- **Search**: text search across node-sources (every text field), documents and tags, extensible to project entities
 - **History and versions**: logs of nodes, documents, folders, tags and translations, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
 - **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read rate limit
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
@@ -276,7 +277,7 @@ are looked up and checked on every request; the startup guard enforces it.
   `FolderVoter`, `TagVoter`…) decide what each request may read, and the user's node chroot restricts nodes to the
   chroot and its descendants. Realms do not restrict these endpoints, as in the back-office. A node or a document the
   user may not read answers `404`, not `403`, and is left out of collections and their totals.
-- **Lists are filtered in SQL**: collections, trees, statistics and usage groups apply the default rules of the
+- **Lists are filtered in SQL**: collections, trees, statistics, usage and search groups apply the default rules of the
   voters (roles, node chroot, document privacy and form attachments) in the query, without calling the voter for each
   item. If your project overrides a voter with per-item rules (for example `NodeVoter::canRead()` by node type), those
   rules apply to item endpoints (`/nodes/{id}`, `/documents/{id}`, `…/usage` subjects) but not to lists: items your
@@ -347,7 +348,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.7.0",
+    "apiVersion": "0.8.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -389,6 +390,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
+| GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents and tags containing a text, as far as readable, see [Search](#search)          |
 | GET    | `/api/admin/nodes/{id}/usage`                            | `NodeVoter::READ` (else `404`)     | Nodes referencing the node in a `nodes` field, see [Usage](#usage)                                      |
 | GET    | `/api/admin/tags/{id}/usage`                             | `TagVoter::READ` (else `404`)      | Nodes tagged with the tag, see [Usage](#usage)                                                          |
 | GET    | `/api/admin/custom_forms/{id}/usage`                     | `ROLE_ACCESS_CUSTOMFORMS`          | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                            |
@@ -710,6 +712,111 @@ resources:
 The entity then gets the `node_relations` group if node-types reference it, and the groups of your contributors.
 Usage operations must be served by `AdminUsageProvider` (checked by the bundle's security tests). The entity id may be
 an integer (digits only in the URL) or a UUID (RFC 4122 string, e.g. `0190b1e2-…`); any other id answers `404`.
+
+### Search
+
+`/api/admin/search?search={text}` finds a text (at least 2 characters, case insensitive) in the content the user may
+read, one group per kind of content, with the grouped shape and paging of [Usage](#usage) (`itemsPerPage`,
+`?group={key}&page=`, `next`). `?group={key}` alone restricts the response to one group.
+
+```json
+{
+    "@id": "/api/admin/search",
+    "@type": "AdminSearch",
+    "search": "billetterie",
+    "groups": [
+        {
+            "key": "nodes_sources",
+            "label": "Node-sources",
+            "total": 3,
+            "items": [
+                {
+                    "node": 7,
+                    "nodeSource": 12,
+                    "locale": "fr",
+                    "title": "Infos pratiques",
+                    "nodeType": "Page",
+                    "status": "published",
+                    "matches": ["content"]
+                }
+            ],
+            "next": "/api/admin/search?search=billetterie&group=nodes_sources&page=2"
+        },
+        { "key": "documents", "label": "Documents", "total": 0, "items": [], "next": null },
+        { "key": "tags", "label": "Tags", "total": 0, "items": [], "next": null }
+    ]
+}
+```
+
+| Group           | Items                                                                  | Searches                                                                                     |
+|-----------------|------------------------------------------------------------------------|----------------------------------------------------------------------------------------------|
+| `nodes_sources` | `node`, `nodeSource`, `locale`, `title`, `nodeType`, `status`, `matches` | Titles and `string`, `text`, `markdown`, `rich-text` and `email` fields (`ROLE_ACCESS_NODES`) |
+| `documents`     | `id`, `label`, `filename`, `mimeType`, `private`                       | As `/api/admin/documents?search=` (`ROLE_ACCESS_DOCUMENTS`)                                  |
+| `tags`          | `id`, `tagName`, `name`                                                | As `/api/admin/tags?search=` (`ROLE_ACCESS_TAGS`)                                            |
+
+- **Security**: as for usage, items the user may not read are left out and not counted, and a group needing a role
+  the user lacks is empty. Node-sources are filtered as `/api/admin/nodes` (node chroot, every status but `deleted`),
+  and only the fields the user may view (`NodeTypeFieldVoter::VIEW`) are searched: `matches` lists the matching
+  ones, `title` included. Documents and tags are filtered as their collections.
+- Node-source filters: `nodeType[]`, `locale` (exact translation locale), `status[]` (`deleted` included only when
+  asked) and `under` (node id: its subtree, the node included; a node the user cannot read answers `404`). Documents
+  and tags ignore them.
+- Items are sorted by update date, newest first (node update date for node-sources), then by id. A missing or too
+  short `search`, an unknown group or status, or an invalid number is a `400`.
+
+The search runs in SQL (`LIKE`), with the database collation. A full-text engine can replace a group by decorating
+or replacing its contributor service.
+
+```bash
+curl 'https://example.com/api/admin/search?search=billetterie&nodeType[]=Page&locale=fr&under=12' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
+
+#### Adding a search group
+
+A search group is a service implementing `AdminSearchContributorInterface` (autoconfigured): `search()` receives the
+validated `AdminSearchQuery` (`search`, and the node filters `nodeTypes`, `locale`, `under`, `statuses`) and returns
+one page of items and their total. As usage groups, it must filter **every** item by the current user's rights in the
+query, **never count a hidden item**, never search a field the user may not see, and check a role required by the
+whole group (empty group without it). For instance, a project `Event` entity:
+
+```php
+namespace App\Api\Search;
+
+use App\Repository\EventRepository;
+use RZ\Roadiz\ApiBundle\Admin\Search\AdminSearchContributorInterface;
+use RZ\Roadiz\ApiBundle\Admin\Search\AdminSearchQuery;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+
+final readonly class EventsSearchContributor implements AdminSearchContributorInterface
+{
+    public function __construct(
+        private AuthorizationCheckerInterface $authorizationChecker,
+        private EventRepository $eventRepository,
+    ) {
+    }
+
+    public function getKey(): string
+    {
+        return 'events';
+    }
+
+    public function getLabel(): string
+    {
+        return 'Events';
+    }
+
+    public function search(AdminSearchQuery $query, int $offset, int $limit): array
+    {
+        if (!$this->authorizationChecker->isGranted('ROLE_ACCESS_EVENTS')) {
+            return [[], 0];
+        }
+
+        // [list<array{id: int, label: string}>, int]: one page and the total, counted in SQL.
+        return $this->eventRepository->search($query->search, $offset, $limit);
+    }
+}
+```
 
 ### History and versions
 

@@ -11,7 +11,6 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNode;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Entity\Node;
-use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\Repository\NotPublishedNodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
@@ -63,12 +62,8 @@ final readonly class NodeCollectionProvider implements AdminFilteredCollectionPr
         if (null !== $nodeTypes = AdminQueryFilters::strings($query, 'nodeType')) {
             $filters['nodeTypes'] = $nodeTypes;
         }
-        if (null !== $statuses = AdminQueryFilters::strings($query, 'status')) {
-            $filters['statuses'] = array_map(
-                fn (string $label) => NodeStatus::tryFrom(NodeStatus::allLabelsAndValues()[$label] ?? 0)
-                    ?? throw new BadRequestHttpException(\sprintf('Unknown status "%s".', $label)),
-                $statuses,
-            );
+        if (null !== $statuses = AdminQueryFilters::nodeStatuses($query)) {
+            $filters['statuses'] = $statuses;
         }
         if (null !== $tags = AdminQueryFilters::strings($query, 'tags')) {
             $filters['tags'] = array_map(AdminQueryFilters::id(...), $tags);

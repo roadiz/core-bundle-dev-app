@@ -399,6 +399,122 @@ final class AdminNodeRepository extends ServiceEntityRepository
     }
 
     /**
+     * Node-sources whose title or one of the given text fields contains `$search` (case
+     * insensitive), of the nodes in scope, all statuses but deleted unless `statuses` is given,
+     * sorted by node update date (newest first) then node-source id: `{node, nodeSource, locale,
+     * title, nodeType, status, matches}`, `matches` being the matching field names (`title`
+     * included) of the node-source.
+     *
+     * @param list<int>|null                                                                         $scope   ids of the readable nodes, null for every node
+     * @param array<string, array{class: class-string<NodesSources>, fields: array<string, string>}> $fields  searched fields by node-type name: the
+     *                                                                                                        generated node-source class and its property names by field name
+     * @param array{nodeTypes?: list<string>, locale?: string, statuses?: list<NodeStatus>}          $filters
+     *
+     * @return array{list<array<string, mixed>>, int} a page and the total
+     */
+    public function searchNodesSources(string $search, ?array $scope, array $fields, array $filters, int $offset, int $limit): array
+    {
+        if ([] === $scope) {
+            return [[], 0];
+        }
+        $em = $this->getEntityManager();
+        $like = '%'.addcslashes(mb_strtolower($search), '%_\\').'%';
+        $qb = $em->createQueryBuilder()
+            ->select('ns.id AS nodeSource', 'n.id AS node', 't.locale AS locale', 'ns.title AS title', 'n.nodeTypeName AS nodeType', 'n.status AS status')
+            ->addSelect('CASE WHEN LOWER(ns.title) LIKE :search THEN 1 ELSE 0 END AS titleMatch')
+            ->from(NodesSources::class, 'ns')
+            ->innerJoin('ns.node', 'n')
+            ->innerJoin('ns.translation', 't')
+            ->setParameter('search', $like)
+            ->addOrderBy('n.updatedAt', 'DESC')
+            ->addOrderBy('ns.id', 'ASC');
+
+        // Node-type fields belong to the generated node-source classes (joined or single table
+        // inheritance, as configured): each node-type's fields are searched through a subquery
+        // on its class. Fields missing from the mapping (node-types not regenerated yet) are
+        // skipped.
+        $matches = ['LOWER(ns.title) LIKE :search'];
+        $searched = [];
+        foreach ($fields as $nodeType => ['class' => $class, 'fields' => $properties]) {
+            $metadata = class_exists($class) ? $em->getClassMetadata($class) : null;
+            $properties = array_filter($properties, fn (string $property) => null !== $metadata && $metadata->hasField($property));
+            if ([] === $properties) {
+                continue;
+            }
+            $alias = 's'.\count($searched);
+            $subquery = $em->createQueryBuilder()
+                ->select($alias.'.id')
+                ->from($class, $alias)
+                ->andWhere(implode(' OR ', array_map(fn (string $property) => \sprintf('LOWER(%s.%s) LIKE :search', $alias, $property), $properties)));
+            $matches[] = $qb->expr()->in('ns.id', $subquery->getDQL());
+            $searched[$nodeType] = ['class' => $class, 'fields' => $properties];
+        }
+        $qb->andWhere($qb->expr()->orX(...$matches));
+
+        if (null !== $scope) {
+            $qb->andWhere('n.id IN (:scope)')->setParameter('scope', $scope);
+        }
+        if (isset($filters['statuses'])) {
+            $qb->andWhere('n.status IN (:statuses)')
+                ->setParameter('statuses', array_map(fn (NodeStatus $status) => $status->value, $filters['statuses']));
+        } else {
+            $qb->andWhere('n.status <= :maxStatus')->setParameter('maxStatus', NodeStatus::ARCHIVED);
+        }
+        if (isset($filters['nodeTypes'])) {
+            $qb->andWhere('n.nodeTypeName IN (:nodeTypes)')->setParameter('nodeTypes', $filters['nodeTypes']);
+        }
+        if (isset($filters['locale'])) {
+            $qb->andWhere('t.locale = :locale')->setParameter('locale', $filters['locale']);
+        }
+
+        $total = (int) (clone $qb)->select('COUNT(ns.id)')->resetDQLPart('orderBy')->getQuery()->getSingleScalarResult();
+        if ($limit < 1 || $offset >= $total) {
+            return [[], $total];
+        }
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $qb->setFirstResult($offset)->setMaxResults($limit)->getQuery()->getArrayResult();
+
+        // Matching fields of the page, one query per node-type of the page.
+        $fieldMatches = [];
+        foreach (array_unique(array_column($rows, 'nodeType')) as $nodeType) {
+            if (!isset($searched[$nodeType])) {
+                continue;
+            }
+            $properties = array_values($searched[$nodeType]['fields']);
+            $flags = $em->createQueryBuilder()
+                ->select('s.id AS id')
+                ->from($searched[$nodeType]['class'], 's')
+                ->andWhere('s.id IN (:ids)')
+                ->setParameter('ids', array_column(array_filter($rows, fn (array $row) => $nodeType === $row['nodeType']), 'nodeSource'))
+                ->setParameter('search', $like);
+            foreach ($properties as $index => $property) {
+                $flags->addSelect(\sprintf('CASE WHEN LOWER(s.%s) LIKE :search THEN 1 ELSE 0 END AS m%d', $property, $index));
+            }
+            $fieldNames = array_keys($searched[$nodeType]['fields']);
+            foreach ($flags->getQuery()->getScalarResult() as $flag) {
+                foreach ($properties as $index => $property) {
+                    if (1 === (int) $flag['m'.$index]) {
+                        $fieldMatches[(int) $flag['id']][] = $fieldNames[$index];
+                    }
+                }
+            }
+        }
+
+        return [array_map(fn (array $row) => [
+            'node' => (int) $row['node'],
+            'nodeSource' => (int) $row['nodeSource'],
+            'locale' => $row['locale'],
+            'title' => $row['title'],
+            'nodeType' => $row['nodeType'],
+            'status' => ($row['status'] instanceof NodeStatus ? $row['status'] : NodeStatus::from((int) $row['status']))->getLabel(),
+            'matches' => [
+                ...(1 === (int) $row['titleMatch'] ? ['title'] : []),
+                ...($fieldMatches[(int) $row['nodeSource']] ?? []),
+            ],
+        ], $rows), $total];
+    }
+
+    /**
      * Rows `u` of a node relation entity whose `$subjectAssociation` is the subject, with their
      * node `n` (`$nodeAssociation`): `{node, nodeName, title}`, title of the default translation.
      *

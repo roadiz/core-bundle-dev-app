@@ -9,6 +9,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\State\ProviderInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Security\Authenticator\Token\JWTPostAuthenticationToken;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminSearchProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\ApiTokenCollectionProvider;
@@ -44,6 +45,7 @@ final class AdminProvidersDefenseTest extends KernelTestCase
     {
         foreach ([
             AdminLogProvider::class => true,
+            AdminSearchProvider::class => false,
             AdminUsageProvider::class => false,
             AdminVersionProvider::class => true,
             ApiTokenCollectionProvider::class => true,

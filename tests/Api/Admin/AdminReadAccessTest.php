@@ -53,6 +53,9 @@ final class AdminReadAccessTest extends ApiTestCase
         // Sections the user has no role for are null.
         'stats' => '/api/admin/stats',
         'stats_under' => '/api/admin/stats?under={chrootNodeId}',
+        // Groups the user has no role for are empty.
+        'search' => '/api/admin/search?search=page',
+        'search_under' => '/api/admin/search?search=page&under={chrootNodeId}',
     ];
 
     /** Operations needing the roles of the editor group (ROLE_ACCESS_NODES, _DOCUMENTS, _TAGS): 403, or 404 when an item is not readable. */
@@ -77,6 +80,7 @@ final class AdminReadAccessTest extends ApiTestCase
         'tag_tree' => 404,
         'tag_usage' => 404,
         'stats_under' => 404,
+        'search_under' => 404,
     ];
 
     /**

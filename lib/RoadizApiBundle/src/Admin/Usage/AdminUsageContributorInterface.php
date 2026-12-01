@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Admin\Usage;
 
+use RZ\Roadiz\ApiBundle\Admin\State\AdminGroupContributorInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
 /**
@@ -17,19 +18,12 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
  * empty (no item, total 0).
  */
 #[AutoconfigureTag]
-interface AdminUsageContributorInterface
+interface AdminUsageContributorInterface extends AdminGroupContributorInterface
 {
     /**
      * Whether the subject has this group (its type, not the actor's rights).
      */
     public function supports(object $subject): bool;
-
-    /**
-     * Group key, unique among the groups of a subject (`?group=` value).
-     */
-    public function getKey(): string;
-
-    public function getLabel(): string;
 
     /**
      * One page of the readable items, and the total of the readable items. The items are sorted

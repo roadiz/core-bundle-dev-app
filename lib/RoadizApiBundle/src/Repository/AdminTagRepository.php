@@ -8,6 +8,7 @@ use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\QueryBuilder;
+use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
@@ -61,6 +62,25 @@ final class AdminTagRepository extends ServiceEntityRepository
         }
 
         return $qb;
+    }
+
+    /**
+     * Tags matching `$search` as the `search` filter of createAdminListQueryBuilder(), most
+     * recently updated first.
+     *
+     * @return array{list<Tag>, int} a page and the total
+     */
+    public function search(string $search, int $offset, int $limit): array
+    {
+        $paginator = new Paginator(
+            $this->createAdminListQueryBuilder(['search' => $search], ['updatedAt' => 'DESC'])
+                ->setFirstResult($offset)
+                ->setMaxResults($limit)
+                ->getQuery(),
+            false,
+        );
+
+        return [iterator_to_array($paginator, false), \count($paginator)];
     }
 
     /**

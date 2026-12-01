@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Repository;
 
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
+use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
@@ -134,6 +135,25 @@ final class AdminDocumentRepository extends ServiceEntityRepository
         }
 
         return $qb;
+    }
+
+    /**
+     * Documents matching `$search` as the `search` filter of createAdminListQueryBuilder(), most
+     * recently updated first.
+     *
+     * @return array{list<Document>, int} a page and the total
+     */
+    public function search(bool $withAttachments, string $search, int $offset, int $limit): array
+    {
+        $paginator = new Paginator(
+            $this->createAdminListQueryBuilder($withAttachments, ['search' => $search], ['updatedAt' => 'DESC'])
+                ->setFirstResult($offset)
+                ->setMaxResults($limit)
+                ->getQuery(),
+            false,
+        );
+
+        return [iterator_to_array($paginator, false), \count($paginator)];
     }
 
     /**
