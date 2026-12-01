@@ -342,14 +342,14 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
 
     public function testPrivatePdfGetsNoThumbnail(): void
     {
-        $image = new \Imagick();
-        $image->newImage(20, 20, sprintf('#%06x', random_int(0, 0xFFFFFF)));
-        $image->setImageFormat('pdf');
-        $pdf = $image->getImagesBlob();
         try {
+            $image = new \Imagick();
+            $image->newImage(20, 20, sprintf('#%06x', random_int(0, 0xFFFFFF)));
+            $image->setImageFormat('pdf');
+            $pdf = $image->getImagesBlob();
             (new \Imagick())->readImageBlob($pdf);
         } catch (\ImagickException $exception) {
-            self::markTestSkipped('ImageMagick cannot read PDF files (Ghostscript delegate or security policy): '.$exception->getMessage());
+            self::markTestSkipped('ImageMagick cannot write or read PDF files (Ghostscript delegate or security policy): '.$exception->getMessage());
         }
         $document = $this->createPrivateDocument(null, $pdf);
 
