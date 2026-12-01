@@ -23,5 +23,6 @@ final class AppStory extends Story
         ArticleStory::load();
         TagStory::load();
         OfferStory::load();
+        PersonaStory::load();
     }
 }
