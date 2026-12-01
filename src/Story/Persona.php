@@ -23,6 +23,12 @@ enum Persona: string
     case PUBLIC_USER = 'public_user';
     /** `editor` with TOTP two-factor authentication enabled. */
     case USER_2FA = 'user_2fa';
+    /** `editor` whose account is disabled. */
+    case USER_DISABLED = 'user_disabled';
+    /** `editor` whose account has expired. */
+    case USER_EXPIRED = 'user_expired';
+    /** `editor` whose credentials have expired. */
+    case CREDENTIALS_EXPIRED = 'credentials_expired';
 
     public function username(): string
     {

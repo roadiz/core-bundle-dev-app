@@ -33,7 +33,8 @@ final readonly class ApiTokenHandler implements AccessTokenHandlerInterface
             throw new BadCredentialsException('Invalid credentials.');
         }
 
-        $token = $this->apiTokenRepository->findOneBySecretHash(ApiTokenIssuer::hashSecret($accessToken));
+        // revokedAt in SQL: a managed instance may predate a bulk revocation (ApiTokenRevocationListener).
+        $token = $this->apiTokenRepository->findOneNotRevokedBySecretHash(ApiTokenIssuer::hashSecret($accessToken));
         $now = new \DateTimeImmutable();
         if (null === $token || null === $token->getId() || !$token->isActive($now)) {
             throw new BadCredentialsException('Invalid credentials.');

@@ -75,7 +75,9 @@ final class PersonaStory extends Story
                 $user->addGroup($groups[$name]);
             }
             $user->setChroot($persona->isChrooted() ? $chroot : null);
-            $user->setEnabled(true);
+            $user->setEnabled(Persona::USER_DISABLED !== $persona);
+            $user->setExpiresAt(Persona::USER_EXPIRED === $persona ? new \DateTime('2000-01-01') : null);
+            $user->setCredentialsExpiresAt(Persona::CREDENTIALS_EXPIRED === $persona ? new \DateTime('2000-01-01') : null);
             if (Persona::USER_2FA === $persona) {
                 $this->upsertTwoFactor($user);
             }
@@ -93,7 +95,8 @@ final class PersonaStory extends Story
     {
         return match ($persona) {
             Persona::BACKEND_MINIMAL, Persona::SUPERADMIN, Persona::PUBLIC_USER => [],
-            Persona::EDITOR, Persona::EDITOR_CHROOTED, Persona::USER_2FA => ['editor'],
+            Persona::EDITOR, Persona::EDITOR_CHROOTED, Persona::USER_2FA,
+            Persona::USER_DISABLED, Persona::USER_EXPIRED, Persona::CREDENTIALS_EXPIRED => ['editor'],
             Persona::PUBLISHER => ['editor', 'publisher'],
             Persona::DELETER => ['editor', 'deleter'],
             Persona::USER_MANAGER => ['user_manager'],

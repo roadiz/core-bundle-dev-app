@@ -21,9 +21,28 @@ final class ApiTokenRepository extends ServiceEntityRepository
         parent::__construct($registry, ApiToken::class);
     }
 
-    public function findOneBySecretHash(string $secretHash): ?ApiToken
+    public function findOneNotRevokedBySecretHash(string $secretHash): ?ApiToken
     {
-        return $this->findOneBy(['secretHash' => $secretHash]);
+        return $this->findOneBy(['secretHash' => $secretHash, 'revokedAt' => null]);
+    }
+
+    /**
+     * Bulk update: managed ApiToken instances are not refreshed, so readers must filter revoked
+     * tokens in SQL (findOneNotRevokedBySecretHash).
+     *
+     * @return int number of revoked tokens
+     */
+    public function revokeAllOfUser(User $user): int
+    {
+        return (int) $this->createQueryBuilder('t')
+            ->update()
+            ->set('t.revokedAt', ':now')
+            ->where('t.user = :user')
+            ->andWhere('t.revokedAt IS NULL')
+            ->setParameter('now', new \DateTimeImmutable(), Types::DATETIME_IMMUTABLE)
+            ->setParameter('user', $user)
+            ->getQuery()
+            ->execute();
     }
 
     /**

@@ -6,8 +6,10 @@ namespace RZ\Roadiz\TwoFactorBundle\Security\Provider;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Event\User\UserTwoFactorChangedEvent;
 use RZ\Roadiz\TwoFactorBundle\Entity\TwoFactorUser;
 use Scheb\TwoFactorBundle\Security\TwoFactor\Provider\Totp\TotpAuthenticatorInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final readonly class TwoFactorUserProvider implements TwoFactorUserProviderInterface
 {
@@ -26,6 +28,7 @@ final readonly class TwoFactorUserProvider implements TwoFactorUserProviderInter
     public function __construct(
         private ManagerRegistry $managerRegistry,
         private TotpAuthenticatorInterface $totpAuthenticator,
+        private ?EventDispatcherInterface $dispatcher = null,
     ) {
     }
 
@@ -59,13 +62,29 @@ final readonly class TwoFactorUserProvider implements TwoFactorUserProviderInter
     {
         $user->setActivatedAt(new \DateTime());
         $this->managerRegistry->getManager()->flush();
+        $this->dispatchChanged($user->getUser(), true);
     }
 
     #[\Override]
     public function disable(TwoFactorUser $user): void
     {
+        $owner = $user->getUser();
         $this->managerRegistry->getManager()->remove($user);
         $this->managerRegistry->getManager()->flush();
+        $this->dispatchChanged($owner, false);
+    }
+
+    /**
+     * Dispatched once flushed. The event was added in roadiz/core-bundle 2.7.x: older Core
+     * versions do not have it.
+     */
+    private function dispatchChanged(?User $user, bool $enabled): void
+    {
+        if (null === $user || null === $this->dispatcher || !class_exists(UserTwoFactorChangedEvent::class)) {
+            return;
+        }
+
+        $this->dispatcher->dispatch(new UserTwoFactorChangedEvent($user, $enabled));
     }
 
     #[\Override]

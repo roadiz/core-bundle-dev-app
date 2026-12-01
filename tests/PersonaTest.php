@@ -56,6 +56,19 @@ final class PersonaTest extends ApiTestCase
         yield 'user_manager_chrooted' => [Persona::USER_MANAGER_CHROOTED, [...self::BACKEND, ...self::USER_MANAGER, ...self::EDITOR]];
         yield 'public_user' => [Persona::PUBLIC_USER, ['ROLE_PUBLIC_USER', 'ROLE_USER', 'ROLE_DEFAULT']];
         yield 'user_2fa' => [Persona::USER_2FA, [...self::BACKEND, ...self::EDITOR]];
+        yield 'user_disabled' => [Persona::USER_DISABLED, [...self::BACKEND, ...self::EDITOR]];
+        yield 'user_expired' => [Persona::USER_EXPIRED, [...self::BACKEND, ...self::EDITOR]];
+        yield 'credentials_expired' => [Persona::CREDENTIALS_EXPIRED, [...self::BACKEND, ...self::EDITOR]];
+    }
+
+    public function testAccountStatePersonas(): void
+    {
+        self::assertFalse(self::persona(Persona::USER_DISABLED)->isEnabled());
+        self::assertFalse(self::persona(Persona::USER_EXPIRED)->isAccountNonExpired());
+        self::assertFalse(self::persona(Persona::CREDENTIALS_EXPIRED)->isCredentialsNonExpired());
+        self::assertTrue(self::persona(Persona::EDITOR)->isEnabled());
+        self::assertTrue(self::persona(Persona::EDITOR)->isAccountNonExpired());
+        self::assertTrue(self::persona(Persona::EDITOR)->isCredentialsNonExpired());
     }
 
     /**
