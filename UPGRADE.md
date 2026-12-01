@@ -122,11 +122,24 @@ A batch of quick security fixes landed with sensible built-in defaults — **no 
   ```
 - Its migrations live in the `RZ\Roadiz\RoadizApiBundle\Migrations` namespace and depend on Core tables. They run after Core migrations when your project compares migrations **by class-name timestamp** (a comparator such as the development app's `App\Doctrine\ProjectVersionComparator`, set as the `Doctrine\Migrations\Version\Comparator` service in `doctrine_migrations.yaml`): this is the supported setup. Doctrine's default comparator also runs them after Core migrations (the namespace sorts after `RZ\Roadiz\Migrations`), but it already runs your own `DoctrineMigrations` before Core's. If you use another comparator, make sure the bundle's migrations still run after Core's.
 - Its first migration creates the `api_tokens` table (personal API tokens, `ON DELETE CASCADE` on `users`), even while the surface is disabled.
-- To enable the administration surface (`roadiz_api.admin.enabled: true`), add the `api_admin` firewall **before** the `api` firewall, and its `access_control` rule before the `^/api` rules. The container does not compile when the surface is enabled and `/api/admin/` is not served by this firewall as below (stateless, User entity reloaded, Core's `UserChecker`, personal tokens read from the `Authorization` header only):
+- To enable the administration surface (`roadiz_api.admin.enabled: true`), add the `api_cli` and `api_admin` firewalls **before** the `api` firewall, and their `access_control` rules before the `^/api` rules. The container does not compile when the surface is enabled and `/api/cli/` and `/api/admin/` are not served by these firewalls as below (both stateless, User entity reloaded, Core's `UserChecker`; `api_cli`: throttled `json_login` with the bundle handlers only; `api_admin`: personal tokens read from the `Authorization` header only):
   ```yaml
   security:
       firewalls:
           # …dev, api_login…
+          api_cli:
+              pattern: ^/api/cli/
+              stateless: true
+              provider: roadiz_user_provider
+              user_checker: RZ\Roadiz\CoreBundle\Security\UserChecker
+              login_throttling:
+                  max_attempts: 3
+              json_login:
+                  check_path: /api/cli/token
+                  username_path: username
+                  password_path: password
+                  success_handler: RZ\Roadiz\ApiBundle\Security\CliTokenSuccessHandler
+                  failure_handler: RZ\Roadiz\ApiBundle\Security\CliLoginFailureHandler
           api_admin:
               pattern: ^/api/admin/
               stateless: true
@@ -139,10 +152,14 @@ A batch of quick security fixes landed with sensible built-in defaults — **no 
               # …unchanged
       access_control:
           # …rz-admin and 2fa rules
+          - { path: ^/api/cli/token$, roles: PUBLIC_ACCESS }
+          - { path: ^/api/cli/, roles: ROLE_BACKEND_USER }
           - { path: ^/api/admin/, roles: ROLE_BACKEND_USER }
           # …^/api rules
   ```
   `/api/admin/*` only accepts personal tokens (`Authorization: Bearer rzp_…`), never a JWT nor a session cookie. Issue one with `bin/console api:token:create <username> --name <name> [--expires <days>] [--read-only]` (the secret is shown once, only its SHA-256 hash is stored); `roadiz_api.admin.token_default_lifetime` (30 days) and `token_max_lifetime` (90 days) bound its lifetime. List and revoke your own tokens with `GET /api/admin/me/tokens` and `DELETE /api/admin/me/tokens/{id}`.
+- `POST /api/cli/token` exchanges a back-office user's password for a personal token (`createdFrom: password`): JSON body `{"username", "password", "_auth_code"?, "name"?, "readOnly"?, "expiresIn"?}` (`_auth_code`: TOTP or backup code, required when two-factor authentication is enabled; `expiresIn` in days, bounded by `token_max_lifetime`). It answers `201` with `{"token": "rzp_…", "id", "name", "readOnly", "createdFrom", "expiresAt"}` and `Cache-Control: no-store`. Users without `ROLE_BACKEND_USER` (front-office accounts) get `403`; every credential or account failure gets the same `401 {"error": "Invalid credentials."}`.
+- Every issued token (console, CLI login) sends an email to its owner through Messenger (`ApiTokenIssuedMessage`, an `AsyncMessage`): run a worker on your `async` transport.
 
 ## Other changes
 

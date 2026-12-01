@@ -1,0 +1,15 @@
+meta {
+  name: My tokens
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/admin/me/tokens
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

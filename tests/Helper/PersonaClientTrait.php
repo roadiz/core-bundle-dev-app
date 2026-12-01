@@ -6,6 +6,7 @@ namespace App\Tests\Helper;
 
 use ApiPlatform\Symfony\Bundle\Test\Client;
 use App\Story\Persona;
+use App\Story\PersonaStory;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Lcobucci\JWT\Token\DataSet;
@@ -13,6 +14,7 @@ use Lcobucci\JWT\Token\Plain;
 use Lcobucci\JWT\Token\Signature;
 use Lexik\Bundle\JWTAuthenticationBundle\Security\Http\Authentication\AuthenticationSuccessHandler;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use OTPHP\TOTP;
 use RZ\Roadiz\ApiBundle\Entity\ApiToken;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
@@ -69,6 +71,20 @@ trait PersonaClientTrait
             ApiTokenOrigin::CONSOLE,
             $readOnly,
         );
+    }
+
+    /**
+     * Current TOTP code of the `user_2fa` persona.
+     */
+    protected static function personaTotpCode(): string
+    {
+        $totp = TOTP::createFromSecret(PersonaStory::TEST_TOTP_SECRET);
+        // TOTP leeway is 0: avoid a code expiring before the request is handled.
+        if ($totp->expiresIn() < 5) {
+            sleep($totp->expiresIn() + 1);
+        }
+
+        return $totp->now();
     }
 
     /**

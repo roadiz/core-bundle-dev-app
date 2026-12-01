@@ -58,7 +58,10 @@ final class AdminSecurityMetaTest extends KernelTestCase
      *
      * @var array<string, string>
      */
-    private static array $routeExceptions = [];
+    private static array $routeExceptions = [
+        'roadiz_api_cli_token' => 'json_login check path of the api_cli firewall (PUBLIC_ACCESS on the exact path, '
+            .'password + 2FA + login_throttling + UserChecker): tests/Api/Cli/CliTokenTest.php, CliAccessControlTest.php',
+    ];
 
     /**
      * Subject-less resources (node-type schema, translations, subject-less capabilities),

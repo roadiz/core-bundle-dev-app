@@ -8,6 +8,7 @@ use App\Story\Persona;
 use App\Tests\Helper\PersonaClientTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Entity\ApiToken;
+use RZ\Roadiz\ApiBundle\Message\ApiTokenIssuedMessage;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -17,7 +18,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 /**
  * `bin/console api:token:create`: secret shown once and stored as a hash, common issuing
- * condition (ROLE_BACKEND_USER, UserChecker), bounded lifetime.
+ * condition (ROLE_BACKEND_USER, UserChecker), bounded lifetime, owner notified.
  */
 final class CreateApiTokenCommandTest extends KernelTestCase
 {
@@ -49,6 +50,10 @@ final class CreateApiTokenCommandTest extends KernelTestCase
         self::assertSame(Persona::EDITOR->username(), $token->getUser()->getUsername());
         self::assertEqualsWithDelta((new \DateTimeImmutable('+7 days'))->getTimestamp(), $token->getExpiresAt()->getTimestamp(), 60);
         self::assertNotSame($matches[1], $token->getSecretHash());
+
+        // The owner is notified, as for every issued token (the message never carries the secret).
+        $sent = array_map(fn ($envelope) => $envelope->getMessage(), iterator_to_array(self::getContainer()->get('messenger.transport.async')->getSent()));
+        self::assertEquals([new ApiTokenIssuedMessage((int) $token->getId())], array_values(array_filter($sent, fn (object $message) => $message instanceof ApiTokenIssuedMessage)));
     }
 
     public function testDefaultLifetime(): void
@@ -100,7 +105,7 @@ final class CreateApiTokenCommandTest extends KernelTestCase
         try {
             $issuer->issue($user, 'x', ApiTokenOrigin::CONSOLE);
             self::fail('A user without ROLE_BACKEND_USER must not get a token.');
-        } catch (\InvalidArgumentException $exception) {
+        } catch (\Symfony\Component\Security\Core\Exception\CustomUserMessageAccountStatusException $exception) {
             self::assertStringContainsString('back-office users', $exception->getMessage());
         }
 

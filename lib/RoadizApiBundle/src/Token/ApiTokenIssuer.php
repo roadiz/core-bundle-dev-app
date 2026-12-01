@@ -6,16 +6,19 @@ namespace RZ\Roadiz\ApiBundle\Token;
 
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Entity\ApiToken;
+use RZ\Roadiz\ApiBundle\Message\ApiTokenIssuedMessage;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Security\UserChecker;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
+use Symfony\Component\Security\Core\Exception\CustomUserMessageAccountStatusException;
 use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 
 /**
  * Issues personal API tokens. Every issuing path (console, CLI login, browser flow) goes through
  * this service, which enforces the common condition: a User entity with ROLE_BACKEND_USER that
- * the UserChecker accepts.
+ * the UserChecker accepts. The owner is notified by email of every issued token.
  */
 final readonly class ApiTokenIssuer
 {
@@ -25,6 +28,7 @@ final readonly class ApiTokenIssuer
         private EntityManagerInterface $entityManager,
         private RoleHierarchyInterface $roleHierarchy,
         private UserChecker $userChecker,
+        private MessageBusInterface $messageBus,
         #[Autowire('%roadiz_api.admin.token_default_lifetime%')]
         private int $defaultLifetime,
         #[Autowire('%roadiz_api.admin.token_max_lifetime%')]
@@ -48,8 +52,8 @@ final readonly class ApiTokenIssuer
      *
      * @return array{token: ApiToken, secret: string} the secret is never stored: show it once
      *
-     * @throws AuthenticationException   when the UserChecker refuses the user
-     * @throws \InvalidArgumentException when the user, the name or the lifetime is not allowed
+     * @throws AuthenticationException   when the user is not a back-office user or the UserChecker refuses it
+     * @throws \InvalidArgumentException when the name or the lifetime is not allowed
      */
     public function issue(
         User $user,
@@ -67,7 +71,7 @@ final readonly class ApiTokenIssuer
             throw new \InvalidArgumentException(\sprintf('Token lifetime must be between 1 and %d days.', $this->maxLifetime));
         }
         if (!\in_array('ROLE_BACKEND_USER', $this->roleHierarchy->getReachableRoleNames($user->getRoles()), true)) {
-            throw new \InvalidArgumentException('API tokens are only issued to back-office users.');
+            throw new CustomUserMessageAccountStatusException('API tokens are only issued to back-office users.');
         }
         $this->userChecker->checkPreAuth($user);
         $this->userChecker->checkPostAuth($user);
@@ -83,6 +87,9 @@ final readonly class ApiTokenIssuer
         );
         $this->entityManager->persist($token);
         $this->entityManager->flush();
+        // Asynchronous: a mailer failure never prevents issuing the token. Never carries the secret.
+        // A dispatch failure throws before the secret is returned: an unnotified token is unusable.
+        $this->messageBus->dispatch(new ApiTokenIssuedMessage($token->getId() ?? throw new \LogicException('Token was not persisted.')));
 
         return ['token' => $token, 'secret' => $secret];
     }

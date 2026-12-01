@@ -49,6 +49,11 @@ when@test:
                 type: stream
                 path: "%kernel.logs_dir%/%kernel.environment%.log"
                 level: debug
+            # Keeps every record of the current kernel in memory (monolog.handler.test): lets
+            # tests assert that a secret is never logged.
+            test:
+                type: test
+                level: debug
 
 when@prod:
     monolog:

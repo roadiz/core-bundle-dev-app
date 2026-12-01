@@ -12,6 +12,8 @@ services:
             - '../src/Admin/Resource/'
             - '../src/DependencyInjection/'
             - '../src/Entity/'
+            - '../src/Message/ApiTokenIssuedMessage.php'
+            - '../src/Notifier/'
             - '../src/Token/ApiTokenOrigin.php'
             - '../src/RoadizApiBundle.php'
 

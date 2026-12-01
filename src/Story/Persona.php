@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Story;
 
 /**
- * Back-office test personas loaded by PersonaStory (anonymous and OpenID
- * personas have no local User entity).
+ * Test personas loaded by PersonaStory (anonymous and OpenID personas have no
+ * local User entity). All are back-office users except `public_user`.
  */
 enum Persona: string
 {
@@ -19,6 +19,10 @@ enum Persona: string
     case USER_MANAGER_CHROOTED = 'user_manager_chrooted';
     case ADMIN = 'admin';
     case SUPERADMIN = 'superadmin';
+    /** Front-office account (ROLE_PUBLIC_USER only, as created by /api/users/signup). */
+    case PUBLIC_USER = 'public_user';
+    /** `editor` with TOTP two-factor authentication enabled. */
+    case USER_2FA = 'user_2fa';
 
     public function username(): string
     {

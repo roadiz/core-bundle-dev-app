@@ -14,6 +14,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\User\UserUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Message\PurgeReverseProxyCacheMessage;
+use RZ\Roadiz\TwoFactorBundle\Entity\TwoFactorUser;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 use Zenstruck\Foundry\Test\Factories;
@@ -53,6 +54,8 @@ final class PersonaTest extends ApiTestCase
         yield 'editor_chrooted' => [Persona::EDITOR_CHROOTED, [...self::BACKEND, ...self::EDITOR]];
         yield 'user_manager' => [Persona::USER_MANAGER, [...self::BACKEND, ...self::USER_MANAGER]];
         yield 'user_manager_chrooted' => [Persona::USER_MANAGER_CHROOTED, [...self::BACKEND, ...self::USER_MANAGER, ...self::EDITOR]];
+        yield 'public_user' => [Persona::PUBLIC_USER, ['ROLE_PUBLIC_USER', 'ROLE_USER', 'ROLE_DEFAULT']];
+        yield 'user_2fa' => [Persona::USER_2FA, [...self::BACKEND, ...self::EDITOR]];
     }
 
     /**
@@ -64,6 +67,17 @@ final class PersonaTest extends ApiTestCase
     {
         self::assertEqualsCanonicalizing($expectedRoles, $this->reachableRoles($persona));
         $this->assertChroot($persona);
+    }
+
+    public function testUser2faHasTotpEnabled(): void
+    {
+        $twoFactorUser = self::getContainer()->get(EntityManagerInterface::class)
+            ->getRepository(TwoFactorUser::class)
+            ->findOneBy(['user' => self::persona(Persona::USER_2FA)]);
+
+        self::assertInstanceOf(TwoFactorUser::class, $twoFactorUser);
+        self::assertTrue($twoFactorUser->isTotpAuthenticationEnabled());
+        self::assertSame(PersonaStory::TEST_TOTP_SECRET, $twoFactorUser->getTotpAuthenticationConfiguration()?->getSecret());
     }
 
     public function testAdminHasEveryAccessRoleButNotSuperadmin(): void

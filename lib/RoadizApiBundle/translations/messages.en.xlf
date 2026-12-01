@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+    <file original="" source-language="en" datatype="plaintext" target-language="en">
+        <body>
+            <trans-unit xml:space="preserve" id="api_token.issued.subject" approved="yes">
+                <source>api_token.issued.subject</source>
+                <target state="final">A personal API token was created for your account</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.issued.title" approved="yes">
+                <source>api_token.issued.title</source>
+                <target state="final">New personal API token</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.issued.intro.%name%.%username%.%site%" approved="yes">
+                <source>api_token.issued.intro.%name%.%username%.%site%</source>
+                <target state="final">The personal API token “%name%” was created for the account %username% on %site%.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.created_from" approved="yes">
+                <source>api_token.created_from</source>
+                <target state="final">Created from</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.password" approved="yes">
+                <source>api_token.origin.password</source>
+                <target state="final">Password login (CLI)</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.browser" approved="yes">
+                <source>api_token.origin.browser</source>
+                <target state="final">Browser login (CLI)</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.backoffice" approved="yes">
+                <source>api_token.origin.backoffice</source>
+                <target state="final">Back-office</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.console" approved="yes">
+                <source>api_token.origin.console</source>
+                <target state="final">Console command</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.access" approved="yes">
+                <source>api_token.access</source>
+                <target state="final">Access</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.read_only" approved="yes">
+                <source>api_token.read_only</source>
+                <target state="final">Read-only</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.read_write" approved="yes">
+                <source>api_token.read_write</source>
+                <target state="final">Read and write</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.created_at" approved="yes">
+                <source>api_token.created_at</source>
+                <target state="final">Created on</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.expires_at" approved="yes">
+                <source>api_token.expires_at</source>
+                <target state="final">Expires on</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.issued.warning" approved="yes">
+                <source>api_token.issued.warning</source>
+                <target state="final">If you did not create this token, revoke it and change your password now.</target>
+            </trans-unit>
+        </body>
+    </file>
+</xliff>

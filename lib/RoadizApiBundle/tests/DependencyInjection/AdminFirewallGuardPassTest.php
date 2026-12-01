@@ -7,6 +7,8 @@ namespace RZ\Roadiz\ApiBundle\Tests\DependencyInjection;
 use PHPUnit\Framework\TestCase;
 use RZ\Roadiz\ApiBundle\DependencyInjection\Compiler\AdminFirewallGuardPass;
 use RZ\Roadiz\ApiBundle\Security\ApiTokenHandler;
+use RZ\Roadiz\ApiBundle\Security\CliLoginFailureHandler;
+use RZ\Roadiz\ApiBundle\Security\CliTokenSuccessHandler;
 use RZ\Roadiz\ApiBundle\Tests\LegacySecurityKernel;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Security\UserChecker;
@@ -32,6 +34,25 @@ final class AdminFirewallGuardPassTest extends TestCase
             'provider' => 'roadiz_user_provider',
             'user_checker' => UserChecker::class,
             'access_token' => ['token_handler' => ApiTokenHandler::class],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function apiCliFirewall(): array
+    {
+        return [
+            'pattern' => '^/api/cli/',
+            'stateless' => true,
+            'provider' => 'roadiz_user_provider',
+            'user_checker' => UserChecker::class,
+            'login_throttling' => ['max_attempts' => 3],
+            'json_login' => [
+                'check_path' => '/api/cli/token',
+                'success_handler' => CliTokenSuccessHandler::class,
+                'failure_handler' => CliLoginFailureHandler::class,
+            ],
         ];
     }
 
@@ -77,6 +98,7 @@ final class AdminFirewallGuardPassTest extends TestCase
     {
         $container = self::buildContainer([
             'dev' => ['pattern' => '^/_profiler/', 'security' => false],
+            'api_cli' => self::apiCliFirewall(),
             'api_admin' => self::apiAdminFirewall() + ['login_throttling' => ['max_attempts' => 10]],
             'api' => ['pattern' => '^/api', 'stateless' => true, 'provider' => 'jwt'],
             'main' => ['provider' => 'jwt'],
@@ -114,6 +136,18 @@ final class AdminFirewallGuardPassTest extends TestCase
         yield 'extra authenticator' => [['api_admin' => $admin + ['http_basic' => null]], 'only use the access_token'];
         yield 'switch_user' => [['api_admin' => $admin + ['switch_user' => true]], 'only use the access_token'];
         yield 'other token handler' => [['api_admin' => ['access_token' => ['token_handler' => 'some_handler']] + $admin], 'handler'];
+        $cli = self::apiCliFirewall();
+        $withCli = fn (array $cliFirewall): array => ['api_cli' => $cliFirewall, 'api_admin' => $admin, 'api' => $api];
+        yield 'no api_cli firewall' => [['api_admin' => $admin, 'api' => $api], '"/api/cli/token" is served by the "api" firewall'];
+        yield 'api_cli after api' => [['api_admin' => $admin, 'api' => $api, 'api_cli' => $cli], '"/api/cli/token" is served by the "api" firewall'];
+        yield 'api_cli stateful' => [$withCli(['stateless' => false] + $cli), '"api_cli" firewall is not safe: the firewall must be enabled and stateless'];
+        yield 'api_cli default user checker' => [$withCli(['user_checker' => 'security.user_checker'] + $cli), 'user_checker'];
+        yield 'api_cli all users provider' => [$withCli(['provider' => 'jwt'] + $cli), 'reload'];
+        yield 'api_cli without login_throttling' => [$withCli(array_diff_key($cli, ['login_throttling' => true])), 'with login_throttling'];
+        yield 'api_cli with access_token' => [$withCli($cli + ['access_token' => ['token_handler' => ApiTokenHandler::class]]), 'only use json_login'];
+        yield 'api_cli with switch_user' => [$withCli($cli + ['switch_user' => true]), 'only use json_login'];
+        yield 'api_cli default success handler' => [$withCli(['json_login' => ['check_path' => '/api/cli/token', 'failure_handler' => CliLoginFailureHandler::class]] + $cli), 'success_handler'];
+        yield 'api_cli default failure handler' => [$withCli(['json_login' => ['check_path' => '/api/cli/token', 'success_handler' => CliTokenSuccessHandler::class]] + $cli), 'failure_handler'];
         yield 'query string extractor' => [['api_admin' => ['access_token' => [
             'token_handler' => ApiTokenHandler::class,
             'token_extractors' => ['query_string'],

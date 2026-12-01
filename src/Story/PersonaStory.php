@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Story;
 
 use Doctrine\ORM\EntityManagerInterface;
+use OTPHP\TOTP;
 use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\TwoFactorBundle\Entity\TwoFactorUser;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Zenstruck\Foundry\Story;
 
@@ -22,6 +24,8 @@ use Zenstruck\Foundry\Story;
 final class PersonaStory extends Story
 {
     public const string TEST_PASSWORD = 'persona-test-password';
+    /** TOTP secret (base32) of the `user_2fa` persona, in the test environment only. */
+    public const string TEST_TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
     /** Node name of the "Page level 2" page of PageHierarchyStory. */
     public const string CHROOT_NODE_NAME = 'page-level-2';
 
@@ -59,9 +63,11 @@ final class PersonaStory extends Story
             $user = $this->entityManager->getRepository(User::class)->findOneBy(['username' => $persona->username()])
                 ?? $this->createUser($persona);
 
-            $user->setUserRoles(Persona::SUPERADMIN === $persona
-                ? ['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']
-                : ['ROLE_BACKEND_USER']);
+            $user->setUserRoles(match ($persona) {
+                Persona::SUPERADMIN => ['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN'],
+                Persona::PUBLIC_USER => ['ROLE_PUBLIC_USER'],
+                default => ['ROLE_BACKEND_USER'],
+            });
             foreach ($user->getGroups()->toArray() as $group) {
                 $user->removeGroup($group);
             }
@@ -70,6 +76,9 @@ final class PersonaStory extends Story
             }
             $user->setChroot($persona->isChrooted() ? $chroot : null);
             $user->setEnabled(true);
+            if (Persona::USER_2FA === $persona) {
+                $this->upsertTwoFactor($user);
+            }
 
             $this->addState($persona->value, $user);
         }
@@ -83,8 +92,8 @@ final class PersonaStory extends Story
     private function groupNames(Persona $persona): array
     {
         return match ($persona) {
-            Persona::BACKEND_MINIMAL, Persona::SUPERADMIN => [],
-            Persona::EDITOR, Persona::EDITOR_CHROOTED => ['editor'],
+            Persona::BACKEND_MINIMAL, Persona::SUPERADMIN, Persona::PUBLIC_USER => [],
+            Persona::EDITOR, Persona::EDITOR_CHROOTED, Persona::USER_2FA => ['editor'],
             Persona::PUBLISHER => ['editor', 'publisher'],
             Persona::DELETER => ['editor', 'deleter'],
             Persona::USER_MANAGER => ['user_manager'],
@@ -119,6 +128,26 @@ final class PersonaStory extends Story
         $this->entityManager->persist($group);
 
         return $group;
+    }
+
+    /**
+     * TOTP enabled on every load; the secret is only set on creation (fixed in test, random and
+     * undisclosed elsewhere).
+     */
+    private function upsertTwoFactor(User $user): void
+    {
+        $twoFactorUser = $this->entityManager->getRepository(TwoFactorUser::class)->findOneBy(['user' => $user]);
+        if (null === $twoFactorUser) {
+            if (null === $user->getId()) {
+                // TwoFactorUser is identified by its user: the user needs an id first.
+                $this->entityManager->flush();
+            }
+            $twoFactorUser = new TwoFactorUser();
+            $twoFactorUser->setUser($user);
+            $twoFactorUser->setSecret('test' === $this->environment ? self::TEST_TOTP_SECRET : TOTP::generate()->getSecret());
+            $this->entityManager->persist($twoFactorUser);
+        }
+        $twoFactorUser->setActivatedAt($twoFactorUser->getActivatedAt() ?? new \DateTime());
     }
 
     private function createUser(Persona $persona): User

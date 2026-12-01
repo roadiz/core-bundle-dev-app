@@ -1,2 +1,8 @@
 # Routes of the administration surface, imported by the `roadiz_api` route loader
 # only when `roadiz_api.admin.enabled` is true.
+
+# Check path of the `json_login` authenticator of the `api_cli` firewall (CliTokenSuccessHandler).
+roadiz_api_cli_token:
+    path: /api/cli/token
+    methods: [POST]
+    controller: RZ\Roadiz\ApiBundle\Controller\CliTokenController
