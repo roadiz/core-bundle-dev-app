@@ -1,0 +1,15 @@
+meta {
+  name: Folders
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{baseUrl}}/api/admin/folders
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

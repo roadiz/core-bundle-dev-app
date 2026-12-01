@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Admin\Node;
 
+use RZ\Roadiz\ApiBundle\Admin\Document\AdminDocumentNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNode;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSource;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
@@ -18,6 +21,7 @@ use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderInterface;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderLocator;
 use RZ\Roadiz\CoreBundle\Explorer\RoleAwareExplorerProviderInterface;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormRepository;
+use RZ\Roadiz\CoreBundle\Repository\NodesSourcesDocumentsRepository;
 use RZ\Roadiz\CoreBundle\Repository\NotPublishedNodeRepository;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeFieldVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
@@ -28,12 +32,13 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * back-office forms), filtered by NodeTypeFieldVoter::VIEW and serialized according to their
  * type. Relations are read by the stateless repositories, never by the generated getters (which
  * only keep published nodes), as `{id, label, accessible}`: a node the user cannot read, unless
- * published, is opaque (`label: null, accessible: false`), as in the back-office explorer.
+ * published, is opaque (`label: null, accessible: false`), as in the back-office explorer; so is
+ * a document the user cannot read (AdminDocumentNormalizer).
  */
 final readonly class AdminNodeNormalizer
 {
-    /** Fields without a value of their own (children are listed with `?parent=`) or not exposed yet (documents). */
-    private const array SKIPPED_TYPES = [FieldType::CHILDREN_T, FieldType::DOCUMENTS_T, FieldType::PASSWORD_T, FieldType::USER_T];
+    /** Fields without a value of their own (children are listed with `?parent=`) or never exposed. */
+    private const array SKIPPED_TYPES = [FieldType::CHILDREN_T, FieldType::PASSWORD_T, FieldType::USER_T];
 
     public function __construct(
         private DecoratedNodeTypes $nodeTypes,
@@ -41,6 +46,8 @@ final readonly class AdminNodeNormalizer
         private NotPublishedNodeRepository $notPublishedNodeRepository,
         private CustomFormRepository $customFormRepository,
         private ExplorerProviderLocator $explorerProviderLocator,
+        private NodesSourcesDocumentsRepository $nodesSourcesDocumentsRepository,
+        private AdminDocumentNormalizer $documentNormalizer,
     ) {
     }
 
@@ -138,6 +145,10 @@ final readonly class AdminNodeNormalizer
                     fn (Node $node) => $this->nodeReference($node, $source),
                     $this->notPublishedNodeRepository->findByNodeAndField($source->getNode(), $field),
                 ),
+                FieldType::DOCUMENTS_T => array_map(
+                    fn (NodesSourcesDocuments $usage) => $this->documentReference($usage, $source),
+                    $this->nodesSourcesDocumentsRepository->findByNodesSourcesAndFieldName($source, $field->getName()),
+                ),
                 FieldType::CUSTOM_FORMS_T => array_map(
                     fn (CustomForm $customForm) => ['id' => $customForm->getId(), 'label' => $customForm->getDisplayName(), 'accessible' => true],
                     $this->customFormRepository->findByNodeAndFieldName($source->getNode(), $field->getName()),
@@ -149,6 +160,25 @@ final readonly class AdminNodeNormalizer
         }
 
         return $fields;
+    }
+
+    /**
+     * A document of a node-source field, opaque when not readable, with the hotspot and crop
+     * alignment of the node-source.
+     *
+     * @return array{id: int|null, label: string|null, accessible: bool, hotspot: array<string, mixed>|null, imageCropAlignment: string|null}
+     */
+    private function documentReference(NodesSourcesDocuments $usage, NodesSources $source): array
+    {
+        $document = $usage->getDocument();
+
+        return [
+            ...($document instanceof Document
+                ? $this->documentNormalizer->reference($document, $source->getTranslation()->getLocale())
+                : ['id' => null, 'label' => null, 'accessible' => false]),
+            'hotspot' => $usage->getHotspot(),
+            'imageCropAlignment' => $usage->getImageCropAlignment(),
+        ];
     }
 
     private function scalarValue(NodesSources $source, NodeTypeField $field): mixed

@@ -39,9 +39,13 @@ final class AdminReadAccessTest extends ApiTestCase
         'node_tree' => '/api/admin/nodes/{chrootNodeId}/tree',
         'node_children' => '/api/admin/nodes/{chrootNodeId}/children',
         'tree' => '/api/admin/tree?depth=0',
+        'documents' => '/api/admin/documents',
+        'folders' => '/api/admin/folders',
+        'tags' => '/api/admin/tags',
+        'tag' => '/api/admin/tags/{tagId}',
     ];
 
-    /** Operations needing ROLE_ACCESS_NODES: 403, or 404 when an item is not readable. */
+    /** Operations needing the roles of the editor group (ROLE_ACCESS_NODES, _DOCUMENTS, _TAGS): 403, or 404 when an item is not readable. */
     private const array NODE_EDITOR_OPERATIONS = [
         'node_types' => 403,
         'node_type' => 403,
@@ -52,6 +56,10 @@ final class AdminReadAccessTest extends ApiTestCase
         'node_tree' => 404,
         'node_children' => 403,
         'tree' => 403,
+        'documents' => 403,
+        'folders' => 403,
+        'tags' => 403,
+        'tag' => 404,
     ];
 
     /** Operations at the root of the tree (NodeVoter::READ_AT_ROOT): refused to chrooted users. */
@@ -98,6 +106,7 @@ final class AdminReadAccessTest extends ApiTestCase
         $uri = strtr(self::URIS[$operation], [
             '{defaultTranslationId}' => (string) $connection->fetchOne('SELECT id FROM translations WHERE default_translation = 1'),
             '{chrootNodeId}' => (string) $connection->fetchOne('SELECT id FROM nodes WHERE node_name = ?', [PersonaStory::CHROOT_NODE_NAME]),
+            '{tagId}' => (string) $connection->fetchOne("SELECT id FROM tags WHERE tag_name = 'backend'"),
         ]);
 
         self::createClient()->request('GET', $uri, $options);

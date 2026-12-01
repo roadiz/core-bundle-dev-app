@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\ApiBundle\Admin\State;
+
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+
+/**
+ * Parsing of admin collection filters (`$context['filters']`): an invalid value is a 400.
+ */
+final class AdminQueryFilters
+{
+    /**
+     * @param array<string, mixed> $query
+     */
+    public static function string(array $query, string $name): ?string
+    {
+        $value = $query[$name] ?? null;
+        if (null !== $value && !\is_string($value)) {
+            throw new BadRequestHttpException(\sprintf('"%s" must be a string.', $name));
+        }
+        $value = null !== $value ? trim($value) : null;
+
+        return '' !== $value ? $value : null;
+    }
+
+    /**
+     * A filter given once (`status=draft`) or several times (`status[]=draft&status[]=pending`).
+     *
+     * @param array<string, mixed> $query
+     *
+     * @return non-empty-list<string>|null
+     */
+    public static function strings(array $query, string $name): ?array
+    {
+        $values = $query[$name] ?? null;
+        if (\is_string($values)) {
+            $values = [$values];
+        }
+        if (null !== $values && (!\is_array($values) || !array_is_list($values) || [] !== array_filter($values, fn (mixed $value) => !\is_string($value)))) {
+            throw new BadRequestHttpException(\sprintf('"%s" must be a string or a list of strings.', $name));
+        }
+        $values = array_values(array_filter(array_map(trim(...), $values ?? []), fn (string $value) => '' !== $value));
+
+        return [] !== $values ? $values : null;
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     *
+     * @return array<array-key, mixed>
+     */
+    public static function map(array $query, string $name): array
+    {
+        $value = $query[$name] ?? [];
+        if (!\is_array($value)) {
+            throw new BadRequestHttpException(\sprintf('"%s" must be a map, e.g. %s[key]=value.', $name, $name));
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     */
+    public static function boolean(array $query, string $name): ?bool
+    {
+        return match (self::string($query, $name)) {
+            null => null,
+            'true', '1' => true,
+            'false', '0' => false,
+            default => throw new BadRequestHttpException(\sprintf('"%s" must be a boolean.', $name)),
+        };
+    }
+
+    /**
+     * `order[field]=asc|desc`, fields limited to the given ones.
+     *
+     * @template T of string
+     *
+     * @param array<string, mixed> $query
+     * @param list<T>              $fields
+     *
+     * @return array<T, 'ASC'|'DESC'>
+     */
+    public static function order(array $query, array $fields, string $label): array
+    {
+        $order = [];
+        foreach (self::map($query, 'order') as $field => $direction) {
+            if (!\in_array($field, $fields, true) || !\is_string($direction) || !\in_array(strtoupper($direction), ['ASC', 'DESC'], true)) {
+                throw new BadRequestHttpException(\sprintf('%s can be ordered by %s, "asc" or "desc".', $label, implode(', ', $fields)));
+            }
+            $order[$field] = 'DESC' === strtoupper($direction) ? 'DESC' : 'ASC';
+        }
+
+        return $order;
+    }
+
+    public static function id(string $value): int
+    {
+        if (1 !== preg_match('/^[1-9]\d*$/', $value)) {
+            throw new BadRequestHttpException(\sprintf('"%s" is not an id.', $value));
+        }
+
+        return (int) $value;
+    }
+
+    /**
+     * Item id of a URI variable, null when it is not an id (404).
+     */
+    public static function itemId(mixed $id): ?int
+    {
+        return \is_int($id) || (\is_string($id) && ctype_digit($id)) ? (int) $id : null;
+    }
+}

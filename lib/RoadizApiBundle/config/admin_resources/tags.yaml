@@ -1,0 +1,23 @@
+# Tags: TagVoter::READ. Tagged nodes are listed by /api/admin/nodes?tags[]={id}.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminTag:
+        shortName: AdminTag
+        description: A tag with its translations.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_tags_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/tags
+                description: |
+                    Tags, sorted by id. Filters: `search` (tag names and translated names), `parent`
+                    (id); `order[id|tagName|position|createdAt|updatedAt]=asc|desc`. Translation
+                    documents are only read on the item.
+                security: "is_granted('ROLE_ACCESS_TAGS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\TagProvider
+            admin_tags_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/tags/{id}
+                description: A tag, with the documents of its translations (opaque when not readable).
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\TagProvider

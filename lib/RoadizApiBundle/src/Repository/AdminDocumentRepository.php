@@ -1,0 +1,192 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\ApiBundle\Repository;
+
+use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
+use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
+use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Entity\DocumentTranslation;
+use RZ\Roadiz\CoreBundle\Entity\Folder;
+use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
+use RZ\Roadiz\CoreBundle\Entity\Setting;
+use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
+use RZ\Roadiz\CoreBundle\Enum\FieldType;
+
+/**
+ * Document queries of the administration API: private documents included, raw copies (the
+ * original of a downscaled image) excluded, as in the back-office lists. No query event is
+ * dispatched (the public API filters private documents through them).
+ *
+ * @extends ServiceEntityRepository<Document>
+ */
+final class AdminDocumentRepository extends ServiceEntityRepository
+{
+    /** Sortable document fields. */
+    public const array ORDER_FIELDS = ['id', 'filename', 'filesize', 'createdAt', 'updatedAt'];
+
+    public function __construct(ManagerRegistry $registry)
+    {
+        parent::__construct($registry, Document::class);
+    }
+
+    /**
+     * A document that is not a raw copy.
+     */
+    public function findOneById(int $id): ?Document
+    {
+        return $this->findOneBy(['id' => $id, 'raw' => false]);
+    }
+
+    /**
+     * Sorted document list, with a unique tiebreaker (id) for a stable pagination.
+     *
+     * Mirrors DocumentVoter::READ and READ_PRIVATE of Core, which only need ROLE_ACCESS_DOCUMENTS
+     * (required by the operation), except for attachments of custom form answers, which also need
+     * CustomFormAnswerVoter::READ: they are left out unless `$withAttachments` (see
+     * notAttachmentCondition()).
+     *
+     * @param array{
+     *     search?: string,
+     *     private?: bool,
+     *     mimeType?: string,
+     *     embedPlatform?: string,
+     *     folders?: non-empty-array<int>,
+     *     orphan?: bool,
+     *     duplicate?: bool,
+     * } $filters
+     * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order
+     */
+    public function createAdminListQueryBuilder(bool $withAttachments, array $filters, array $order = []): QueryBuilder
+    {
+        $qb = $this->createQueryBuilder('d')
+            ->andWhere('d.raw = false');
+        if (!$withAttachments) {
+            $qb->andWhere($this->notAttachmentCondition('d', 'a1'));
+        }
+
+        if (isset($filters['search'])) {
+            $translations = $this->getEntityManager()->createQueryBuilder()
+                ->select('IDENTITY(dt.document)')
+                ->from(DocumentTranslation::class, 'dt')
+                ->andWhere('LOWER(dt.name) LIKE :search OR LOWER(dt.description) LIKE :search OR LOWER(dt.copyright) LIKE :search');
+            $qb->andWhere($qb->expr()->orX(
+                'LOWER(d.filename) LIKE :search',
+                'LOWER(d.embedId) LIKE :search',
+                $qb->expr()->in('d.id', $translations->getDQL()),
+            ))->setParameter('search', '%'.addcslashes(mb_strtolower($filters['search']), '%_\\').'%');
+        }
+
+        if (isset($filters['mimeType'])) {
+            // `image` matches every image type, `image/png` only PNG images.
+            $qb->andWhere(str_contains($filters['mimeType'], '/') ? 'd.mimeType = :mimeType' : 'd.mimeType LIKE :mimeType')
+                ->setParameter('mimeType', str_contains($filters['mimeType'], '/') ? $filters['mimeType'] : addcslashes($filters['mimeType'], '%_\\').'/%');
+        }
+
+        if (isset($filters['folders'])) {
+            $inFolders = $this->getEntityManager()->createQueryBuilder()
+                ->select('fd.id')
+                ->from(Folder::class, 'f')
+                ->innerJoin('f.documents', 'fd')
+                ->andWhere('f.id IN (:folders)');
+            $qb->andWhere($qb->expr()->in('d.id', $inFolders->getDQL()))->setParameter('folders', $filters['folders']);
+        }
+
+        if (isset($filters['orphan'])) {
+            $unused = $this->unusedCondition($qb);
+            $qb->andWhere($filters['orphan'] ? $unused : 'NOT ('.$unused.')');
+        }
+
+        if (isset($filters['duplicate'])) {
+            // Another readable document with the same file hash: unreadable twins are not revealed.
+            $twins = $this->getEntityManager()->createQueryBuilder()
+                ->select('d2.id')
+                ->from(Document::class, 'd2')
+                ->andWhere('d2.fileHash = d.fileHash')
+                ->andWhere('d2.fileHashAlgorithm = d.fileHashAlgorithm')
+                ->andWhere('d2.raw = false')
+                ->andWhere('d2.id <> d.id');
+            if (!$withAttachments) {
+                $twins->andWhere($this->notAttachmentCondition('d2', 'a2'));
+            }
+            $duplicate = 'EXISTS ('.$twins->getDQL().')';
+            $qb->andWhere($filters['duplicate'] ? $duplicate : 'NOT '.$duplicate);
+        }
+
+        foreach ([
+            'private' => 'd.private = :private',
+            'embedPlatform' => 'd.embedPlatform = :embedPlatform',
+        ] as $filter => $condition) {
+            if (isset($filters[$filter])) {
+                $qb->andWhere($condition)->setParameter($filter, $filters[$filter]);
+            }
+        }
+
+        foreach ($order as $field => $direction) {
+            $qb->addOrderBy('d.'.$field, $direction);
+        }
+        if (!isset($order['id'])) {
+            $qb->addOrderBy('d.id', 'ASC');
+        }
+
+        return $qb;
+    }
+
+    /**
+     * The document is not a custom form attachment as DocumentVoter sees it
+     * (Document::getCustomFormAttachmentAnswers()): neither a private document linked to an
+     * answer, nor a document derived from one (its `original`). The third case, the raw copy of
+     * an attachment, is never listed (raw copies are excluded).
+     */
+    private function notAttachmentCondition(string $alias, string $prefix): string
+    {
+        return \sprintf(
+            '(%1$s.id NOT IN (%2$s) AND (%1$s.original IS NULL OR IDENTITY(%1$s.original) NOT IN (%3$s)))',
+            $alias,
+            $this->answerDocumentIdsDql($prefix.'s', true),
+            $this->answerDocumentIdsDql($prefix.'o', true),
+        );
+    }
+
+    /**
+     * DQL of the ids of documents linked to a custom form answer.
+     *
+     * @param bool $privateOnly whether only private documents (attachments) are selected
+     */
+    private function answerDocumentIdsDql(string $alias, bool $privateOnly = false): string
+    {
+        $qb = $this->getEntityManager()->createQueryBuilder()
+            ->select($alias.'d.id')
+            ->from(CustomFormFieldAttribute::class, $alias)
+            ->innerJoin($alias.'.documents', $alias.'d');
+        if ($privateOnly) {
+            $qb->andWhere($alias.'d.private = true');
+        }
+
+        return $qb->getDQL();
+    }
+
+    /**
+     * Unused documents, as the back-office "unused documents" list: used by no node-source, tag,
+     * attribute, setting nor custom form answer, and not a thumbnail.
+     */
+    private function unusedCondition(QueryBuilder $qb): string
+    {
+        $em = $this->getEntityManager();
+        $qb->setParameter('documentsType', FieldType::DOCUMENTS_T);
+
+        return (string) $qb->expr()->andX(
+            'd.original IS NULL',
+            $qb->expr()->notIn('d.id', $em->createQueryBuilder()->select('IDENTITY(u1.document)')->from(NodesSourcesDocuments::class, 'u1')->getDQL()),
+            $qb->expr()->notIn('d.id', $em->createQueryBuilder()->select('IDENTITY(u2.document)')->from(TagTranslationDocuments::class, 'u2')->getDQL()),
+            $qb->expr()->notIn('d.id', $em->createQueryBuilder()->select('IDENTITY(u3.document)')->from(AttributeDocuments::class, 'u3')->getDQL()),
+            // Any document linked to an answer is used by it, private or not.
+            $qb->expr()->notIn('d.id', $this->answerDocumentIdsDql('u4')),
+            $qb->expr()->notIn('d.id', $em->createQueryBuilder()->select('u5.value')->from(Setting::class, 'u5')->andWhere('u5.type = :documentsType')->andWhere('u5.value IS NOT NULL')->getDQL()),
+        );
+    }
+}

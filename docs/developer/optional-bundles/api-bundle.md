@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.2.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.3.0`**, which is read-only apart from personal token management.
 :::
 
 ## Features
@@ -19,7 +19,8 @@ This page describes contract version **`0.2.0`**, which is read-only apart from 
   expiring, revocable, and revoked automatically when the user's credentials change
 - **Password login for command-line clients** (`POST /api/cli/token`), with two-factor authentication support
 - **Back-office rights**: roles, voters and node chroot apply as in the back-office
-- **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree and relation field candidates
+- **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, relation field
+  candidates, documents (with their usage), folders and tags
 - **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read rate limit
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
 
@@ -269,9 +270,10 @@ are looked up and checked on every request; the startup guard enforces it.
 
 - **Back-office users only**: every endpoint requires `ROLE_BACKEND_USER`. The `User` entity is reloaded and checked
   by the `UserChecker` on every request, so a disabled, locked or expired account is refused immediately.
-- **Same rights as the back-office**: roles and voters (`NodeVoter`, `NodeTypeFieldVoter`…) decide what each request
-  may read, and the user's node chroot restricts nodes to the chroot and its descendants. Realms do not restrict these
-  endpoints, as in the back-office. A node the user may not read answers `404`, not `403`.
+- **Same rights as the back-office**: roles and voters (`NodeVoter`, `NodeTypeFieldVoter`, `DocumentVoter`,
+  `FolderVoter`, `TagVoter`…) decide what each request may read, and the user's node chroot restricts nodes to the
+  chroot and its descendants. Realms do not restrict these endpoints, as in the back-office. A node or a document the
+  user may not read answers `404`, not `403`, and is left out of collections and their totals.
 - **Stateless**: no session, no cookie. Each request carries its token.
 - **Rate limited**: reads are limited per user (whatever the token or IP) by the `roadiz_api_admin_read` limiter,
   a sliding window of 600 requests per minute. Beyond, a `429` with a `Retry-After` header.
@@ -338,7 +340,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.2.0",
+    "apiVersion": "0.3.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -372,6 +374,11 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/tree`                                        | `NodeVoter::READ_AT_ROOT`          | Root nodes and children down to `?depth=` (default 1); refused to chrooted users                        |
 | GET    | `/api/admin/nodes/{id}/tree`                             | `NodeVoter::READ` (else `404`)     | Node and children down to `?depth=` (default 1, 0 for none)                                            |
 | GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
+| GET    | `/api/admin/documents`                                   | `ROLE_ACCESS_DOCUMENTS`            | Readable documents, private ones included, sorted by id, see [filters](#document-filters)               |
+| GET    | `/api/admin/documents/{id}`                              | `DocumentVoter::READ` (else `404`) | Document, its translated metadata and folders; `READ_PRIVATE` too for a private document                |
+| GET    | `/api/admin/documents/{id}/usage`                        | `DocumentVoter::READ` (else `404`) | Node-sources, tags, attributes and custom form answers holding the document, as far as readable        |
+| GET    | `/api/admin/folders`, `/api/admin/folders/{id}`          | `FolderVoter::READ`                | Document folders, `?search=`, `?parent=`                                                                |
+| GET    | `/api/admin/tags`, `/api/admin/tags/{id}`                | `TagVoter::READ`                   | Tags, `?search=`, `?parent=`; the item holds the documents of its translations                          |
 
 ### Nodes
 
@@ -379,9 +386,12 @@ A node exposes its settings (`nodeName`, `nodeType`, `status`, `visible`, `locke
 `parent`…) and its node-sources (one per translation, default first, with `locale`, `title`, `publishedAt` and
 `fields`). On the item endpoint, `fields` holds the node-type field values; it is `null` in collections.
 
-- Fields the user may not view (`NodeTypeFieldVoter::VIEW`) are omitted; `documents` fields are not exposed yet.
+- Fields the user may not view (`NodeTypeFieldVoter::VIEW`) are omitted.
 - Relations are lists of `{id, label, accessible}` (a single object or `null` for a many-to-one field). A related node
   the user cannot read is `{id, label: null, accessible: false}`.
+- `documents` fields are lists of `{id, label, accessible, hotspot, imageCropAlignment}` in position order, `hotspot`
+  and `imageCropAlignment` being those of the node-source. A document the user cannot read (see
+  [Documents](#documents-folders-and-tags)) has a `null` label and `accessible: false`.
 - `parent` is `null` at root or when the parent is outside the user's chroot.
 
 #### Node filters
@@ -454,6 +464,99 @@ curl 'https://example.com/api/admin/nodes/12/children?page=2&itemsPerPage=2' -H 
 rules: nodes the user may read (or published nodes) of the allowed node-types, entities searched in their searchable
 fields, custom forms, and explorer provider items (a provider may require its own role, else `403`). Other fields and
 fields the user may not view answer `404`.
+
+### Documents, folders and tags
+
+A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageWidth`, `imageHeight`,
+`mediaDuration`, `imageAverageColor`), `private`, its embed (`embedId`, `embedPlatform`), its default `hotspot` and
+`imageCropAlignment`, its copyright dates, `url`, `original` (the document it is a thumbnail of), `folders` (`id` and
+`label`) and its translated metadata (`translations`, default translation first, with `locale`, `name`,
+`description`, `copyright` and `externalUrl`).
+
+- A document is readable with `DocumentVoter::READ`, plus `READ_PRIVATE` when it is private. A private document
+  attached to a custom form answer, and any document derived from one (e.g. its thumbnail), also needs
+  `CustomFormAnswerVoter::READ` on the answers (`ROLE_ACCESS_CUSTOMFORMS`): without it, it is left out of collections
+  and their totals, answers `404`, and is opaque where it is referenced. A public document linked to an answer is an
+  ordinary document.
+- `url` is the public URL of the original file. It is always `null` for a private document (and for an embed without
+  file): the administration API does not serve files.
+- Raw copies (the full-size original of a downscaled image) are never listed and answer `404`.
+
+```json
+{
+    "@id": "/api/admin/documents/12",
+    "@type": "AdminDocument",
+    "id": 12,
+    "filename": "poster.jpg",
+    "mimeType": "image/jpeg",
+    "type": "image",
+    "private": false,
+    "url": "https://example.com/files/a1b2c3d4/poster.jpg",
+    "original": null,
+    "folders": [{ "id": 3, "label": "Season 2026" }],
+    "translations": [
+        { "locale": "en", "name": "Poster", "description": null, "copyright": "© Studio", "externalUrl": null }
+    ],
+    "...": "..."
+}
+```
+
+#### Document filters
+
+| Filter                                              | Description                                                                         |
+|-----------------------------------------------------|-------------------------------------------------------------------------------------|
+| `search`                                            | File names, embed ids, translated names, descriptions and copyrights                |
+| `private`                                           | `true`/`1` or `false`/`0`                                                           |
+| `mimeType`                                          | A family (`image`, `video`…) or an exact type (`image/png`, `application/pdf`)      |
+| `embedPlatform`                                     | Embed platform, e.g. `youtube`                                                      |
+| `folder`                                            | Folder id, its sub-folders included (`404` when unknown)                            |
+| `orphan`                                            | `true`: documents used by no node-source, tag, attribute, setting nor custom form answer, thumbnails excluded; `false`: the others |
+| `duplicate`                                         | `true`: documents sharing their file with another document you may read; `false`: the others |
+| `order[id\|filename\|filesize\|createdAt\|updatedAt]` | `asc` or `desc`                                                                |
+
+```bash
+curl 'https://example.com/api/admin/documents?mimeType=image&orphan=true&order[createdAt]=desc' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
+
+#### Document usage
+
+`/api/admin/documents/{id}/usage` tells where a document is used, as far as the user may read:
+
+```json
+{
+    "@id": "/api/admin/documents/12/usage",
+    "@type": "AdminDocumentUsage",
+    "id": 12,
+    "nodes": [{ "node": 7, "locale": "en", "title": "About", "field": "images" }],
+    "tags": [{ "id": 5, "label": "Backend" }],
+    "attributes": [],
+    "customFormAnswers": []
+}
+```
+
+- `nodes` lists the node-source fields holding the document, on nodes the user may read (node chroot included).
+- `tags` lists the tags whose translations hold it (`TagVoter::READ`), `attributes` the attributes holding it (with
+  `ROLE_ACCESS_ATTRIBUTES`), `customFormAnswers` the custom form answers it is linked to (`CustomFormAnswerVoter::READ`;
+  `id`, `customForm` id and `label`).
+
+#### Folders and tags
+
+A folder exposes `folderName`, `name` (default translation, else the folder name), `color`, `visible`, `locked`,
+`position`, `parent` and its translated names. List the documents of a folder with
+`/api/admin/documents?folder={id}`.
+
+A tag exposes `tagName`, `name`, `color`, `visible`, `locked`, `position`, `parent`, `childrenOrder`,
+`childrenOrderDirection` and its `translations` (`locale`, `name`, `description` and `documents`). Translation
+`documents` are references (`{id, label, accessible}`) read on the item only, `null` in collections. List the nodes
+of a tag with `/api/admin/nodes?tags[]={id}`.
+
+Both collections accept `search` (names and translated names), `parent` (id) and
+`order[id|folderName or tagName|position|createdAt|updatedAt]`, and are sorted by id by default.
+
+```bash
+curl 'https://example.com/api/admin/tags?parent=4&order[position]=asc' -H "Authorization: Bearer $API_TOKEN"
+```
 
 ## Configuration reference
 

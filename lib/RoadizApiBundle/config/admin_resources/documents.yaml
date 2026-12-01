@@ -1,0 +1,41 @@
+# Documents (`rz doc list`, `rz doc view`, `rz doc usage`): private documents included, read with
+# DocumentVoter::READ (and READ_PRIVATE when private); custom form answer attachments also need
+# CustomFormAnswerVoter::READ. Raw copies (originals of downscaled images) are never listed.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocument:
+        shortName: AdminDocument
+        description: A document, private or not, with its translated metadata and folders.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_documents_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/documents
+                description: |
+                    Documents the current user may read, sorted by id. Filters: `search` (file names,
+                    embed ids, translated names, descriptions and copyrights), `private`, `mimeType`
+                    (`image` or `image/png`), `embedPlatform`, `folder` (id, sub-folders included),
+                    `orphan` (unused), `duplicate` (same file as another readable document);
+                    `order[id|filename|filesize|createdAt|updatedAt]=asc|desc`.
+                security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+            admin_documents_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/documents/{id}
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocumentUsage:
+        shortName: AdminDocumentUsage
+        description: Where a document is used, limited to what the current user may read.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_document_usage_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/documents/{id}/usage
+                description: |
+                    Node-source fields of readable nodes (chroot), readable tags, attributes (with
+                    ROLE_ACCESS_ATTRIBUTES) and custom form answers holding the document. 404 unless
+                    the document is readable.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentUsageProvider

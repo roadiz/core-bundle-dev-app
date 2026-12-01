@@ -264,9 +264,9 @@ final class NodesTest extends ApiTestCase
         self::assertSame([['id' => $this->nodeId('Page level 2'), 'label' => 'Page level 2', 'accessible' => true]], $fields['node_references']);
         self::assertSame([], $fields['custom_form']);
         self::assertNull($fields['main_user']);
-        // Children are listed with ?parent=; documents are not read yet.
+        self::assertSame([], $fields['images']);
+        // Children are listed with ?parent=.
         self::assertArrayNotHasKey('children', $fields);
-        self::assertArrayNotHasKey('images', $fields);
     }
 
     /**

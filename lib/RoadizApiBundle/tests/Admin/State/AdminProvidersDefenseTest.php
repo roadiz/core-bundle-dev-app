@@ -11,12 +11,16 @@ use Lexik\Bundle\JWTAuthenticationBundle\Security\Authenticator\Token\JWTPostAut
 use RZ\Roadiz\ApiBundle\Admin\State\ApiTokenCollectionProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\ApiTokenItemProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\CapabilitiesProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\DocumentUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\FieldCandidateProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\FolderProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\MeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeTreeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeTypeProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\TagProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\TranslationProvider;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -38,12 +42,16 @@ final class AdminProvidersDefenseTest extends KernelTestCase
             ApiTokenCollectionProvider::class => true,
             ApiTokenItemProvider::class => false,
             CapabilitiesProvider::class => false,
+            DocumentProvider::class => true,
+            DocumentUsageProvider::class => false,
             FieldCandidateProvider::class => true,
+            FolderProvider::class => true,
             MeProvider::class => false,
             NodeCollectionProvider::class => true,
             NodeItemProvider::class => false,
             NodeTreeProvider::class => true,
             NodeTypeProvider::class => true,
+            TagProvider::class => true,
             TranslationProvider::class => true,
         ] as $class => $collection) {
             yield (new \ReflectionClass($class))->getShortName().($collection ? ' collection' : ' item') => [$class, $collection];
