@@ -171,7 +171,8 @@
         "symfony/maker-bundle": "^1.52",
         "symfony/phpunit-bridge": "^7.0",
         "symfony/web-profiler-bundle": "7.4.*",
-        "symplify/monorepo-builder": "11.2.23"
+        "symplify/monorepo-builder": "11.2.23",
+        "zenstruck/foundry": "^2.9"
     },
     "config": {
         "optimize-autoloader": true,
