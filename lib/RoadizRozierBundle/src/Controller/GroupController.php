@@ -9,6 +9,8 @@ use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Form\RolesType;
 use RZ\Roadiz\CoreBundle\Form\UsersType;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\GroupVoter;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use RZ\Roadiz\RozierBundle\Form\GroupType;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormError;
@@ -85,9 +87,16 @@ final class GroupController extends AbstractAdminController
     }
 
     #[\Override]
+    protected function getRequiredDeletionRole(): string
+    {
+        // Voted with the group as subject.
+        return GroupVoter::DELETE;
+    }
+
+    #[\Override]
     protected function denyAccessUnlessItemGranted(PersistableInterface $item): void
     {
-        $this->denyAccessUnlessGranted($item);
+        $this->denyAccessUnlessGranted(GroupVoter::EDIT, $item);
     }
 
     /**
@@ -106,7 +115,7 @@ final class GroupController extends AbstractAdminController
             throw $this->createNotFoundException();
         }
 
-        $this->denyAccessUnlessItemGranted($item);
+        $this->denyAccessUnlessGranted(GroupVoter::EDIT_ROLES, $item);
 
         $this->assignation['item'] = $item;
         $form = $this->buildEditRolesForm($item);
@@ -153,7 +162,7 @@ final class GroupController extends AbstractAdminController
             throw $this->createNotFoundException();
         }
 
-        $this->denyAccessUnlessItemGranted($item);
+        $this->denyAccessUnlessGranted(GroupVoter::EDIT_ROLES, $item);
 
         $this->assignation['item'] = $item;
         $this->assignation['role'] = $role;
@@ -199,7 +208,7 @@ final class GroupController extends AbstractAdminController
             throw $this->createNotFoundException();
         }
 
-        $this->denyAccessUnlessItemGranted($item);
+        $this->denyAccessUnlessGranted(GroupVoter::EDIT_USERS, $item);
 
         $this->assignation['item'] = $item;
         $form = $this->buildEditUsersForm($item);
@@ -210,6 +219,7 @@ final class GroupController extends AbstractAdminController
             $user = $this->em()->find(User::class, (int) $form->get('userId')->getData());
 
             if (null !== $user) {
+                $this->denyAccessUnlessGranted(UserVoter::EDIT_GROUPS, $user);
                 $user->addGroup($item);
                 $this->em()->flush();
                 $msg = $this->translator->trans('user.%user%.linked.group.%group%', [
@@ -251,7 +261,8 @@ final class GroupController extends AbstractAdminController
             throw $this->createNotFoundException();
         }
 
-        $this->denyAccessUnlessItemGranted($item);
+        $this->denyAccessUnlessGranted(GroupVoter::EDIT_USERS, $item);
+        $this->denyAccessUnlessGranted(UserVoter::EDIT_GROUPS, $user);
 
         $this->assignation['item'] = $item;
         $this->assignation['user'] = $user;

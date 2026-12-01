@@ -10,6 +10,7 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\User\UserJoinedGroupEvent;
 use RZ\Roadiz\CoreBundle\Event\User\UserLeavedGroupEvent;
 use RZ\Roadiz\CoreBundle\Form\GroupsType;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\GroupVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -45,7 +46,7 @@ final class UserGroupController extends AbstractController
         if (null === $user) {
             throw new ResourceNotFoundException();
         }
-        $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
+        $this->denyAccessUnlessGranted(UserVoter::EDIT_GROUPS, $user);
 
         $form = $this->buildEditGroupsForm($user);
         $form->handleRequest($request);
@@ -62,6 +63,7 @@ final class UserGroupController extends AbstractController
                 }
 
                 if (null !== $group) {
+                    $this->denyAccessUnlessGranted(GroupVoter::ASSIGN, $group);
                     $user->addGroup($group);
                     $this->managerRegistry->getManager()->flush();
                     $this->eventDispatcher->dispatch(new UserJoinedGroupEvent($user, $group));
@@ -104,11 +106,9 @@ final class UserGroupController extends AbstractController
         if (null === $group) {
             throw new ResourceNotFoundException();
         }
-        $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
+        $this->denyAccessUnlessGranted(UserVoter::EDIT_GROUPS, $user);
 
-        if (!$this->isGranted($group)) {
-            throw $this->createAccessDeniedException();
-        }
+        $this->denyAccessUnlessGranted(GroupVoter::ASSIGN, $group);
 
         $form = $this->createForm(FormType::class);
         $form->handleRequest($request);

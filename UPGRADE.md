@@ -102,6 +102,14 @@ A batch of quick security fixes landed with sensible built-in defaults — **no 
 - Private PDF and video documents no longer get a thumbnail (private thumbnails were never displayed). Existing private thumbnails are kept.
 - Audio and video custom form attachments get their duration and dimensions extracted again (still without thumbnail).
 - Recommended web server change: serve public SVG, HTML and XML documents from `/files/` with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, as the example `docker/nginx/conf.d/default.dev.conf` and `docker/frankenphp/Caddyfile` now do. Apply it to your own nginx or Caddy configuration.
+- `UserVoter` gains `USER_VIEW`, `USER_EDIT_ROLES`, `USER_EDIT_GROUPS`, `USER_EDIT_CHROOT`, `USER_EDIT_SECURITY` and `USER_DELETE`, and the back-office user pages vote them. Acting on another user still requires holding every role of that user and a node chroot at least as wide as its own. Behaviour changes for non-superadmin users:
+  - nobody changes the security (enabled, locked, expiration dates), roles or groups of their **own** account anymore, including through the bulk enable and disable actions;
+  - editing another user's details (`USER_EDIT_DETAIL`) now also requires holding every role of that user and a chroot at least as wide as its own, like the other user pages;
+  - the user security page shows the chroot field to users granted `USER_EDIT_CHROOT` (superadmins only, as before).
+- `GroupVoter` gains `GROUP_EDIT`, `GROUP_EDIT_ROLES`, `GROUP_EDIT_USERS`, `GROUP_DELETE` (all requiring `ROLE_ACCESS_GROUPS`) and `GROUP_ASSIGN` (give a group to a user from the user pages), voted with the group as subject. Giving a group, changing its roles, members or deleting it requires holding every role the group reaches: being a member is not enough. Changing its roles or deleting it also requires `USER_EDIT_GROUPS` on each of its other members, and adding or removing a member requires `USER_EDIT_GROUPS` on that member. Behaviour changes for non-superadmin group managers:
+  - they cannot change the roles of a group nor delete it when one of its members holds a role they lack, is a superadmin or is outside their chroot;
+  - they cannot add or remove such a user, nor themselves, from a group's members page anymore (adding any user was possible before).
+  Voting with a `Group` object as attribute (`is_granted(group)`) still works as before but is deprecated: vote `GROUP_EDIT` (group pages) or `GROUP_ASSIGN` (group choices) with the group as subject. `GroupVoter` takes the access decision manager as an optional third constructor argument (wired by Roadiz): a subclass or a manual instantiation without it denies `GROUP_EDIT_ROLES` and `GROUP_DELETE`.
 
 ## New custom-form webhook system
 

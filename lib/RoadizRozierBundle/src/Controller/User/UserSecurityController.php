@@ -36,10 +36,10 @@ final class UserSecurityController extends AbstractController
         if (null === $user) {
             throw new ResourceNotFoundException();
         }
-        $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
+        $this->denyAccessUnlessGranted(UserVoter::EDIT_SECURITY, $user);
 
         $form = $this->createForm(UserSecurityType::class, $user, [
-            'canChroot' => $this->isGranted('ROLE_SUPERADMIN'),
+            'canChroot' => $this->isGranted(UserVoter::EDIT_CHROOT, $user),
         ]);
         $form->handleRequest($request);
 

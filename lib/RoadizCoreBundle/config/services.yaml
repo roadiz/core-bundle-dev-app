@@ -415,6 +415,11 @@ services:
         resource: '../src/Security/Authorization/Voter'
         tags: [ 'security.voter' ]
 
+    RZ\Roadiz\CoreBundle\Security\Authorization\Voter\GroupVoter:
+        tags: [ 'security.voter' ]
+        arguments:
+            $accessDecisionManager: '@security.access.decision_manager'
+
     RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface:
         alias: RZ\Roadiz\CoreBundle\Preview\RequestPreviewRevolver
 
