@@ -12,11 +12,10 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
  * Kernel of the security meta-test: the host application kernel with the administration
  * surface enabled and the meta-test fixtures loaded.
  *
- * The dev app leaves `roadiz_api.admin.enabled` false, and its `test` environment stays a
- * 2.7 project (see AdminSurfaceDisabledTest). This subclass enables the surface for the
- * meta-test only: it reuses the whole `test` configuration, with its own container class
- * and cache directory, and no extra environment to maintain. Like every bundle test, it runs
- * inside the monorepo dev app, whose kernel is `App\Kernel`.
+ * It reuses the whole `test` configuration (surface already enabled there, `api_admin`
+ * firewall included), with its own container class and cache directory, and adds the
+ * meta-test fixtures, which must never reach the regular `test` container. Like every bundle
+ * test, it runs inside the monorepo dev app, whose kernel is `App\Kernel`.
  */
 final class AdminSurfaceKernel extends Kernel
 {
@@ -36,12 +35,6 @@ final class AdminSurfaceKernel extends Kernel
     public function getCacheDir(): string
     {
         return parent::getCacheDir().'_admin_surface';
-    }
-
-    #[\Override]
-    public function getBuildDir(): string
-    {
-        return parent::getBuildDir().'_admin_surface';
     }
 
     #[\Override]

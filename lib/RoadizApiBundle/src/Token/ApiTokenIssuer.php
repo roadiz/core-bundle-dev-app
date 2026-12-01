@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\ApiBundle\Token;
+
+use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\ApiBundle\Entity\ApiToken;
+use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Security\UserChecker;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Security\Core\Exception\AuthenticationException;
+use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
+
+/**
+ * Issues personal API tokens. Every issuing path (console, CLI login, browser flow) goes through
+ * this service, which enforces the common condition: a User entity with ROLE_BACKEND_USER that
+ * the UserChecker accepts.
+ */
+final readonly class ApiTokenIssuer
+{
+    public const string SECRET_PREFIX = 'rzp_';
+
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private RoleHierarchyInterface $roleHierarchy,
+        private UserChecker $userChecker,
+        #[Autowire('%roadiz_api.admin.token_default_lifetime%')]
+        private int $defaultLifetime,
+        #[Autowire('%roadiz_api.admin.token_max_lifetime%')]
+        private int $maxLifetime,
+    ) {
+    }
+
+    /**
+     * Plain SHA-256 on purpose: the secret holds 256 bits from random_bytes(32), out of brute-force
+     * reach. Password hashers (bcrypt, argon) only protect low-entropy secrets, are salted (which
+     * would break the indexed lookup by secret_hash) and would cost tens of ms per request.
+     * Changing the algorithm would invalidate every existing token.
+     */
+    public static function hashSecret(#[\SensitiveParameter] string $secret): string
+    {
+        return hash('sha256', $secret);
+    }
+
+    /**
+     * @param int|null $lifetime in days, defaults to `roadiz_api.admin.token_default_lifetime`
+     *
+     * @return array{token: ApiToken, secret: string} the secret is never stored: show it once
+     *
+     * @throws AuthenticationException   when the UserChecker refuses the user
+     * @throws \InvalidArgumentException when the user, the name or the lifetime is not allowed
+     */
+    public function issue(
+        User $user,
+        string $name,
+        ApiTokenOrigin $origin,
+        bool $readOnly = false,
+        ?int $lifetime = null,
+    ): array {
+        $name = trim($name);
+        if ('' === $name || mb_strlen($name) > 255) {
+            throw new \InvalidArgumentException('Token name must be between 1 and 255 characters.');
+        }
+        $lifetime ??= $this->defaultLifetime;
+        if ($lifetime < 1 || $lifetime > $this->maxLifetime) {
+            throw new \InvalidArgumentException(\sprintf('Token lifetime must be between 1 and %d days.', $this->maxLifetime));
+        }
+        if (!\in_array('ROLE_BACKEND_USER', $this->roleHierarchy->getReachableRoleNames($user->getRoles()), true)) {
+            throw new \InvalidArgumentException('API tokens are only issued to back-office users.');
+        }
+        $this->userChecker->checkPreAuth($user);
+        $this->userChecker->checkPostAuth($user);
+
+        $secret = self::SECRET_PREFIX.bin2hex(random_bytes(32));
+        $token = new ApiToken(
+            $user,
+            $name,
+            self::hashSecret($secret),
+            $readOnly,
+            new \DateTimeImmutable(\sprintf('+%d days', $lifetime)),
+            $origin,
+        );
+        $this->entityManager->persist($token);
+        $this->entityManager->flush();
+
+        return ['token' => $token, 'secret' => $secret];
+    }
+}

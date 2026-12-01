@@ -5,19 +5,29 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Tests;
 
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\Routing\RouterInterface;
 
 /**
- * The dev app registers RoadizApiBundle with an unchanged 2.7 security.yaml and the
- * surface left disabled: the kernel boots and exposes no administration surface.
+ * A 2.7 project (LegacySecurityKernel): RoadizApiBundle registered, security.yaml unchanged
+ * (no api_admin firewall), surface left disabled. The kernel boots and exposes no
+ * administration surface.
  */
 final class AdminSurfaceDisabledTest extends KernelTestCase
 {
-    public function testKernelBootsWithoutAdminSurface(): void
+    #[\Override]
+    protected static function createKernel(array $options = []): KernelInterface
     {
+        return new LegacySecurityKernel('test', true);
+    }
+
+    public function testLegacyProjectBootsWithoutAdminSurface(): void
+    {
+        self::bootKernel();
         $container = static::getContainer();
 
         self::assertFalse($container->getParameter('roadiz_api.admin.enabled'));
+        self::assertFalse($container->has('security.firewall.map.config.api_admin'));
 
         $directories = $container->getParameter('api_platform.resource_class_directories');
         self::assertIsArray($directories);

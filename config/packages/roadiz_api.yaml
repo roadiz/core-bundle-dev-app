@@ -1,0 +1,8 @@
+# RoadizApiBundle administration surface (/api/admin/*): enabled in dev and test only. prod keeps
+# the api_admin firewall of security.yaml with the surface disabled.
+when@dev: &roadiz_api_admin_enabled
+    roadiz_api:
+        admin:
+            enabled: true
+
+when@test: *roadiz_api_admin_enabled

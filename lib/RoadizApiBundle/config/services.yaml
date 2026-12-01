@@ -1,6 +1,20 @@
+# Every service is registered whatever roadiz_api.admin.enabled: the project's security.yaml
+# references the token handler, and its routing imports the route loader (which returns an
+# empty collection while the surface is disabled).
 services:
-    # Always registered, whatever roadiz_api.admin.enabled: the project routing
-    # imports this loader, which returns an empty collection when the surface is disabled.
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    RZ\Roadiz\ApiBundle\:
+        resource: '../src/'
+        exclude:
+            - '../src/Admin/Resource/'
+            - '../src/DependencyInjection/'
+            - '../src/Entity/'
+            - '../src/Token/ApiTokenOrigin.php'
+            - '../src/RoadizApiBundle.php'
+
     RZ\Roadiz\ApiBundle\Routing\RoadizApiRouteLoader:
         arguments:
             $adminEnabled: '%roadiz_api.admin.enabled%'

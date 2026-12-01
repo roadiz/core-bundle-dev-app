@@ -1,0 +1,138 @@
+# security.yaml of an unchanged Roadiz 2.7 project (no api_admin firewall), loaded by
+# LegacySecurityKernel in place of config/packages/security.yaml.
+security:
+    # https://symfony.com/doc/current/security.html#registering-the-user-hashing-passwords
+    password_hashers:
+        Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
+    # https://symfony.com/doc/current/security.html#loading-the-user-the-user-provider
+    providers:
+        jwt:
+            lexik_jwt: ~
+        openid_user_provider:
+            id: RZ\Roadiz\OpenId\Authentication\Provider\OpenIdAccountProvider
+        roadiz_user_provider:
+            entity:
+                class: RZ\Roadiz\CoreBundle\Entity\User
+                property: username
+        all_users:
+            chain:
+                providers: [ 'roadiz_user_provider', 'openid_user_provider' ]
+
+    firewalls:
+        dev:
+            pattern: ^/(_(profiler|wdt)|css|images|js)/
+            security: false
+
+        # https://symfony.com/bundles/LexikJWTAuthenticationBundle/current/index.html#configure-application-routing
+        api_login:
+            pattern: ^/api/token
+            stateless: true
+            provider: all_users
+            login_throttling:
+                max_attempts: 3
+            json_login:
+                check_path: /api/token
+                username_path: username
+                password_path: password
+                success_handler: lexik_jwt_authentication.handler.authentication_success
+                failure_handler: lexik_jwt_authentication.handler.authentication_failure
+            user_checker: RZ\Roadiz\CoreBundle\Security\UserChecker
+
+        # https://symfony.com/bundles/LexikJWTAuthenticationBundle/current/8-jwt-user-provider.html#symfony-5-3-and-higher
+        api:
+            pattern: ^/api
+            stateless: true
+            # Do not reload user from database, trust JWT roles in order to restrict PreviewUsers
+            # Only drawback is when you want to disable / block / expire a user, you'll have to
+            # wait for JWT token to expire.
+            provider: jwt
+            # If you really want to reload user from database, uncomment this line, but Preview JWT
+            # will be reloaded as full user and not as PreviewUser.
+            #provider: all_users
+            jwt: ~
+            login_link:
+                check_route: public_login_link_check
+                check_post_only: true
+                success_handler: lexik_jwt_authentication.handler.authentication_success
+                failure_handler: lexik_jwt_authentication.handler.authentication_failure
+                signature_properties: [ 'email', 'password' ]
+                # lifetime in seconds
+                lifetime: 600
+                max_uses: 10
+
+        # disables session creation for assets and healthcheck controllers
+        assets:
+            pattern: ^/assets
+            stateless: true
+            security: false
+        healthCheck:
+            pattern: ^/health-check$
+            stateless: true
+            security: false
+
+        main:
+            lazy: true
+            stateless: false
+            provider: all_users
+            two_factor:
+                auth_form_path: 2fa_login    # The route name you have used in the routes.yaml
+                check_path: 2fa_login_check  # The route name you have used in the routes.yaml
+            user_checker: RZ\Roadiz\CoreBundle\Security\UserChecker
+
+            # activate different ways to authenticate
+            # https://symfony.com/doc/current/security.html#the-firewall
+
+            # https://symfony.com/doc/current/security/impersonating_user.html
+            switch_user: { role: ROLE_ALLOWED_TO_SWITCH, parameter: _su }
+            entry_point: RZ\Roadiz\RozierBundle\Security\RozierAuthenticator
+            remember_me:
+                secret: '%kernel.secret%'
+                lifetime: 604800 # 1 week in seconds
+                path: /
+            login_link:
+                check_route: login_link_check
+                check_post_only: true
+                signature_properties: [ 'id', 'email', 'password' ]
+                # lifetime in seconds
+                lifetime: 300
+                # only allow the link to be used 3 times
+                max_uses: 10
+                success_handler: RZ\Roadiz\CoreBundle\Security\Authentication\BackofficeAuthenticationSuccessHandler
+            login_throttling:
+                max_attempts: 3
+            logout:
+                path: logoutPage
+            custom_authenticator:
+                - RZ\Roadiz\RozierBundle\Security\RozierAuthenticator
+                - roadiz_rozier.open_id.authenticator
+
+    # Easy way to control access for large sections of your site
+    # Note: Only the *first* access control that matches will be used
+    access_control:
+        - { path: ^/rz-admin/login, roles: PUBLIC_ACCESS }
+        - { path: ^/rz-admin/logout, roles: PUBLIC_ACCESS }
+        - { path: ^/rz-admin, roles: ROLE_BACKEND_USER }
+        # This ensures that the form can only be accessed when two-factor authentication is in progress.
+        - { path: ^/2fa, role: IS_AUTHENTICATED_2FA_IN_PROGRESS }
+        - { path: ^/api/token, roles: PUBLIC_ACCESS }
+        - { path: "^/api/custom_forms/(?:[0-9]+)/post", methods: [ POST ], roles: PUBLIC_ACCESS }
+        - { path: "^/api/contact_form/post", methods: [ POST ], roles: PUBLIC_ACCESS }
+        - { path: "^/api/users/signup", methods: [ POST ], roles: PUBLIC_ACCESS }
+        - { path: "^/api/users/password_request", methods: [ POST ], roles: PUBLIC_ACCESS }
+        - { path: "^/api/users/password_reset", methods: [ PUT ], roles: PUBLIC_ACCESS }
+        - { path: "^/api/users", methods: [ GET, PUT, PATCH, POST ], roles: ROLE_USER }
+        - { path: ^/api, roles: ROLE_BACKEND_USER, methods: [ POST, PUT, PATCH, DELETE ] }
+        # - { path: ^/profile, roles: ROLE_USER }
+
+when@test:
+    security:
+        password_hashers:
+            # By default, password hashers are resource intensive and take time. This is
+            # important to generate secure password hashes. In tests however, secure hashes
+            # are not important, waste resources and increase test times. The following
+            # reduces the work factor to the lowest possible values.
+            Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface:
+                algorithm: auto
+                cost: 4 # Lowest possible value for bcrypt
+                time_cost: 3 # Lowest possible value for argon
+                memory_cost: 10 # Lowest possible value for argon

@@ -14,6 +14,10 @@ roadiz_api:
     type: roadiz_api
 ```
 
+Enabling the surface requires the `api_admin` firewall (personal tokens only),
+declared before `api` in `security.yaml`: see the `roadiz/api-bundle` section of
+Roadiz `UPGRADE.md`. The container does not compile otherwise.
+
 Resources
 ---------
 

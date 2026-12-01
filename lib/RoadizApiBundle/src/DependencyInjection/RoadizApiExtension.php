@@ -46,6 +46,8 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
     {
         $config = $this->processConfiguration(new Configuration(), $configs);
         $container->setParameter('roadiz_api.admin.enabled', $config['admin']['enabled']);
+        $container->setParameter('roadiz_api.admin.token_default_lifetime', $config['admin']['token_default_lifetime']);
+        $container->setParameter('roadiz_api.admin.token_max_lifetime', $config['admin']['token_max_lifetime']);
 
         $loader = new YamlFileLoader($container, new FileLocator(\dirname(__DIR__, 2).'/config'));
         $loader->load('services.yaml');
