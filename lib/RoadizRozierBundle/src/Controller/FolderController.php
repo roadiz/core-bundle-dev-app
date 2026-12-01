@@ -14,6 +14,8 @@ use RZ\Roadiz\CoreBundle\Event\Folder\FolderDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Folder\FolderUpdatedEvent;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\Documents\DocumentArchiver;
 use RZ\Roadiz\RozierBundle\Form\FolderTranslationType;
@@ -71,6 +73,7 @@ final class FolderController extends AbstractController
         if (null !== $parentFolderId) {
             $parentFolder = $this->managerRegistry->getRepository(Folder::class)->find($parentFolderId);
             if (null !== $parentFolder) {
+                $this->denyAccessUnlessGranted(FolderVoter::CREATE, $parentFolder);
                 $folder->setParent($parentFolder);
             }
         }
@@ -127,6 +130,7 @@ final class FolderController extends AbstractController
         if (null === $folder || $folder->isLocked()) {
             throw new ResourceNotFoundException('Folder does not exist or is locked');
         }
+        $this->denyAccessUnlessGranted(FolderVoter::DELETE, $folder);
 
         $form = $this->createForm(FormType::class, $folder);
         $form->handleRequest($request);
@@ -176,6 +180,7 @@ final class FolderController extends AbstractController
         if (null === $folder) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(FolderVoter::EDIT, $folder);
 
         /** @var Translation $translation */
         $translation = $this->managerRegistry
@@ -232,6 +237,7 @@ final class FolderController extends AbstractController
         if (null === $folder || null === $translation) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(FolderVoter::EDIT, $folder);
 
         $manager = $this->managerRegistry->getManager();
 
@@ -319,23 +325,22 @@ final class FolderController extends AbstractController
         if (null === $folder) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(FolderVoter::READ, $folder);
 
         $documents = $this->managerRegistry
             ->getRepository(Document::class)
             ->findBy([
                 'folders' => [$folder],
             ]);
-        if (!$this->isGranted('ROLE_ACCESS_CUSTOMFORMS')) {
-            // Custom form answer attachments require the custom forms role.
-            $allowedDocuments = array_filter(
-                $documents,
-                fn (Document $document) => !$document->isCustomFormAttachment()
-            );
-            if ([] === $allowedDocuments && [] !== $documents) {
-                $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
-            }
-            $documents = $allowedDocuments;
+        // Leave out documents the user cannot download (e.g. custom form answer attachments).
+        $allowedDocuments = array_filter(
+            $documents,
+            fn (Document $document) => $this->isGranted(DocumentVoter::DOWNLOAD, $document)
+        );
+        if ([] === $allowedDocuments && [] !== $documents) {
+            throw $this->createAccessDeniedException();
         }
+        $documents = $allowedDocuments;
 
         return $this->documentArchiver->archiveAndServe(
             $documents,

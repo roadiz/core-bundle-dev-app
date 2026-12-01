@@ -11,6 +11,8 @@ use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\ListManager\SessionListFilters;
 use RZ\Roadiz\CoreBundle\Repository\FolderRepository;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\Documents\Events\DocumentInFolderEvent;
 use RZ\Roadiz\Documents\Events\DocumentOutFolderEvent;
@@ -236,11 +238,13 @@ class DocumentPublicListController extends AbstractController
                 $folder = $this->managerRegistry
                     ->getRepository(Folder::class)
                     ->findOrCreateByPath($path);
+                $this->denyAccessUnlessGranted(FolderVoter::ATTACH, $folder);
 
                 /*
                  * Add each selected documents
                  */
                 foreach ($documents as $document) {
+                    $this->denyAccessUnlessGranted(DocumentVoter::EDIT, $document);
                     $folder->addDocument($document);
                 }
             }
@@ -290,10 +294,12 @@ class DocumentPublicListController extends AbstractController
                     ->findByPath($path);
 
                 if (null !== $folder) {
+                    $this->denyAccessUnlessGranted(FolderVoter::ATTACH, $folder);
                     /*
                      * Add each selected documents
                      */
                     foreach ($documents as $document) {
+                        $this->denyAccessUnlessGranted(DocumentVoter::EDIT, $document);
                         $folder->removeDocument($document);
                     }
                 }

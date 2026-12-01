@@ -414,17 +414,27 @@ class Document implements \Stringable, AdvancedDocumentInterface, HasThumbnailIn
     #[SymfonySerializer\Ignore]
     public function isCustomFormAttachment(): bool
     {
+        return [] !== $this->getCustomFormAttachmentAnswers();
+    }
+
+    /**
+     * Custom form answers this document is an attachment of (see isCustomFormAttachment()).
+     *
+     * @return list<CustomFormAnswer>
+     */
+    #[SymfonySerializer\Ignore]
+    public function getCustomFormAttachmentAnswers(): array
+    {
+        $answers = [];
         foreach ([$this, $this->original, $this->isRaw() ? $this->getDownscaledDocument() : null] as $source) {
-            if (
-                $source instanceof self
-                && $source->isPrivate()
-                && !$source->getCustomFormFieldAttributes()->isEmpty()
-            ) {
-                return true;
+            if ($source instanceof self && $source->isPrivate()) {
+                foreach ($source->getCustomFormFieldAttributes() as $attribute) {
+                    $answers[] = $attribute->getCustomFormAnswer();
+                }
             }
         }
 
-        return false;
+        return $answers;
     }
 
     #[\Override]

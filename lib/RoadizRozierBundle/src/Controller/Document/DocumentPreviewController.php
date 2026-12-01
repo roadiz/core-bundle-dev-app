@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Document;
 
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\Documents\DocumentFinderInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -18,13 +19,8 @@ final class DocumentPreviewController extends AbstractController
 
     public function previewAction(Request $request, Document $documentId): Response
     {
-        $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
-
         $document = $documentId;
-        if ($document->isCustomFormAttachment()) {
-            // Custom form answer attachments also require the custom forms role.
-            $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
-        }
+        $this->denyAccessUnlessGranted(DocumentVoter::READ, $document);
         $assignation = [];
         $assignation['document'] = $document;
         $assignation['thumbnailFormat'] = [

@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\DocumentTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Event\Document\DocumentTranslationUpdatedEvent;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Controller\VersionedControllerTrait;
 use RZ\Roadiz\RozierBundle\Form\DocumentTranslationType;
@@ -67,6 +68,7 @@ final class DocumentTranslationController extends AbstractController
         if (null === $document) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(DocumentVoter::EDIT, $document);
 
         if (null === $translationId) {
             $translation = $this->managerRegistry->getRepository(Translation::class)->findDefault();

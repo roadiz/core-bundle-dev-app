@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemException;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\Documents\DocumentArchiver;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -59,10 +60,7 @@ final class DocumentArchiveController extends AbstractController
             throw new ResourceNotFoundException();
         }
         foreach ($documents as $document) {
-            if ($document->isCustomFormAttachment()) {
-                // Custom form answer attachments also require the custom forms role.
-                $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
-            }
+            $this->denyAccessUnlessGranted(DocumentVoter::DOWNLOAD, $document);
         }
 
         $assignation = [];

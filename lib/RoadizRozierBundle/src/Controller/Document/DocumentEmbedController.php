@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
 use RZ\Roadiz\CoreBundle\Document\MediaFinder\SoundcloudEmbedFinder;
 use RZ\Roadiz\CoreBundle\Document\MediaFinder\YoutubeEmbedFinder;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Exceptions\APINeedsAuthentificationException;
@@ -57,6 +58,9 @@ final class DocumentEmbedController extends AbstractController
         $folder = null;
         if (null !== $folderId && $folderId > 0) {
             $folder = $this->managerRegistry->getRepository(Folder::class)->find($folderId);
+        }
+        if (null !== $folder) {
+            $this->denyAccessUnlessGranted(FolderVoter::ATTACH, $folder);
         }
 
         $form = $this->createForm(DocumentEmbedType::class);

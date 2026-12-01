@@ -9,6 +9,7 @@ use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\EntityHandler\FolderHandler;
 use RZ\Roadiz\CoreBundle\Repository\FolderRepository;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
 use RZ\Roadiz\RozierBundle\Model\PositionDto;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -53,6 +54,13 @@ final class AjaxFoldersController extends AbstractAjaxController
 
         if (null === $folder) {
             throw $this->createNotFoundException('Folder '.$positionDto->id.' does not exists');
+        }
+        $this->denyAccessUnlessGranted(FolderVoter::MOVE, $folder);
+        $newParent = null !== $positionDto->newParentId && $positionDto->newParentId > 0
+            ? $this->folderRepository->find($positionDto->newParentId)
+            : null;
+        if (null !== $newParent) {
+            $this->denyAccessUnlessGranted(FolderVoter::CREATE, $newParent);
         }
 
         $this->updatePositionAndParent($positionDto, $folder, $this->folderRepository);

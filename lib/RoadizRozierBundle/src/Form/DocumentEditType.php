@@ -7,6 +7,7 @@ namespace RZ\Roadiz\RozierBundle\Form;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Form\Constraint\UniqueFilename;
 use RZ\Roadiz\CoreBundle\Form\DocumentCollectionType;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\Documents\UrlGenerators\DocumentUrlGeneratorInterface;
 use RZ\Roadiz\Utils\StringHandler;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -162,7 +163,7 @@ final class DocumentEditType extends AbstractType
             'required' => false,
         ]);
 
-        if ($this->security->isGranted('ROLE_ACCESS_DOCUMENTS_CREATION_DATE')) {
+        if ($this->security->isGranted(DocumentVoter::EDIT_CREATION_DATE, $document)) {
             $builder->add('createdAt', DateTimeType::class, [
                 'label' => 'createdAt',
                 'help' => 'document.createdAt.help',
