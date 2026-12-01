@@ -1,0 +1,15 @@
+meta {
+  name: Tag usage
+  type: http
+  seq: 29
+}
+
+get {
+  url: {{baseUrl}}/api/admin/tags/1/usage
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

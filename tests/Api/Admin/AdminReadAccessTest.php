@@ -38,6 +38,7 @@ final class AdminReadAccessTest extends ApiTestCase
         'node_capabilities' => '/api/admin/capabilities?node={chrootNodeId}',
         'node_tree' => '/api/admin/nodes/{chrootNodeId}/tree',
         'node_children' => '/api/admin/nodes/{chrootNodeId}/children',
+        'node_usage' => '/api/admin/nodes/{chrootNodeId}/usage',
         'tree' => '/api/admin/tree?depth=0',
         'documents' => '/api/admin/documents',
         'folders' => '/api/admin/folders',
@@ -46,6 +47,7 @@ final class AdminReadAccessTest extends ApiTestCase
         'folders_tree' => '/api/admin/folders/tree',
         'tags_tree' => '/api/admin/tags/tree',
         'tag_tree' => '/api/admin/tags/{tagId}/tree',
+        'tag_usage' => '/api/admin/tags/{tagId}/usage',
         // Sections the user has no role for are null.
         'stats' => '/api/admin/stats',
         'stats_under' => '/api/admin/stats?under={chrootNodeId}',
@@ -61,6 +63,7 @@ final class AdminReadAccessTest extends ApiTestCase
         'node_capabilities' => 404,
         'node_tree' => 404,
         'node_children' => 403,
+        'node_usage' => 404,
         'tree' => 403,
         'documents' => 403,
         'folders' => 403,
@@ -69,6 +72,7 @@ final class AdminReadAccessTest extends ApiTestCase
         'folders_tree' => 403,
         'tags_tree' => 403,
         'tag_tree' => 404,
+        'tag_usage' => 404,
         'stats_under' => 404,
     ];
 

@@ -45,6 +45,11 @@ resources:
                 uriTemplate: /admin/test_fixtures/valid_stats
                 security: "is_granted('SEARCH')"
                 provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider
+            admin_test_fixture_valid_usage:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/valid/{id}/usage
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider
 
     # Item operations protected by nothing, by a global role (RoleVoter ignores the subject),
     # by a negation or by a disjunction;
@@ -89,6 +94,11 @@ resources:
                 class: ApiPlatform\Metadata\GetCollection
                 uriTemplate: /admin/test_fixtures/insecure
                 security: "is_granted('SEARCH')"
+            # A usage operation served by another provider than the generic one.
+            admin_test_fixture_insecure_usage:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/usage
+                security: "is_granted('READ', object.getEntity())"
 
     # Admin resource served outside /api/admin/.
     RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\OutsideAdminPathResource:

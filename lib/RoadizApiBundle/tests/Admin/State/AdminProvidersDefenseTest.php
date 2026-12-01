@@ -8,11 +8,11 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\State\ProviderInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Security\Authenticator\Token\JWTPostAuthenticationToken;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\ApiTokenCollectionProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\ApiTokenItemProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\CapabilitiesProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider;
-use RZ\Roadiz\ApiBundle\Admin\State\DocumentUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\FieldCandidateProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\FolderProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\LeafTreeProvider;
@@ -41,11 +41,11 @@ final class AdminProvidersDefenseTest extends KernelTestCase
     public static function providerProvider(): iterable
     {
         foreach ([
+            AdminUsageProvider::class => false,
             ApiTokenCollectionProvider::class => true,
             ApiTokenItemProvider::class => false,
             CapabilitiesProvider::class => false,
             DocumentProvider::class => true,
-            DocumentUsageProvider::class => false,
             FieldCandidateProvider::class => true,
             FolderProvider::class => true,
             LeafTreeProvider::class => true,

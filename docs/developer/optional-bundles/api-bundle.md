@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.4.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.5.0`**, which is read-only apart from personal token management.
 :::
 
 ## Features
@@ -20,7 +20,8 @@ This page describes contract version **`0.4.0`**, which is read-only apart from 
 - **Password login for command-line clients** (`POST /api/cli/token`), with two-factor authentication support
 - **Back-office rights**: roles, voters and node chroot apply as in the back-office
 - **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, relation field
-  candidates, documents (with their usage), folders and tags (with their trees), content statistics
+  candidates, documents, folders and tags (with their trees), content statistics
+- **Usage**: where a document, node, tag or custom form is used, extensible to project entities
 - **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read rate limit
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
 
@@ -274,6 +275,11 @@ are looked up and checked on every request; the startup guard enforces it.
   `FolderVoter`, `TagVoter`…) decide what each request may read, and the user's node chroot restricts nodes to the
   chroot and its descendants. Realms do not restrict these endpoints, as in the back-office. A node or a document the
   user may not read answers `404`, not `403`, and is left out of collections and their totals.
+- **Lists are filtered in SQL**: collections, trees, statistics and usage groups apply the default rules of the
+  voters (roles, node chroot, document privacy and form attachments) in the query, without calling the voter for each
+  item. If your project overrides a voter with per-item rules (for example `NodeVoter::canRead()` by node type), those
+  rules apply to item endpoints (`/nodes/{id}`, `/documents/{id}`, `…/usage` subjects) but not to lists: items your
+  voter refuses can still be listed and counted.
 - **Stateless**: no session, no cookie. Each request carries its token.
 - **Rate limited**: reads are limited per user (whatever the token or IP) by the `roadiz_api_admin_read` limiter,
   a sliding window of 600 requests per minute. Beyond, a `429` with a `Retry-After` header.
@@ -340,7 +346,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.4.0",
+    "apiVersion": "0.5.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -376,12 +382,15 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
 | GET    | `/api/admin/documents`                                   | `ROLE_ACCESS_DOCUMENTS`            | Readable documents, private ones included, sorted by id, see [filters](#document-filters)               |
 | GET    | `/api/admin/documents/{id}`                              | `DocumentVoter::READ` (else `404`) | Document, its translated metadata and folders; `READ_PRIVATE` too for a private document                |
-| GET    | `/api/admin/documents/{id}/usage`                        | `DocumentVoter::READ` (else `404`) | Node-sources, tags, attributes and custom form answers holding the document, as far as readable        |
+| GET    | `/api/admin/documents/{id}/usage`                        | `DocumentVoter::READ` (else `404`) | Node-sources, tags, attributes and custom form answers holding the document, see [Usage](#usage)       |
 | GET    | `/api/admin/folders`, `/api/admin/folders/{id}`          | `FolderVoter::READ`                | Document folders, `?search=`, `?parent=`                                                                |
 | GET    | `/api/admin/tags`, `/api/admin/tags/{id}`                | `TagVoter::READ`                   | Tags, `?search=`, `?parent=`; the item holds the documents of its translations                          |
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
+| GET    | `/api/admin/nodes/{id}/usage`                            | `NodeVoter::READ` (else `404`)     | Nodes referencing the node in a `nodes` field, see [Usage](#usage)                                      |
+| GET    | `/api/admin/tags/{id}/usage`                             | `TagVoter::READ` (else `404`)      | Nodes tagged with the tag, see [Usage](#usage)                                                          |
+| GET    | `/api/admin/custom_forms/{id}/usage`                     | `ROLE_ACCESS_CUSTOMFORMS`          | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                            |
 
 ### Nodes
 
@@ -522,27 +531,6 @@ curl 'https://example.com/api/admin/documents?mimeType=image&orphan=true&order[c
     -H "Authorization: Bearer $API_TOKEN"
 ```
 
-#### Document usage
-
-`/api/admin/documents/{id}/usage` tells where a document is used, as far as the user may read:
-
-```json
-{
-    "@id": "/api/admin/documents/12/usage",
-    "@type": "AdminDocumentUsage",
-    "id": 12,
-    "nodes": [{ "node": 7, "locale": "en", "title": "About", "field": "images" }],
-    "tags": [{ "id": 5, "label": "Backend" }],
-    "attributes": [],
-    "customFormAnswers": []
-}
-```
-
-- `nodes` lists the node-source fields holding the document, on nodes the user may read (node chroot included).
-- `tags` lists the tags whose translations hold it (`TagVoter::READ`), `attributes` the attributes holding it (with
-  `ROLE_ACCESS_ATTRIBUTES`), `customFormAnswers` the custom form answers it is linked to (`CustomFormAnswerVoter::READ`;
-  `id`, `customForm` id and `label`).
-
 #### Folders and tags
 
 A folder exposes `folderName`, `name` (default translation, else the folder name), `color`, `visible`, `locked`,
@@ -580,6 +568,140 @@ id), `/api/admin/folders/{id}/tree` and `/api/admin/tags/{id}/tree` one folder o
 ```bash
 curl 'https://example.com/api/admin/tags/4/tree?depth=2' -H "Authorization: Bearer $API_TOKEN"
 ```
+
+### Usage
+
+`/api/admin/{resource}/{id}/usage` tells where an entity is used, one group per kind of usage, as far as the user may
+read. The entity itself must be readable, else `404`.
+
+```json
+{
+    "@id": "/api/admin/documents/34/usage",
+    "@type": "AdminUsage",
+    "id": 34,
+    "groups": [
+        {
+            "key": "nodes",
+            "label": "Node-sources",
+            "total": 212,
+            "items": [{ "node": 7, "locale": "en", "title": "About", "field": "images" }],
+            "next": "/api/admin/documents/34/usage?group=nodes&page=2"
+        },
+        { "key": "tags", "label": "Tags", "total": 1, "items": [{ "id": 5, "label": "Backend" }], "next": null }
+    ]
+}
+```
+
+- Each group holds at most `?itemsPerPage=` items (default 50, max 100); `total` counts every readable item.
+- `next` links the next page of a group: `?group={key}&page=` returns that group alone. An unknown group, a `page`
+  without `group` or an invalid number is a `400`.
+- **Security**: items the user may not read are left out **and not counted**, so a total never reveals them. A group
+  that needs a role the user lacks is empty (`total: 0`); the list of groups only depends on the entity type.
+- Nodes are filtered as `NodeVoter::READ` (`ROLE_ACCESS_NODES`, node chroot), all statuses included, and through the
+  node-type fields the user may view (`NodeTypeFieldVoter::VIEW`).
+
+| Entity        | Group                 | Items                                  | Lists                                                                    |
+|---------------|-----------------------|----------------------------------------|--------------------------------------------------------------------------|
+| document      | `nodes`               | `node`, `locale`, `title`, `field`     | Node-source fields holding the document                                  |
+| document      | `tags`                | `id`, `label`                          | Tags whose translations hold it (`TagVoter::READ`)                       |
+| document      | `attributes`          | `id`, `label` (code)                   | Attributes holding it (`ROLE_ACCESS_ATTRIBUTES`)                         |
+| document      | `custom_form_answers` | `id`, `customForm`, `label`            | Custom form answers it is linked to (`CustomFormAnswerVoter::READ`)      |
+| node          | `nodes`               | `node`, `nodeName`, `title`, `field`   | Nodes referencing it in a `nodes` field                                  |
+| tag           | `nodes`               | `node`, `nodeName`, `title`            | Nodes tagged with it                                                     |
+| custom form   | `nodes`               | `node`, `nodeName`, `title`, `field`   | Nodes holding it in a `custom-forms` field                               |
+| any entity    | `node_relations`      | `node`, `locale`, `title`, `field`     | Node-sources referencing it in a `many-to-many` or `many-to-one` field   |
+
+`title` is the node-source title, or the title in the default translation for node-level relations. The
+`node_relations` group appears for every entity class configured as the `classname` of a `many-to-many` or
+`many-to-one` node-type field (proxied fields included), so your own entities get it without code once they have a
+usage operation.
+
+Internal links written in Markdown fields are not listed: links are free URLs (paths depend on the locale and URL
+aliases), with no stable node reference to search.
+
+```bash
+curl 'https://example.com/api/admin/documents/34/usage?group=nodes&page=2&itemsPerPage=100' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
+
+#### Adding a usage group
+
+A usage group is a service implementing `AdminUsageContributorInterface` (autoconfigured): `supports()` tells which
+entities have the group, `getUsage()` returns one page of items and their total. It must filter **every** item by the
+current user's rights and **never count a hidden item**: filter in the query (count and slice in SQL when the group can
+be large), or with a voter on small groups; check a role required by the whole group there too (empty group without
+it). For instance, documents used by a project `Event` entity:
+
+```php
+namespace App\Api\Usage;
+
+use App\Repository\EventRepository;
+use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributorInterface;
+use RZ\Roadiz\CoreBundle\Entity\Document;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+
+final readonly class DocumentEventsUsageContributor implements AdminUsageContributorInterface
+{
+    public function __construct(
+        private AuthorizationCheckerInterface $authorizationChecker,
+        private EventRepository $eventRepository,
+    ) {
+    }
+
+    public function supports(object $subject): bool
+    {
+        return $subject instanceof Document;
+    }
+
+    public function getKey(): string
+    {
+        return 'events';
+    }
+
+    public function getLabel(): string
+    {
+        return 'Events';
+    }
+
+    public function getUsage(object $subject, int $offset, int $limit): array
+    {
+        // Events are readable with ROLE_ACCESS_EVENTS: an empty group without it.
+        if (!$this->authorizationChecker->isGranted('ROLE_ACCESS_EVENTS')) {
+            return [[], 0];
+        }
+
+        // [list<array{id: int, label: string}>, int]: one page and the total, counted in SQL.
+        return $this->eventRepository->findDocumentUsage($subject, $offset, $limit);
+    }
+}
+```
+
+To give an entity of your own a usage endpoint, declare an operation on `AdminUsage` served by `AdminUsageProvider`,
+with the entity class and, when `READ` on the entity is not the right check, the `security` expression the provider
+evaluates on it (`object`) before anything else (`404` when it is not granted):
+
+```yaml
+# config/api_resources/event_usage.yaml
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage:
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_event_usage_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/events/{id}/usage
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider
+                extraProperties:
+                    roadiz_api.usage:
+                        class: App\Entity\Event
+                        # Default: "is_granted('READ', object)"
+                        security: "is_granted('READ', object)"
+```
+
+The entity then gets the `node_relations` group if node-types reference it, and the groups of your contributors.
+Usage operations must be served by `AdminUsageProvider` (checked by the bundle's security tests) and the entity must
+have an integer id.
 
 ### Statistics
 

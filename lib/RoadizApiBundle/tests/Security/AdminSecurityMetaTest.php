@@ -12,6 +12,7 @@ use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInter
 use ApiPlatform\Metadata\Resource\Factory\ResourceNameCollectionFactoryInterface;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminFilteredCollectionProviderInterface;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
 use RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource as Fixture;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Routing\RouterInterface;
@@ -36,6 +37,8 @@ use Symfony\Component\Routing\RouterInterface;
  * - subject-less resource (read only): `security` is set, see $subjectlessOperations;
  * - an object vote never uses a role (RoleVoter ignores the subject), a negation nor a
  *   disjunction;
+ * - a usage operation (path ending with `/usage`) is served by AdminUsageProvider, which votes
+ *   on the subject and lets contributors filter their items;
  * - an unsafe operation declares `roadiz_api.safe` or `roadiz_api.dry_run`, or is listed in
  *   $readOnlyRefusedOperations;
  * - a route under /api/admin/ or /api/cli/ is an API Platform operation (its
@@ -64,12 +67,14 @@ final class AdminSecurityMetaTest extends KernelTestCase
     ];
 
     /**
-     * Subject-less resources (node-type schema, translations, subject-less capabilities),
-     * protected by a role in `security`: operation name => reason.
+     * Subject-less resources (node-type schema, translations, subject-less capabilities), and
+     * subjects without voter, protected by a role in `security`: operation name => reason.
      *
      * @var array<string, string>
      */
     private static array $subjectlessOperations = [
+        'admin_custom_form_usage_get' => 'custom forms have no voter: ROLE_ACCESS_CUSTOMFORMS, as the back-office usage page; '
+            .'the provider answers 404 for an unknown custom form (tests/Api/Admin/UsageTest.php)',
         'admin_capabilities_get' => 'subject-less node attributes of the current token: ROLE_BACKEND_USER; '
             .'with ?node=, the provider answers 404 unless NodeVoter::READ is granted on the node (tests/Api/Admin/NodesTest.php)',
         'admin_node_types_get_collection' => 'node-type schemas, fields filtered by NodeTypeFieldVoter::VIEW: ROLE_ACCESS_NODES',
@@ -120,6 +125,7 @@ final class AdminSecurityMetaTest extends KernelTestCase
             'security InsecureResource::admin_test_fixture_insecure_put',
             'security InsecureResource::admin_test_fixture_insecure_filtered_get',
             'security InsecureResource::admin_test_fixture_insecure_parent_vote',
+            'usage InsecureResource::admin_test_fixture_insecure_usage',
             'admin_path OutsideAdminPathResource::admin_test_fixture_outside_get',
             'admin_path UnmarkedResource::admin_test_fixture_unmarked_get',
             'read_only WriteWithoutReadOnlyPolicyResource::admin_test_fixture_write_patch',
@@ -263,6 +269,10 @@ final class AdminSecurityMetaTest extends KernelTestCase
             }
         } elseif (!$this->votesOn($security, 'object\.getEntity\(\)\s*\)')) {
             yield ['security', 'an item operation must vote security: "is_granted(\'<ATTR>\', object.getEntity())".'];
+        }
+
+        if (1 === preg_match('#/usage(\{\._format\})?$#', $operation->getUriTemplate() ?? '') && AdminUsageProvider::class !== $provider) {
+            yield ['usage', 'a usage operation is served by AdminUsageProvider.'];
         }
 
         $extraProperties = $operation->getExtraProperties();

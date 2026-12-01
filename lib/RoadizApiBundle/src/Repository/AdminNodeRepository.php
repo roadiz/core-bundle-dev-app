@@ -10,9 +10,13 @@ use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodesCustomForms;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\NodesTags;
+use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
 use RZ\Roadiz\CoreBundle\Entity\StackType;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 
 /**
@@ -279,6 +283,177 @@ final class AdminNodeRepository extends ServiceEntityRepository
         }
 
         return $names;
+    }
+
+    /**
+     * Node-sources holding the document in a field, as `{node, locale, title, field}`, sorted by
+     * node-source then field.
+     *
+     * @param list<int>|null              $scope  ids of the readable nodes, null for every node
+     * @param array<string, list<string>> $fields viewable document field names by node-type name
+     *
+     * @return array{list<array<string, mixed>>, int} a page and the total
+     */
+    public function findDocumentUsage(int $documentId, ?array $scope, array $fields, int $offset, int $limit): array
+    {
+        $qb = $this->getEntityManager()->createQueryBuilder()
+            ->select('n.id AS node', 't.locale AS locale', 'ns.title AS title', 'u.fieldName AS field')
+            ->from(NodesSourcesDocuments::class, 'u')
+            ->innerJoin('u.nodeSource', 'ns')
+            ->innerJoin('ns.node', 'n')
+            ->innerJoin('ns.translation', 't')
+            ->andWhere('IDENTITY(u.document) = :subject')
+            ->setParameter('subject', $documentId)
+            ->addOrderBy('ns.id')
+            ->addOrderBy('u.fieldName')
+            ->addOrderBy('u.position')
+            ->addOrderBy('u.id');
+
+        return $this->usagePage($qb, 'u.id', $scope, $fields, $offset, $limit);
+    }
+
+    /**
+     * Nodes referencing the node in a `nodes` field, as `{node, nodeName, title, field}` (title
+     * of the default translation), sorted by node then field.
+     *
+     * @param list<int>|null              $scope  ids of the readable nodes, null for every node
+     * @param array<string, list<string>> $fields viewable `nodes` field names by node-type name
+     *
+     * @return array{list<array<string, mixed>>, int} a page and the total
+     */
+    public function findNodeReferences(int $nodeId, ?array $scope, array $fields, int $offset, int $limit): array
+    {
+        $qb = $this->createNodeUsageQueryBuilder(NodesToNodes::class, 'nodeA', 'nodeB', $nodeId)
+            ->addSelect('u.fieldName AS field')
+            ->addOrderBy('n.id')
+            ->addOrderBy('u.fieldName')
+            ->addOrderBy('u.id');
+
+        return $this->usagePage($qb, 'u.id', $scope, $fields, $offset, $limit);
+    }
+
+    /**
+     * Nodes holding the custom form in a `custom-forms` field, as `{node, nodeName, title, field}`
+     * (title of the default translation), sorted by node then field.
+     *
+     * @param list<int>|null              $scope  ids of the readable nodes, null for every node
+     * @param array<string, list<string>> $fields viewable `custom-forms` field names by node-type name
+     *
+     * @return array{list<array<string, mixed>>, int} a page and the total
+     */
+    public function findCustomFormUsage(int $customFormId, ?array $scope, array $fields, int $offset, int $limit): array
+    {
+        $qb = $this->createNodeUsageQueryBuilder(NodesCustomForms::class, 'node', 'customForm', $customFormId)
+            ->addSelect('u.fieldName AS field')
+            ->addOrderBy('n.id')
+            ->addOrderBy('u.fieldName')
+            ->addOrderBy('u.id');
+
+        return $this->usagePage($qb, 'u.id', $scope, $fields, $offset, $limit);
+    }
+
+    /**
+     * Nodes tagged with the tag, as `{node, nodeName, title}` (title of the default translation),
+     * sorted by node.
+     *
+     * @param list<int>|null $scope ids of the readable nodes, null for every node
+     *
+     * @return array{list<array<string, mixed>>, int} a page and the total
+     */
+    public function findTagUsage(int $tagId, ?array $scope, int $offset, int $limit): array
+    {
+        $qb = $this->createNodeUsageQueryBuilder(NodesTags::class, 'node', 'tag', $tagId)
+            ->addOrderBy('n.id')
+            ->addOrderBy('u.id');
+
+        return $this->usagePage($qb, 'u.id', $scope, null, $offset, $limit);
+    }
+
+    /**
+     * Node-sources of a generated node-source class referencing the entity through an association
+     * path, as `{node, locale, title}`, sorted by node-source.
+     *
+     * @param class-string<NodesSources> $sourceClass
+     * @param non-empty-list<string>     $path        associations from the node-source to the entity,
+     *                                                e.g. `['folderReferences']`, or `['usersProxy', 'user']` through a proxy entity
+     * @param list<int>|null             $scope       ids of the readable nodes, null for every node
+     *
+     * @return array{list<array<string, mixed>>, int} a page and the total
+     */
+    public function findEntityFieldUsage(string $sourceClass, array $path, object $entity, ?array $scope, int $offset, int $limit): array
+    {
+        $qb = $this->getEntityManager()->createQueryBuilder()
+            ->select('n.id AS node', 't.locale AS locale', 'ns.title AS title')
+            ->from($sourceClass, 'ns')
+            ->innerJoin('ns.node', 'n')
+            ->innerJoin('ns.translation', 't')
+            ->addOrderBy('ns.id');
+        $alias = 'ns';
+        foreach ($path as $index => $association) {
+            $qb->innerJoin($alias.'.'.$association, 'r'.$index);
+            $alias = 'r'.$index;
+        }
+        $qb->andWhere($alias.' = :subject')->setParameter('subject', $entity);
+
+        return $this->usagePage($qb, 'ns.id', $scope, null, $offset, $limit);
+    }
+
+    /**
+     * Rows `u` of a node relation entity whose `$subjectAssociation` is the subject, with their
+     * node `n` (`$nodeAssociation`): `{node, nodeName, title}`, title of the default translation.
+     *
+     * @param class-string $relationClass
+     */
+    private function createNodeUsageQueryBuilder(string $relationClass, string $nodeAssociation, string $subjectAssociation, int $subjectId): QueryBuilder
+    {
+        $defaultTranslation = $this->getEntityManager()->createQueryBuilder()
+            ->select('dt.id')
+            ->from(Translation::class, 'dt')
+            ->andWhere('dt.defaultTranslation = true');
+
+        return $this->getEntityManager()->createQueryBuilder()
+            ->select('n.id AS node', 'n.nodeName AS nodeName', 'dns.title AS title')
+            ->from($relationClass, 'u')
+            ->innerJoin('u.'.$nodeAssociation, 'n')
+            ->leftJoin('n.nodeSources', 'dns', 'WITH', 'IDENTITY(dns.translation) IN ('.$defaultTranslation->getDQL().')')
+            ->andWhere(\sprintf('IDENTITY(u.%s) = :subject', $subjectAssociation))
+            ->setParameter('subject', $subjectId);
+    }
+
+    /**
+     * Counts the rows of a usage query restricted to the readable nodes `n` (and to the viewable
+     * fields of the relation `u`), then fetches one page of them.
+     *
+     * @param list<int>|null                   $scope  ids of the readable nodes, null for every node
+     * @param array<string, list<string>>|null $fields viewable field names by node-type name, null for no field restriction
+     *
+     * @return array{list<array<string, mixed>>, int}
+     */
+    private function usagePage(QueryBuilder $qb, string $counted, ?array $scope, ?array $fields, int $offset, int $limit): array
+    {
+        if ([] === $scope || [] === $fields) {
+            return [[], 0];
+        }
+        if (null !== $scope) {
+            $qb->andWhere('n.id IN (:scope)')->setParameter('scope', $scope);
+        }
+        if (null !== $fields) {
+            $conditions = [];
+            foreach (array_keys($fields) as $index => $nodeType) {
+                $conditions[] = \sprintf('(n.nodeTypeName = :usageNodeType%1$d AND u.fieldName IN (:usageFields%1$d))', $index);
+                $qb->setParameter('usageNodeType'.$index, $nodeType)->setParameter('usageFields'.$index, $fields[$nodeType]);
+            }
+            $qb->andWhere($qb->expr()->orX(...$conditions));
+        }
+
+        $total = (int) (clone $qb)->select('COUNT('.$counted.')')->resetDQLPart('orderBy')->getQuery()->getSingleScalarResult();
+        if ($limit < 1 || $offset >= $total) {
+            return [[], $total];
+        }
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $qb->setFirstResult($offset)->setMaxResults($limit)->getQuery()->getArrayResult();
+
+        return [array_map(fn (array $row) => ['node' => (int) $row['node'], ...array_diff_key($row, ['node' => true])], $rows), $total];
     }
 
     /**

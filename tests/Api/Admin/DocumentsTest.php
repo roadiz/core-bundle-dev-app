@@ -252,8 +252,8 @@ final class DocumentsTest extends ApiTestCase
         self::assertSame($thumbnail->getId(), $this->get('/api/admin/documents/'.$thumbnail->getId(), Persona::EDITOR)['id']);
 
         // The answer is listed in the usage with CustomFormAnswerVoter::READ only.
-        self::assertSame([], $this->get('/api/admin/documents/'.$linked->getId().'/usage', Persona::EDITOR)['customFormAnswers']);
-        self::assertCount(1, $this->get('/api/admin/documents/'.$linked->getId().'/usage', Persona::ADMIN)['customFormAnswers']);
+        self::assertSame(0, $this->usageGroup($linked, 'custom_form_answers', Persona::EDITOR)['total']);
+        self::assertCount(1, $this->usageGroup($linked, 'custom_form_answers', Persona::ADMIN)['items']);
     }
 
     /**
@@ -304,8 +304,8 @@ final class DocumentsTest extends ApiTestCase
     }
 
     /**
-     * Where a document is used (`rz doc usage`): node-sources the user can read (chroot), tags it
-     * can read, custom form answers.
+     * Where a document is used: node-sources the user can read (chroot), tags it can read, custom
+     * form answers; hidden usages are not counted.
      */
     public function testUsageOnlyListsReadableUsages(): void
     {
@@ -314,23 +314,25 @@ final class DocumentsTest extends ApiTestCase
         $this->useInNode($document, 'Page level 1');
         $tagId = $this->useInTag($document, 'backend');
 
-        $usage = $this->get('/api/admin/documents/'.$document->getId().'/usage', Persona::EDITOR_CHROOTED);
-        self::assertSame($document->getId(), $usage['id']);
-        self::assertSame([['node' => $this->nodeId('Page level 3'), 'locale' => 'en', 'title' => 'Page level 3', 'field' => 'images']], $usage['nodes']);
-        self::assertSame([['id' => $tagId, 'label' => $this->tagLabel($tagId)]], $usage['tags']);
-        self::assertSame([], $usage['customFormAnswers']);
+        self::assertSame(
+            ['total' => 1, 'items' => [['node' => $this->nodeId('Page level 3'), 'locale' => 'en', 'title' => 'Page level 3', 'field' => 'images']]],
+            array_intersect_key($this->usageGroup($document, 'nodes', Persona::EDITOR_CHROOTED), ['total' => 0, 'items' => 0]),
+        );
+        self::assertSame([['id' => $tagId, 'label' => $this->tagLabel($tagId)]], $this->usageGroup($document, 'tags', Persona::EDITOR_CHROOTED)['items']);
+        self::assertSame(0, $this->usageGroup($document, 'custom_form_answers', Persona::EDITOR_CHROOTED)['total']);
         // Attributes need ROLE_ACCESS_ATTRIBUTES, whatever they hold.
-        self::assertSame([], $usage['attributes']);
+        self::assertSame(0, $this->usageGroup($document, 'attributes', Persona::EDITOR_CHROOTED)['total']);
 
-        $usage = $this->get('/api/admin/documents/'.$document->getId().'/usage', Persona::EDITOR);
-        self::assertEqualsCanonicalizing(['Page level 1', 'Page level 3'], array_column($usage['nodes'], 'title'));
+        $nodes = $this->usageGroup($document, 'nodes', Persona::EDITOR);
+        self::assertSame(2, $nodes['total']);
+        self::assertEqualsCanonicalizing(['Page level 1', 'Page level 3'], array_column($nodes['items'], 'title'));
     }
 
     public function testUsageListsCustomFormAnswers(): void
     {
         $attachment = $this->attachToAnswer($this->createDocument('answer.pdf', private: true));
 
-        $answers = $this->get('/api/admin/documents/'.$attachment->getId().'/usage', Persona::ADMIN)['customFormAnswers'];
+        $answers = $this->usageGroup($attachment, 'custom_form_answers', Persona::ADMIN)['items'];
 
         self::assertCount(1, $answers);
         self::assertSame(['id', 'customForm', 'label'], array_keys($answers[0]));
@@ -375,6 +377,18 @@ final class DocumentsTest extends ApiTestCase
             ['id' => $public->getId(), 'label' => $this->token.'_public.pdf', 'accessible' => true],
             ['id' => $attachment->getId(), 'label' => null, 'accessible' => false],
         ], $tag['translations'][0]['documents']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function usageGroup(Document $document, string $key, Persona $persona): array
+    {
+        $groups = $this->get('/api/admin/documents/'.$document->getId().'/usage', $persona)['groups'];
+        $group = array_values(array_filter($groups, fn (array $group) => $key === $group['key']))[0] ?? null;
+        self::assertIsArray($group, 'No '.$key.' usage group.');
+
+        return $group;
     }
 
     /**
