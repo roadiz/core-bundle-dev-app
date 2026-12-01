@@ -137,6 +137,32 @@ final class AdminDocumentRepository extends ServiceEntityRepository
     }
 
     /**
+     * Number of documents of each mime type, filtered as createAdminListQueryBuilder() (raw
+     * copies excluded, attachments unless `$withAttachments`). A document without mime type
+     * counts as `application/octet-stream`, as Document::getMimeType().
+     *
+     * @return array<string, int> count by mime type, sorted by mime type
+     */
+    public function countByMimeType(bool $withAttachments): array
+    {
+        $rows = $this->createAdminListQueryBuilder($withAttachments, [])
+            ->resetDQLPart('orderBy')
+            ->select('d.mimeType AS mimeType', 'COUNT(d.id) AS total')
+            ->groupBy('d.mimeType')
+            ->getQuery()
+            ->getScalarResult();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $mimeType = \is_string($row['mimeType']) ? $row['mimeType'] : 'application/octet-stream';
+            $counts[$mimeType] = ($counts[$mimeType] ?? 0) + (int) $row['total'];
+        }
+        ksort($counts, \SORT_STRING);
+
+        return $counts;
+    }
+
+    /**
      * The document is not a custom form attachment as DocumentVoter sees it
      * (Document::getCustomFormAttachmentAnswers()): neither a private document linked to an
      * answer, nor a document derived from one (its `original`). The third case, the raw copy of

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Repository;
 
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
@@ -29,7 +31,7 @@ final class AdminTagRepository extends ServiceEntityRepository
      * Sorted tag list, with a unique tiebreaker (id) for a stable pagination. TagVoter::READ of
      * Core only needs ROLE_ACCESS_TAGS (required by the operation): no restriction here.
      *
-     * @param array{search?: string, parent?: int}              $filters
+     * @param array{search?: string, parent?: int, root?: true} $filters
      * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order
      */
     public function createAdminListQueryBuilder(array $filters, array $order = []): QueryBuilder
@@ -47,6 +49,9 @@ final class AdminTagRepository extends ServiceEntityRepository
         if (isset($filters['parent'])) {
             $qb->andWhere('IDENTITY(t.parent) = :parent')->setParameter('parent', $filters['parent']);
         }
+        if (isset($filters['root'])) {
+            $qb->andWhere('t.parent IS NULL');
+        }
 
         foreach ($order as $field => $direction) {
             $qb->addOrderBy('t.'.$field, $direction);
@@ -56,5 +61,77 @@ final class AdminTagRepository extends ServiceEntityRepository
         }
 
         return $qb;
+    }
+
+    /**
+     * Number of children of each parent.
+     *
+     * @param list<int> $parentIds
+     *
+     * @return array<int, int> count by parent id, parents without children omitted
+     */
+    public function countChildren(array $parentIds): array
+    {
+        if ([] === $parentIds) {
+            return [];
+        }
+        $rows = $this->createQueryBuilder('t')
+            ->select('IDENTITY(t.parent) AS parent', 'COUNT(t.id) AS children')
+            ->andWhere('IDENTITY(t.parent) IN (:parents)')
+            ->setParameter('parents', $parentIds)
+            ->groupBy('t.parent')
+            ->getQuery()
+            ->getScalarResult();
+
+        return array_combine(
+            array_map(fn (array $row) => (int) $row['parent'], $rows),
+            array_map(fn (array $row) => (int) $row['children'], $rows),
+        );
+    }
+
+    /**
+     * First children of each given parent, at most `$perParent` per parent, with their
+     * translations, sorted by position then id. One ranking query (window function) and one
+     * entity query, whatever the number of parents.
+     *
+     * @param list<int> $parentIds
+     *
+     * @return list<Tag>
+     */
+    public function findChildren(array $parentIds, int $perParent): array
+    {
+        if ([] === $parentIds) {
+            return [];
+        }
+
+        // ponytail: siblings sorted by position, the parent tag `childrenOrder` is not applied
+        // (back-office ordering); rank per parent order if clients need it.
+        // DQL has no window function: rank the children in SQL, then load the first ones.
+        $ids = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT id FROM (
+                SELECT t.id, ROW_NUMBER() OVER (PARTITION BY t.parent_tag_id ORDER BY t.position, t.id) AS child_rank
+                FROM tags t
+                WHERE t.parent_tag_id IN (:parents)
+            ) ranked WHERE child_rank <= :perParent',
+            ['parents' => $parentIds, 'perParent' => $perParent],
+            ['parents' => ArrayParameterType::INTEGER, 'perParent' => ParameterType::INTEGER],
+        );
+        if ([] === $ids) {
+            return [];
+        }
+
+        /** @var list<Tag> $children */
+        $children = $this->createQueryBuilder('t')
+            ->addSelect('tt', 'ttt')
+            ->leftJoin('t.translatedTags', 'tt')
+            ->leftJoin('tt.translation', 'ttt')
+            ->andWhere('t.id IN (:ids)')
+            ->setParameter('ids', array_map(intval(...), $ids))
+            ->addOrderBy('t.position', 'ASC')
+            ->addOrderBy('t.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $children;
     }
 }

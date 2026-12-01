@@ -18,5 +18,7 @@ resources:
             admin_folders_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/folders/{id}
+                # Digits only: `/admin/folders/tree` is the folder tree.
+                requirements: { id: '\d+' }
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\FolderProvider

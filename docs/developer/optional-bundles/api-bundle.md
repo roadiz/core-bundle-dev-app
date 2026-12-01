@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.3.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.4.0`**, which is read-only apart from personal token management.
 :::
 
 ## Features
@@ -20,7 +20,7 @@ This page describes contract version **`0.3.0`**, which is read-only apart from 
 - **Password login for command-line clients** (`POST /api/cli/token`), with two-factor authentication support
 - **Back-office rights**: roles, voters and node chroot apply as in the back-office
 - **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, relation field
-  candidates, documents (with their usage), folders and tags
+  candidates, documents (with their usage), folders and tags (with their trees), content statistics
 - **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read rate limit
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
 
@@ -340,7 +340,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.3.0",
+    "apiVersion": "0.4.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -379,6 +379,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/documents/{id}/usage`                        | `DocumentVoter::READ` (else `404`) | Node-sources, tags, attributes and custom form answers holding the document, as far as readable        |
 | GET    | `/api/admin/folders`, `/api/admin/folders/{id}`          | `FolderVoter::READ`                | Document folders, `?search=`, `?parent=`                                                                |
 | GET    | `/api/admin/tags`, `/api/admin/tags/{id}`                | `TagVoter::READ`                   | Tags, `?search=`, `?parent=`; the item holds the documents of its translations                          |
+| GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
+| GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
+| GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
 
 ### Nodes
 
@@ -558,6 +561,62 @@ Both collections accept `search` (names and translated names), `parent` (id) and
 curl 'https://example.com/api/admin/tags?parent=4&order[position]=asc' -H "Authorization: Bearer $API_TOKEN"
 ```
 
+#### Folder and tag trees
+
+`/api/admin/folders/tree` and `/api/admin/tags/tree` list the root folders or tags (paginated, sorted by position then
+id), `/api/admin/folders/{id}/tree` and `/api/admin/tags/{id}/tree` one folder or tag, with their children down to
+`?depth=`, as the [node tree](#node-tree). Each item exposes `id`, `folderName` or `tagName`, `name`, `color`,
+`visible`, `locked`, `position`, `childrenCount`, `children` and `childrenNext`.
+
+- Each level holds at most `?childrenPerPage=` children (default 50, max 100), sorted by position then id;
+  `childrenCount` is always the total, and `children` is `null` when the requested depth is reached.
+- `childrenNext` completes a partial level on the collection, sorted as the tree:
+  `/api/admin/folders?parent={id}&order[position]=asc&page=2&itemsPerPage=…` (or `/api/admin/tags?…`), `page=1` when
+  `children` is `null`. It is `null` when `children` holds every child.
+- Folders and tags are not chrooted: the whole tree is readable with `ROLE_ACCESS_DOCUMENTS` (folders) or
+  `ROLE_ACCESS_TAGS` (tags). Tag children follow their position, not the parent tag `childrenOrder`.
+- A tree of more than `roadiz_api.admin.tree_max_nodes` loaded items is refused with a `422`.
+
+```bash
+curl 'https://example.com/api/admin/tags/4/tree?depth=2' -H "Authorization: Bearer $API_TOKEN"
+```
+
+### Statistics
+
+`/api/admin/stats` counts the content the user may list, with the same rules as the collections:
+
+- `nodes` (`null` without `ROLE_ACCESS_NODES`): nodes the user may read (inside its chroot), deleted nodes excluded,
+  as a `total`, by node-type (`byNodeType`) and by status (`byStatus`), and their node-sources by locale
+  (`sourcesByLocale`). `?under={id}` restricts them to the subtree of a node (the node included); a node the user
+  cannot read answers `404`, an invalid id `400`.
+- `documents` (`null` without `ROLE_ACCESS_DOCUMENTS`): documents listed by `/api/admin/documents` (raw copies
+  excluded, custom form attachments only with `ROLE_ACCESS_CUSTOMFORMS`), as a `total` and by mime type
+  (`byMimeType`). `under` does not apply to documents.
+
+Counts are lists sorted by name (`byStatus` in status order); values without content are omitted.
+
+```bash
+curl 'https://example.com/api/admin/stats?under=12' -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+    "@id": "/api/admin/stats",
+    "@type": "AdminStats",
+    "under": 12,
+    "nodes": {
+        "total": 42,
+        "byNodeType": [{ "nodeType": "Article", "count": 30 }, { "nodeType": "Page", "count": 12 }],
+        "byStatus": [{ "status": "draft", "count": 5 }, { "status": "published", "count": 37 }],
+        "sourcesByLocale": [{ "locale": "en", "count": 42 }, { "locale": "fr", "count": 20 }]
+    },
+    "documents": {
+        "total": 120,
+        "byMimeType": [{ "mimeType": "application/pdf", "count": 8 }, { "mimeType": "image/jpeg", "count": 112 }]
+    }
+}
+```
+
 ## Configuration reference
 
 ```yaml
@@ -575,4 +634,4 @@ roadiz_api:
 | `roadiz_api.admin.enabled`                 | `false` | Enables the administration surface (`/api/admin/*`, `/api/cli/*`). Static value, read when the container is built: environment variables are not supported |
 | `roadiz_api.admin.token_default_lifetime`  | `30`    | Lifetime of a personal token, in days, when none is requested. Cannot exceed `token_max_lifetime`                                     |
 | `roadiz_api.admin.token_max_lifetime`      | `90`    | Maximum lifetime of a personal token, in days                                                                                        |
-| `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded nodes of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`): beyond, `422`                           |
+| `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded items of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`, folder and tag trees): beyond, `422`     |

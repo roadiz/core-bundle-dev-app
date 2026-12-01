@@ -39,3 +39,55 @@ resources:
                 uriVariables: [id]
                 security: "is_granted('SEARCH')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTreeProvider
+    # Folder and tag trees: FolderVoter::READ and TagVoter::READ only need the role of the
+    # collection, so children are not filtered.
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminFolderTreeNode:
+        shortName: AdminFolderTreeNode
+        description: A document folder of the tree with its children count, first children and next children page.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_folders_tree_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/folders/tree
+                description: |
+                    Root folders, sorted by position, with their children down to `depth` (default 1,
+                    0 for none), at most `childrenPerPage` (default 50, 1 to 100) per folder:
+                    `childrenNext` links the rest (`/api/admin/folders?parent=`). A tree of more than
+                    `roadiz_api.admin.tree_max_nodes` folders is a 422.
+                security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\LeafTreeProvider
+            admin_folder_tree_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/folders/{id}/tree
+                description: |
+                    A folder with its children down to `depth` (default 1, 0 for none), at most
+                    `childrenPerPage` (default 50, 1 to 100) per folder: `childrenNext` links the rest.
+                    A tree of more than `roadiz_api.admin.tree_max_nodes` folders is a 422.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\LeafTreeProvider
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminTagTreeNode:
+        shortName: AdminTagTreeNode
+        description: A tag of the tree with its children count, first children and next children page.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_tags_tree_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/tags/tree
+                description: |
+                    Root tags, sorted by position, with their children down to `depth` (default 1, 0
+                    for none), at most `childrenPerPage` (default 50, 1 to 100) per tag: `childrenNext`
+                    links the rest (`/api/admin/tags?parent=`). A tree of more than
+                    `roadiz_api.admin.tree_max_nodes` tags is a 422.
+                security: "is_granted('ROLE_ACCESS_TAGS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\LeafTreeProvider
+            admin_tag_tree_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/tags/{id}/tree
+                description: |
+                    A tag with its children down to `depth` (default 1, 0 for none), at most
+                    `childrenPerPage` (default 50, 1 to 100) per tag: `childrenNext` links the rest. A
+                    tree of more than `roadiz_api.admin.tree_max_nodes` tags is a 422.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\LeafTreeProvider

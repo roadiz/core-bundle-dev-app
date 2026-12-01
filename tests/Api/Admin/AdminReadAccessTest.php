@@ -43,6 +43,12 @@ final class AdminReadAccessTest extends ApiTestCase
         'folders' => '/api/admin/folders',
         'tags' => '/api/admin/tags',
         'tag' => '/api/admin/tags/{tagId}',
+        'folders_tree' => '/api/admin/folders/tree',
+        'tags_tree' => '/api/admin/tags/tree',
+        'tag_tree' => '/api/admin/tags/{tagId}/tree',
+        // Sections the user has no role for are null.
+        'stats' => '/api/admin/stats',
+        'stats_under' => '/api/admin/stats?under={chrootNodeId}',
     ];
 
     /** Operations needing the roles of the editor group (ROLE_ACCESS_NODES, _DOCUMENTS, _TAGS): 403, or 404 when an item is not readable. */
@@ -60,6 +66,10 @@ final class AdminReadAccessTest extends ApiTestCase
         'folders' => 403,
         'tags' => 403,
         'tag' => 404,
+        'folders_tree' => 403,
+        'tags_tree' => 403,
+        'tag_tree' => 404,
+        'stats_under' => 404,
     ];
 
     /** Operations at the root of the tree (NodeVoter::READ_AT_ROOT): refused to chrooted users. */

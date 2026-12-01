@@ -97,6 +97,24 @@ final class AdminQueryFilters
         return $order;
     }
 
+    /**
+     * An integer between `$min` and `$max` (at most 6 digits, no leading zero), `$default` when absent.
+     *
+     * @param array<mixed> $query
+     */
+    public static function integer(array $query, string $name, int $default, int $min, int $max): int
+    {
+        $value = $query[$name] ?? null;
+        if (null === $value) {
+            return $default;
+        }
+        if (!\is_string($value) || 1 !== preg_match('/^(0|[1-9]\d{0,5})$/', $value) || (int) $value < $min || (int) $value > $max) {
+            throw new BadRequestHttpException(\sprintf('"%s" must be an integer between %d and %d.', $name, $min, $max));
+        }
+
+        return (int) $value;
+    }
+
     public static function id(string $value): int
     {
         if (1 !== preg_match('/^[1-9]\d*$/', $value)) {

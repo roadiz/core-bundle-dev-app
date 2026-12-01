@@ -15,11 +15,13 @@ use RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\DocumentUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\FieldCandidateProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\FolderProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\LeafTreeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\MeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeTreeProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\NodeTypeProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\StatsProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\TagProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\TranslationProvider;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
@@ -46,11 +48,13 @@ final class AdminProvidersDefenseTest extends KernelTestCase
             DocumentUsageProvider::class => false,
             FieldCandidateProvider::class => true,
             FolderProvider::class => true,
+            LeafTreeProvider::class => true,
             MeProvider::class => false,
             NodeCollectionProvider::class => true,
             NodeItemProvider::class => false,
             NodeTreeProvider::class => true,
             NodeTypeProvider::class => true,
+            StatsProvider::class => false,
             TagProvider::class => true,
             TranslationProvider::class => true,
         ] as $class => $collection) {

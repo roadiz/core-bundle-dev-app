@@ -207,6 +207,52 @@ final class AdminNodeRepository extends ServiceEntityRepository
     }
 
     /**
+     * Number of nodes (all statuses but deleted) of each node-type inside the scope, as listed by
+     * createAdminListQueryBuilder().
+     *
+     * @param array<int>|null $scope ids the count is restricted to (chroot or subtree), null for every node
+     *
+     * @return array<string, int> count by node-type name, sorted by name
+     */
+    public function countByNodeType(?array $scope): array
+    {
+        return $this->countGroupedBy($this->createAdminListQueryBuilder($scope, false, []), 'n.nodeTypeName');
+    }
+
+    /**
+     * Number of nodes of each status (deleted excluded) inside the scope.
+     *
+     * @param array<int>|null $scope ids the count is restricted to (chroot or subtree), null for every node
+     *
+     * @return array<string, int> count by status label, in status order
+     */
+    public function countByStatus(?array $scope): array
+    {
+        $counts = [];
+        foreach ($this->countGroupedBy($this->createAdminListQueryBuilder($scope, false, []), 'n.status') as $status => $count) {
+            $counts[NodeStatus::from((int) $status)->getLabel()] = $count;
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Number of node-sources of each locale, of the nodes (all statuses but deleted) inside the scope.
+     *
+     * @param array<int>|null $scope ids the count is restricted to (chroot or subtree), null for every node
+     *
+     * @return array<string, int> count by locale, sorted by locale
+     */
+    public function countSourcesByLocale(?array $scope): array
+    {
+        $qb = $this->createAdminListQueryBuilder($scope, false, [])
+            ->innerJoin('n.nodeSources', 'ns')
+            ->innerJoin('ns.translation', 't');
+
+        return $this->countGroupedBy($qb, 't.locale', 'ns.id');
+    }
+
+    /**
      * Stack types (node-types proposed as blocks) of the given nodes.
      *
      * @param list<int> $nodeIds
@@ -233,6 +279,27 @@ final class AdminNodeRepository extends ServiceEntityRepository
         }
 
         return $names;
+    }
+
+    /**
+     * @return array<string, int> count by value of `$group`, sorted by value
+     */
+    private function countGroupedBy(QueryBuilder $qb, string $group, string $counted = 'n.id'): array
+    {
+        $rows = $qb->resetDQLPart('orderBy')
+            ->select($group.' AS grouped', 'COUNT('.$counted.') AS total')
+            ->groupBy($group)
+            ->orderBy($group, 'ASC')
+            ->getQuery()
+            ->getScalarResult();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $value = $row['grouped'] instanceof \BackedEnum ? $row['grouped']->value : $row['grouped'];
+            $counts[(string) $value] = (int) $row['total'];
+        }
+
+        return $counts;
     }
 
     /**

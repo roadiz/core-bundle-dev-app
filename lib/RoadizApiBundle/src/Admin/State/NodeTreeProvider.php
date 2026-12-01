@@ -22,7 +22,6 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeFieldVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -74,8 +73,8 @@ final readonly class NodeTreeProvider implements AdminFilteredCollectionProvider
         $collection = $operation instanceof CollectionOperationInterface;
         $filters = $context['filters'] ?? [];
         // Children pages default to the children themselves: their own children are linked by `childrenNext`.
-        $depth = self::integer($filters, 'depth', $collection && isset($uriVariables['id']) ? 0 : 1, 0, 999999);
-        $perPage = self::integer($filters, 'childrenPerPage', self::CHILDREN_PER_PAGE, 1, self::MAX_CHILDREN_PER_PAGE);
+        $depth = AdminQueryFilters::integer($filters, 'depth', $collection && isset($uriVariables['id']) ? 0 : 1, 0, 999999);
+        $perPage = AdminQueryFilters::integer($filters, 'childrenPerPage', self::CHILDREN_PER_PAGE, 1, self::MAX_CHILDREN_PER_PAGE);
         $chroot = $this->chrootResolver->getChroot($user);
         $scope = null !== $chroot ? $this->offspringResolver->getAllOffspringIds($chroot) : null;
 
@@ -228,22 +227,6 @@ final readonly class NodeTreeProvider implements AdminFilteredCollectionProvider
         }
 
         return $types;
-    }
-
-    /**
-     * @param array<mixed> $filters
-     */
-    private static function integer(array $filters, string $name, int $default, int $min, int $max): int
-    {
-        $value = $filters[$name] ?? null;
-        if (null === $value) {
-            return $default;
-        }
-        if (!\is_string($value) || 1 !== preg_match('/^(0|[1-9]\d{0,5})$/', $value) || (int) $value < $min || (int) $value > $max) {
-            throw new BadRequestHttpException(\sprintf('"%s" must be an integer between %d and %d.', $name, $min, $max));
-        }
-
-        return (int) $value;
     }
 
     /**
