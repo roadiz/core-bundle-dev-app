@@ -51,6 +51,7 @@ final class AdminReadAccessTest extends ApiTestCase
         'tags_tree' => '/api/admin/tags/tree',
         'tag_tree' => '/api/admin/tags/{tagId}/tree',
         'tag_usage' => '/api/admin/tags/{tagId}/usage',
+        'tag_export' => '/api/admin/tags/{tagId}/export?depth=2&locale[]=en',
         // Sections the user has no role for are null.
         'stats' => '/api/admin/stats',
         'stats_under' => '/api/admin/stats?under={chrootNodeId}',
@@ -88,6 +89,7 @@ final class AdminReadAccessTest extends ApiTestCase
         'tags_tree' => 403,
         'tag_tree' => 404,
         'tag_usage' => 404,
+        'tag_export' => 404,
         'stats_under' => 404,
         'search_under' => 404,
         'report_missing_translations' => 403,

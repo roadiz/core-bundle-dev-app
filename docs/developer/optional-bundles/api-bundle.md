@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.11.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.12.0`**, which is read-only apart from personal token management.
 :::
 
 ## Features
@@ -20,7 +20,7 @@ This page describes contract version **`0.11.0`**, which is read-only apart from
 - **Password login for command-line clients** (`POST /api/cli/token`), with two-factor authentication support
 - **Back-office rights**: roles, voters and node chroot apply as in the back-office
 - **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, subtree
-  export, relation field candidates, documents, folders and tags (with their trees), content statistics
+  export, relation field candidates, documents, folders and tags (with their trees and exports), content statistics
 - **Usage**: where a document, node, tag or custom form is used, extensible to project entities
 - **Search**: text search across node-sources (every text field), documents and tags, extensible to project entities
 - **Reports**: editorial worklists (missing translations, published nodes under an unpublished parent, missing
@@ -351,7 +351,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.11.0",
+    "apiVersion": "0.12.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -393,6 +393,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/tags`, `/api/admin/tags/{id}`                | `TagVoter::READ`                   | Tags, `?search=`, `?parent=`; the item holds the documents of its translations                          |
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
+| GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
 | GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents and tags containing a text, as far as readable, see [Search](#search)          |
 | GET    | `/api/admin/reports`                                     | `ROLE_BACKEND_USER`                | Reports the user may run, with their parameters, see [Reports](#reports)                                |
@@ -614,6 +615,42 @@ id), `/api/admin/folders/{id}/tree` and `/api/admin/tags/{id}/tree` one folder o
 
 ```bash
 curl 'https://example.com/api/admin/tags/4/tree?depth=2' -H "Authorization: Bearer $API_TOKEN"
+```
+
+#### Folder and tag export
+
+`/api/admin/tags/{id}/export` and `/api/admin/folders/{id}/export` export a subtree in one call, as the
+[node export](#node-export): the tag or folder and its descendants down to `?depth=` (default 1, 0 for the item
+only), each with the content of `/api/admin/tags/{id}` or `/api/admin/folders/{id}`, plus `children`.
+
+- `children` is sorted by position then id. It is `null` when the requested depth is reached, `[]` for an item without
+  children. Folders and tags are not chrooted: descendants are not filtered.
+- A tag keeps the documents of its translations as `{id, label, accessible}`, opaque when not readable, as on the
+  tag item.
+- A folder adds `documents`: the documents filed in it, sorted by id, each with the content of
+  `/api/admin/documents/{id}` (metadata, folders and public `url`; never the file itself). Only readable documents are
+  listed, with the rules of `/api/admin/documents`: private documents have no `url`, custom form answer attachments
+  need `ROLE_ACCESS_CUSTOMFORMS`, raw copies are never listed. A document filed in several exported folders is listed
+  in each of them.
+- `?locale[]=fr&locale[]=en` (or `?locale=fr`) keeps the translations of these locales only (tags, folders and
+  documents), default: all; an unknown locale answers `400`.
+- An export of more than `roadiz_api.admin.tree_max_nodes` items (tags, or folders and their readable documents) is
+  refused with a `422`, before its documents are loaded: lower `depth`, or export the children one by one.
+
+```bash
+curl 'https://example.com/api/admin/folders/7/export?depth=2&locale[]=fr' -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+    "@id": "/api/admin/folders/7/export",
+    "@type": "AdminFolderExport",
+    "id": 7,
+    "folderName": "photos",
+    "translations": [{ "locale": "fr", "name": "Photos" }],
+    "documents": [{ "@id": "/api/admin/documents/34", "@type": "AdminDocument", "id": 34, "url": "https://example.com/files/abc/photo.jpg", "...": "..." }],
+    "children": [{ "@id": "/api/admin/folders/8/export", "id": 8, "...": "...", "documents": [], "children": [] }]
+}
 ```
 
 ### Usage
@@ -1250,4 +1287,4 @@ roadiz_api:
 | `roadiz_api.admin.enabled`                 | `false` | Enables the administration surface (`/api/admin/*`, `/api/cli/*`). Static value, read when the container is built: environment variables are not supported |
 | `roadiz_api.admin.token_default_lifetime`  | `30`    | Lifetime of a personal token, in days, when none is requested. Cannot exceed `token_max_lifetime`                                     |
 | `roadiz_api.admin.token_max_lifetime`      | `90`    | Maximum lifetime of a personal token, in days                                                                                        |
-| `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded items of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`, `/nodes/{id}/export`, folder and tag trees): beyond, `422` |
+| `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded items of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`, `/nodes/{id}/export`, folder and tag trees, `/tags/{id}/export`, `/folders/{id}/export` with its documents): beyond, `422` |

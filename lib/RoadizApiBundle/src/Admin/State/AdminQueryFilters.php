@@ -48,6 +48,25 @@ final class AdminQueryFilters
     }
 
     /**
+     * Locales (`locale[]=fr&locale[]=en` or `locale=fr`), each one of `$known`.
+     *
+     * @param array<string, mixed> $query
+     * @param array<string>        $known
+     *
+     * @return non-empty-list<string>|null
+     */
+    public static function locales(array $query, array $known): ?array
+    {
+        $locales = self::strings($query, 'locale');
+        $unknown = array_diff($locales ?? [], $known);
+        if ([] !== $unknown) {
+            throw new BadRequestHttpException(\sprintf('Unknown locale "%s", see /api/admin/translations.', implode('", "', $unknown)));
+        }
+
+        return $locales;
+    }
+
+    /**
      * Node statuses by label (`status[]=draft&status[]=published`).
      *
      * @param array<string, mixed> $query

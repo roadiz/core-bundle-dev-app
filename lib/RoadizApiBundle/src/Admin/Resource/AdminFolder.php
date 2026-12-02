@@ -10,8 +10,9 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * A document folder (`/api/admin/folders`).
+ * Not final: AdminFolderExport adds its documents and children.
  */
-final readonly class AdminFolder implements AdminResourceInterface
+readonly class AdminFolder implements AdminResourceInterface
 {
     /**
      * @param list<array{locale: string, name: string}> $translations
@@ -37,9 +38,15 @@ final readonly class AdminFolder implements AdminResourceInterface
     ) {
     }
 
-    public static function fromEntity(Folder $folder): self
+    /**
+     * @param list<string>|null $locales locales of the translations to keep, null for all of them
+     */
+    public static function fromEntity(Folder $folder, ?array $locales = null): self
     {
-        $translations = $folder->getTranslatedFolders()->toArray();
+        $translations = array_filter(
+            $folder->getTranslatedFolders()->toArray(),
+            fn (FolderTranslation $translation) => null === $locales || \in_array($translation->getTranslation()->getLocale(), $locales, true),
+        );
         usort($translations, fn (FolderTranslation $a, FolderTranslation $b) => [!$a->getTranslation()->isDefaultTranslation(), $a->getTranslation()->getId()]
             <=> [!$b->getTranslation()->isDefaultTranslation(), $b->getTranslation()->getId()]);
 

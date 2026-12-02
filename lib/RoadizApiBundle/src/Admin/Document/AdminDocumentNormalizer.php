@@ -70,10 +70,15 @@ final readonly class AdminDocumentNormalizer
 
     /**
      * The document must be readable (see canRead()).
+     *
+     * @param list<string>|null $locales locales of the translations to keep, null for all of them
      */
-    public function toResource(Document $document): AdminDocument
+    public function toResource(Document $document, ?array $locales = null): AdminDocument
     {
-        $translations = $document->getDocumentTranslations()->toArray();
+        $translations = array_filter(
+            $document->getDocumentTranslations()->toArray(),
+            fn (DocumentTranslation $translation) => null === $locales || \in_array($translation->getTranslation()->getLocale(), $locales, true),
+        );
         usort($translations, fn (DocumentTranslation $a, DocumentTranslation $b) => [!$a->getTranslation()->isDefaultTranslation(), $a->getTranslation()->getId()]
             <=> [!$b->getTranslation()->isDefaultTranslation(), $b->getTranslation()->getId()]);
         $original = $document->getOriginal();

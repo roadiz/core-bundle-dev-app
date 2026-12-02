@@ -18,8 +18,6 @@ use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
@@ -44,8 +42,7 @@ final readonly class LeafTreeProvider implements AdminFilteredCollectionProvider
         private AdminTagRepository $tagRepository,
         private AdminPagination $pagination,
         private UrlGeneratorInterface $urlGenerator,
-        #[Autowire(param: 'roadiz_api.admin.tree_max_nodes')]
-        private int $maxNodes,
+        private AdminLeafTreeLoader $treeLoader,
     ) {
     }
 
@@ -90,9 +87,6 @@ final readonly class LeafTreeProvider implements AdminFilteredCollectionProvider
     }
 
     /**
-     * Loads the trees level by level: one count and one children query per level, at most
-     * `$perPage` children per item.
-     *
      * @param non-empty-list<Folder>|non-empty-list<Tag>|list<never> $roots
      *
      * @return list<AdminFolderTreeNode|AdminTagTreeNode>
@@ -102,29 +96,12 @@ final readonly class LeafTreeProvider implements AdminFilteredCollectionProvider
         if ([] === $roots) {
             return [];
         }
-        $repository = $roots[0] instanceof Tag ? $this->tagRepository : $this->folderRepository;
-        $total = \count($roots);
-        $counts = [];
-        /** @var array<int, list<Folder|Tag>> $children children by parent id, for the items whose children are loaded */
-        $children = [];
-        $level = $roots;
-        for ($levelDepth = 0; [] !== $level; ++$levelDepth) {
-            $levelCounts = $repository->countChildren(self::ids($level));
-            $counts += $levelCounts;
-            if ($levelDepth === $depth) {
-                break;
-            }
-
-            $total += array_sum(array_map(fn (int $count) => min($count, $perPage), $levelCounts));
-            if ($total > $this->maxNodes) {
-                throw new UnprocessableEntityHttpException(\sprintf('The tree has more than %d items: lower "depth" or "childrenPerPage", or list children with the "parent" filter.', $this->maxNodes));
-            }
-            $children += array_fill_keys(self::ids($level), []);
-            $level = $repository->findChildren(array_keys($levelCounts), $perPage);
-            foreach ($level as $child) {
-                $children[(int) $child->getParent()?->getId()][] = $child;
-            }
-        }
+        [$children, $counts] = $this->treeLoader->load(
+            $roots,
+            $depth,
+            $perPage,
+            'lower "depth" or "childrenPerPage", or list children with the "parent" filter.',
+        );
 
         return array_map(fn (Folder|Tag $root) => $this->toResource($root, $children, $counts, $perPage), $roots);
     }
@@ -171,15 +148,5 @@ final readonly class LeafTreeProvider implements AdminFilteredCollectionProvider
             $item, $id, $item->getFolderName(), AdminFolder::nameOf($item), $item->getColor(), $item->isVisible(),
             $item->isLocked(), $item->getPosition(), $count, $folderChildren, $next,
         );
-    }
-
-    /**
-     * @param array<Folder|Tag> $items
-     *
-     * @return list<int>
-     */
-    private static function ids(array $items): array
-    {
-        return array_values(array_map(fn (Folder|Tag $item) => (int) $item->getId(), $items));
     }
 }

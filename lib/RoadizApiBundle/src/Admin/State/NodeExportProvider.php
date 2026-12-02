@@ -16,7 +16,6 @@ use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
@@ -52,11 +51,7 @@ final readonly class NodeExportProvider implements ProviderInterface
         $user = $this->adminAuthentication->getUser();
         $filters = $context['filters'] ?? [];
         $depth = AdminQueryFilters::integer($filters, 'depth', 1, 0, 999999);
-        $locales = AdminQueryFilters::strings($filters, 'locale');
-        $unknown = array_diff($locales ?? [], $this->translationRepository->getAllLocales());
-        if ([] !== $unknown) {
-            throw new BadRequestHttpException(\sprintf('Unknown locale "%s", see /api/admin/translations.', implode('", "', $unknown)));
-        }
+        $locales = AdminQueryFilters::locales($filters, $this->translationRepository->getAllLocales());
 
         $id = AdminQueryFilters::itemId($uriVariables['id'] ?? null);
         $node = null !== $id ? $this->nodeRepository->find($id) : null;

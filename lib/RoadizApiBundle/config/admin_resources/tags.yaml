@@ -23,3 +23,21 @@ resources:
                 description: A tag, with the documents of its translations (opaque when not readable).
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\TagProvider
+    # Subtree export: tags are not chrooted, descendants are not filtered (TagVoter::READ only
+    # needs the role of the collection).
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminTagExport:
+        shortName: AdminTagExport
+        description: A tag as its item (translations and their documents) with its children, down to the requested depth.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_tag_export_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/tags/{id}/export
+                description: |
+                    A tag and its descendants down to `depth` (default 1, 0 for the tag only), each as
+                    `/api/admin/tags/{id}`, nested in `children` (sorted by position then id). `locale[]`
+                    restricts the translations to these locales (default: all; an unknown locale is a
+                    400). A subtree of more than `roadiz_api.admin.tree_max_nodes` tags is a 422.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\LeafExportProvider

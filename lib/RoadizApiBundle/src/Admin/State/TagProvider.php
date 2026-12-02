@@ -12,8 +12,6 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminTag;
 use RZ\Roadiz\ApiBundle\Repository\AdminTagRepository;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
-use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
-use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
@@ -48,7 +46,7 @@ final readonly class TagProvider implements AdminFilteredCollectionProviderInter
             $id = AdminQueryFilters::itemId($uriVariables['id'] ?? null);
             $tag = null !== $id ? $this->tagRepository->find($id) : null;
 
-            return null !== $tag && $this->authorizationChecker->isGranted(TagVoter::READ, $tag) ? $this->toResource($tag, true) : null;
+            return null !== $tag && $this->authorizationChecker->isGranted(TagVoter::READ, $tag) ? AdminTag::fromEntity($tag, $this->documentNormalizer) : null;
         }
 
         $query = $context['filters'] ?? [];
@@ -62,46 +60,9 @@ final readonly class TagProvider implements AdminFilteredCollectionProviderInter
 
         return $this->pagination->paginateQuery(
             $this->tagRepository->createAdminListQueryBuilder($filters, AdminQueryFilters::order($query, AdminTagRepository::ORDER_FIELDS, 'Tags')),
-            fn (Tag $tag) => $this->toResource($tag, false),
+            fn (Tag $tag) => AdminTag::fromEntity($tag),
             $operation,
             $context,
-        );
-    }
-
-    /**
-     * @param bool $withDocuments whether translation documents are read (item only: votes cost queries)
-     */
-    private function toResource(Tag $tag, bool $withDocuments): AdminTag
-    {
-        $translations = $tag->getTranslatedTags()->toArray();
-        usort($translations, fn (TagTranslation $a, TagTranslation $b) => [!$a->getTranslation()->isDefaultTranslation(), $a->getTranslation()->getId()]
-            <=> [!$b->getTranslation()->isDefaultTranslation(), $b->getTranslation()->getId()]);
-        $parent = $tag->getParent();
-
-        return new AdminTag(
-            $tag,
-            $tag->getId() ?? throw new \LogicException('Only persisted tags are exposed.'),
-            $tag->getTagName(),
-            AdminTag::nameOf($tag),
-            $tag->getColor(),
-            $tag->isVisible(),
-            $tag->isLocked(),
-            $tag->getPosition(),
-            $parent instanceof Tag ? $parent->getId() : null,
-            $tag->getChildrenOrder(),
-            $tag->getChildrenOrderDirection(),
-            array_map(fn (TagTranslation $translation) => [
-                'id' => (int) $translation->getId(),
-                'locale' => $translation->getTranslation()->getLocale(),
-                'name' => $translation->getName(),
-                'description' => $translation->getDescription(),
-                'documents' => $withDocuments ? array_values(array_map(
-                    fn (TagTranslationDocuments $usage) => $this->documentNormalizer->reference($usage->getDocument(), $translation->getTranslation()->getLocale()),
-                    $translation->getTagTranslationDocuments()->toArray(),
-                )) : null,
-            ], $translations),
-            $tag->getCreatedAt(),
-            $tag->getUpdatedAt(),
         );
     }
 }

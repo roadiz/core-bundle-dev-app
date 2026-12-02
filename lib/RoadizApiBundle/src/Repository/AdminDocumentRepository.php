@@ -157,6 +157,46 @@ final class AdminDocumentRepository extends ServiceEntityRepository
     }
 
     /**
+     * Number of documents listed by createAdminListQueryBuilder() filed in the given folders, a
+     * document counted once per folder.
+     *
+     * @param non-empty-list<int> $folderIds
+     */
+    public function countInFolders(bool $withAttachments, array $folderIds): int
+    {
+        return (int) $this->createAdminListQueryBuilder($withAttachments, [])
+            ->resetDQLPart('orderBy')
+            ->select('COUNT(d.id)')
+            ->innerJoin('d.folders', 'f')
+            ->andWhere('f.id IN (:folderIds)')
+            ->setParameter('folderIds', $folderIds)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
+    /**
+     * Documents listed by createAdminListQueryBuilder() filed in at least one of the given
+     * folders, sorted by id, with their translations and folders.
+     *
+     * @param non-empty-list<int> $folderIds
+     *
+     * @return list<Document>
+     */
+    public function findInFolders(bool $withAttachments, array $folderIds): array
+    {
+        /** @var list<Document> $documents */
+        $documents = $this->createAdminListQueryBuilder($withAttachments, ['folders' => $folderIds])
+            ->addSelect('dt', 'dtt', 'df')
+            ->leftJoin('d.documentTranslations', 'dt')
+            ->leftJoin('dt.translation', 'dtt')
+            ->leftJoin('d.folders', 'df')
+            ->getQuery()
+            ->getResult();
+
+        return $documents;
+    }
+
+    /**
      * Documents listed by createAdminListQueryBuilder() whose translation has no description or no
      * copyright (missing translation, null or blank value), sorted by id, with these values.
      *
