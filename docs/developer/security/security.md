@@ -122,7 +122,9 @@ it supports user *chroot* feature. This voter allows you to check permissions on
 - `READ_AT_ROOT`
 - `EMPTY_TRASH`
 - `READ_LOGS`
-- `EDIT_CONTENT`
+- `EDIT_CONTENT`: granted on user *chroot* itself
+- `EDIT_BASE_CONTENT`: node-source title and publication dates, denied on user *chroot* itself
+- `TRANSLATE`: create new node-source translations, denied on user *chroot* itself
 - `EDIT_TAGS`
 - `EDIT_REALMS`
 - `EDIT_SETTING`
