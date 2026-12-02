@@ -62,6 +62,8 @@ final class AdminReadAccessTest extends ApiTestCase
         'report_missing_translations' => '/api/admin/reports/missing_translations?locale=fr&under={chrootNodeId}',
         'report_unpublished_parents' => '/api/admin/reports/unpublished_parents',
         'report_documents_without_metadata' => '/api/admin/reports/documents_without_metadata?locale=en',
+        'report_missing_required_content' => '/api/admin/reports/missing_required_content?locale=en&under={chrootNodeId}',
+        'report_missing_seo_metadata' => '/api/admin/reports/missing_seo_metadata?locale=en',
     ];
 
     /** Operations needing the roles of the editor group (ROLE_ACCESS_NODES, _DOCUMENTS, _TAGS): 403, or 404 when an item is not readable. */
@@ -91,6 +93,8 @@ final class AdminReadAccessTest extends ApiTestCase
         'report_missing_translations' => 403,
         'report_unpublished_parents' => 403,
         'report_documents_without_metadata' => 403,
+        'report_missing_required_content' => 403,
+        'report_missing_seo_metadata' => 403,
     ];
 
     /**

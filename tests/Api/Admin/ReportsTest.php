@@ -19,6 +19,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\DocumentTranslation;
+use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
@@ -36,13 +37,15 @@ final class ReportsTest extends ApiTestCase
 
     protected static ?bool $alwaysBootKernel = true;
 
-    private const array REPORTS = ['documents_without_metadata', 'missing_translations', 'unpublished_parents'];
+    private const array REPORTS = ['documents_without_metadata', 'missing_required_content', 'missing_seo_metadata', 'missing_translations', 'unpublished_parents'];
 
     private string $token;
-    /** @var array<string, list<int>> ids to delete by table */
-    private array $created = ['documents' => [], 'custom_forms' => []];
+    /** @var array<string, list<int>> ids to delete by table, in this order */
+    private array $created = ['nodes_to_nodes' => [], 'positioned_page_user' => [], 'custom_forms' => [], 'documents' => [], 'folders' => []];
     /** @var array<int, int> original statuses of the nodes changed by the test */
     private array $statuses = [];
+    /** @var array<string, array<int, array<string, mixed>>> original column values by table and id */
+    private array $originals = [];
 
     #[\Override]
     protected function setUp(): void
@@ -56,9 +59,14 @@ final class ReportsTest extends ApiTestCase
         foreach ($this->statuses as $id => $status) {
             $this->connection()->executeStatement('UPDATE nodes SET status = ? WHERE id = ?', [$status, $id]);
         }
+        foreach ($this->originals as $table => $rows) {
+            foreach ($rows as $id => $values) {
+                $this->connection()->update($table, $values, ['id' => $id]);
+            }
+        }
         $types = ['ids' => ArrayParameterType::INTEGER];
-        foreach (['custom_forms', 'documents'] as $table) {
-            $this->connection()->executeStatement(\sprintf('DELETE FROM %s WHERE id IN (:ids)', $table), ['ids' => [0, ...array_reverse($this->created[$table])]], $types);
+        foreach ($this->created as $table => $ids) {
+            $this->connection()->executeStatement(\sprintf('DELETE FROM %s WHERE id IN (:ids)', $table), ['ids' => [0, ...array_reverse($ids)]], $types);
         }
 
         parent::tearDown();
@@ -79,13 +87,17 @@ final class ReportsTest extends ApiTestCase
         self::assertSame([], $this->get('/api/admin/reports', Persona::BACKEND_MINIMAL)['hydra:member']);
 
         $list = $this->get('/api/admin/reports', Persona::EDITOR);
-        self::assertSame(3, $list['hydra:totalItems']);
+        self::assertSame(5, $list['hydra:totalItems']);
         self::assertSame(self::REPORTS, array_column($list['hydra:member'], 'key'));
-        $report = $list['hydra:member'][1];
+        $report = $list['hydra:member'][3];
         self::assertSame(['@id', '@type', 'key', 'label', 'description', 'parameters'], array_keys($report));
         self::assertSame('AdminReport', $report['@type']);
         self::assertSame(['locale', 'under', 'nodeType[]'], array_column($report['parameters'], 'name'));
         self::assertSame([true, false, false], array_column($report['parameters'], 'required'));
+        foreach ([1, 2] as $index) {
+            self::assertSame(['locale', 'under', 'nodeType[]'], array_column($list['hydra:member'][$index]['parameters'], 'name'));
+            self::assertSame([false, false, false], array_column($list['hydra:member'][$index]['parameters'], 'required'));
+        }
     }
 
     /**
@@ -117,6 +129,12 @@ final class ReportsTest extends ApiTestCase
             'unpublished_parents?under=0',
             'unpublished_parents?nodeType[a]=Page',
             'documents_without_metadata?locale=xx',
+            'missing_required_content?locale=xx',
+            'missing_required_content?under=abc',
+            'missing_required_content?nodeType[a]=Page',
+            'missing_seo_metadata?locale=xx',
+            'missing_seo_metadata?locale[]=en',
+            'missing_seo_metadata?under=0',
         ] as $query) {
             self::createClient()->request('GET', '/api/admin/reports/'.$query, ['auth_bearer' => $secret]);
             self::assertProblemJson(400);
@@ -172,7 +190,7 @@ final class ReportsTest extends ApiTestCase
 
         $secret = self::personaApiToken(Persona::EDITOR_CHROOTED)['secret'];
         foreach ([$this->nodeId('page-level-1'), \PHP_INT_MAX] as $under) {
-            foreach (['missing_translations?locale=fr&under=', 'unpublished_parents?under='] as $query) {
+            foreach (['missing_translations?locale=fr&under=', 'unpublished_parents?under=', 'missing_required_content?under=', 'missing_seo_metadata?under='] as $query) {
                 self::createClient()->request('GET', '/api/admin/reports/'.$query.$under, ['auth_bearer' => $secret]);
                 self::assertProblemJson(404);
             }
@@ -237,6 +255,154 @@ final class ReportsTest extends ApiTestCase
             $blankDescription => ['description', 'copyright'],
             $untranslated => ['description', 'copyright'],
         ], array_column($this->documentReport('locale=fr', Persona::EDITOR), 'missing', 'id'));
+    }
+
+    /**
+     * Fixture pages fill their required text field (`sub_title`) but no required relation; the
+     * home page references page-level-2. `children` (children-nodes) is never checked.
+     */
+    public function testMissingRequiredContent(): void
+    {
+        $uri = '/api/admin/reports/missing_required_content';
+        $pageLevel3 = $this->nodeId('page-level-3');
+        $source3 = $this->sourceId('page-level-3');
+        $all = $this->members($uri, Persona::EDITOR);
+
+        self::assertSame([
+            'node' => $pageLevel3,
+            'nodeSource' => $source3,
+            'locale' => 'en',
+            'title' => 'Page level 3',
+            'nodeType' => 'Page',
+            'status' => 'published',
+            'fields' => ['images', 'node_references', 'users', 'folder_references', 'main_user'],
+        ], $this->item($all, $pageLevel3));
+        self::assertNotContains('node_references', $this->item($all, $this->nodeId('page-level-1'))['fields']);
+        $order = array_map(fn (array $item) => [$item['node'], $item['nodeSource']], $all);
+        $sorted = $order;
+        sort($sorted);
+        self::assertSame($sorted, $order);
+
+        // A blank required text field is missing, a document fills a required documents field.
+        $this->update('nodes_sources', $source3, ['sub_title' => '  ']);
+        $this->attachDocument($source3, 'images');
+        self::assertSame(
+            ['sub_title', 'node_references', 'users', 'folder_references', 'main_user'],
+            $this->item($this->members($uri.'?nodeType[]=Page', Persona::EDITOR), $pageLevel3)['fields'],
+        );
+
+        // More references than maxLength (1).
+        $alias = (int) $this->connection()->fetchOne('SELECT id FROM nodes WHERE nodetype_name = ?', ['AliasBlock']);
+        self::assertNotContains($alias, $this->nodeIds($all));
+        $this->relate($alias, (int) $this->connection()->fetchOne('SELECT MAX(id) FROM nodes WHERE nodetype_name = ?', ['BasicBlock']), 'block');
+        self::assertSame([[$alias, ['block']]], array_map(
+            fn (array $item) => [$item['node'], $item['fields']],
+            $this->members($uri.'?nodeType[]=AliasBlock', Persona::EDITOR),
+        ));
+
+        // Only node-sources in `locale`: fixture nodes only have their default translation.
+        self::assertSame(['en'], array_values(array_unique(array_column($this->members($uri.'?locale=en', Persona::EDITOR), 'locale'))));
+        self::assertNotContains($pageLevel3, $this->nodeIds($this->members($uri.'?locale=fr', Persona::EDITOR)));
+
+        // Deleted nodes are not reported.
+        $this->setStatus('page-level-3', NodeStatus::DELETED);
+        self::assertNotContains($pageLevel3, $this->nodeIds($this->members($uri, Persona::EDITOR)));
+    }
+
+    /**
+     * Nodes outside the chroot are not reported, fields the user may not view are neither listed
+     * nor counted: custom-form fields need ROLE_ACCESS_CUSTOMFORMS.
+     */
+    public function testMissingRequiredContentScope(): void
+    {
+        $uri = '/api/admin/reports/missing_required_content';
+        $chrooted = $this->members($uri, Persona::EDITOR_CHROOTED);
+        self::assertNotContains($this->nodeId('page-level-1'), $this->nodeIds($chrooted));
+        self::assertContains($this->nodeId('page-level-3'), $this->nodeIds($chrooted));
+        self::assertSame($this->members($uri.'?under='.$this->nodeId(PersonaStory::CHROOT_NODE_NAME), Persona::EDITOR), $chrooted);
+
+        // page-level-5 gets every required relation.
+        $pageLevel5 = $this->nodeId('page-level-5');
+        $source5 = $this->sourceId('page-level-5');
+        $userId = (int) $this->connection()->fetchOne('SELECT id FROM users WHERE username = ?', [Persona::EDITOR->username()]);
+        $this->attachDocument($source5, 'images');
+        $this->relate($pageLevel5, $this->nodeId('page-level-4'), 'node_references');
+        $this->insert('positioned_page_user', ['node_source_id' => $source5, 'user_id' => $userId, 'position' => 1]);
+        $this->connection()->insert('page_folder_references', ['page_id' => $source5, 'folder_references_id' => $this->createFolder()]);
+        $this->update('nodes_sources', $source5, ['main_user_id' => $userId]);
+        $uri .= '?under='.$pageLevel5;
+        self::assertSame(0, $this->get($uri, Persona::ADMIN)['hydra:totalItems']);
+
+        // Two custom forms, one at most.
+        $this->attachCustomForm($pageLevel5, 'custom_form');
+        $this->attachCustomForm($pageLevel5, 'custom_form');
+        self::assertSame([[$pageLevel5, ['custom_form']]], array_map(
+            fn (array $item) => [$item['node'], $item['fields']],
+            $this->members($uri, Persona::ADMIN),
+        ));
+        self::assertSame(0, $this->get($uri, Persona::EDITOR)['hydra:totalItems']);
+    }
+
+    /**
+     * Fixture pages and articles have no meta title nor description, but a title and a content
+     * long enough to be the meta-description fallback.
+     */
+    public function testMissingSeoMetadata(): void
+    {
+        $uri = '/api/admin/reports/missing_seo_metadata';
+        $pageLevel3 = $this->nodeId('page-level-3');
+        $source3 = $this->sourceId('page-level-3');
+        $before = $this->members($uri, Persona::EDITOR);
+
+        self::assertNotContains($pageLevel3, $this->nodeIds($before));
+        // Not reachable: never reported.
+        self::assertSame([], array_intersect(
+            array_map(intval(...), $this->connection()->fetchFirstColumn('SELECT id FROM nodes WHERE nodetype_name = ?', ['BasicBlock'])),
+            $this->nodeIds($before),
+        ));
+        // No meta-description fallback field.
+        $container = $this->nodeId('articles');
+        self::assertSame([
+            'node' => $container,
+            'nodeSource' => $this->sourceId('articles'),
+            'locale' => 'en',
+            'title' => 'Articles container',
+            'nodeType' => 'ArticleContainer',
+            'missing' => ['metaDescription'],
+        ], $this->item($before, $container));
+
+        // A meta-description of 20 characters or less is not used, nor replaced by the fallback.
+        $this->update('nodes_sources', $source3, ['meta_description' => 'Too short']);
+        self::assertSame(['metaDescription'], $this->item($this->members($uri, Persona::EDITOR), $pageLevel3)['missing']);
+        // Neither is a short fallback.
+        $this->update('nodes_sources', $source3, ['meta_description' => '']);
+        $this->update('nodes_sources', $source3, ['content' => 'Short content']);
+        self::assertSame(['metaDescription'], $this->item($this->members($uri, Persona::EDITOR), $pageLevel3)['missing']);
+        $this->update('nodes_sources', $source3, ['meta_description' => 'A meta-description long enough']);
+        self::assertNotContains($pageLevel3, $this->nodeIds($this->members($uri, Persona::EDITOR)));
+
+        // Without meta title, the title is the fallback.
+        $this->update('nodes_sources', $source3, ['title' => ' ']);
+        self::assertSame(['metaTitle'], $this->item($this->members($uri, Persona::EDITOR), $pageLevel3)['missing']);
+        $this->update('nodes_sources', $source3, ['meta_title' => 'Meta title']);
+        self::assertNotContains($pageLevel3, $this->nodeIds($this->members($uri, Persona::EDITOR)));
+
+        // Only published node-sources open to search engines, in `locale`.
+        $this->update('nodes_sources', $source3, ['meta_title' => '']);
+        self::assertContains($pageLevel3, $this->nodeIds($this->members($uri.'?locale=en&nodeType[]=Page', Persona::EDITOR)));
+        self::assertSame([], $this->nodeIds($this->members($uri.'?locale=en&nodeType[]=BasicBlock', Persona::EDITOR)));
+        self::assertNotContains($pageLevel3, $this->nodeIds($this->members($uri.'?locale=fr', Persona::EDITOR)));
+        $this->update('nodes_sources', $source3, ['no_index' => 1]);
+        self::assertNotContains($pageLevel3, $this->nodeIds($this->members($uri, Persona::EDITOR)));
+        $this->update('nodes_sources', $source3, ['no_index' => 0]);
+        $this->setStatus('page-level-3', NodeStatus::DRAFT);
+        self::assertNotContains($pageLevel3, $this->nodeIds($this->members($uri, Persona::EDITOR)));
+
+        // Nodes outside the chroot are not reported.
+        $this->update('nodes_sources', $this->sourceId('page-level-1'), ['meta_description' => 'Too short']);
+        self::assertContains($this->nodeId('page-level-1'), $this->nodeIds($this->members($uri, Persona::EDITOR)));
+        self::assertNotContains($this->nodeId('page-level-1'), $this->nodeIds($this->members($uri, Persona::EDITOR_CHROOTED)));
+        self::assertNotContains($container, $this->nodeIds($this->members($uri, Persona::EDITOR_CHROOTED)));
     }
 
     public function testPagination(): void
@@ -341,6 +507,88 @@ final class ReportsTest extends ApiTestCase
         $id = $this->nodeId($nodeName);
         $this->statuses[$id] ??= (int) $this->connection()->fetchOne('SELECT status FROM nodes WHERE id = ?', [$id]);
         $this->connection()->executeStatement('UPDATE nodes SET status = ? WHERE id = ?', [$status->value, $id]);
+    }
+
+    /**
+     * Node-source id of the node in a locale.
+     */
+    private function sourceId(string $nodeName, string $locale = 'en'): int
+    {
+        return (int) $this->connection()->fetchOne(
+            'SELECT ns.id FROM nodes_sources ns INNER JOIN nodes n ON n.id = ns.node_id INNER JOIN translations t ON t.id = ns.translation_id WHERE n.node_name = ? AND t.locale = ?',
+            [$nodeName, $locale],
+        );
+    }
+
+    /**
+     * Updates columns of a row, restored by tearDown().
+     *
+     * @param array<string, mixed> $values
+     */
+    private function update(string $table, int $id, array $values): void
+    {
+        foreach (array_keys($values) as $column) {
+            if (!\array_key_exists($column, $this->originals[$table][$id] ?? [])) {
+                $this->originals[$table][$id][$column] = $this->connection()->fetchOne(\sprintf('SELECT %s FROM %s WHERE id = ?', $column, $table), [$id]);
+            }
+        }
+        $this->connection()->update($table, $values, ['id' => $id]);
+    }
+
+    /**
+     * Inserts a row deleted by tearDown().
+     *
+     * @param array<string, mixed> $values
+     */
+    private function insert(string $table, array $values): void
+    {
+        $this->connection()->insert($table, $values);
+        $this->created[$table][] = (int) $this->connection()->lastInsertId();
+    }
+
+    private function relate(int $nodeId, int $referencedId, string $fieldName): void
+    {
+        $this->insert('nodes_to_nodes', ['node_a_id' => $nodeId, 'node_b_id' => $referencedId, 'field_name' => $fieldName, 'position' => 99]);
+    }
+
+    /**
+     * Attaches a new document to a node-source field (removed with the document).
+     */
+    private function attachDocument(int $sourceId, string $fieldName): void
+    {
+        $this->connection()->insert('nodes_sources_documents', [
+            'ns_id' => $sourceId,
+            'document_id' => $this->createDocument([]),
+            'field_name' => $fieldName,
+            'position' => 1,
+        ]);
+    }
+
+    /**
+     * Attaches a new custom form to a node field (removed with the custom form).
+     */
+    private function attachCustomForm(int $nodeId, string $fieldName): void
+    {
+        $customForm = (new CustomForm())->setDisplayName('Report '.$this->token.' '.\count($this->created['custom_forms']));
+        $this->em()->persist($customForm);
+        $this->em()->flush();
+        $this->created['custom_forms'][] = (int) $customForm->getId();
+        $this->connection()->insert('nodes_custom_forms', [
+            'node_id' => $nodeId,
+            'custom_form_id' => $customForm->getId(),
+            'field_name' => $fieldName,
+            'position' => 1,
+        ]);
+    }
+
+    private function createFolder(): int
+    {
+        $folder = (new Folder())->setFolderName($this->token.'-folder');
+        $this->em()->persist($folder);
+        $this->em()->flush();
+        $this->created['folders'][] = (int) $folder->getId();
+
+        return (int) $folder->getId();
     }
 
     /**

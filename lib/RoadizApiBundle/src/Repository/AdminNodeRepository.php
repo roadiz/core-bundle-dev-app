@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Repository;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
+use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -17,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesTags;
 use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
 use RZ\Roadiz\CoreBundle\Entity\StackType;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
+use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 
 /**
@@ -573,6 +575,130 @@ final class AdminNodeRepository extends ServiceEntityRepository
     }
 
     /**
+     * Node-sources of the scope (all statuses but deleted) failing a constraint of their
+     * node-type fields, sorted by node then node-source: `{node, nodeSource, locale, title,
+     * nodeType, status, fields}`, `fields` naming the failing fields in the given order.
+     *
+     * A field fails with less than `min` values (`min` of 1: null, blank text, empty JSON value,
+     * unchecked boolean or no relation) or more than `max` relations (documents, nodes, custom
+     * forms and many-to-many fields). Fields the generated class does not map (node-types not
+     * regenerated yet) are skipped.
+     *
+     * @param list<int>|null                                                                                                                                    $scope       ids of the readable nodes, null for every node
+     * @param array<string, array{class: class-string<NodesSources>, fields: array<string, array{property: string, type: FieldType, min: int, max: int|null}>}> $constraints checked fields by node-type name: the generated
+     *                                                                                                                                                                       node-source class, and the property, type and value bounds by field name
+     *
+     * @return array{list<array<string, mixed>>, int} a page and the total
+     */
+    public function findSourcesFailingFieldConstraints(?array $scope, array $constraints, ?int $translationId, int $offset, int $limit): array
+    {
+        if ([] === $scope) {
+            return [[], 0];
+        }
+        $em = $this->getEntityManager();
+
+        // Failing conditions of each field, on the alias of its node-type's generated class.
+        $conditions = [];
+        $countIndex = 0;
+        foreach ($constraints as $nodeType => ['class' => $class, 'fields' => $fields]) {
+            if (!class_exists($class)) {
+                continue;
+            }
+            $metadata = $em->getClassMetadata($class);
+            $alias = 's'.\count($conditions);
+            foreach ($fields as $name => $field) {
+                $condition = $this->fieldFailureCondition($metadata, $alias, 'c'.$countIndex++, $name, $field);
+                if (null !== $condition) {
+                    $conditions[$nodeType] ??= ['class' => $class, 'alias' => $alias, 'fields' => []];
+                    $conditions[$nodeType]['fields'][$name] = $condition;
+                }
+            }
+        }
+        if ([] === $conditions) {
+            return [[], 0];
+        }
+
+        $qb = $this->createSourceReportQueryBuilder($scope, [], $translationId);
+        $qb->andWhere($qb->expr()->orX(...array_map(
+            fn (array $type) => $qb->expr()->in('ns.id', \sprintf('SELECT %1$s.id FROM %2$s %1$s WHERE (%3$s)', $type['alias'], $type['class'], implode(') OR (', $type['fields']))),
+            array_values($conditions),
+        )));
+        [$rows, $total] = $this->reportPage($qb, $offset, $limit, 'ns.id');
+
+        // Failing fields of the page, one query per node-type of the page.
+        $failing = [];
+        foreach (array_unique(array_column($rows, 'nodeType')) as $nodeType) {
+            ['class' => $class, 'alias' => $alias, 'fields' => $fields] = $conditions[$nodeType];
+            $flags = $em->createQueryBuilder()
+                ->select($alias.'.id AS id')
+                ->from($class, $alias)
+                ->andWhere($alias.'.id IN (:ids)')
+                ->setParameter('ids', array_column(array_filter($rows, fn (array $row) => $nodeType === $row['nodeType']), 'nodeSource'));
+            foreach (array_values($fields) as $index => $condition) {
+                $flags->addSelect(\sprintf('CASE WHEN (%s) THEN 1 ELSE 0 END AS f%d', $condition, $index));
+            }
+            $names = array_keys($fields);
+            foreach ($flags->getQuery()->getScalarResult() as $flag) {
+                foreach ($names as $index => $name) {
+                    if (1 === (int) $flag['f'.$index]) {
+                        $failing[(int) $flag['id']][] = $name;
+                    }
+                }
+            }
+        }
+
+        return [array_map(fn (array $row) => [...$row, 'fields' => $failing[$row['nodeSource']] ?? []], $rows), $total];
+    }
+
+    /**
+     * Published node-sources of the scope, of the node-types, open to search engines (`noIndex`
+     * off), without effective meta title or meta-description, sorted by node then node-source:
+     * `{node, nodeSource, locale, title, nodeType, status, metaTitleMissing, metaDescriptionMissing}`.
+     *
+     * As NodesSourcesHead: an empty meta title falls back on the title; an empty meta-description
+     * on the field flagged `metaDescriptionFallback`, and the result is only used beyond 20
+     * characters (a short meta-description does not fall back).
+     *
+     * @param list<int>|null                                                            $scope     ids of the readable nodes, null for every node
+     * @param non-empty-list<string>                                                    $nodeTypes node-type names
+     * @param array<string, array{class: class-string<NodesSources>, property: string}> $fallbacks meta-description fallback field by node-type name:
+     *                                                                                             the generated node-source class and the field property
+     *
+     * @return array{list<array<string, mixed>>, int} a page and the total
+     */
+    public function findSourcesMissingSeoMetadata(?array $scope, array $nodeTypes, array $fallbacks, ?int $translationId, int $offset, int $limit): array
+    {
+        if ([] === $scope) {
+            return [[], 0];
+        }
+        $em = $this->getEntityManager();
+        $titleMissing = "ns.metaTitle = '' AND (ns.title IS NULL OR TRIM(ns.title) = '')";
+        $usableFallbacks = array_values(array_filter(
+            $fallbacks,
+            fn (array $fallback) => class_exists($fallback['class']) && $em->getClassMetadata($fallback['class'])->hasField($fallback['property']),
+        ));
+        // Subquery aliases are prefixed: the condition is used twice in the query.
+        $descriptionMissing = fn (string $prefix) => 'LENGTH(ns.metaDescription) <= 20'.([] !== $usableFallbacks ? " AND (ns.metaDescription <> '' OR NOT (".implode(' OR ', array_map(
+            fn (int $index, array $fallback) => \sprintf('ns.id IN (SELECT %1$s.id FROM %2$s %1$s WHERE LENGTH(%1$s.%3$s) > 20)', $prefix.$index, $fallback['class'], $fallback['property']),
+            array_keys($usableFallbacks),
+            $usableFallbacks,
+        )).'))' : '');
+
+        $qb = $this->createSourceReportQueryBuilder($scope, ['statuses' => [NodeStatus::PUBLISHED], 'nodeTypes' => $nodeTypes], $translationId)
+            ->addSelect(\sprintf('CASE WHEN %s THEN 1 ELSE 0 END AS metaTitleMissing', $titleMissing))
+            ->addSelect(\sprintf('CASE WHEN %s THEN 1 ELSE 0 END AS metaDescriptionMissing', $descriptionMissing('fs')))
+            ->andWhere('ns.noIndex = false')
+            ->andWhere(\sprintf('(%s) OR (%s)', $titleMissing, $descriptionMissing('fw')));
+        [$rows, $total] = $this->reportPage($qb, $offset, $limit, 'ns.id');
+
+        return [array_map(fn (array $row) => [
+            ...$row,
+            'metaTitleMissing' => 1 === (int) $row['metaTitleMissing'],
+            'metaDescriptionMissing' => 1 === (int) $row['metaDescriptionMissing'],
+        ], $rows), $total];
+    }
+
+    /**
      * Locales of the node-sources of each node.
      *
      * @param list<int> $nodeIds
@@ -616,13 +742,90 @@ final class AdminNodeRepository extends ServiceEntityRepository
     }
 
     /**
-     * Counts the nodes of a report query, then fetches one page of them.
+     * Report rows `{node, nodeSource, locale, title, nodeType, status}` of the node-sources of the
+     * nodes listed by createAdminListQueryBuilder(), sorted by node then node-source.
+     *
+     * @param array<int>|null                                              $scope
+     * @param array{nodeTypes?: list<string>, statuses?: list<NodeStatus>} $filters
+     * @param int|null                                                     $translationId only the node-sources of this translation
+     */
+    private function createSourceReportQueryBuilder(?array $scope, array $filters, ?int $translationId): QueryBuilder
+    {
+        $qb = $this->createAdminListQueryBuilder($scope, false, $filters)
+            ->select('n.id AS node', 'ns.id AS nodeSource', 't.locale AS locale', 'ns.title AS title', 'n.nodeTypeName AS nodeType', 'n.status AS status')
+            ->innerJoin('n.nodeSources', 'ns')
+            ->innerJoin('ns.translation', 't')
+            ->addOrderBy('ns.id', 'ASC');
+        if (null !== $translationId) {
+            $qb->andWhere('IDENTITY(ns.translation) = :translation')->setParameter('translation', $translationId);
+        }
+
+        return $qb;
+    }
+
+    /**
+     * DQL condition of a failing field of the generated node-source `$alias`, null when the field
+     * cannot fail or is not mapped.
+     *
+     * @param ClassMetadata<object>                                             $metadata
+     * @param string                                                            $countAlias alias of the relation subquery
+     * @param array{property: string, type: FieldType, min: int, max: int|null} $field
+     */
+    private function fieldFailureCondition(ClassMetadata $metadata, string $alias, string $countAlias, string $name, array $field): ?string
+    {
+        ['property' => $property, 'type' => $type, 'min' => $min, 'max' => $max] = $field;
+        // Field names are variablized (no quote), the literal is escaped all the same.
+        $relationCount = fn (string $class, string $owner) => \sprintf(
+            "(SELECT COUNT(%1\$s.id) FROM %2\$s %1\$s WHERE IDENTITY(%1\$s.%3\$s) = %4\$s AND %1\$s.fieldName = '%5\$s')",
+            $countAlias,
+            $class,
+            $owner,
+            'nodeSource' === $owner ? $alias.'.id' : 'IDENTITY('.$alias.'.node)',
+            str_replace("'", "''", $name),
+        );
+        // Many-to-many fields with a proxy entity are mapped as `{property}Proxy`.
+        $collection = array_values(array_filter([$property, $property.'Proxy'], fn (string $association) => $metadata->hasAssociation($association) && $metadata->isCollectionValuedAssociation($association)))[0] ?? null;
+        $count = match (true) {
+            FieldType::DOCUMENTS_T === $type => $relationCount(NodesSourcesDocuments::class, 'nodeSource'),
+            FieldType::NODES_T === $type => $relationCount(NodesToNodes::class, 'nodeA'),
+            FieldType::CUSTOM_FORMS_T === $type => $relationCount(NodesCustomForms::class, 'node'),
+            null !== $collection => \sprintf('SIZE(%s.%s)', $alias, $collection),
+            default => null,
+        };
+        if (null !== $count) {
+            $conditions = array_filter([$min > 0 ? $count.' < '.$min : null, null !== $max ? $count.' > '.$max : null]);
+
+            return [] !== $conditions ? implode(' OR ', $conditions) : null;
+        }
+        if ($min < 1) {
+            return null;
+        }
+        $path = $alias.'.'.$property;
+        if ($metadata->hasAssociation($property)) {
+            // Many-to-one.
+            return $path.' IS NULL';
+        }
+        if (!$metadata->hasField($property)) {
+            return null;
+        }
+
+        return match ($metadata->getTypeOfField($property)) {
+            'boolean' => $path.' = false',
+            'string', 'text' => \sprintf("%1\$s IS NULL OR TRIM(%1\$s) = ''", $path),
+            // ponytail: an empty JSON list or object is 2 characters long; JSON_LENGTH() is no DQL function.
+            'json' => \sprintf('%1$s IS NULL OR LENGTH(%1$s) <= 2', $path),
+            default => $path.' IS NULL',
+        };
+    }
+
+    /**
+     * Counts the nodes (or `$counted`) of a report query, then fetches one page of them.
      *
      * @return array{list<array<string, mixed>>, int}
      */
-    private function reportPage(QueryBuilder $qb, int $offset, int $limit): array
+    private function reportPage(QueryBuilder $qb, int $offset, int $limit, string $counted = 'n.id'): array
     {
-        $total = (int) (clone $qb)->select('COUNT(n.id)')->resetDQLPart('orderBy')->getQuery()->getSingleScalarResult();
+        $total = (int) (clone $qb)->select('COUNT('.$counted.')')->resetDQLPart('orderBy')->getQuery()->getSingleScalarResult();
         if ($limit < 1 || $offset >= $total) {
             return [[], $total];
         }
@@ -632,6 +835,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
         return [array_map(fn (array $row) => [
             ...$row,
             'node' => (int) $row['node'],
+            ...(\array_key_exists('nodeSource', $row) ? ['nodeSource' => (int) $row['nodeSource']] : []),
             'status' => self::statusLabel($row['status']),
             ...(\array_key_exists('parent', $row) ? ['parent' => (int) $row['parent'], 'parentStatus' => self::statusLabel($row['parentStatus'])] : []),
         ], $rows), $total];

@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.10.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.11.0`**, which is read-only apart from personal token management.
 :::
 
 ## Features
@@ -23,8 +23,9 @@ This page describes contract version **`0.10.0`**, which is read-only apart from
   export, relation field candidates, documents, folders and tags (with their trees), content statistics
 - **Usage**: where a document, node, tag or custom form is used, extensible to project entities
 - **Search**: text search across node-sources (every text field), documents and tags, extensible to project entities
-- **Reports**: editorial worklists (missing translations, published nodes under an unpublished parent, documents
-  without description or copyright), extensible by bundles and projects
+- **Reports**: editorial worklists (missing translations, published nodes under an unpublished parent, missing
+  required content, missing SEO metadata, documents without description or copyright), extensible by bundles and
+  projects
 - **History and versions**: logs of nodes, documents, folders, tags and translations, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
 - **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read rate limit
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
@@ -350,7 +351,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.10.0",
+    "apiVersion": "0.11.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -1120,6 +1121,8 @@ report.
 | `missing_translations`       | `ROLE_ACCESS_NODES`     | `locale` (required), `under`, `nodeType[]` | Nodes without node-source in `locale`: `node`, `nodeType`, `status`, `title`, `locales` |
 | `unpublished_parents`        | `ROLE_ACCESS_NODES`     | `under`, `nodeType[]`                   | Published nodes whose parent is not published: `node`, `nodeType`, `title`, `status`, `parent` (`id`, `status`) |
 | `documents_without_metadata` | `ROLE_ACCESS_DOCUMENTS` | `locale` (default: default translation) | Documents without description or copyright in `locale`: `id`, `label`, `filename`, `missing` |
+| `missing_required_content`   | `ROLE_ACCESS_NODES`     | `locale` (default: all), `under`, `nodeType[]` | Node-sources with an empty required field or too few or too many relations: `node`, `nodeSource`, `locale`, `title`, `nodeType`, `status`, `fields` |
+| `missing_seo_metadata`       | `ROLE_ACCESS_NODES`     | `locale` (default: all), `under`, `nodeType[]` | Published node-sources without effective meta title or meta-description: `node`, `nodeSource`, `locale`, `title`, `nodeType`, `missing` |
 
 - **Security**: a report the user may not run (missing role) is left out of the list, and running it is a `403`; an
   unknown report is a `404`. Items the user may not read are left out and not counted.
@@ -1130,6 +1133,21 @@ report.
 - `unpublished_parents` only checks the parent: in a chain of unpublished ancestors, the topmost published node under
   an unpublished one is listed (fix it, then run the report again). Deleted parents count as unpublished. A parent
   outside the user's chroot (or outside `under`) is not revealed: a chrooted user's own chroot node is never listed.
+- **Node-source reports** (`missing_required_content`, `missing_seo_metadata`) list the node-sources of the nodes a
+  node report lists, in every locale unless `locale` is given, sorted by node then node-source; `title` is the
+  node-source title.
+- `missing_required_content` checks the node-type fields the user may view (`NodeTypeFieldVoter::VIEW`: documents
+  fields need `ROLE_ACCESS_DOCUMENTS`, custom form fields `ROLE_ACCESS_CUSTOMFORMS`), as the back-office validates them: a `required` field fails when null or
+  blank (spaces only), an unchecked `required` boolean, an empty JSON value or a relation without item; documents,
+  nodes, custom forms and many-to-many fields also fail with less than `minLength` or more than `maxLength` items.
+  `fields` names the failing fields, in node-type order. `children-nodes` fields, the item count of provider,
+  collection and multiple choice fields and the length of text fields are not checked.
+- `missing_seo_metadata` reproduces the page head of the API (`NodesSourcesHead`) for the published node-sources of
+  reachable node-types, `noIndex` ones excluded: `metaTitle` is missing when the meta title and the title are both
+  blank (the head would only show the site name), `metaDescription` when the meta-description is 20 characters or
+  less, or empty with no `metaDescriptionFallback` field longer than 20 characters (a short meta-description does not
+  fall back). Lengths are counted on the raw value, Markdown included, as the head does. A project overriding the
+  head or `getMetaDescriptionOrFallback()` is not followed.
 - `documents_without_metadata` lists the documents of `/api/admin/documents` (private ones included, raw copies
   excluded, custom form attachments only with `ROLE_ACCESS_CUSTOMFORMS`) whose translation in `locale` is missing, or
   has a blank description or copyright; `missing` names the blank ones.
