@@ -39,6 +39,19 @@ final class AdminLogEntryRepository extends ServiceEntityRepository
     }
 
     /**
+     * Date of the latest version of an entity, null without version.
+     *
+     * @param string $id entity id, as Gedmo stores it
+     */
+    public function findLatestVersionDate(object $subject, string $id): ?\DateTimeInterface
+    {
+        /** @var UserLogEntry|null $entry */
+        $entry = $this->createVersionsQueryBuilder($subject, $id)->setMaxResults(1)->getQuery()->getOneOrNullResult();
+
+        return $entry?->getLoggedAt();
+    }
+
+    /**
      * A version of an entity and the values of its versioned properties at that version, by
      * property name: Gedmo only records changed values, so they are replayed from the latest entry
      * down as LogEntryRepository::revert() does, without touching the entity (a flush would save

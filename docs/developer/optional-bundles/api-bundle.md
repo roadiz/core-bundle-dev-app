@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.12.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.13.0`**, which is read-only apart from personal token management.
 :::
 
 ## Features
@@ -20,12 +20,12 @@ This page describes contract version **`0.12.0`**, which is read-only apart from
 - **Password login for command-line clients** (`POST /api/cli/token`), with two-factor authentication support
 - **Back-office rights**: roles, voters and node chroot apply as in the back-office
 - **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, subtree
-  export, relation field candidates, documents, folders and tags (with their trees and exports), content statistics
+  export, translation diff, relation field candidates, documents, folders and tags (with their trees and exports), content statistics
 - **Usage**: where a document, node, tag or custom form is used, extensible to project entities
 - **Search**: text search across node-sources (every text field), documents and tags, extensible to project entities
 - **Reports**: editorial worklists (missing translations, published nodes under an unpublished parent, missing
-  required content, missing SEO metadata, documents without description or copyright), extensible by bundles and
-  projects
+  required content, missing SEO metadata, broken references and Markdown links, documents without description or
+  copyright), extensible by bundles and projects
 - **History and versions**: logs of nodes, documents, folders, tags and translations, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
 - **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read rate limit
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
@@ -351,7 +351,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.12.0",
+    "apiVersion": "0.13.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -386,6 +386,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/nodes/{id}/tree`                             | `NodeVoter::READ` (else `404`)     | Node and children down to `?depth=` (default 1, 0 for none)                                            |
 | GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
 | GET    | `/api/admin/nodes/{id}/export`                           | `NodeVoter::READ` (else `404`)     | Node and descendants down to `?depth=` (default 1) as node items, `?locale[]=`, see [Node export](#node-export) |
+| GET    | `/api/admin/nodes/{id}/translation_diff`                 | `NodeVoter::READ` (else `404`)     | State of each field between the node-sources of `?from=` and `?to=`, see [Translation diff](#translation-diff) |
 | GET    | `/api/admin/documents`                                   | `ROLE_ACCESS_DOCUMENTS`            | Readable documents, private ones included, sorted by id, see [filters](#document-filters)               |
 | GET    | `/api/admin/documents/{id}`                              | `DocumentVoter::READ` (else `404`) | Document, its translated metadata and folders; `READ_PRIVATE` too for a private document                |
 | GET    | `/api/admin/documents/{id}/usage`                        | `DocumentVoter::READ` (else `404`) | Node-sources, tags, attributes and custom form answers holding the document, see [Usage](#usage)       |
@@ -514,6 +515,47 @@ curl 'https://example.com/api/admin/nodes/12/export?depth=2&locale[]=fr&locale[]
     "nodeType": "Page",
     "sources": [{ "id": 31, "locale": "fr", "title": "Saison", "fields": { "...": "..." } }],
     "children": [{ "@id": "/api/admin/nodes/13/export", "id": 13, "...": "...", "children": [] }]
+}
+```
+
+### Translation diff
+
+`/api/admin/nodes/{id}/translation_diff?from=fr&to=en` compares two node-sources of a node, to find what is left to
+translate. For each node-type field the user may view (`NodeTypeFieldVoter::VIEW`), in node-type order, `fields`
+gives its `name`, `type`, `translatable` (as the node-type schema) and `state`:
+
+| State       | Meaning                                                                       |
+|-------------|-------------------------------------------------------------------------------|
+| `empty`     | Empty in both node-sources                                                    |
+| `emptyFrom` | Empty in `from`, filled in `to`                                               |
+| `emptyTo`   | Filled in `from`, empty in `to`: to translate                                 |
+| `different` | Filled in both, with different values                                         |
+| `identical` | Filled in both with the same value: likely untranslated when `translatable`   |
+
+- Values are read and serialized as on the node item: empty means `null`, a blank text or an empty list; text is
+  compared trimmed, relations (documents, many-to-many, many-to-one, providers) by item id. `nodes` and
+  `custom-forms` fields are not listed: they belong to the node, shared by every translation.
+- `from` and `to` describe each node-source: `locale`, `nodeSource` id, `title` and `updatedAt`, the date of its latest
+  recorded version (`null` without version: node-sources have no update date of their own).
+- `from` and `to` are required, different locales (see `/api/admin/translations`): missing, repeated or unknown, they
+  answer `400`. A node the user cannot read answers `404`, as a node without node-source in one of the locales (see
+  the `missing_translations` report).
+
+```bash
+curl 'https://example.com/api/admin/nodes/12/translation_diff?from=fr&to=en' -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+    "@id": "/api/admin/nodes/12/translation_diff",
+    "@type": "AdminNodeTranslationDiff",
+    "id": 12,
+    "from": { "locale": "fr", "nodeSource": 31, "title": "Saison", "updatedAt": "2026-11-30T10:12:00+01:00" },
+    "to": { "locale": "en", "nodeSource": 32, "title": "Season", "updatedAt": null },
+    "fields": [
+        { "name": "sub_title", "type": "string", "translatable": true, "state": "emptyTo" },
+        { "name": "content", "type": "markdown", "translatable": true, "state": "identical" }
+    ]
 }
 ```
 
@@ -1160,6 +1202,8 @@ report.
 | `documents_without_metadata` | `ROLE_ACCESS_DOCUMENTS` | `locale` (default: default translation) | Documents without description or copyright in `locale`: `id`, `label`, `filename`, `missing` |
 | `missing_required_content`   | `ROLE_ACCESS_NODES`     | `locale` (default: all), `under`, `nodeType[]` | Node-sources with an empty required field or too few or too many relations: `node`, `nodeSource`, `locale`, `title`, `nodeType`, `status`, `fields` |
 | `missing_seo_metadata`       | `ROLE_ACCESS_NODES`     | `locale` (default: all), `under`, `nodeType[]` | Published node-sources without effective meta title or meta-description: `node`, `nodeSource`, `locale`, `title`, `nodeType`, `missing` |
+| `broken_references`          | `ROLE_ACCESS_NODES`     | `under`, `nodeType[]`                   | References of a `nodes` field to a deleted or unpublished node: `node`, `nodeType`, `title`, `status`, `field`, `target` (`id`, `status`) |
+| `broken_markdown_links`      | `ROLE_ACCESS_NODES`     | `locale` (default: all), `under`, `nodeType[]` | Node-sources whose Markdown fields link to a deleted, untranslated or unpublished node: `node`, `nodeSource`, `locale`, `title`, `nodeType`, `status`, `links` |
 
 - **Security**: a report the user may not run (missing role) is left out of the list, and running it is a `403`; an
   unknown report is a `404`. Items the user may not read are left out and not counted.
@@ -1170,7 +1214,12 @@ report.
 - `unpublished_parents` only checks the parent: in a chain of unpublished ancestors, the topmost published node under
   an unpublished one is listed (fix it, then run the report again). Deleted parents count as unpublished. A parent
   outside the user's chroot (or outside `under`) is not revealed: a chrooted user's own chroot node is never listed.
-- **Node-source reports** (`missing_required_content`, `missing_seo_metadata`) list the node-sources of the nodes a
+- `broken_references` lists the references of the `nodes` fields of the nodes a node report lists, sorted by node,
+  field and position, whose target is `deleted`, or not published while the referencing node is (a draft referencing
+  a draft is fine). A target outside the user's chroot (or outside `under`) is neither listed nor counted. Documents
+  and custom forms references cannot break (they are removed with the document or custom form); provider and
+  many-to-many fields are not checked.
+- **Node-source reports** (`missing_required_content`, `missing_seo_metadata`, `broken_markdown_links`) list the node-sources of the nodes a
   node report lists, in every locale unless `locale` is given, sorted by node then node-source; `title` is the
   node-source title.
 - `missing_required_content` checks the node-type fields the user may view (`NodeTypeFieldVoter::VIEW`: documents
@@ -1185,6 +1234,16 @@ report.
   less, or empty with no `metaDescriptionFallback` field longer than 20 characters (a short meta-description does not
   fall back). Lengths are counted on the raw value, Markdown included, as the head does. A project overriding the
   head or `getMetaDescriptionOrFallback()` is not followed.
+- `broken_markdown_links` checks the Markdown fields the user may view. Roadiz has no internal link syntax: a link is
+  internal when its destination is a root-relative path (`[label](/fr/season)`, reference definitions included;
+  images, code and absolute URLs are ignored), resolved as public paths and the `path` filter of `/api/admin/nodes`:
+  an optional locale prefix (default: default translation), then a node name or URL alias as last segment. `links`
+  lists the broken ones, in field then text order: `field`, `url`, `reason` and `target` (`id`, `status`), `reason`
+  being `deleted`, `unavailableTranslation` (the locale of the path is not available: public paths do not resolve it), `missingTranslation` (the node has no node-source in the locale of the path) or `unpublished` (the
+  node is not published while the linking node is). Paths designating no node (the home page, custom routes,
+  documents, front-end pages, nodes removed from the trash) are not checked, nor are targets outside the user's
+  chroot (or outside `under`). Links are extracted from the node-sources holding a root-relative link: more than
+  5000 such node-sources answer `422`, narrow the report with `under`, `nodeType[]` or `locale`.
 - `documents_without_metadata` lists the documents of `/api/admin/documents` (private ones included, raw copies
   excluded, custom form attachments only with `ROLE_ACCESS_CUSTOMFORMS`) whose translation in `locale` is missing, or
   has a blank description or copyright; `missing` names the blank ones.

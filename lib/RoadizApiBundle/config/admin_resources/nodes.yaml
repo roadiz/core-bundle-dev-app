@@ -41,3 +41,21 @@ resources:
                     A subtree of more than `roadiz_api.admin.tree_max_nodes` nodes is a 422.
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeExportProvider
+    # Translation diff: same filtering as the node item.
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTranslationDiff:
+        shortName: AdminNodeTranslationDiff
+        description: The state of each node-type field between two node-sources of a node.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_node_translation_diff_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/nodes/{id}/translation_diff
+                description: |
+                    Compares the node-sources of `from` and `to` (required locales, different, see
+                    `/api/admin/translations`; an unknown locale is a 400): for each node-type field the user
+                    may view, `empty`, `emptyFrom`, `emptyTo`, `different` or `identical`. Relations shared by
+                    every translation (nodes, custom forms) are not compared. 404 when the node has no
+                    node-source in one of the locales.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTranslationDiffProvider

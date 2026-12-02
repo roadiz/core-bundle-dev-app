@@ -18,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesTags;
 use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
 use RZ\Roadiz\CoreBundle\Entity\StackType;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
+use RZ\Roadiz\CoreBundle\Entity\UrlAlias;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 
@@ -699,6 +700,170 @@ final class AdminNodeRepository extends ServiceEntityRepository
     }
 
     /**
+     * References of a `nodes` field of the scope's nodes (all statuses but deleted) to a node of
+     * the scope that is deleted, or not published while the referencing node is, sorted by node,
+     * field, position then reference: `{node, nodeType, status, title, field, target,
+     * targetStatus}`, title of the default translation. A target outside the scope is neither
+     * listed nor counted.
+     *
+     * @param list<int>|null              $scope  ids of the readable nodes, null for every node
+     * @param array<string, list<string>> $fields viewable `nodes` field names by node-type name
+     *
+     * @return array{list<array<string, mixed>>, int} a page and the total
+     */
+    public function findBrokenNodeReferences(?array $scope, array $fields, int $offset, int $limit): array
+    {
+        $qb = $this->joinDefaultSource($this->getEntityManager()->createQueryBuilder()
+            ->select('n.id AS node', 'n.nodeTypeName AS nodeType', 'n.status AS status', 'dns.title AS title', 'u.fieldName AS field', 'r.id AS target', 'r.status AS targetStatus')
+            ->from(NodesToNodes::class, 'u')
+            ->innerJoin('u.nodeA', 'n')
+            ->innerJoin('u.nodeB', 'r'))
+            ->andWhere('n.status <= :maxStatus')
+            ->andWhere('r.status = :deleted OR (n.status = :published AND r.status <> :published)')
+            ->setParameter('maxStatus', NodeStatus::ARCHIVED)
+            ->setParameter('deleted', NodeStatus::DELETED)
+            ->setParameter('published', NodeStatus::PUBLISHED)
+            ->addOrderBy('n.id')
+            ->addOrderBy('u.fieldName')
+            ->addOrderBy('u.position')
+            ->addOrderBy('u.id');
+        if (null !== $scope) {
+            // A target outside the actor's scope is not revealed (usagePage() binds :scope).
+            $qb->andWhere('r.id IN (:scope)');
+        }
+        [$rows, $total] = $this->usagePage($qb, 'u.id', $scope, $fields, $offset, $limit);
+
+        return [array_map(fn (array $row) => [
+            ...$row,
+            'status' => self::statusLabel($row['status']),
+            'target' => (int) $row['target'],
+            'targetStatus' => self::statusLabel($row['targetStatus']),
+        ], $rows), $total];
+    }
+
+    /**
+     * Node-sources of the scope's nodes (all statuses but deleted) whose Markdown fields may hold
+     * a root-relative link (`](/` or `]: /`), sorted by node then node-source, at most `$max`:
+     * `{node, nodeSource, locale, title, nodeType, status, values}`, `values` being the field
+     * values by field name. Fields the generated class does not map are skipped.
+     *
+     * @param list<int>|null                                                                         $scope  ids of the readable nodes, null for every node
+     * @param array<string, array{class: class-string<NodesSources>, fields: array<string, string>}> $fields Markdown fields by node-type name: the
+     *                                                                                                       generated node-source class and its property names by field name
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function findSourcesWithMarkdownLinks(?array $scope, array $fields, ?int $translationId, int $max): array
+    {
+        if ([] === $scope) {
+            return [];
+        }
+        $em = $this->getEntityManager();
+        $candidates = [];
+        foreach ($fields as $nodeType => ['class' => $class, 'fields' => $properties]) {
+            $metadata = class_exists($class) ? $em->getClassMetadata($class) : null;
+            $properties = array_filter($properties, fn (string $property) => null !== $metadata && $metadata->hasField($property));
+            if ([] !== $properties) {
+                $candidates[$nodeType] = ['class' => $class, 'alias' => 'm'.\count($candidates), 'fields' => $properties];
+            }
+        }
+        if ([] === $candidates) {
+            return [];
+        }
+
+        $qb = $this->createSourceReportQueryBuilder($scope, [], $translationId)
+            ->setParameter('inlineLink', '%](/%')
+            ->setParameter('referenceLink', '%]: /%')
+            ->setMaxResults($max);
+        $qb->andWhere($qb->expr()->orX(...array_map(
+            fn (array $type) => $qb->expr()->in('ns.id', \sprintf(
+                'SELECT %1$s.id FROM %2$s %1$s WHERE %3$s',
+                $type['alias'],
+                $type['class'],
+                implode(' OR ', array_map(fn (string $property) => \sprintf('%1$s.%2$s LIKE :inlineLink OR %1$s.%2$s LIKE :referenceLink', $type['alias'], $property), $type['fields'])),
+            )),
+            array_values($candidates),
+        )));
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $qb->getQuery()->getArrayResult();
+
+        // Field values, one query per node-type of the candidates.
+        $values = [];
+        foreach (array_unique(array_column($rows, 'nodeType')) as $nodeType) {
+            ['class' => $class, 'fields' => $properties] = $candidates[$nodeType];
+            $select = $em->createQueryBuilder()
+                ->select('s.id AS id')
+                ->from($class, 's')
+                ->andWhere('s.id IN (:ids)')
+                ->setParameter('ids', array_column(array_filter($rows, fn (array $row) => $nodeType === $row['nodeType']), 'nodeSource'));
+            foreach (array_values($properties) as $index => $property) {
+                $select->addSelect(\sprintf('s.%s AS v%d', $property, $index));
+            }
+            $names = array_keys($properties);
+            foreach ($select->getQuery()->getScalarResult() as $value) {
+                foreach ($names as $index => $name) {
+                    $values[(int) $value['id']][$name] = $value['v'.$index];
+                }
+            }
+        }
+
+        return array_map(fn (array $row) => [
+            ...$row,
+            'node' => (int) $row['node'],
+            'nodeSource' => (int) $row['nodeSource'],
+            'status' => self::statusLabel($row['status']),
+            'values' => array_filter($values[(int) $row['nodeSource']] ?? [], is_string(...)),
+        ], $rows);
+    }
+
+    /**
+     * Nodes a public path identifier may designate, as NodesSourcesRepository::findOneByIdentifierAndTranslation()
+     * resolves it, whatever their status: by URL alias (`aliases`: `{node, status}` by alias), or by
+     * node name (`names`: `{node, status, locales}` by node name, `locales` of its node-sources).
+     *
+     * @param list<string> $identifiers lowercase identifiers
+     *
+     * @return array{aliases: array<string, array{node: int, status: NodeStatus}>, names: array<string, array{node: int, status: NodeStatus, locales: list<string>}>}
+     */
+    public function findPathTargets(array $identifiers): array
+    {
+        $targets = ['aliases' => [], 'names' => []];
+        if ([] === $identifiers) {
+            return $targets;
+        }
+        $em = $this->getEntityManager();
+        $aliases = $em->createQueryBuilder()
+            ->select('ua.alias AS alias', 'n.id AS node', 'n.status AS status')
+            ->from(UrlAlias::class, 'ua')
+            ->innerJoin('ua.nodeSource', 'ns')
+            ->innerJoin('ns.node', 'n')
+            ->andWhere('ua.alias IN (:identifiers)')
+            ->setParameter('identifiers', $identifiers)
+            ->getQuery()
+            ->getScalarResult();
+        foreach ($aliases as $row) {
+            $targets['aliases'][mb_strtolower((string) $row['alias'])] = ['node' => (int) $row['node'], 'status' => self::status($row['status'])];
+        }
+        $names = $this->createQueryBuilder('n')
+            ->select('n.nodeName AS nodeName', 'n.id AS node', 'n.status AS status', 't.locale AS locale')
+            ->leftJoin('n.nodeSources', 'ns')
+            ->leftJoin('ns.translation', 't')
+            ->andWhere('n.nodeName IN (:identifiers)')
+            ->setParameter('identifiers', $identifiers)
+            ->getQuery()
+            ->getScalarResult();
+        foreach ($names as $row) {
+            $name = mb_strtolower((string) $row['nodeName']);
+            $targets['names'][$name] ??= ['node' => (int) $row['node'], 'status' => self::status($row['status']), 'locales' => []];
+            if (null !== $row['locale']) {
+                $targets['names'][$name]['locales'][] = (string) $row['locale'];
+            }
+        }
+
+        return $targets;
+    }
+
+    /**
      * Locales of the node-sources of each node.
      *
      * @param list<int> $nodeIds
@@ -843,7 +1008,12 @@ final class AdminNodeRepository extends ServiceEntityRepository
 
     private static function statusLabel(mixed $status): string
     {
-        return ($status instanceof NodeStatus ? $status : NodeStatus::from((int) $status))->getLabel();
+        return self::status($status)->getLabel();
+    }
+
+    private static function status(mixed $status): NodeStatus
+    {
+        return $status instanceof NodeStatus ? $status : NodeStatus::from((int) $status);
     }
 
     /**

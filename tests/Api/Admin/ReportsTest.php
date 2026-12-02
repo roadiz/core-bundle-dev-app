@@ -37,11 +37,11 @@ final class ReportsTest extends ApiTestCase
 
     protected static ?bool $alwaysBootKernel = true;
 
-    private const array REPORTS = ['documents_without_metadata', 'missing_required_content', 'missing_seo_metadata', 'missing_translations', 'unpublished_parents'];
+    private const array REPORTS = ['broken_markdown_links', 'broken_references', 'documents_without_metadata', 'missing_required_content', 'missing_seo_metadata', 'missing_translations', 'unpublished_parents'];
 
     private string $token;
     /** @var array<string, list<int>> ids to delete by table, in this order */
-    private array $created = ['nodes_to_nodes' => [], 'positioned_page_user' => [], 'custom_forms' => [], 'documents' => [], 'folders' => []];
+    private array $created = ['nodes_to_nodes' => [], 'url_aliases' => [], 'positioned_page_user' => [], 'custom_forms' => [], 'documents' => [], 'folders' => []];
     /** @var array<int, int> original statuses of the nodes changed by the test */
     private array $statuses = [];
     /** @var array<string, array<int, array<string, mixed>>> original column values by table and id */
@@ -87,14 +87,15 @@ final class ReportsTest extends ApiTestCase
         self::assertSame([], $this->get('/api/admin/reports', Persona::BACKEND_MINIMAL)['hydra:member']);
 
         $list = $this->get('/api/admin/reports', Persona::EDITOR);
-        self::assertSame(5, $list['hydra:totalItems']);
+        self::assertSame(7, $list['hydra:totalItems']);
         self::assertSame(self::REPORTS, array_column($list['hydra:member'], 'key'));
-        $report = $list['hydra:member'][3];
+        $report = $list['hydra:member'][5];
         self::assertSame(['@id', '@type', 'key', 'label', 'description', 'parameters'], array_keys($report));
         self::assertSame('AdminReport', $report['@type']);
         self::assertSame(['locale', 'under', 'nodeType[]'], array_column($report['parameters'], 'name'));
         self::assertSame([true, false, false], array_column($report['parameters'], 'required'));
-        foreach ([1, 2] as $index) {
+        self::assertSame(['under', 'nodeType[]'], array_column($list['hydra:member'][1]['parameters'], 'name'));
+        foreach ([0, 3, 4] as $index) {
             self::assertSame(['locale', 'under', 'nodeType[]'], array_column($list['hydra:member'][$index]['parameters'], 'name'));
             self::assertSame([false, false, false], array_column($list['hydra:member'][$index]['parameters'], 'required'));
         }
@@ -135,6 +136,11 @@ final class ReportsTest extends ApiTestCase
             'missing_seo_metadata?locale=xx',
             'missing_seo_metadata?locale[]=en',
             'missing_seo_metadata?under=0',
+            'broken_references?under=abc',
+            'broken_references?nodeType[a]=Page',
+            'broken_markdown_links?locale=xx',
+            'broken_markdown_links?locale[]=en',
+            'broken_markdown_links?under=0',
         ] as $query) {
             self::createClient()->request('GET', '/api/admin/reports/'.$query, ['auth_bearer' => $secret]);
             self::assertProblemJson(400);
@@ -190,7 +196,7 @@ final class ReportsTest extends ApiTestCase
 
         $secret = self::personaApiToken(Persona::EDITOR_CHROOTED)['secret'];
         foreach ([$this->nodeId('page-level-1'), \PHP_INT_MAX] as $under) {
-            foreach (['missing_translations?locale=fr&under=', 'unpublished_parents?under=', 'missing_required_content?under=', 'missing_seo_metadata?under='] as $query) {
+            foreach (['missing_translations?locale=fr&under=', 'unpublished_parents?under=', 'missing_required_content?under=', 'missing_seo_metadata?under=', 'broken_references?under=', 'broken_markdown_links?under='] as $query) {
                 self::createClient()->request('GET', '/api/admin/reports/'.$query.$under, ['auth_bearer' => $secret]);
                 self::assertProblemJson(404);
             }
@@ -405,6 +411,141 @@ final class ReportsTest extends ApiTestCase
         self::assertNotContains($container, $this->nodeIds($this->members($uri, Persona::EDITOR_CHROOTED)));
     }
 
+    /**
+     * Fixture references: the home page, the section menu link and the fields test node reference
+     * page-level-2 (all outside the chroot of the chrooted personas).
+     */
+    public function testBrokenReferences(): void
+    {
+        $uri = '/api/admin/reports/broken_references';
+        [$home, $pageLevel2, $sectionLink, $fields] = array_map($this->nodeId(...), ['page-level-1', 'page-level-2', $this->nodeName('Section link'), $this->nodeName('Fields test node')]);
+        self::assertSame([], $this->referencesTo($this->members($uri, Persona::EDITOR), $pageLevel2));
+
+        $this->setStatus('page-level-2', NodeStatus::DRAFT);
+        $report = $this->members($uri, Persona::EDITOR);
+        self::assertSame([
+            ['node' => $home, 'nodeType' => 'Page', 'title' => 'Page level 1', 'status' => 'published', 'field' => 'node_references', 'target' => ['id' => $pageLevel2, 'status' => 'draft']],
+            ['node' => $sectionLink, 'nodeType' => 'MenuLink', 'title' => 'Section link', 'status' => 'published', 'field' => 'link_internal_reference', 'target' => ['id' => $pageLevel2, 'status' => 'draft']],
+            ['node' => $fields, 'nodeType' => 'Fields', 'title' => 'Fields test node', 'status' => 'published', 'field' => 'node_references', 'target' => ['id' => $pageLevel2, 'status' => 'draft']],
+        ], $this->referencesTo($report, $pageLevel2));
+        $order = array_map(fn (array $item) => [$item['node'], $item['field']], $report);
+        $sorted = $order;
+        sort($sorted);
+        self::assertSame($sorted, $order);
+        self::assertSame([$sectionLink], array_column($this->referencesTo($this->members($uri.'?nodeType[]=MenuLink', Persona::EDITOR), $pageLevel2), 'node'));
+        // Sources outside the chroot are not reported.
+        self::assertSame([], $this->referencesTo($this->members($uri, Persona::EDITOR_CHROOTED), $pageLevel2));
+
+        // An unpublished target only breaks a published source.
+        $this->setStatus('page-level-1', NodeStatus::DRAFT);
+        self::assertSame([$sectionLink, $fields], array_column($this->referencesTo($this->members($uri, Persona::EDITOR), $pageLevel2), 'node'));
+        // A deleted target breaks any source, a deleted source is not reported.
+        $this->setStatus('page-level-2', NodeStatus::DELETED);
+        $report = $this->referencesTo($this->members($uri, Persona::EDITOR), $pageLevel2);
+        self::assertSame([$home, $sectionLink, $fields], array_column($report, 'node'));
+        self::assertSame(['id' => $pageLevel2, 'status' => 'deleted'], $report[0]['target']);
+        $this->setStatus('page-level-1', NodeStatus::DELETED);
+        self::assertSame([$sectionLink, $fields], array_column($this->referencesTo($this->members($uri, Persona::EDITOR), $pageLevel2), 'node'));
+    }
+
+    /**
+     * A target the user may not read (outside the chroot, or `under`) is neither listed nor counted.
+     */
+    public function testBrokenReferencesScope(): void
+    {
+        $uri = '/api/admin/reports/broken_references';
+        [$pageLevel1, $pageLevel4, $pageLevel5] = array_map($this->nodeId(...), ['page-level-1', 'page-level-4', 'page-level-5']);
+        $this->relate($pageLevel4, $pageLevel1, 'node_references');
+        $this->relate($pageLevel4, $pageLevel5, 'node_references');
+        $this->setStatus('page-level-1', NodeStatus::DRAFT);
+        $this->setStatus('page-level-5', NodeStatus::DRAFT);
+
+        $targets = fn (array $items) => array_map(
+            fn (array $item) => $item['target']['id'],
+            array_values(array_filter($items, fn (array $item) => $pageLevel4 === $item['node'])),
+        );
+        self::assertSame([$pageLevel1, $pageLevel5], $targets($this->members($uri, Persona::EDITOR)));
+        $chrooted = $this->members($uri, Persona::EDITOR_CHROOTED);
+        self::assertSame([$pageLevel5], $targets($chrooted));
+        self::assertSame($this->members($uri.'?under='.$this->nodeId(PersonaStory::CHROOT_NODE_NAME), Persona::EDITOR), $chrooted);
+        self::assertSame([$pageLevel5], $targets($this->members($uri.'?under='.$pageLevel4, Persona::ADMIN)));
+    }
+
+    /**
+     * Root-relative links of Markdown fields, resolved as public paths (`/{locale}/{node name or
+     * URL alias}`): images, code, external links, the home page and unknown paths are not checked.
+     */
+    public function testBrokenMarkdownLinks(): void
+    {
+        $uri = '/api/admin/reports/broken_markdown_links';
+        [$pageLevel2, $pageLevel3, $pageLevel4] = array_map($this->nodeId(...), ['page-level-2', 'page-level-3', 'page-level-4']);
+        $source3 = $this->sourceId('page-level-3');
+        $this->insert('url_aliases', ['alias' => $this->token, 'ns_id' => $this->sourceId('page-level-2')]);
+        $this->update('nodes_sources', $source3, ['content' => implode("\n\n", [
+            'See [level 2](/page-level-2), [its alias](/en/'.$this->token.'?a=1#top), [again][ref] and [with format](/page-level-2.html).',
+            '[French level 4](/fr/page-level-4), [level 4](/page-level-4 "Title"), [home](/), [nowhere](/no-such-page), [external](https://example.org/page-level-2).',
+            '![image](/page-level-2) `[code](/page-level-2)`',
+            '[ref]: /page-level-2',
+        ])]);
+
+        // Page-level-4 has no French node-source.
+        $missing = ['field' => 'content', 'url' => '/fr/page-level-4', 'reason' => 'missingTranslation', 'target' => ['id' => $pageLevel4, 'status' => 'published']];
+        self::assertSame([$missing], $this->item($this->members($uri, Persona::EDITOR), $pageLevel3)['links']);
+
+        $this->setStatus('page-level-2', NodeStatus::DRAFT);
+        $unpublished = fn (string $url) => ['field' => 'content', 'url' => $url, 'reason' => 'unpublished', 'target' => ['id' => $pageLevel2, 'status' => 'draft']];
+        self::assertSame([
+            'node' => $pageLevel3,
+            'nodeSource' => $source3,
+            'locale' => 'en',
+            'title' => 'Page level 3',
+            'nodeType' => 'Page',
+            'status' => 'published',
+            'links' => [$unpublished('/page-level-2'), $unpublished('/en/'.$this->token.'?a=1#top'), $unpublished('/page-level-2'), $unpublished('/page-level-2.html'), $missing],
+        ], $this->item($this->members($uri, Persona::EDITOR), $pageLevel3));
+        self::assertContains($pageLevel3, $this->nodeIds($this->members($uri.'?locale=en&nodeType[]=Page', Persona::EDITOR)));
+        self::assertNotContains($pageLevel3, $this->nodeIds($this->members($uri.'?locale=fr', Persona::EDITOR)));
+        self::assertNotContains($pageLevel3, $this->nodeIds($this->members($uri.'?nodeType[]=BasicBlock', Persona::EDITOR)));
+
+        // An unpublished target only breaks a published source, a deleted one any source.
+        $this->setStatus('page-level-3', NodeStatus::DRAFT);
+        self::assertSame([$missing], $this->item($this->members($uri, Persona::EDITOR), $pageLevel3)['links']);
+        $this->setStatus('page-level-2', NodeStatus::DELETED);
+        self::assertSame(
+            ['deleted', 'deleted', 'deleted', 'deleted', 'missingTranslation'],
+            array_column($this->item($this->members($uri, Persona::EDITOR), $pageLevel3)['links'], 'reason'),
+        );
+        // Public paths do not resolve an unavailable translation.
+        $this->update('translations', (int) $this->connection()->fetchOne('SELECT id FROM translations WHERE locale = ?', ['fr']), ['available' => 0]);
+        self::assertSame('unavailableTranslation', $this->item($this->members($uri, Persona::EDITOR), $pageLevel3)['links'][4]['reason']);
+        $this->setStatus('page-level-3', NodeStatus::DELETED);
+        self::assertNotContains($pageLevel3, $this->nodeIds($this->members($uri, Persona::EDITOR)));
+    }
+
+    /**
+     * Sources and targets outside the chroot (or `under`) are neither listed nor counted.
+     */
+    public function testBrokenMarkdownLinksScope(): void
+    {
+        $uri = '/api/admin/reports/broken_markdown_links';
+        $menuName = $this->nodeName('Main menu');
+        [$pageLevel1, $pageLevel3, $menu, $pageLevel5] = array_map($this->nodeId(...), ['page-level-1', 'page-level-3', $menuName, 'page-level-5']);
+        $this->update('nodes_sources', $this->sourceId('page-level-1'), ['content' => '[Four](/page-level-4)']);
+        $this->update('nodes_sources', $this->sourceId('page-level-3'), ['content' => '[Menu](/'.$menuName.') and [five](/en/page-level-5)']);
+        $this->setStatus('page-level-4', NodeStatus::DRAFT);
+        $this->setStatus('page-level-5', NodeStatus::DRAFT);
+        $this->setStatus($menuName, NodeStatus::DRAFT);
+
+        $editor = $this->members($uri, Persona::EDITOR);
+        self::assertSame(['/page-level-4'], array_column($this->item($editor, $pageLevel1)['links'], 'url'));
+        self::assertSame([$menu, $pageLevel5], array_column(array_column($this->item($editor, $pageLevel3)['links'], 'target'), 'id'));
+
+        $chrooted = $this->members($uri, Persona::EDITOR_CHROOTED);
+        self::assertNotContains($pageLevel1, $this->nodeIds($chrooted));
+        self::assertSame(['/en/page-level-5'], array_column($this->item($chrooted, $pageLevel3)['links'], 'url'));
+        self::assertSame($this->members($uri.'?under='.$this->nodeId(PersonaStory::CHROOT_NODE_NAME), Persona::EDITOR), $chrooted);
+    }
+
     public function testPagination(): void
     {
         $expected = $this->expectedMissing('fr', null);
@@ -500,6 +641,18 @@ final class ReportsTest extends ApiTestCase
             }
         }
         self::fail(\sprintf('Node %d is not reported.', $nodeId));
+    }
+
+    /**
+     * Items of the broken references report targeting the node.
+     *
+     * @param list<array<string, mixed>> $items
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function referencesTo(array $items, int $targetId): array
+    {
+        return array_values(array_filter($items, fn (array $item) => $targetId === $item['target']['id']));
     }
 
     private function setStatus(string $nodeName, NodeStatus $status): void
@@ -664,6 +817,18 @@ final class ReportsTest extends ApiTestCase
         self::assertResponseHeaderSame('cache-control', 'no-store, private');
 
         return $response->toArray();
+    }
+
+    /**
+     * Node name of the fixture node-source with this title (node names of unreachable node-types
+     * are generated).
+     */
+    private function nodeName(string $title): string
+    {
+        $nodeName = $this->connection()->fetchOne('SELECT n.node_name FROM nodes n INNER JOIN nodes_sources ns ON ns.node_id = n.id WHERE ns.title = ?', [$title]);
+        self::assertIsString($nodeName);
+
+        return $nodeName;
     }
 
     private function nodeId(string $nodeName): int

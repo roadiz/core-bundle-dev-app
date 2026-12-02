@@ -65,6 +65,8 @@ final class AdminReadAccessTest extends ApiTestCase
         'report_documents_without_metadata' => '/api/admin/reports/documents_without_metadata?locale=en',
         'report_missing_required_content' => '/api/admin/reports/missing_required_content?locale=en&under={chrootNodeId}',
         'report_missing_seo_metadata' => '/api/admin/reports/missing_seo_metadata?locale=en',
+        'report_broken_references' => '/api/admin/reports/broken_references?under={chrootNodeId}',
+        'report_broken_markdown_links' => '/api/admin/reports/broken_markdown_links?locale=en',
     ];
 
     /** Operations needing the roles of the editor group (ROLE_ACCESS_NODES, _DOCUMENTS, _TAGS): 403, or 404 when an item is not readable. */
@@ -97,6 +99,8 @@ final class AdminReadAccessTest extends ApiTestCase
         'report_documents_without_metadata' => 403,
         'report_missing_required_content' => 403,
         'report_missing_seo_metadata' => 403,
+        'report_broken_references' => 403,
+        'report_broken_markdown_links' => 403,
     ];
 
     /**
