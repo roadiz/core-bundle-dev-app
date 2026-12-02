@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.9.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.10.0`**, which is read-only apart from personal token management.
 :::
 
 ## Features
@@ -23,6 +23,8 @@ This page describes contract version **`0.9.0`**, which is read-only apart from 
   export, relation field candidates, documents, folders and tags (with their trees), content statistics
 - **Usage**: where a document, node, tag or custom form is used, extensible to project entities
 - **Search**: text search across node-sources (every text field), documents and tags, extensible to project entities
+- **Reports**: editorial worklists (missing translations, published nodes under an unpublished parent, documents
+  without description or copyright), extensible by bundles and projects
 - **History and versions**: logs of nodes, documents, folders, tags and translations, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
 - **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read rate limit
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
@@ -277,7 +279,7 @@ are looked up and checked on every request; the startup guard enforces it.
   `FolderVoter`, `TagVoter`…) decide what each request may read, and the user's node chroot restricts nodes to the
   chroot and its descendants. Realms do not restrict these endpoints, as in the back-office. A node or a document the
   user may not read answers `404`, not `403`, and is left out of collections and their totals.
-- **Lists are filtered in SQL**: collections, trees, statistics, usage and search groups apply the default rules of the
+- **Lists are filtered in SQL**: collections, trees, statistics, usage and search groups, and reports apply the default rules of the
   voters (roles, node chroot, document privacy and form attachments) in the query, without calling the voter for each
   item. If your project overrides a voter with per-item rules (for example `NodeVoter::canRead()` by node type), those
   rules apply to item endpoints (`/nodes/{id}`, `/documents/{id}`, `…/usage` subjects) but not to lists: items your
@@ -348,7 +350,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.9.0",
+    "apiVersion": "0.10.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -392,6 +394,8 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
 | GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents and tags containing a text, as far as readable, see [Search](#search)          |
+| GET    | `/api/admin/reports`                                     | `ROLE_BACKEND_USER`                | Reports the user may run, with their parameters, see [Reports](#reports)                                |
+| GET    | `/api/admin/reports/{key}`                               | role of the report (else `403`)    | Paginated items of a report, as far as readable; unknown report `404`, invalid parameter `400`          |
 | GET    | `/api/admin/nodes/{id}/usage`                            | `NodeVoter::READ` (else `404`)     | Nodes referencing the node in a `nodes` field, see [Usage](#usage)                                      |
 | GET    | `/api/admin/tags/{id}/usage`                             | `TagVoter::READ` (else `404`)      | Nodes tagged with the tag, see [Usage](#usage)                                                          |
 | GET    | `/api/admin/custom_forms/{id}/usage`                     | `ROLE_ACCESS_CUSTOMFORMS`          | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                            |
@@ -1099,6 +1103,114 @@ curl 'https://example.com/api/admin/stats?under=12' -H "Authorization: Bearer $A
     "documents": {
         "total": 120,
         "byMimeType": [{ "mimeType": "application/pdf", "count": 8 }, { "mimeType": "image/jpeg", "count": 112 }]
+    }
+}
+```
+
+### Reports
+
+Reports are editorial worklists: what to translate, publish or document next. `/api/admin/reports` lists the reports
+the user may run (`key`, `label`, `description` and accepted `parameters`, each with `name`, `required` and
+`description`), sorted by key; `/api/admin/reports/{key}` runs one and returns its items as a paginated collection
+(`page`, `itemsPerPage`, see [Pagination](#pagination)). Items have no `@id` nor `@type`: their shape depends on the
+report.
+
+| Report                       | Role                    | Parameters                              | Items                                                                 |
+|------------------------------|-------------------------|-----------------------------------------|-----------------------------------------------------------------------|
+| `missing_translations`       | `ROLE_ACCESS_NODES`     | `locale` (required), `under`, `nodeType[]` | Nodes without node-source in `locale`: `node`, `nodeType`, `status`, `title`, `locales` |
+| `unpublished_parents`        | `ROLE_ACCESS_NODES`     | `under`, `nodeType[]`                   | Published nodes whose parent is not published: `node`, `nodeType`, `title`, `status`, `parent` (`id`, `status`) |
+| `documents_without_metadata` | `ROLE_ACCESS_DOCUMENTS` | `locale` (default: default translation) | Documents without description or copyright in `locale`: `id`, `label`, `filename`, `missing` |
+
+- **Security**: a report the user may not run (missing role) is left out of the list, and running it is a `403`; an
+  unknown report is a `404`. Items the user may not read are left out and not counted.
+- **Node reports** list nodes as `/api/admin/nodes`: inside the user's chroot, every status but `deleted`, sorted by
+  id. `under` (node id) restricts them to its subtree, the node included (a node the user cannot read answers `404`),
+  `nodeType[]` to some node-types. `title` is the title of the default translation (`null` without one), `locales`
+  the locales of the node's node-sources.
+- `unpublished_parents` only checks the parent: in a chain of unpublished ancestors, the topmost published node under
+  an unpublished one is listed (fix it, then run the report again). Deleted parents count as unpublished. A parent
+  outside the user's chroot (or outside `under`) is not revealed: a chrooted user's own chroot node is never listed.
+- `documents_without_metadata` lists the documents of `/api/admin/documents` (private ones included, raw copies
+  excluded, custom form attachments only with `ROLE_ACCESS_CUSTOMFORMS`) whose translation in `locale` is missing, or
+  has a blank description or copyright; `missing` names the blank ones.
+- A missing or unknown `locale` (see `/api/admin/translations`), an invalid id or page is a `400`.
+
+```bash
+curl 'https://example.com/api/admin/reports/missing_translations?locale=fr&nodeType[]=Page&under=12' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+    "@id": "/api/admin/reports/missing_translations",
+    "@type": "hydra:Collection",
+    "hydra:totalItems": 1,
+    "hydra:member": [
+        {
+            "node": 14,
+            "nodeType": "Page",
+            "status": "published",
+            "title": "Practical information",
+            "locales": ["en"]
+        }
+    ]
+}
+```
+
+#### Adding a report
+
+A report is a service implementing `AdminReportInterface` (autoconfigured): a unique `getKey()`, a `getLabel()`, a
+`getDescription()` (what it lists, how items are sorted), the `getParameters()` it accepts, `isGranted()` (the roles
+the whole report needs) and `run()`, which receives the query parameters and returns one page of items and their total.
+As usage and search groups, it must filter **every** item by the current user's rights in the query and **never count
+a hidden item**; an invalid parameter throws a `BadRequestHttpException` (`AdminQueryFilters` parses the common
+types). Node reports can reuse `NodeReportScope` (chroot, `under`, `nodeType[]`). For instance, a project `Event`
+entity:
+
+```php
+namespace App\Api\Report;
+
+use App\Repository\EventRepository;
+use RZ\Roadiz\ApiBundle\Admin\Report\AdminReportInterface;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+
+final readonly class EventsWithoutVenueReport implements AdminReportInterface
+{
+    public function __construct(
+        private AuthorizationCheckerInterface $authorizationChecker,
+        private EventRepository $eventRepository,
+    ) {
+    }
+
+    public function getKey(): string
+    {
+        return 'events_without_venue';
+    }
+
+    public function getLabel(): string
+    {
+        return 'Events without venue';
+    }
+
+    public function getDescription(): string
+    {
+        return 'Upcoming events without venue, soonest first: `id`, `title`, `startsAt`.';
+    }
+
+    public function getParameters(): array
+    {
+        return [];
+    }
+
+    public function isGranted(): bool
+    {
+        return $this->authorizationChecker->isGranted('ROLE_ACCESS_EVENTS');
+    }
+
+    public function run(array $filters, int $offset, int $limit): array
+    {
+        // [list<array{id: int, title: string, startsAt: \DateTimeInterface}>, int]: one page and the total, counted in SQL.
+        return $this->eventRepository->findUpcomingWithoutVenue($offset, $limit);
     }
 }
 ```

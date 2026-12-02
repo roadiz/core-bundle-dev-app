@@ -506,12 +506,153 @@ final class AdminNodeRepository extends ServiceEntityRepository
             'locale' => $row['locale'],
             'title' => $row['title'],
             'nodeType' => $row['nodeType'],
-            'status' => ($row['status'] instanceof NodeStatus ? $row['status'] : NodeStatus::from((int) $row['status']))->getLabel(),
+            'status' => self::statusLabel($row['status']),
             'matches' => [
                 ...(1 === (int) $row['titleMatch'] ? ['title'] : []),
                 ...($fieldMatches[(int) $row['nodeSource']] ?? []),
             ],
         ], $rows), $total];
+    }
+
+    /**
+     * Nodes of the scope (all statuses but deleted) without node-source in the translation, sorted
+     * by id: `{node, nodeType, status, title}`, title of the default translation.
+     *
+     * @param list<int>|null              $scope     ids of the readable nodes, null for every node
+     * @param non-empty-list<string>|null $nodeTypes node-type names, null for every node-type
+     *
+     * @return array{list<array<string, mixed>>, int} a page and the total
+     */
+    public function findMissingTranslation(?array $scope, ?array $nodeTypes, int $translationId, int $offset, int $limit): array
+    {
+        if ([] === $scope) {
+            return [[], 0];
+        }
+        $sources = $this->getEntityManager()->createQueryBuilder()
+            ->select('mns.id')
+            ->from(NodesSources::class, 'mns')
+            ->andWhere('mns.node = n')
+            ->andWhere('IDENTITY(mns.translation) = :translation');
+        $qb = $this->createReportQueryBuilder($scope, null !== $nodeTypes ? ['nodeTypes' => $nodeTypes] : [])
+            ->andWhere('NOT EXISTS ('.$sources->getDQL().')')
+            ->setParameter('translation', $translationId);
+
+        return $this->reportPage($qb, $offset, $limit);
+    }
+
+    /**
+     * Published nodes of the scope whose parent, inside the scope too, is not published (any
+     * other status, deleted included), sorted by id: `{node, nodeType, status, title, parent,
+     * parentStatus}`, title of the default translation.
+     *
+     * @param list<int>|null              $scope     ids of the readable nodes, null for every node
+     * @param non-empty-list<string>|null $nodeTypes node-type names of the published nodes, null for every node-type
+     *
+     * @return array{list<array<string, mixed>>, int} a page and the total
+     */
+    public function findPublishedUnderUnpublishedParent(?array $scope, ?array $nodeTypes, int $offset, int $limit): array
+    {
+        if ([] === $scope) {
+            return [[], 0];
+        }
+        $filters = ['statuses' => [NodeStatus::PUBLISHED]];
+        if (null !== $nodeTypes) {
+            $filters['nodeTypes'] = $nodeTypes;
+        }
+        $qb = $this->createReportQueryBuilder($scope, $filters)
+            ->addSelect('p.id AS parent', 'p.status AS parentStatus')
+            ->innerJoin('n.parent', 'p')
+            ->andWhere('p.status <> :parentStatus')
+            ->setParameter('parentStatus', NodeStatus::PUBLISHED);
+        if (null !== $scope) {
+            // A parent outside the actor's scope (the chroot's) is not revealed.
+            $qb->andWhere('p.id IN (:scope)');
+        }
+
+        return $this->reportPage($qb, $offset, $limit);
+    }
+
+    /**
+     * Locales of the node-sources of each node.
+     *
+     * @param list<int> $nodeIds
+     *
+     * @return array<int, list<string>> sorted locales by node id, nodes without node-source omitted
+     */
+    public function findSourceLocales(array $nodeIds): array
+    {
+        if ([] === $nodeIds) {
+            return [];
+        }
+        $rows = $this->getEntityManager()->createQueryBuilder()
+            ->select('IDENTITY(ns.node) AS node', 't.locale AS locale')
+            ->from(NodesSources::class, 'ns')
+            ->innerJoin('ns.translation', 't')
+            ->andWhere('IDENTITY(ns.node) IN (:nodes)')
+            ->setParameter('nodes', $nodeIds)
+            ->addOrderBy('t.locale', 'ASC')
+            ->getQuery()
+            ->getScalarResult();
+
+        $locales = [];
+        foreach ($rows as $row) {
+            $locales[(int) $row['node']][] = (string) $row['locale'];
+        }
+
+        return $locales;
+    }
+
+    /**
+     * Report rows `{node, nodeType, status, title}` of the nodes listed by
+     * createAdminListQueryBuilder(), title of the default translation.
+     *
+     * @param array<int>|null                                              $scope
+     * @param array{nodeTypes?: list<string>, statuses?: list<NodeStatus>} $filters
+     */
+    private function createReportQueryBuilder(?array $scope, array $filters): QueryBuilder
+    {
+        return $this->joinDefaultSource($this->createAdminListQueryBuilder($scope, false, $filters))
+            ->select('n.id AS node', 'n.nodeTypeName AS nodeType', 'n.status AS status', 'dns.title AS title');
+    }
+
+    /**
+     * Counts the nodes of a report query, then fetches one page of them.
+     *
+     * @return array{list<array<string, mixed>>, int}
+     */
+    private function reportPage(QueryBuilder $qb, int $offset, int $limit): array
+    {
+        $total = (int) (clone $qb)->select('COUNT(n.id)')->resetDQLPart('orderBy')->getQuery()->getSingleScalarResult();
+        if ($limit < 1 || $offset >= $total) {
+            return [[], $total];
+        }
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $qb->setFirstResult($offset)->setMaxResults($limit)->getQuery()->getArrayResult();
+
+        return [array_map(fn (array $row) => [
+            ...$row,
+            'node' => (int) $row['node'],
+            'status' => self::statusLabel($row['status']),
+            ...(\array_key_exists('parent', $row) ? ['parent' => (int) $row['parent'], 'parentStatus' => self::statusLabel($row['parentStatus'])] : []),
+        ], $rows), $total];
+    }
+
+    private static function statusLabel(mixed $status): string
+    {
+        return ($status instanceof NodeStatus ? $status : NodeStatus::from((int) $status))->getLabel();
+    }
+
+    /**
+     * Joins the node-source `dns` of the default translation of the node `n`, if any.
+     */
+    private function joinDefaultSource(QueryBuilder $qb): QueryBuilder
+    {
+        $defaultTranslation = $this->getEntityManager()->createQueryBuilder()
+            ->select('dt.id')
+            ->from(Translation::class, 'dt')
+            ->andWhere('dt.defaultTranslation = true');
+
+        return $qb->leftJoin('n.nodeSources', 'dns', 'WITH', 'IDENTITY(dns.translation) IN ('.$defaultTranslation->getDQL().')');
     }
 
     /**
@@ -522,16 +663,12 @@ final class AdminNodeRepository extends ServiceEntityRepository
      */
     private function createNodeUsageQueryBuilder(string $relationClass, string $nodeAssociation, string $subjectAssociation, int $subjectId): QueryBuilder
     {
-        $defaultTranslation = $this->getEntityManager()->createQueryBuilder()
-            ->select('dt.id')
-            ->from(Translation::class, 'dt')
-            ->andWhere('dt.defaultTranslation = true');
-
-        return $this->getEntityManager()->createQueryBuilder()
+        $qb = $this->getEntityManager()->createQueryBuilder()
             ->select('n.id AS node', 'n.nodeName AS nodeName', 'dns.title AS title')
             ->from($relationClass, 'u')
-            ->innerJoin('u.'.$nodeAssociation, 'n')
-            ->leftJoin('n.nodeSources', 'dns', 'WITH', 'IDENTITY(dns.translation) IN ('.$defaultTranslation->getDQL().')')
+            ->innerJoin('u.'.$nodeAssociation, 'n');
+
+        return $this->joinDefaultSource($qb)
             ->andWhere(\sprintf('IDENTITY(u.%s) = :subject', $subjectAssociation))
             ->setParameter('subject', $subjectId);
     }

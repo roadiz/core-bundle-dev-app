@@ -157,6 +157,34 @@ final class AdminDocumentRepository extends ServiceEntityRepository
     }
 
     /**
+     * Documents listed by createAdminListQueryBuilder() whose translation has no description or no
+     * copyright (missing translation, null or blank value), sorted by id, with these values.
+     *
+     * @return array{list<array{document: Document, description: string|null, copyright: string|null}>, int} a page and the total
+     */
+    public function findWithoutMetadata(bool $withAttachments, int $translationId, int $offset, int $limit): array
+    {
+        $qb = $this->createAdminListQueryBuilder($withAttachments, [])
+            ->addSelect('dt.description AS description', 'dt.copyright AS copyright')
+            ->leftJoin('d.documentTranslations', 'dt', 'WITH', 'IDENTITY(dt.translation) = :translation')
+            ->andWhere("COALESCE(TRIM(dt.description), '') = '' OR COALESCE(TRIM(dt.copyright), '') = ''")
+            ->setParameter('translation', $translationId);
+
+        $total = (int) (clone $qb)->select('COUNT(d.id)')->resetDQLPart('orderBy')->getQuery()->getSingleScalarResult();
+        if ($limit < 1 || $offset >= $total) {
+            return [[], $total];
+        }
+        /** @var list<array{0: Document, description: string|null, copyright: string|null}> $rows */
+        $rows = $qb->setFirstResult($offset)->setMaxResults($limit)->getQuery()->getResult();
+
+        return [array_map(fn (array $row) => [
+            'document' => $row[0],
+            'description' => $row['description'],
+            'copyright' => $row['copyright'],
+        ], $rows), $total];
+    }
+
+    /**
      * Number of documents of each mime type, filtered as createAdminListQueryBuilder() (raw
      * copies excluded, attachments unless `$withAttachments`). A document without mime type
      * counts as `application/octet-stream`, as Document::getMimeType().
