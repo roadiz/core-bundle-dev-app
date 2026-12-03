@@ -57,7 +57,7 @@ final class TranslateController extends AbstractController
         )]
         Node $node,
     ): Response {
-        $this->denyAccessUnlessGranted(NodeVoter::EDIT_CONTENT, $node);
+        $this->denyAccessUnlessGranted(NodeVoter::TRANSLATE, $node);
 
         /*
          * Subtree-wide, not node-only: once the node itself is translated, the language would
@@ -189,7 +189,7 @@ final class TranslateController extends AbstractController
         )]
         Translation $translation,
     ): Response {
-        $this->denyAccessUnlessGranted(NodeVoter::EDIT_CONTENT, $node);
+        $this->denyAccessUnlessGranted(NodeVoter::TRANSLATE, $node);
 
         /*
          * The worker translates and flushes the cloned source in a single transaction:

@@ -19,7 +19,7 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  *
  * This is overridable from project by inheriting this class and overriding service.
  *
- * @extends Voter<'CREATE'|'DUPLICATE'|'CREATE_AT_ROOT'|'SEARCH'|'READ'|'READ_AT_ROOT'|'EMPTY_TRASH'|'READ_LOGS'|'EDIT_CONTENT'|'EDIT_TAGS'|'EDIT_REALMS'|'EDIT_SETTING'|'EDIT_STATUS'|'EDIT_ATTRIBUTE'|'DELETE', Node>
+ * @extends Voter<'CREATE'|'DUPLICATE'|'CREATE_AT_ROOT'|'SEARCH'|'READ'|'READ_AT_ROOT'|'EMPTY_TRASH'|'READ_LOGS'|'EDIT_CONTENT'|'EDIT_BASE_CONTENT'|'TRANSLATE'|'EDIT_TAGS'|'EDIT_REALMS'|'EDIT_SETTING'|'EDIT_STATUS'|'EDIT_ATTRIBUTE'|'DELETE', Node>
  */
 class NodeVoter extends Voter
 {
@@ -32,6 +32,14 @@ class NodeVoter extends Voter
     public const string EMPTY_TRASH = 'EMPTY_TRASH';
     public const string READ_LOGS = 'READ_LOGS';
     public const string EDIT_CONTENT = 'EDIT_CONTENT';
+    /**
+     * Edit node-source base fields: title and publication dates.
+     */
+    public const string EDIT_BASE_CONTENT = 'EDIT_BASE_CONTENT';
+    /**
+     * Create new node-source translations.
+     */
+    public const string TRANSLATE = 'TRANSLATE';
     public const string EDIT_TAGS = 'EDIT_TAGS';
     public const string EDIT_REALMS = 'EDIT_REALMS';
     public const string EDIT_SETTING = 'EDIT_SETTING';
@@ -67,6 +75,8 @@ class NodeVoter extends Voter
                 self::READ,
                 self::READ_LOGS,
                 self::EDIT_CONTENT,
+                self::EDIT_BASE_CONTENT,
+                self::TRANSLATE,
                 self::EDIT_SETTING,
                 self::EDIT_TAGS,
                 self::EDIT_REALMS,
@@ -102,6 +112,8 @@ class NodeVoter extends Voter
             self::SEARCH => $this->canSearch($token, $vote),
             self::READ_LOGS => $this->canReadLogs($subject, $token, $vote),
             self::EDIT_CONTENT => $this->canEditContent($subject, $token, $vote),
+            self::EDIT_BASE_CONTENT => $this->canEditBaseContent($subject, $token, $vote),
+            self::TRANSLATE => $this->canTranslate($subject, $token, $vote),
             self::EDIT_SETTING => $this->canEditSetting($subject, $token, $vote),
             self::EDIT_STATUS => $this->canEditStatus($subject, $token, $vote),
             self::EDIT_TAGS => $this->canEditTags($subject, $token, $vote),
@@ -257,8 +269,24 @@ class NodeVoter extends Voter
     protected function canEditContent(NodeInterface $node, TokenInterface $token, ?Vote $vote = null): bool
     {
         /*
-         * Edition is allowed only if node is inside user chroot,
-         * user cannot edit its chroot content.
+         * Edition is allowed on user chroot and its offspring.
+         * Chroot base fields are protected by EDIT_BASE_CONTENT.
+         */
+        return $this->isGrantedWithUserChroot($node, $token, 'ROLE_ACCESS_NODES', true, $vote);
+    }
+
+    protected function canEditBaseContent(NodeInterface $node, TokenInterface $token, ?Vote $vote = null): bool
+    {
+        /*
+         * User cannot edit its chroot title and publication dates.
+         */
+        return $this->isGrantedWithUserChroot($node, $token, 'ROLE_ACCESS_NODES', false, $vote);
+    }
+
+    protected function canTranslate(NodeInterface $node, TokenInterface $token, ?Vote $vote = null): bool
+    {
+        /*
+         * User cannot create its chroot translations, because it would define their title.
          */
         return $this->isGrantedWithUserChroot($node, $token, 'ROLE_ACCESS_NODES', false, $vote);
     }
