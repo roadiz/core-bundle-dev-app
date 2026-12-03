@@ -10,12 +10,14 @@
                        href="{{ path(route, { nodeId: node.getId, translationId:translation.getId }) }}">{{- translation.preferredLocale -}}</a>
                 </li>
             {%- endfor -%}
-            <li class="uk-navbar-item">
-                <a class="uk-navbar-link"
-                   href="{{ path('nodesTranslatePage', { nodeId: node.getId }) }}"
-                   title="{% trans %}translate.node{% endtrans %}"
-                   data-uk-tooltip="{animation:true}"><i class="uk-icon uk-icon-rz-plus"></i></a>
-            </li>
+            {% if is_granted('TRANSLATE', node) %}
+                <li class="uk-navbar-item">
+                    <a class="uk-navbar-link"
+                       href="{{ path('nodesTranslatePage', { nodeId: node.getId }) }}"
+                       title="{% trans %}translate.node{% endtrans %}"
+                       data-uk-tooltip="{animation:true}"><i class="uk-icon uk-icon-rz-plus"></i></a>
+                </li>
+            {% endif %}
         </ul>
     </nav>
 {% endif %}

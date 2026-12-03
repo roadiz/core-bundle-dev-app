@@ -110,6 +110,7 @@ A batch of quick security fixes landed with sensible built-in defaults — **no 
   - they cannot change the roles of a group nor delete it when one of its members holds a role they lack, is a superadmin or is outside their chroot;
   - they cannot add or remove such a user, nor themselves, from a group's members page anymore (adding any user was possible before).
   Voting with a `Group` object as attribute (`is_granted(group)`) still works as before but is deprecated: vote `GROUP_EDIT` (group pages) or `GROUP_ASSIGN` (group choices) with the group as subject. `GroupVoter` takes the access decision manager as an optional third constructor argument (wired by Roadiz): a subclass or a manual instantiation without it denies `GROUP_EDIT_ROLES` and `GROUP_DELETE`.
+- Chroot-ed users can now edit their chroot content: `NodeVoter::EDIT_CONTENT` grants access to the user chroot itself, no more need for a neutral parent node. Review your own `EDIT_CONTENT` checks (controllers, templates, API operations): use the new `NodeVoter::EDIT_BASE_CONTENT` attribute for actions that must exclude the user chroot. `EDIT_BASE_CONTENT` locks node-source title, publication dates and URL aliases (SEO page), and the new `NodeVoter::TRANSLATE` attribute prevents creating new translations. `review`, `reject` and `unarchive` node workflow transitions now require `EDIT_STATUS`.
 
 ## New custom-form webhook system
 

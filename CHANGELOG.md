@@ -2,6 +2,12 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.7.61](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.60...v2.7.61) - 2026-12-03
+
+### Features
+
+- **(core)** allow editing own chroot content ([#628](https://github.com/roadiz/core-bundle-dev-app/issues/628)) - ([ebc1024](https://github.com/roadiz/core-bundle-dev-app/commit/ebc1024b7f02fe2a114ec7fd3f01c05827788a58))
+
 ## [2.7.60](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.59...v2.7.60) - 2026-12-01
 
 ### Bug Fixes
