@@ -131,6 +131,12 @@ it supports user *chroot* feature. This voter allows you to check permissions on
 - `EDIT_STATUS`
 - `EDIT_ATTRIBUTE`
 - `DELETE`
+- `PUBLISH`, `UNPUBLISH`, `ARCHIVE` (`EDIT_CONTENT` and `EDIT_STATUS`)
+- `UNDELETE` (`EDIT_CONTENT` and `DELETE`)
+- `MOVE` (`EDIT_SETTING`; also check `CREATE` on the destination, or `CREATE_AT_ROOT`)
+- `EDIT_HOME` (`EDIT_SETTING`, refused to chrooted users)
+- `TRANSTYPE` (`EDIT_SETTING`)
+- `TRANSLATE` (`EDIT_CONTENT`)
 
 ```php
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
@@ -138,4 +144,19 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 #...
 
 $this->denyAccessUnlessGranted(NodeVoter::EDIT_CONTENT, $node);
+```
+
+### Node workflow transitions for an explicit actor
+
+The node workflow guards (`NodeStatusGuardListener`) vote on the current security token. To apply a transition on
+behalf of another actor (a message handler, an API service), use `NodeTransitionApplier`: it votes the transition
+attribute with the actor token on the node (and on each descendant with `applyRecursively()`), then applies the
+transition without voting again on the current token. A locked node is still refused. It does not flush.
+
+```php
+use RZ\Roadiz\CoreBundle\Workflow\NodeTransitionApplier;
+
+$nodeTransitionApplier->apply($node, 'publish', $actorToken);
+$nodeTransitionApplier->applyRecursively($node, 'delete', $actorToken);
+$entityManager->flush();
 ```

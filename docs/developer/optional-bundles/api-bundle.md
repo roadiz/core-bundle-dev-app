@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.13.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.14.0`**, which is read-only apart from personal token management.
 :::
 
 ## Features
@@ -346,12 +346,13 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 - without parameter: the effective roles and the subject-less node attributes `SEARCH`, `READ_AT_ROOT` and
   `CREATE_AT_ROOT`;
 - with `?node={id}`: the node voter attributes on that node (`READ`, `READ_LOGS`, `CREATE`, `DUPLICATE`,
-  `EDIT_CONTENT`, `EDIT_SETTING`, `EDIT_STATUS`, `EDIT_TAGS`, `EDIT_REALMS`, `EDIT_ATTRIBUTE`, `DELETE`), or a `404`
-  when the node is not readable.
+  `EDIT_CONTENT`, `EDIT_SETTING`, `EDIT_STATUS`, `EDIT_TAGS`, `EDIT_REALMS`, `EDIT_ATTRIBUTE`, `DELETE`, and since
+  `0.14.0` `EDIT_BASE_CONTENT`, `PUBLISH`, `UNPUBLISH`, `ARCHIVE`, `UNDELETE`, `MOVE`, `EDIT_HOME`, `TRANSTYPE`, `TRANSLATE`), or a `404`
+  when the node is not readable. Moving a node also needs `CREATE` on its destination.
 
 ```json
 {
-    "apiVersion": "0.13.0",
+    "apiVersion": "0.14.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {

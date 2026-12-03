@@ -39,12 +39,21 @@ final readonly class CapabilitiesProvider implements ProviderInterface
         NodeVoter::CREATE => true,
         NodeVoter::DUPLICATE => true,
         NodeVoter::EDIT_CONTENT => true,
+        NodeVoter::EDIT_BASE_CONTENT => true,
         NodeVoter::EDIT_SETTING => true,
         NodeVoter::EDIT_STATUS => true,
         NodeVoter::EDIT_TAGS => true,
         NodeVoter::EDIT_REALMS => true,
         NodeVoter::EDIT_ATTRIBUTE => true,
         NodeVoter::DELETE => true,
+        NodeVoter::PUBLISH => true,
+        NodeVoter::UNPUBLISH => true,
+        NodeVoter::ARCHIVE => true,
+        NodeVoter::UNDELETE => true,
+        NodeVoter::MOVE => true,
+        NodeVoter::EDIT_HOME => true,
+        NodeVoter::TRANSTYPE => true,
+        NodeVoter::TRANSLATE => true,
     ];
 
     public function __construct(

@@ -422,15 +422,22 @@ final class NodesTest extends ApiTestCase
      */
     public static function nodeCapabilitiesProvider(): iterable
     {
-        $none = array_fill_keys(['CREATE', 'DUPLICATE', 'EDIT_CONTENT', 'EDIT_SETTING', 'EDIT_STATUS', 'EDIT_TAGS', 'EDIT_REALMS', 'EDIT_ATTRIBUTE', 'DELETE'], false);
-        $editorWrites = [...$none, 'CREATE' => true, 'DUPLICATE' => true, 'EDIT_CONTENT' => true, 'EDIT_TAGS' => true];
+        $none = array_fill_keys([
+            'CREATE', 'DUPLICATE', 'EDIT_CONTENT', 'EDIT_BASE_CONTENT', 'EDIT_SETTING', 'EDIT_STATUS', 'EDIT_TAGS', 'EDIT_REALMS', 'EDIT_ATTRIBUTE', 'DELETE',
+            'PUBLISH', 'UNPUBLISH', 'ARCHIVE', 'UNDELETE', 'MOVE', 'EDIT_HOME', 'TRANSTYPE', 'TRANSLATE',
+        ], false);
+        $editorWrites = [...$none, 'CREATE' => true, 'DUPLICATE' => true, 'EDIT_CONTENT' => true, 'EDIT_BASE_CONTENT' => true, 'EDIT_TAGS' => true, 'TRANSLATE' => true];
 
         // READ_LOGS needs ROLE_ACCESS_NODES or ROLE_ACCESS_LOGS, outside the chroot node itself.
         yield 'editor on a page' => [Persona::EDITOR, false, 'Page level 2', ['READ' => true, 'READ_LOGS' => true, ...$editorWrites]];
         yield 'editor read-only token' => [Persona::EDITOR, true, 'Page level 2', ['READ' => true, 'READ_LOGS' => true, ...$none]];
-        // The chroot itself is readable, accepts children and its content is editable by its chrooted user.
+        // The chroot itself is readable, accepts children and its content is editable by its chrooted user:
+        // its base content, translations and composite workflow attributes stay denied.
         yield 'chrooted on its chroot' => [Persona::EDITOR_CHROOTED, false, 'Page level 2', ['READ' => true, 'READ_LOGS' => false, ...$none, 'CREATE' => true, 'EDIT_CONTENT' => true]];
         yield 'chrooted inside its chroot' => [Persona::EDITOR_CHROOTED, false, 'Page level 3', ['READ' => true, 'READ_LOGS' => true, ...$editorWrites]];
+        yield 'publisher on a page' => [Persona::PUBLISHER, false, 'Page level 2', ['READ' => true, 'READ_LOGS' => true, ...$editorWrites, 'EDIT_STATUS' => true, 'PUBLISH' => true, 'UNPUBLISH' => true, 'ARCHIVE' => true]];
+        yield 'deleter on a page' => [Persona::DELETER, false, 'Page level 2', ['READ' => true, 'READ_LOGS' => true, ...$editorWrites, 'DELETE' => true, 'UNDELETE' => true]];
+        yield 'superadmin read-only token' => [Persona::SUPERADMIN, true, 'Page level 2', ['READ' => true, 'READ_LOGS' => true, ...$none]];
     }
 
     /**
