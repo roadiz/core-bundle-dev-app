@@ -24,6 +24,9 @@ final readonly class NodeStatusGuardListener implements EventSubscriberInterface
         return [
             'workflow.node.guard' => ['guard'],
             'workflow.node.guard.publish' => ['guardPublish'],
+            'workflow.node.guard.review' => ['guardReview'],
+            'workflow.node.guard.reject' => ['guardReject'],
+            'workflow.node.guard.unarchive' => ['guardUnarchive'],
             'workflow.node.guard.archive' => ['guardArchive'],
             'workflow.node.guard.delete' => ['guardDelete'],
             'workflow.node.guard.undelete' => ['guardUndelete'],
@@ -71,6 +74,42 @@ final readonly class NodeStatusGuardListener implements EventSubscriberInterface
         if (!$this->security->isGranted(NodeVoter::EDIT_STATUS, $event->getSubject())) {
             $event->addTransitionBlocker(new TransitionBlocker(
                 'User is not allowed to publish this node.',
+                '1'
+            ));
+        }
+    }
+
+    /*
+     * Review can unpublish a node.
+     */
+    public function guardReview(GuardEvent $event): void
+    {
+        if (!$this->security->isGranted(NodeVoter::EDIT_STATUS, $event->getSubject())) {
+            $event->addTransitionBlocker(new TransitionBlocker(
+                'User is not allowed to review this node.',
+                '1'
+            ));
+        }
+    }
+
+    /*
+     * Reject can unpublish a node.
+     */
+    public function guardReject(GuardEvent $event): void
+    {
+        if (!$this->security->isGranted(NodeVoter::EDIT_STATUS, $event->getSubject())) {
+            $event->addTransitionBlocker(new TransitionBlocker(
+                'User is not allowed to reject this node.',
+                '1'
+            ));
+        }
+    }
+
+    public function guardUnarchive(GuardEvent $event): void
+    {
+        if (!$this->security->isGranted(NodeVoter::EDIT_STATUS, $event->getSubject())) {
+            $event->addTransitionBlocker(new TransitionBlocker(
+                'User is not allowed to unarchive this node.',
                 '1'
             ));
         }

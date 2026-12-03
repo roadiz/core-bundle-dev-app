@@ -80,7 +80,10 @@ final class SeoController extends AbstractController
         if (false === $source) {
             throw new ResourceNotFoundException();
         }
-        $this->denyAccessUnlessGranted(NodeVoter::EDIT_CONTENT, $source);
+        /*
+         * URL aliases define node-source public URL, like title they are base content.
+         */
+        $this->denyAccessUnlessGranted(NodeVoter::EDIT_BASE_CONTENT, $source);
 
         $redirections = $this->managerRegistry
             ->getRepository(Redirection::class)
