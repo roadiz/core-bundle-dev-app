@@ -428,8 +428,8 @@ final class NodesTest extends ApiTestCase
         // READ_LOGS needs ROLE_ACCESS_NODES or ROLE_ACCESS_LOGS, outside the chroot node itself.
         yield 'editor on a page' => [Persona::EDITOR, false, 'Page level 2', ['READ' => true, 'READ_LOGS' => true, ...$editorWrites]];
         yield 'editor read-only token' => [Persona::EDITOR, true, 'Page level 2', ['READ' => true, 'READ_LOGS' => true, ...$none]];
-        // The chroot itself is readable and accepts children, but is not editable by its chrooted user.
-        yield 'chrooted on its chroot' => [Persona::EDITOR_CHROOTED, false, 'Page level 2', ['READ' => true, 'READ_LOGS' => false, ...$none, 'CREATE' => true]];
+        // The chroot itself is readable, accepts children and its content is editable by its chrooted user.
+        yield 'chrooted on its chroot' => [Persona::EDITOR_CHROOTED, false, 'Page level 2', ['READ' => true, 'READ_LOGS' => false, ...$none, 'CREATE' => true, 'EDIT_CONTENT' => true]];
         yield 'chrooted inside its chroot' => [Persona::EDITOR_CHROOTED, false, 'Page level 3', ['READ' => true, 'READ_LOGS' => true, ...$editorWrites]];
     }
 
