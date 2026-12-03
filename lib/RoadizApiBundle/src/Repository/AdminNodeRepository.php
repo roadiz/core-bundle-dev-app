@@ -30,6 +30,9 @@ use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
  */
 final class AdminNodeRepository extends ServiceEntityRepository
 {
+    /** LIKE patterns of a Markdown root-relative link: inline (`](/`) or reference definition (`]: /`). */
+    public const array MARKDOWN_LINK_PATTERNS = ['%](/%', '%]: /%'];
+
     /** Sortable node fields. */
     public const array ORDER_FIELDS = ['id', 'nodeName', 'position', 'createdAt', 'updatedAt'];
 
@@ -518,15 +521,17 @@ final class AdminNodeRepository extends ServiceEntityRepository
     }
 
     /**
-     * Nodes of the scope (all statuses but deleted) without node-source in the translation, sorted
-     * by id: `{node, nodeType, status, title}`, title of the default translation.
+     * Nodes of the scope (all statuses but deleted) without node-source in the translation, or
+     * among `$nodeIds`, sorted by id: `{node, nodeType, status, title, defaultSource}`, title and
+     * node-source id (null without one) of the default translation.
      *
      * @param list<int>|null              $scope     ids of the readable nodes, null for every node
      * @param non-empty-list<string>|null $nodeTypes node-type names, null for every node-type
+     * @param list<int>                   $nodeIds   nodes listed even with a node-source in the translation
      *
      * @return array{list<array<string, mixed>>, int} a page and the total
      */
-    public function findMissingTranslation(?array $scope, ?array $nodeTypes, int $translationId, int $offset, int $limit): array
+    public function findMissingTranslation(?array $scope, ?array $nodeTypes, int $translationId, array $nodeIds, int $offset, int $limit): array
     {
         if ([] === $scope) {
             return [[], 0];
@@ -537,10 +542,61 @@ final class AdminNodeRepository extends ServiceEntityRepository
             ->andWhere('mns.node = n')
             ->andWhere('IDENTITY(mns.translation) = :translation');
         $qb = $this->createReportQueryBuilder($scope, null !== $nodeTypes ? ['nodeTypes' => $nodeTypes] : [])
-            ->andWhere('NOT EXISTS ('.$sources->getDQL().')')
+            ->addSelect('dns.id AS defaultSource')
             ->setParameter('translation', $translationId);
+        if ([] !== $nodeIds) {
+            $qb->andWhere('NOT EXISTS ('.$sources->getDQL().') OR n.id IN (:listed)')->setParameter('listed', $nodeIds);
+        } else {
+            $qb->andWhere('NOT EXISTS ('.$sources->getDQL().')');
+        }
 
         return $this->reportPage($qb, $offset, $limit);
+    }
+
+    /**
+     * Node-sources of the scope's nodes (all statuses but deleted) in a translation and in the
+     * default translation, for the nodes having both, sorted by node, at most `$max`: `{node,
+     * nodeType, nodeSource, defaultSource, values, defaultValues}`, `values` being the field values
+     * by field name (null when unset). Only the node-types of `$fields` are read; fields the
+     * generated class does not map as a column (relations, virtual fields) are skipped.
+     *
+     * @param list<int>|null                                                                         $scope  ids of the readable nodes, null for every node
+     * @param array<string, array{class: class-string<NodesSources>, fields: array<string, string>}> $fields compared fields by node-type name: the
+     *                                                                                                       generated node-source class and its property names by field name
+     *
+     * @return list<array{node: int, nodeType: string, nodeSource: int, defaultSource: int, values: array<string, mixed>, defaultValues: array<string, mixed>}>
+     */
+    public function findTranslationPairs(?array $scope, array $fields, int $translationId, int $defaultTranslationId, int $max): array
+    {
+        $candidates = $this->mappedFields($fields);
+        if ([] === $scope || [] === $candidates) {
+            return [];
+        }
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->createAdminListQueryBuilder($scope, false, ['nodeTypes' => array_keys($candidates)])
+            ->select('n.id AS node', 'n.nodeTypeName AS nodeType', 'ns.id AS nodeSource', 'dns.id AS defaultSource')
+            ->innerJoin('n.nodeSources', 'ns', 'WITH', 'IDENTITY(ns.translation) = :translation')
+            ->innerJoin('n.nodeSources', 'dns', 'WITH', 'IDENTITY(dns.translation) = :defaultTranslation')
+            ->setParameter('translation', $translationId)
+            ->setParameter('defaultTranslation', $defaultTranslationId)
+            ->setMaxResults($max)
+            ->getQuery()
+            ->getArrayResult();
+
+        $values = [];
+        foreach (array_unique(array_column($rows, 'nodeType')) as $nodeType) {
+            $typeRows = array_filter($rows, fn (array $row) => $nodeType === $row['nodeType']);
+            $values += $this->findFieldValues($candidates[$nodeType]['class'], $candidates[$nodeType]['fields'], [...array_column($typeRows, 'nodeSource'), ...array_column($typeRows, 'defaultSource')]);
+        }
+
+        return array_map(fn (array $row) => [
+            'node' => (int) $row['node'],
+            'nodeType' => (string) $row['nodeType'],
+            'nodeSource' => (int) $row['nodeSource'],
+            'defaultSource' => (int) $row['defaultSource'],
+            'values' => $values[(int) $row['nodeSource']] ?? [],
+            'defaultValues' => $values[(int) $row['defaultSource']] ?? [],
+        ], $rows);
     }
 
     /**
@@ -567,6 +623,52 @@ final class AdminNodeRepository extends ServiceEntityRepository
             ->innerJoin('n.parent', 'p')
             ->andWhere('p.status <> :parentStatus')
             ->setParameter('parentStatus', NodeStatus::PUBLISHED);
+        if (null !== $scope) {
+            // A parent outside the actor's scope (the chroot's) is not revealed.
+            $qb->andWhere('p.id IN (:scope)');
+        }
+
+        return $this->reportPage($qb, $offset, $limit);
+    }
+
+    /**
+     * Nodes of the scope (all statuses but deleted) of the given node-types whose node-type is not
+     * proposed by their parent, inside the scope too, sorted by id: `{node, nodeType, status,
+     * title, parent, parentStatus, parentNodeType}`, title of the default translation. A parent
+     * proposes the defaults of its node-type (`$proposed`) then its stack types; a parent proposing
+     * nothing is not checked (kept in line with ProposedChildTypes).
+     *
+     * @param list<int>|null              $scope     ids of the readable nodes, null for every node
+     * @param list<string>                $nodeTypes node-type names of the checked nodes
+     * @param array<string, list<string>> $proposed  non-empty proposed node-type names by parent node-type name
+     *
+     * @return array{list<array<string, mixed>>, int} a page and the total
+     */
+    public function findUnproposedChildren(?array $scope, array $nodeTypes, array $proposed, int $offset, int $limit): array
+    {
+        if ([] === $scope || [] === $nodeTypes) {
+            return [[], 0];
+        }
+        $stackTypes = fn (string $alias) => $this->getEntityManager()->createQueryBuilder()
+            ->select('IDENTITY('.$alias.'.node)')
+            ->from(StackType::class, $alias)
+            ->andWhere('IDENTITY('.$alias.'.node) = p.id');
+        $qb = $this->createReportQueryBuilder($scope, ['nodeTypes' => $nodeTypes])
+            ->addSelect('p.id AS parent', 'p.status AS parentStatus', 'p.nodeTypeName AS parentNodeType')
+            ->innerJoin('n.parent', 'p')
+            ->andWhere('NOT EXISTS ('.$stackTypes('st')->andWhere('st.nodeTypeName = n.nodeTypeName')->getDQL().')');
+        // Parents proposing node-types by their node-type, or by their stack types only.
+        $conditions = [];
+        foreach (array_keys($proposed) as $index => $parentType) {
+            $conditions[] = \sprintf('(p.nodeTypeName = :parentType%1$d AND n.nodeTypeName NOT IN (:proposed%1$d))', $index);
+            $qb->setParameter('parentType'.$index, $parentType)->setParameter('proposed'.$index, $proposed[$parentType]);
+        }
+        $stacked = 'EXISTS ('.$stackTypes('pst')->getDQL().')';
+        if ([] !== $proposed) {
+            $stacked = 'p.nodeTypeName NOT IN (:proposingTypes) AND '.$stacked;
+            $qb->setParameter('proposingTypes', array_keys($proposed));
+        }
+        $qb->andWhere($qb->expr()->orX(...$conditions, ...[$stacked]));
         if (null !== $scope) {
             // A parent outside the actor's scope (the chroot's) is not revealed.
             $qb->andWhere('p.id IN (:scope)');
@@ -742,47 +844,49 @@ final class AdminNodeRepository extends ServiceEntityRepository
     }
 
     /**
-     * Node-sources of the scope's nodes (all statuses but deleted) whose Markdown fields may hold
-     * a root-relative link (`](/` or `]: /`), sorted by node then node-source, at most `$max`:
-     * `{node, nodeSource, locale, title, nodeType, status, values}`, `values` being the field
-     * values by field name. Fields the generated class does not map are skipped.
+     * Node-sources of the scope's nodes (all statuses but deleted, unless `$withDeleted`) whose
+     * Markdown fields match the LIKE patterns: in one field, one pattern of each set (e.g.
+     * MARKDOWN_LINK_PATTERNS: a root-relative link `](/` or `]: /`), sorted by node then
+     * node-source, at most `$max`: `{node, nodeSource, locale, title, nodeType, status, values}`,
+     * `values` being the field values by field name. Fields the generated class does not map are
+     * skipped.
      *
-     * @param list<int>|null                                                                         $scope  ids of the readable nodes, null for every node
-     * @param array<string, array{class: class-string<NodesSources>, fields: array<string, string>}> $fields Markdown fields by node-type name: the
-     *                                                                                                       generated node-source class and its property names by field name
+     * @param list<int>|null                                                                         $scope    ids of the readable nodes, null for every node
+     * @param array<string, array{class: class-string<NodesSources>, fields: array<string, string>}> $fields   Markdown fields by node-type name: the
+     *                                                                                                         generated node-source class and its property names by field name
+     * @param non-empty-list<non-empty-list<string>>                                                 $patterns sets of LIKE patterns, all matched by one field
      *
      * @return list<array<string, mixed>>
      */
-    public function findSourcesWithMarkdownLinks(?array $scope, array $fields, ?int $translationId, int $max): array
+    public function findSourcesWithMarkdownLinks(?array $scope, array $fields, array $patterns, ?int $translationId, bool $withDeleted, int $max): array
     {
-        if ([] === $scope) {
-            return [];
-        }
-        $em = $this->getEntityManager();
-        $candidates = [];
-        foreach ($fields as $nodeType => ['class' => $class, 'fields' => $properties]) {
-            $metadata = class_exists($class) ? $em->getClassMetadata($class) : null;
-            $properties = array_filter($properties, fn (string $property) => null !== $metadata && $metadata->hasField($property));
-            if ([] !== $properties) {
-                $candidates[$nodeType] = ['class' => $class, 'alias' => 'm'.\count($candidates), 'fields' => $properties];
-            }
-        }
-        if ([] === $candidates) {
+        $candidates = $this->mappedFields($fields);
+        if ([] === $scope || [] === $candidates) {
             return [];
         }
 
-        $qb = $this->createSourceReportQueryBuilder($scope, [], $translationId)
-            ->setParameter('inlineLink', '%](/%')
-            ->setParameter('referenceLink', '%]: /%')
+        $qb = $this->createSourceReportQueryBuilder($scope, $withDeleted ? ['statuses' => NodeStatus::cases()] : [], $translationId)
             ->setMaxResults($max);
+        foreach ($patterns as $set => $setPatterns) {
+            foreach ($setPatterns as $index => $pattern) {
+                $qb->setParameter(\sprintf('markdownPattern%d_%d', $set, $index), $pattern);
+            }
+        }
+        // `(f LIKE p0_0 OR f LIKE p0_1 …) AND (f LIKE p1_0 OR …)`, for one field `f`.
+        $matches = fn (string $field) => implode(' AND ', array_map(
+            fn (array $setPatterns, int $set) => '('.implode(' OR ', array_map(fn (int $index) => \sprintf('%s LIKE :markdownPattern%d_%d', $field, $set, $index), array_keys($setPatterns))).')',
+            $patterns,
+            array_keys($patterns),
+        ));
         $qb->andWhere($qb->expr()->orX(...array_map(
-            fn (array $type) => $qb->expr()->in('ns.id', \sprintf(
-                'SELECT %1$s.id FROM %2$s %1$s WHERE %3$s',
-                $type['alias'],
+            fn (array $type, int $alias) => $qb->expr()->in('ns.id', \sprintf(
+                'SELECT m%1$d.id FROM %2$s m%1$d WHERE %3$s',
+                $alias,
                 $type['class'],
-                implode(' OR ', array_map(fn (string $property) => \sprintf('%1$s.%2$s LIKE :inlineLink OR %1$s.%2$s LIKE :referenceLink', $type['alias'], $property), $type['fields'])),
+                implode(' OR ', array_map(fn (string $property) => '('.$matches(\sprintf('m%d.%s', $alias, $property)).')', array_values($type['fields']))),
             )),
             array_values($candidates),
+            array_keys(array_values($candidates)),
         )));
         /** @var list<array<string, mixed>> $rows */
         $rows = $qb->getQuery()->getArrayResult();
@@ -790,21 +894,11 @@ final class AdminNodeRepository extends ServiceEntityRepository
         // Field values, one query per node-type of the candidates.
         $values = [];
         foreach (array_unique(array_column($rows, 'nodeType')) as $nodeType) {
-            ['class' => $class, 'fields' => $properties] = $candidates[$nodeType];
-            $select = $em->createQueryBuilder()
-                ->select('s.id AS id')
-                ->from($class, 's')
-                ->andWhere('s.id IN (:ids)')
-                ->setParameter('ids', array_column(array_filter($rows, fn (array $row) => $nodeType === $row['nodeType']), 'nodeSource'));
-            foreach (array_values($properties) as $index => $property) {
-                $select->addSelect(\sprintf('s.%s AS v%d', $property, $index));
-            }
-            $names = array_keys($properties);
-            foreach ($select->getQuery()->getScalarResult() as $value) {
-                foreach ($names as $index => $name) {
-                    $values[(int) $value['id']][$name] = $value['v'.$index];
-                }
-            }
+            $values += $this->findFieldValues(
+                $candidates[$nodeType]['class'],
+                $candidates[$nodeType]['fields'],
+                array_column(array_filter($rows, fn (array $row) => $nodeType === $row['nodeType']), 'nodeSource'),
+            );
         }
 
         return array_map(fn (array $row) => [
@@ -864,6 +958,25 @@ final class AdminNodeRepository extends ServiceEntityRepository
     }
 
     /**
+     * URL aliases of the node-sources of the node, sorted.
+     *
+     * @return list<string>
+     */
+    public function findNodeUrlAliases(int $nodeId): array
+    {
+        return array_values(array_map(strval(...), $this->getEntityManager()->createQueryBuilder()
+            ->select('ua.alias')
+            ->from(UrlAlias::class, 'ua')
+            ->innerJoin('ua.nodeSource', 'ns')
+            ->andWhere('IDENTITY(ns.node) = :node')
+            ->setParameter('node', $nodeId)
+            ->addOrderBy('ua.alias', 'ASC')
+            ->addOrderBy('ua.id', 'ASC')
+            ->getQuery()
+            ->getSingleColumnResult()));
+    }
+
+    /**
      * Locales of the node-sources of each node.
      *
      * @param list<int> $nodeIds
@@ -891,6 +1004,57 @@ final class AdminNodeRepository extends ServiceEntityRepository
         }
 
         return $locales;
+    }
+
+    /**
+     * The fields the generated node-source classes map as a column.
+     *
+     * @param array<string, array{class: class-string<NodesSources>, fields: array<string, string>}> $fields
+     *
+     * @return array<string, array{class: class-string<NodesSources>, fields: non-empty-array<string, string>}>
+     */
+    private function mappedFields(array $fields): array
+    {
+        $mapped = [];
+        foreach ($fields as $nodeType => ['class' => $class, 'fields' => $properties]) {
+            $metadata = class_exists($class) ? $this->getEntityManager()->getClassMetadata($class) : null;
+            $properties = array_filter($properties, fn (string $property) => null !== $metadata && $metadata->hasField($property));
+            if ([] !== $properties) {
+                $mapped[$nodeType] = ['class' => $class, 'fields' => $properties];
+            }
+        }
+
+        return $mapped;
+    }
+
+    /**
+     * Column values of node-sources of a generated class.
+     *
+     * @param class-string<NodesSources> $class
+     * @param array<string, string>      $properties property names by field name
+     * @param list<mixed>                $ids        node-source ids
+     *
+     * @return array<int, array<string, mixed>> values by field name, by node-source id
+     */
+    private function findFieldValues(string $class, array $properties, array $ids): array
+    {
+        $select = $this->getEntityManager()->createQueryBuilder()
+            ->select('s.id AS id')
+            ->from($class, 's')
+            ->andWhere('s.id IN (:ids)')
+            ->setParameter('ids', $ids);
+        foreach (array_values($properties) as $index => $property) {
+            $select->addSelect(\sprintf('s.%s AS v%d', $property, $index));
+        }
+        $names = array_keys($properties);
+        $values = [];
+        foreach ($select->getQuery()->getScalarResult() as $value) {
+            foreach ($names as $index => $name) {
+                $values[(int) $value['id']][$name] = $value['v'.$index];
+            }
+        }
+
+        return $values;
     }
 
     /**

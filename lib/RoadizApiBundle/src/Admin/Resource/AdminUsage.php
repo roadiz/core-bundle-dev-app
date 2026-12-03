@@ -13,7 +13,7 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 final readonly class AdminUsage implements AdminResourceInterface
 {
     /**
-     * @param list<array{key: string, label: string, total: int, items: list<array<string, mixed>>, next: string|null}> $groups
+     * @param list<array{key: string, label: string, total: int|null, items: list<array<string, mixed>>, next: string|null, error?: string}> $groups
      */
     public function __construct(
         private object $subject,
@@ -21,7 +21,8 @@ final readonly class AdminUsage implements AdminResourceInterface
         public int|string $id,
         /**
          * Usage groups: `total` readable items, the first `items` (at most `itemsPerPage`) and
-         * the `next` page of the group, if any.
+         * the `next` page of the group, if any; a group too large to compute has a null `total`
+         * and an `error`.
          */
         public array $groups,
     ) {

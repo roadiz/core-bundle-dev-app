@@ -5,16 +5,29 @@ declare(strict_types=1);
 namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
+use App\GeneratedEntity\NSPage;
 use App\Story\Persona;
 use App\Story\PersonaStory;
 use App\Tests\Helper\CredentialPersona;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
+use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
+use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
  * Access matrix of the current actor and subject-less resources: persona × operation ⇒ status.
- * Errors are problem+json documents, never stored by a cache.
+ * Errors are problem+json documents, never stored by a cache. The admin persona's responses also
+ * hold what the editor's do not.
  */
 final class AdminReadAccessTest extends ApiTestCase
 {
@@ -41,9 +54,14 @@ final class AdminReadAccessTest extends ApiTestCase
         'node_export' => '/api/admin/nodes/{chrootNodeId}/export?depth=2&locale[]=en',
         'node_usage' => '/api/admin/nodes/{chrootNodeId}/usage',
         'node_logs' => '/api/admin/nodes/{chrootNodeId}/logs',
+        'node_versions' => '/api/admin/nodes/{chrootNodeId}/versions',
         'node_source_versions' => '/api/admin/node_sources/{chrootSourceId}/versions',
+        // A French node-source of the chroot node is created for the test.
+        'node_translation_diff' => '/api/admin/nodes/{chrootNodeId}/translation_diff?from=en&to=fr',
         'tree' => '/api/admin/tree?depth=0',
         'documents' => '/api/admin/documents',
+        // A public document is created for the test.
+        'document_usage' => '/api/admin/documents/{documentId}/usage',
         'folders' => '/api/admin/folders',
         'tags' => '/api/admin/tags',
         'tag' => '/api/admin/tags/{tagId}',
@@ -81,9 +99,11 @@ final class AdminReadAccessTest extends ApiTestCase
         'node_children' => 403,
         'node_export' => 404,
         'node_usage' => 404,
+        'node_translation_diff' => 404,
         'node_logs' => 403,
         'tree' => 403,
         'documents' => 403,
+        'document_usage' => 404,
         'folders' => 403,
         'tags' => 403,
         'tag' => 404,
@@ -113,7 +133,21 @@ final class AdminReadAccessTest extends ApiTestCase
      * Operations needing ROLE_ACCESS_VERSIONS (admin group, superadmin) on a readable subject:
      * 403 to the other node editors, 404 to users who may not read the node.
      */
-    private const array VERSIONS_OPERATIONS = ['node_source_versions'];
+    private const array VERSIONS_OPERATIONS = ['node_versions', 'node_source_versions'];
+
+    /** @var array<string, list<int>> rows created by the test, deleted by tearDown() in this order */
+    private array $created = ['nodes_sources' => [], 'custom_forms' => [], 'documents' => []];
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        $connection = self::getContainer()->get(EntityManagerInterface::class)->getConnection();
+        foreach ($this->created as $table => $ids) {
+            $connection->executeStatement(\sprintf('DELETE FROM %s WHERE id IN (:ids)', $table), ['ids' => [0, ...$ids]], ['ids' => ArrayParameterType::INTEGER]);
+        }
+
+        parent::tearDown();
+    }
 
     /**
      * @return iterable<string, array{Persona|CredentialPersona|null, string, int}>
@@ -166,7 +200,11 @@ final class AdminReadAccessTest extends ApiTestCase
                 [PersonaStory::CHROOT_NODE_NAME, 'en'],
             ),
             '{tagId}' => (string) $connection->fetchOne("SELECT id FROM tags WHERE tag_name = 'backend'"),
+            '{documentId}' => str_contains(self::URIS[$operation], '{documentId}') ? (string) $this->createDocument('usage', 'application/pdf')->getId() : '',
         ]);
+        if ('node_translation_diff' === $operation) {
+            $this->translateChrootNode();
+        }
 
         self::createClient()->request('GET', $uri, $options);
 
@@ -176,5 +214,133 @@ final class AdminReadAccessTest extends ApiTestCase
             self::assertProblemJson($status);
         }
         self::assertResponseHeaderSame('cache-control', 'no-store, private');
+    }
+
+    /**
+     * Content the admin persona reads and the editor does not: private custom form answer
+     * attachments (ROLE_ACCESS_CUSTOMFORMS) in search and statistics, custom-form fields
+     * (NodeTypeFieldVoter::VIEW) in exports, versions (ROLE_ACCESS_VERSIONS).
+     */
+    public function testAdminReadsWhatTheEditorCannot(): void
+    {
+        $token = 'adminread'.substr(md5(uniqid('', true)), 0, 10);
+        $attachment = $this->attachToAnswer($this->createDocument($token, 'application/x-'.$token, private: true));
+        $chrootId = (int) $this->connection()->fetchOne('SELECT id FROM nodes WHERE node_name = ?', [PersonaStory::CHROOT_NODE_NAME]);
+
+        $documents = fn (Persona $persona) => self::group($this->get('/api/admin/search?search='.$token, $persona), 'documents');
+        self::assertSame([$attachment->getId()], array_column($documents(Persona::ADMIN)['items'], 'id'));
+        self::assertSame(0, $documents(Persona::EDITOR)['total']);
+
+        $mimeTypes = fn (Persona $persona) => array_column($this->get('/api/admin/stats', $persona)['documents']['byMimeType'], 'count', 'mimeType');
+        self::assertSame(1, $mimeTypes(Persona::ADMIN)['application/x-'.$token] ?? null);
+        self::assertArrayNotHasKey('application/x-'.$token, $mimeTypes(Persona::EDITOR));
+
+        $fields = fn (Persona $persona) => $this->get('/api/admin/nodes/'.$chrootId.'/export?depth=0', $persona)['sources'][0]['fields'];
+        self::assertArrayHasKey('custom_form', $fields(Persona::ADMIN));
+        self::assertArrayNotHasKey('custom_form', $fields(Persona::EDITOR));
+
+        $versions = $this->get('/api/admin/node_sources/'.$this->chrootSourceId().'/versions', Persona::ADMIN);
+        self::assertGreaterThanOrEqual(1, $versions['hydra:totalItems']);
+        self::assertSame('create', $versions['hydra:member'][\count($versions['hydra:member']) - 1]['action']);
+        self::createClient()->request('GET', '/api/admin/node_sources/'.$this->chrootSourceId().'/versions', ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret']]);
+        self::assertProblemJson(403);
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     *
+     * @return array<string, mixed>
+     */
+    private static function group(array $response, string $key): array
+    {
+        foreach ($response['groups'] as $group) {
+            if ($key === $group['key']) {
+                return $group;
+            }
+        }
+        self::fail('No '.$key.' group.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function get(string $uri, Persona $persona): array
+    {
+        $response = self::createClient()->request('GET', $uri, ['auth_bearer' => self::personaApiToken($persona)['secret']]);
+        self::assertResponseIsSuccessful();
+
+        return $response->toArray();
+    }
+
+    private function createDocument(string $name, string $mimeType, bool $private = false): Document
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $document = (new Document())->setFilename($name.'_'.uniqid().'.bin')->setMimeType($mimeType)->setFolder('apitest')->setPrivate($private);
+        $em->persist($document);
+        $em->flush();
+        $this->created['documents'][] = (int) $document->getId();
+
+        return $document;
+    }
+
+    /**
+     * Attaches the document to the answer of a new custom form (removed with the custom form).
+     */
+    private function attachToAnswer(Document $document): Document
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $customForm = (new CustomForm())->setDisplayName('Admin read '.$document->getFilename());
+        $em->persist($customForm);
+        $field = new CustomFormField();
+        $field->setCustomForm($customForm);
+        $field->setName('file');
+        $field->setLabel('File');
+        $field->setType(FieldType::DOCUMENTS_T);
+        $customForm->addField($field);
+        $em->persist($field);
+        $answer = new CustomFormAnswer();
+        $answer->setCustomForm($customForm);
+        $answer->setIp('127.0.0.1');
+        $answer->setSubmittedAt(new \DateTime());
+        $em->persist($answer);
+        $attribute = new CustomFormFieldAttribute();
+        $attribute->setCustomFormAnswer($answer);
+        $attribute->setCustomFormField($field);
+        $attribute->getDocuments()->add($document);
+        $em->persist($attribute);
+        $em->flush();
+        $this->created['custom_forms'][] = (int) $customForm->getId();
+
+        return $document;
+    }
+
+    /**
+     * French node-source of the chroot node (removed by tearDown()).
+     */
+    private function translateChrootNode(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $node = $em->getRepository(Node::class)->findOneBy(['nodeName' => PersonaStory::CHROOT_NODE_NAME]);
+        $french = $em->getRepository(Translation::class)->findOneBy(['locale' => 'fr']);
+        self::assertInstanceOf(Node::class, $node);
+        self::assertInstanceOf(Translation::class, $french);
+        $source = (new NSPage($node, $french))->setSubTitle('Sous-titre');
+        $source->setTitle('Page niveau 2');
+        $em->persist($source);
+        $em->flush();
+        $this->created['nodes_sources'][] = (int) $source->getId();
+    }
+
+    private function chrootSourceId(): int
+    {
+        return (int) $this->connection()->fetchOne(
+            'SELECT ns.id FROM nodes_sources ns INNER JOIN nodes n ON n.id = ns.node_id INNER JOIN translations t ON t.id = ns.translation_id WHERE n.node_name = ? AND t.locale = ?',
+            [PersonaStory::CHROOT_NODE_NAME, 'en'],
+        );
+    }
+
+    private function connection(): Connection
+    {
+        return self::getContainer()->get(EntityManagerInterface::class)->getConnection();
     }
 }

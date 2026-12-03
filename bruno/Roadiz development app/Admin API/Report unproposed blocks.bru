@@ -1,0 +1,15 @@
+meta {
+  name: Report unproposed blocks
+  type: http
+  seq: 51
+}
+
+get {
+  url: {{baseUrl}}/api/admin/reports/unproposed_blocks
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

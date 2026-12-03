@@ -14,7 +14,7 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 final readonly class AdminSearch implements AdminResourceInterface
 {
     /**
-     * @param list<array{key: string, label: string, total: int, items: list<array<string, mixed>>, next: string|null}> $groups
+     * @param list<array{key: string, label: string, total: int|null, items: list<array<string, mixed>>, next: string|null, error?: string}> $groups
      */
     public function __construct(
         private User $user,

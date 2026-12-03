@@ -163,13 +163,47 @@ final class UsageTest extends ApiTestCase
         );
 
         $usage = $this->get($uri, Persona::EDITOR);
-        self::assertSame(['nodes'], array_column($usage['groups'], 'key'));
-        self::assertSame(\count($references), $usage['groups'][0]['total']);
-        self::assertContains('node_references', array_column($usage['groups'][0]['items'], 'field'));
-        self::assertEqualsCanonicalizing(array_column($references, 'field_name'), array_column($usage['groups'][0]['items'], 'field'));
-        self::assertSame(['node', 'nodeName', 'title', 'field'], array_keys($usage['groups'][0]['items'][0]));
+        self::assertEqualsCanonicalizing(['nodes', 'markdown_links'], array_column($usage['groups'], 'key'));
+        $nodes = self::group($usage, 'nodes');
+        self::assertSame(\count($references), $nodes['total']);
+        self::assertContains('node_references', array_column($nodes['items'], 'field'));
+        self::assertEqualsCanonicalizing(array_column($references, 'field_name'), array_column($nodes['items'], 'field'));
+        self::assertSame(['node', 'nodeName', 'title', 'field'], array_keys($nodes['items'][0]));
+        self::assertSame(['key' => 'markdown_links', 'label' => 'Markdown links', 'total' => 0, 'items' => [], 'next' => null], self::group($usage, 'markdown_links'));
 
-        self::assertSame(0, $this->get($uri, Persona::EDITOR_CHROOTED)['groups'][0]['total']);
+        self::assertSame(0, self::group($this->get($uri, Persona::EDITOR_CHROOTED), 'nodes')['total']);
+    }
+
+    /**
+     * Node-sources linking to the node in a Markdown field: a reference definition ending the text, or a
+     * path with a trailing slash before its query, fragment or title (see NodeMarkdownLinksUsageContributorTest).
+     */
+    public function testNodeMarkdownLinksUsage(): void
+    {
+        $connection = $this->connection();
+        $sourceId = (int) $connection->fetchOne('SELECT id FROM nodes_sources WHERE title = ?', ['Page level 3']);
+        $content = $connection->fetchOne('SELECT content FROM nodes_sources WHERE id = ?', [$sourceId]);
+        $linkings = [
+            "See [level 2][two].\n\n[two]: /fr/page-level-2",
+            'See [level 2](/fr/page-level-2/?ref=nav).',
+            'See [level 2](/fr/page-level-2/#team).',
+            'See [level 2](/fr/page-level-2/ "Level 2").',
+        ];
+
+        try {
+            foreach ($linkings as $linking) {
+                $connection->update('nodes_sources', ['content' => $linking], ['id' => $sourceId]);
+                self::assertSame([[
+                    'key' => 'markdown_links',
+                    'label' => 'Markdown links',
+                    'total' => 1,
+                    'items' => [['node' => $this->nodeId('Page level 3'), 'locale' => 'en', 'title' => 'Page level 3', 'field' => 'content']],
+                    'next' => null,
+                ]], $this->get($this->uris()['node'].'?group=markdown_links', Persona::EDITOR_CHROOTED)['groups'], $linking);
+            }
+        } finally {
+            $connection->update('nodes_sources', ['content' => $content], ['id' => $sourceId]);
+        }
     }
 
     /**

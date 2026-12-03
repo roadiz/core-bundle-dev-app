@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.14.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.15.0`**, which is read-only apart from personal token management.
 :::
 
 ## Features
@@ -352,7 +352,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.14.0",
+    "apiVersion": "0.15.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -722,6 +722,9 @@ read. The entity itself must be readable, else `404`.
 - Each group holds at most `?itemsPerPage=` items (default 50, max 100); `total` counts every readable item.
 - `next` links the next page of a group: `?group={key}&page=` returns that group alone. An unknown group, a `page`
   without `group` or an invalid number is a `400`.
+- A group too large to compute (since `0.15.0`, e.g. `markdown_links`) does not fail the response: it is
+  `{"key", "label", "total": null, "items": [], "next": null, "error": "<message>"}` among the other groups. Requested
+  alone (`?group={key}`), it answers `422`.
 - **Security**: items the user may not read are left out **and not counted**, so a total never reveals them. A group
   that needs a role the user lacks is empty (`total: 0`); the list of groups only depends on the entity type.
 - Nodes are filtered as `NodeVoter::READ` (`ROLE_ACCESS_NODES`, node chroot), all statuses included, and through the
@@ -734,6 +737,7 @@ read. The entity itself must be readable, else `404`.
 | document      | `attributes`          | `id`, `label` (code)                   | Attributes holding it (`ROLE_ACCESS_ATTRIBUTES`)                         |
 | document      | `custom_form_answers` | `id`, `customForm`, `label`            | Custom form answers it is linked to (`CustomFormAnswerVoter::READ`)      |
 | node          | `nodes`               | `node`, `nodeName`, `title`, `field`   | Nodes referencing it in a `nodes` field                                  |
+| node          | `markdown_links`      | `node`, `locale`, `title`, `field`     | Node-source Markdown fields linking to it (since `0.15.0`)               |
 | tag           | `nodes`               | `node`, `nodeName`, `title`            | Nodes tagged with it                                                     |
 | custom form   | `nodes`               | `node`, `nodeName`, `title`, `field`   | Nodes holding it in a `custom-forms` field                               |
 | any entity    | `node_relations`      | `node`, `locale`, `title`, `field`     | Node-sources referencing it in a `many-to-many` or `many-to-one` field   |
@@ -743,8 +747,13 @@ read. The entity itself must be readable, else `404`.
 `many-to-one` node-type field (proxied fields included), so your own entities get it without code once they have a
 usage operation.
 
-Internal links written in Markdown fields are not listed: links are free URLs (paths depend on the locale and URL
-aliases), with no stable node reference to search.
+`markdown_links` resolves the internal links of the Markdown fields the user may view as the `broken_markdown_links`
+report does (root-relative path, optional locale prefix, node name or URL alias as last segment, see
+[Reports](#reports)), whatever the locale of the path: one item per node-source and field, sorted by node, node-source
+then field. Candidates are the node-sources whose Markdown fields hold a root-relative link and `/` followed by the
+node name or one of its URL aliases at the end of a path segment (followed by `)`, `.html`, `?`, `#`, a link title,
+`/)`, a line break or the end of the text); their links are then parsed. More than 5000 candidates make the group an
+error (`422` with `?group=markdown_links`).
 
 ```bash
 curl 'https://example.com/api/admin/documents/34/usage?group=nodes&page=2&itemsPerPage=100' \
@@ -1198,13 +1207,14 @@ report.
 
 | Report                       | Role                    | Parameters                              | Items                                                                 |
 |------------------------------|-------------------------|-----------------------------------------|-----------------------------------------------------------------------|
-| `missing_translations`       | `ROLE_ACCESS_NODES`     | `locale` (required), `under`, `nodeType[]` | Nodes without node-source in `locale`: `node`, `nodeType`, `status`, `title`, `locales` |
+| `missing_translations`       | `ROLE_ACCESS_NODES`     | `locale` (required), `compareFields`, `under`, `nodeType[]` | Nodes without node-source in `locale` (or, with `compareFields=true`, with untranslated fields): `node`, `nodeType`, `status`, `title`, `locales`, `nodeSource`, `emptyFields`, `identicalFields`, `updatedAt`, `defaultUpdatedAt` |
 | `unpublished_parents`        | `ROLE_ACCESS_NODES`     | `under`, `nodeType[]`                   | Published nodes whose parent is not published: `node`, `nodeType`, `title`, `status`, `parent` (`id`, `status`) |
 | `documents_without_metadata` | `ROLE_ACCESS_DOCUMENTS` | `locale` (default: default translation) | Documents without description or copyright in `locale`: `id`, `label`, `filename`, `missing` |
 | `missing_required_content`   | `ROLE_ACCESS_NODES`     | `locale` (default: all), `under`, `nodeType[]` | Node-sources with an empty required field or too few or too many relations: `node`, `nodeSource`, `locale`, `title`, `nodeType`, `status`, `fields` |
 | `missing_seo_metadata`       | `ROLE_ACCESS_NODES`     | `locale` (default: all), `under`, `nodeType[]` | Published node-sources without effective meta title or meta-description: `node`, `nodeSource`, `locale`, `title`, `nodeType`, `missing` |
 | `broken_references`          | `ROLE_ACCESS_NODES`     | `under`, `nodeType[]`                   | References of a `nodes` field to a deleted or unpublished node: `node`, `nodeType`, `title`, `status`, `field`, `target` (`id`, `status`) |
 | `broken_markdown_links`      | `ROLE_ACCESS_NODES`     | `locale` (default: all), `under`, `nodeType[]` | Node-sources whose Markdown fields link to a deleted, untranslated or unpublished node: `node`, `nodeSource`, `locale`, `title`, `nodeType`, `status`, `links` |
+| `unproposed_blocks`          | `ROLE_ACCESS_NODES`     | `under`, `nodeType[]`                   | Blocks whose node-type is not proposed by their parent: `node`, `nodeType`, `title`, `status`, `parent` (`id`, `nodeType`, `status`), `proposedNodeTypes` |
 
 - **Security**: a report the user may not run (missing role) is left out of the list, and running it is a `403`; an
   unknown report is a `404`. Items the user may not read are left out and not counted.
@@ -1212,6 +1222,16 @@ report.
   id. `under` (node id) restricts them to its subtree, the node included (a node the user cannot read answers `404`),
   `nodeType[]` to some node-types. `title` is the title of the default translation (`null` without one), `locales`
   the locales of the node's node-sources.
+- `missing_translations` lists the nodes without node-source in `locale` (`nodeSource: null`). Since `0.15.0`,
+  `compareFields=true` (`true`/`false`, `1`/`0`) also lists the nodes whose node-source in `locale` leaves
+  translatable fields untranslated, compared with the default translation as the
+  [translation diff](#translation-diff) does: `emptyFields` names the fields empty in `locale` but filled in the
+  default translation, `identicalFields` the fields holding the same value (likely copied text); both are `null`
+  when fields are not compared. Only the translatable fields the user may view and stored as a column are compared
+  (relations and virtual fields are not); `locale` being the default translation compares nothing. Fields are
+  compared in PHP: with `compareFields=true`, more than 5000 translated nodes to compare answer `422`, narrow the
+  report with `under` or `nodeType[]`. `updatedAt` and `defaultUpdatedAt` are the dates of the latest recorded
+  version of the node-sources in `locale` and in the default translation (`null` without one).
 - `unpublished_parents` only checks the parent: in a chain of unpublished ancestors, the topmost published node under
   an unpublished one is listed (fix it, then run the report again). Deleted parents count as unpublished. A parent
   outside the user's chroot (or outside `under`) is not revealed: a chrooted user's own chroot node is never listed.
@@ -1245,6 +1265,12 @@ report.
   documents, front-end pages, nodes removed from the trash) are not checked, nor are targets outside the user's
   chroot (or outside `under`). Links are extracted from the node-sources holding a root-relative link: more than
   5000 such node-sources answer `422`, narrow the report with `under`, `nodeType[]` or `locale`.
+- `unproposed_blocks` lists the blocks (nodes of a node-type that is not reachable) whose node-type is not proposed
+  for the children of their parent, as the back-office tree proposes them: the defaults of the `children-nodes` fields
+  of the parent's node-type (those the user may view), then the parent's stack types; `proposedNodeTypes` lists them.
+  A block whose parent proposes no node-type is not listed (nothing tells where it belongs), nor are reachable nodes
+  (pages under pages). `nodeType[]` filters the blocks. A parent outside the user's chroot (or outside `under`) is not
+  revealed.
 - `documents_without_metadata` lists the documents of `/api/admin/documents` (private ones included, raw copies
   excluded, custom form attachments only with `ROLE_ACCESS_CUSTOMFORMS`) whose translation in `locale` is missing, or
   has a blank description or copyright; `missing` names the blank ones.
@@ -1266,7 +1292,12 @@ curl 'https://example.com/api/admin/reports/missing_translations?locale=fr&nodeT
             "nodeType": "Page",
             "status": "published",
             "title": "Practical information",
-            "locales": ["en"]
+            "locales": ["en"],
+            "nodeSource": null,
+            "emptyFields": null,
+            "identicalFields": null,
+            "updatedAt": null,
+            "defaultUpdatedAt": "2026-11-30T10:12:00+01:00"
         }
     ]
 }

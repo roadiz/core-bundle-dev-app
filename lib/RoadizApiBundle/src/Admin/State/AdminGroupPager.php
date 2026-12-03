@@ -6,13 +6,16 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
  * Grouped responses (usage, search): one group `{key, label, total, items, next}` per
  * contributor, at most `itemsPerPage` (default 50, 1 to 100) items per group. `next` links the
  * next page of a group (`?group={key}&page=`), which returns this group alone. An unknown group,
- * or a `page` without `group`, is a 400.
+ * or a `page` without `group`, is a 400. A group whose contributor refuses a too large computation
+ * (UnprocessableEntityHttpException) is `{key, label, total: null, items: [], next: null, error}`
+ * among the other groups, and a 422 when requested alone (`?group=`).
  */
 final readonly class AdminGroupPager
 {
@@ -35,7 +38,7 @@ final readonly class AdminGroupPager
      *                                                                                       the operation), besides group, page and itemsPerPage
      * @param string                                                        $kind            response kind, for error messages
      *
-     * @return list<array{key: string, label: string, total: int, items: list<array<string, mixed>>, next: string|null}>
+     * @return list<array{key: string, label: string, total: int|null, items: list<array<string, mixed>>, next: string|null, error?: string}>
      */
     public function groups(Operation $operation, array $filters, iterable $contributors, callable $fetch, array $routeParameters, string $kind): array
     {
@@ -62,7 +65,16 @@ final readonly class AdminGroupPager
 
         $groups = [];
         foreach ($byKey as $key => $contributor) {
-            [$items, $total] = $fetch($contributor, ($page - 1) * $limit, $limit);
+            try {
+                [$items, $total] = $fetch($contributor, ($page - 1) * $limit, $limit);
+            } catch (UnprocessableEntityHttpException $exception) {
+                if (null !== $group) {
+                    throw $exception;
+                }
+                // A group too large to compute does not fail the other groups of the list.
+                $groups[] = ['key' => (string) $key, 'label' => $contributor->getLabel(), 'total' => null, 'items' => [], 'next' => null, 'error' => $exception->getMessage()];
+                continue;
+            }
             $groups[] = [
                 'key' => (string) $key,
                 'label' => $contributor->getLabel(),

@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
+use RZ\Roadiz\ApiBundle\Admin\Node\TranslationFieldState;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSource;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTranslationDiff;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTypeField;
@@ -26,7 +27,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 /**
  * `GET /api/admin/nodes/{id}/translation_diff?from=&to=`: the state of each node-type field the
  * actor may view (NodeTypeFieldVoter::VIEW) between the node-sources of two locales, values read
- * and serialized as the node item (AdminNodeNormalizer), relations compared by id. Relations
+ * and serialized as the node item (AdminNodeNormalizer), compared by TranslationFieldState. Relations
  * stored per node (nodes, custom forms) are shared by every translation: not compared. Null (404)
  * unless NodeVoter::READ is granted on the node; a missing, unknown or repeated locale is a 400, a
  * node without node-source in a locale a 404.
@@ -91,19 +92,11 @@ final readonly class NodeTranslationDiffProvider implements ProviderInterface
             if (!$field instanceof NodeTypeField || \in_array($field->getType(), self::SHARED_TYPES, true) || !\array_key_exists($name, $sources[$from]->fields ?? [])) {
                 continue;
             }
-            $fromValue = self::comparable($sources[$from]->fields[$name]);
-            $toValue = self::comparable($sources[$to]->fields[$name] ?? null);
             $fields[] = [
                 'name' => $name,
                 'type' => AdminNodeTypeField::fromField($field)->type,
                 'translatable' => $field->isTranslatable(),
-                'state' => match (true) {
-                    self::isEmpty($fromValue) && self::isEmpty($toValue) => 'empty',
-                    self::isEmpty($fromValue) => 'emptyFrom',
-                    self::isEmpty($toValue) => 'emptyTo',
-                    $fromValue === $toValue => 'identical',
-                    default => 'different',
-                },
+                'state' => TranslationFieldState::of($sources[$from]->fields[$name], $sources[$to]->fields[$name] ?? null),
             ];
         }
 
@@ -127,24 +120,5 @@ final readonly class NodeTranslationDiffProvider implements ProviderInterface
             'title' => $source->title,
             'updatedAt' => $this->logEntryRepository->findLatestVersionDate($entity, (string) $source->id),
         ];
-    }
-
-    /**
-     * A serialized field value as compared: relations (`{id, label, accessible}`) by id, as the
-     * label of a document depends on the locale; text trimmed.
-     */
-    private static function comparable(mixed $value): mixed
-    {
-        $reference = fn (mixed $item): mixed => \is_array($item) && \array_key_exists('accessible', $item) ? $item['id'] ?? null : $item;
-        if (\is_string($value)) {
-            return trim($value);
-        }
-
-        return \is_array($value) && array_is_list($value) ? array_map($reference, $value) : $reference($value);
-    }
-
-    private static function isEmpty(mixed $value): bool
-    {
-        return null === $value || '' === $value || [] === $value;
     }
 }

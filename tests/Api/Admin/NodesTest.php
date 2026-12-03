@@ -437,6 +437,10 @@ final class NodesTest extends ApiTestCase
         yield 'chrooted inside its chroot' => [Persona::EDITOR_CHROOTED, false, 'Page level 3', ['READ' => true, 'READ_LOGS' => true, ...$editorWrites]];
         yield 'publisher on a page' => [Persona::PUBLISHER, false, 'Page level 2', ['READ' => true, 'READ_LOGS' => true, ...$editorWrites, 'EDIT_STATUS' => true, 'PUBLISH' => true, 'UNPUBLISH' => true, 'ARCHIVE' => true]];
         yield 'deleter on a page' => [Persona::DELETER, false, 'Page level 2', ['READ' => true, 'READ_LOGS' => true, ...$editorWrites, 'DELETE' => true, 'UNDELETE' => true]];
+        // Every node role (status, deletion, settings, realms, attributes): every attribute.
+        $all = array_fill_keys(array_keys(['READ' => true, 'READ_LOGS' => true, ...$none]), true);
+        yield 'admin on a page' => [Persona::ADMIN, false, 'Page level 2', $all];
+        yield 'superadmin on a page' => [Persona::SUPERADMIN, false, 'Page level 2', $all];
         yield 'superadmin read-only token' => [Persona::SUPERADMIN, true, 'Page level 2', ['READ' => true, 'READ_LOGS' => true, ...$none]];
     }
 

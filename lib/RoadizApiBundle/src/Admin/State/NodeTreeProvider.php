@@ -9,18 +9,13 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\TraversablePaginator;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeTreeLoader;
-use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTypeField;
+use RZ\Roadiz\ApiBundle\Admin\Node\ProposedChildTypes;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminTreeNode;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
-use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
-use RZ\Roadiz\CoreBundle\Entity\NodeType;
-use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
-use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
-use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeFieldVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -53,7 +48,7 @@ final readonly class NodeTreeProvider implements AdminFilteredCollectionProvider
         private NodeOffspringResolverInterface $offspringResolver,
         private AdminNodeRepository $nodeRepository,
         private AdminNodeTreeLoader $treeLoader,
-        private DecoratedNodeTypes $nodeTypes,
+        private ProposedChildTypes $proposedChildTypes,
         private AdminNodeNormalizer $normalizer,
         private AdminPagination $pagination,
         private UrlGeneratorInterface $urlGenerator,
@@ -129,23 +124,21 @@ final readonly class NodeTreeProvider implements AdminFilteredCollectionProvider
             'lower "depth" or "childrenPerPage", or list children with /api/admin/nodes/{id}/children.',
         );
 
-        $nodes = array_merge($roots, ...array_values($children));
-        $stackTypes = $this->nodeRepository->findStackTypeNames(AdminNodeTreeLoader::ids($nodes));
-        $proposed = [];
-        foreach ($nodes as $node) {
-            $proposed[$node->getNodeTypeName()] ??= $this->proposedChildTypes($node->getNodeTypeName());
+        $nodeTypes = [];
+        foreach (array_merge($roots, ...array_values($children)) as $node) {
+            $nodeTypes[(int) $node->getId()] = $node->getNodeTypeName();
         }
+        $proposed = $this->proposedChildTypes->forNodes($nodeTypes);
 
-        return array_map(fn (Node $root) => $this->toResource($root, $children, $counts, $stackTypes, $proposed, $perPage), $roots);
+        return array_map(fn (Node $root) => $this->toResource($root, $children, $counts, $proposed, $perPage), $roots);
     }
 
     /**
-     * @param array<int, list<Node>>      $children
-     * @param array<int, int>             $counts
-     * @param array<int, list<string>>    $stackTypes
-     * @param array<string, list<string>> $proposed   proposed child types by node-type name
+     * @param array<int, list<Node>>   $children
+     * @param array<int, int>          $counts
+     * @param array<int, list<string>> $proposed proposed child types by node id
      */
-    private function toResource(Node $node, array $children, array $counts, array $stackTypes, array $proposed, int $perPage): AdminTreeNode
+    private function toResource(Node $node, array $children, array $counts, array $proposed, int $perPage): AdminTreeNode
     {
         $id = (int) $node->getId();
         $count = $counts[$id] ?? 0;
@@ -167,35 +160,13 @@ final readonly class NodeTreeProvider implements AdminFilteredCollectionProvider
             $node->getPosition(),
             $this->normalizer->sources($node, false),
             $count,
-            array_values(array_unique([...$proposed[$node->getNodeTypeName()] ?? [], ...$stackTypes[$id] ?? []])),
+            $proposed[$id] ?? [],
             isset($children[$id])
-                ? array_map(fn (Node $child) => $this->toResource($child, $children, $counts, $stackTypes, $proposed, $perPage), $children[$id])
+                ? array_map(fn (Node $child) => $this->toResource($child, $children, $counts, $proposed, $perPage), $children[$id])
                 : null,
             null !== $nextPage
                 ? $this->urlGenerator->generate(self::CHILDREN_ROUTE, ['id' => $id, 'page' => $nextPage, 'itemsPerPage' => $perPage])
                 : null,
         );
-    }
-
-    /**
-     * Defaults of the `children-nodes` fields the user may view.
-     *
-     * @return list<string>
-     */
-    private function proposedChildTypes(string $nodeTypeName): array
-    {
-        $nodeType = $this->nodeTypes->get($nodeTypeName);
-        $types = [];
-        foreach ($nodeType instanceof NodeType ? $nodeType->getFields() : [] as $field) {
-            if (
-                $field instanceof NodeTypeField
-                && FieldType::CHILDREN_T === $field->getType()
-                && $this->authorizationChecker->isGranted(NodeTypeFieldVoter::VIEW, $field)
-            ) {
-                $types = [...$types, ...AdminNodeTypeField::fromField($field)->proposedNodeTypes ?? []];
-            }
-        }
-
-        return $types;
     }
 }

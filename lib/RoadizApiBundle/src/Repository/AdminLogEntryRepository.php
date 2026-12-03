@@ -39,6 +39,40 @@ final class AdminLogEntryRepository extends ServiceEntityRepository
     }
 
     /**
+     * Dates of the latest version of entities of mapped classes, as findLatestVersionDate().
+     *
+     * @param array<string, list<string>> $ids entity ids (as Gedmo stores them) by mapped class name
+     *
+     * @return array<string, array<string, \DateTimeInterface>> by class name then id, entities without version omitted
+     */
+    public function findLatestVersionDates(array $ids): array
+    {
+        $dates = [];
+        foreach ($ids as $class => $classIds) {
+            if ([] === $classIds) {
+                continue;
+            }
+            /** @var list<array{objectId: string, loggedAt: \DateTimeInterface|null}> $rows */
+            $rows = $this->createQueryBuilder('e')
+                ->select('e.objectId AS objectId', 'e.loggedAt AS loggedAt')
+                ->andWhere('e.objectClass = :objectClass')
+                ->andWhere('e.objectId IN (:objectIds)')
+                ->andWhere('e.version = (SELECT MAX(l.version) FROM '.UserLogEntry::class.' l WHERE l.objectClass = e.objectClass AND l.objectId = e.objectId)')
+                ->setParameter('objectClass', $class)
+                ->setParameter('objectIds', $classIds)
+                ->getQuery()
+                ->getArrayResult();
+            foreach ($rows as $row) {
+                if (null !== $row['loggedAt']) {
+                    $dates[$class][(string) $row['objectId']] = $row['loggedAt'];
+                }
+            }
+        }
+
+        return $dates;
+    }
+
+    /**
      * Date of the latest version of an entity, null without version.
      *
      * @param string $id entity id, as Gedmo stores it
