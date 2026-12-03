@@ -113,12 +113,13 @@ final class NodesSourcesController extends AbstractController
     ): Response {
         $node = $source->getNode();
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_CONTENT, $source->getNode());
+        $canEditBaseContent = $this->isGranted(NodeVoter::EDIT_BASE_CONTENT, $node);
 
         $assignation = [];
         /*
-         * Versioning
+         * Versioning: reverting would restore base fields too.
          */
-        if ($this->isGranted('ROLE_ACCESS_VERSIONS')) {
+        if ($canEditBaseContent && $this->isGranted('ROLE_ACCESS_VERSIONS')) {
             if (null !== $response = $this->handleVersions($request, $source, $assignation)) {
                 return $response;
             }
@@ -136,6 +137,7 @@ final class NodesSourcesController extends AbstractController
                 'nodeType' => $nodeType,
                 'withVirtual' => true,
                 'withTitle' => true,
+                'lockBase' => !$canEditBaseContent,
                 'disabled' => $this->isReadOnly,
             ]
         );

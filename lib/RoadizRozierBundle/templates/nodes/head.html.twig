@@ -40,7 +40,7 @@
                     current: translation.id,
                     path: route,
                     pathParams: {nodeId: node.getId},
-                    pathAddTranslations: path('nodesTranslatePage', { nodeId: node.getId }),
+                    pathAddTranslations: is_granted('TRANSLATE', node) ? path('nodesTranslatePage', { nodeId: node.getId }) : null,
                     pathAddTranslationsTitle: 'translate.node'|trans,
                 }) }}
             </div>

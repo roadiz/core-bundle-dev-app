@@ -39,12 +39,14 @@
                 ) }}
             {% endif %}
             {% block node_seo %}
-                {{ rz_menu_bar.item(
-                    name: 'seo',
-                    label: 'seo',
-                    href: path('nodesEditSEOPage', { nodeId: node.id, translationId: translation.id }),
-                    current: current
-                ) }}
+                {% if is_granted('EDIT_BASE_CONTENT', node) %}
+                    {{ rz_menu_bar.item(
+                        name: 'seo',
+                        label: 'seo',
+                        href: path('nodesEditSEOPage', { nodeId: node.id, translationId: translation.id }),
+                        current: current
+                    ) }}
+                {% endif %}
             {% endblock %}
         {%- endif -%}
     </ul>

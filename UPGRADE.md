@@ -546,6 +546,7 @@ A batch of quick security fixes landed with sensible built-in defaults — **no 
 - Private PDF and video documents no longer get a thumbnail (private thumbnails were never displayed). Existing private thumbnails are kept.
 - Audio and video custom form attachments get their duration and dimensions extracted again (still without thumbnail).
 - Recommended web server change: serve public SVG, HTML and XML documents from `/files/` with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, as the example `docker/nginx/conf.d/default.dev.conf` and `docker/frankenphp/Caddyfile` now do. Apply it to your own nginx or Caddy configuration.
+- Chroot-ed users can now edit their chroot content: `NodeVoter::EDIT_CONTENT` grants access to the user chroot itself, no more need for a neutral parent node. Review your own `EDIT_CONTENT` checks (controllers, templates, API operations): use the new `NodeVoter::EDIT_BASE_CONTENT` attribute for actions that must exclude the user chroot. `EDIT_BASE_CONTENT` locks node-source title, publication dates and URL aliases (SEO page), and the new `NodeVoter::TRANSLATE` attribute prevents creating new translations. `review`, `reject` and `unarchive` node workflow transitions now require `EDIT_STATUS`.
 
 ## New custom-form webhook system
 
