@@ -8,6 +8,7 @@ use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Form\RealmType;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\RealmManagementVoter;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminWithBulkController;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -71,5 +72,16 @@ class RealmController extends AbstractAdminWithBulkController
     protected function getEntityName(PersistableInterface $item): string
     {
         return $item instanceof RealmInterface ? $item->getName() : '';
+    }
+
+    #[\Override]
+    protected function denyAccessUnlessItemGranted(PersistableInterface $item): void
+    {
+        // Edition and deletion share this check: vote the right of the requested action.
+        $attribute = match ($this->container->get('request_stack')->getCurrentRequest()?->attributes->get('_route')) {
+            'realmsDeletePage' => RealmManagementVoter::DELETE,
+            default => RealmManagementVoter::EDIT,
+        };
+        $this->denyAccessUnlessGranted($attribute, $item);
     }
 }
