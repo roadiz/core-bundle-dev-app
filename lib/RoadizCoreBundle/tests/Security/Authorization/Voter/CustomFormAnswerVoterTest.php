@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Tests\Security\Authorization\Voter;
 
 use PHPUnit\Framework\TestCase;
+use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\Document;
-use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormAnswerVoter;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormAnswerVoter as V;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManager;
 use Symfony\Component\Security\Core\Authorization\Voter\RoleHierarchyVoter;
@@ -21,7 +22,7 @@ final class CustomFormAnswerVoterTest extends TestCase
     private function vote(array $roles, string $attribute, mixed $subject): int
     {
         $hierarchy = Yaml::parseFile(__DIR__.'/../../../../config/packages/role_hierarchy.yaml')['security']['role_hierarchy'];
-        $voter = new CustomFormAnswerVoter(new AccessDecisionManager([new RoleHierarchyVoter(new RoleHierarchy($hierarchy))]));
+        $voter = new V(new AccessDecisionManager([new RoleHierarchyVoter(new RoleHierarchy($hierarchy))]));
         $roles = ['ROLE_BACKEND_USER', ...$roles];
 
         return $voter->vote(
@@ -32,36 +33,56 @@ final class CustomFormAnswerVoterTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{list<string>, int}>
+     * @return iterable<string, array{list<string>, list<string>}>
      */
     public static function roleMatrixProvider(): iterable
     {
-        yield 'backend user only' => [[], VoterInterface::ACCESS_DENIED];
-        yield 'documents only' => [['ROLE_ACCESS_DOCUMENTS'], VoterInterface::ACCESS_DENIED];
-        yield 'custom forms delete only' => [['ROLE_ACCESS_CUSTOMFORMS_DELETE'], VoterInterface::ACCESS_DENIED];
-        yield 'custom forms' => [['ROLE_ACCESS_CUSTOMFORMS'], VoterInterface::ACCESS_GRANTED];
-        yield 'superadmin' => [['ROLE_SUPERADMIN'], VoterInterface::ACCESS_GRANTED];
+        yield 'backend user only' => [[], []];
+        yield 'documents only' => [['ROLE_ACCESS_DOCUMENTS'], []];
+        yield 'custom forms delete only' => [['ROLE_ACCESS_CUSTOMFORMS_DELETE'], [V::DELETE]];
+        yield 'custom forms' => [['ROLE_ACCESS_CUSTOMFORMS'], [V::READ, V::EXPORT_ANSWERS]];
+        yield 'custom forms + delete' => [['ROLE_ACCESS_CUSTOMFORMS', 'ROLE_ACCESS_CUSTOMFORMS_DELETE'], [V::READ, V::DELETE, V::EXPORT_ANSWERS]];
+        yield 'superadmin' => [['ROLE_SUPERADMIN'], [V::READ, V::DELETE, V::EXPORT_ANSWERS]];
     }
 
     /**
      * @dataProvider roleMatrixProvider
      *
      * @param list<string> $roles
+     * @param list<string> $granted
      */
-    public function testRead(array $roles, int $expected): void
+    public function testRoleMatrix(array $roles, array $granted): void
     {
-        self::assertSame($expected, $this->vote($roles, CustomFormAnswerVoter::READ, new CustomFormAnswer()));
+        $votes = [
+            V::READ => new CustomFormAnswer(),
+            V::DELETE => new CustomFormAnswer(),
+            V::EXPORT_ANSWERS => new CustomForm(),
+        ];
+        foreach ($votes as $attribute => $subject) {
+            self::assertSame(
+                \in_array($attribute, $granted, true) ? VoterInterface::ACCESS_GRANTED : VoterInterface::ACCESS_DENIED,
+                $this->vote($roles, $attribute, $subject),
+                $attribute
+            );
+        }
     }
 
     public function testAbstainsOnUnsupportedSubject(): void
     {
-        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], CustomFormAnswerVoter::READ, null));
-        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], CustomFormAnswerVoter::READ, new Document()));
-        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], CustomFormAnswerVoter::READ, CustomFormAnswer::class));
+        foreach ([V::READ, V::DELETE, V::EXPORT_ANSWERS] as $attribute) {
+            self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], $attribute, null), $attribute);
+            self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], $attribute, new Document()), $attribute);
+            self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], $attribute, CustomFormAnswer::class), $attribute);
+        }
+        // Answers are exported per custom form; reading or deleting a custom form is not decided here.
+        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], V::EXPORT_ANSWERS, new CustomFormAnswer()));
+        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], V::READ, new CustomForm()));
+        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], V::DELETE, new CustomForm()));
     }
 
     public function testAbstainsOnUnsupportedAttribute(): void
     {
-        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], 'DELETE', new CustomFormAnswer()));
+        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], 'EDIT', new CustomFormAnswer()));
+        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], 'EXPORT', new CustomForm()));
     }
 }

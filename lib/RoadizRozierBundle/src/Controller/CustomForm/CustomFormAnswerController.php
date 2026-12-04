@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormAnswerVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
@@ -64,6 +65,7 @@ final class CustomFormAnswerController extends AbstractController
         if (!$customFormAnswer instanceof CustomFormAnswer) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(CustomFormAnswerVoter::DELETE, $customFormAnswer);
 
         $form = $this->buildDeleteForm($customFormAnswer);
         $form->handleRequest($request);

@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormAnswerSerializer;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormAnswerVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -43,6 +44,7 @@ final class CustomFormUtilsController extends AbstractController
         if (null === $customForm) {
             throw $this->createNotFoundException();
         }
+        $this->denyAccessUnlessGranted(CustomFormAnswerVoter::EXPORT_ANSWERS, $customForm);
 
         $query = $this->managerRegistry
             ->getRepository(CustomFormAnswer::class)
