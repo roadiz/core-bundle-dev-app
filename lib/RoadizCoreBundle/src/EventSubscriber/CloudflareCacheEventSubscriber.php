@@ -7,6 +7,7 @@ namespace RZ\Roadiz\CoreBundle\EventSubscriber;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Cache\CloudflareProxyCache;
 use RZ\Roadiz\CoreBundle\Cache\ReverseProxyCacheLocator;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Message\CachePurgeHttpRequestMessage;
@@ -26,6 +27,7 @@ final readonly class CloudflareCacheEventSubscriber implements EventSubscriberIn
         private ReverseProxyCacheLocator $reverseProxyCacheLocator,
         private UrlGeneratorInterface $urlGenerator,
         private LoggerInterface $logger,
+        private ?DeferredEffects $deferredEffects = null,
     ) {
     }
 
@@ -88,14 +90,20 @@ final readonly class CloudflareCacheEventSubscriber implements EventSubscriberIn
                 return;
             }
 
-            $purgeRequest = $this->createPurgeRequest([$this->urlGenerator->generate(
+            $url = $this->urlGenerator->generate(
                 RouteObjectInterface::OBJECT_BASED_ROUTE_NAME,
                 [
                     RouteObjectInterface::ROUTE_OBJECT => $nodeSource,
                 ],
                 UrlGeneratorInterface::ABSOLUTE_URL
-            )]);
-            $this->sendRequest($purgeRequest);
+            );
+            $purgeRequest = $this->createPurgeRequest([$url]);
+            // The URL is the one known now; the purge waits for the changes to be committed.
+            if (null === $this->deferredEffects) {
+                $this->sendRequest($purgeRequest);
+            } else {
+                $this->deferredEffects->defer(fn () => $this->sendRequest($purgeRequest), 'cloudflare_purge:'.$url);
+            }
         } catch (ExceptionInterface) {
             // do nothing
         }

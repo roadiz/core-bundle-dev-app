@@ -1,0 +1,208 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\CoreBundle\Effect;
+
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\PostFlushEventArgs;
+use Doctrine\ORM\Events;
+use Doctrine\Persistence\ManagerRegistry;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
+use Symfony\Component\Console\ConsoleEvents;
+use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
+use Symfony\Component\Messenger\Event\WorkerMessageHandledEvent;
+use Symfony\Contracts\Service\ResetInterface;
+
+/**
+ * Holds external effects (Messenger messages, emails, HTTP calls, cache purges…)
+ * until the database changes they depend on are committed.
+ *
+ * Listeners call defer() instead of triggering the effect. Inside
+ * TransactionRunner::run(), effects run after the outermost commit and are
+ * dropped on rollback. Elsewhere, they run on the next flush that is not inside a
+ * database transaction or, failing that, at the end of the request, console
+ * command or worker message. A closed entity manager means a flush or a run failed
+ * and its changes were rolled back: the pending effects are then dropped.
+ *
+ * Effects are not stored across requests: a worker runtime resets this service,
+ * dropping anything no drain claimed.
+ */
+// Runs after the other postFlush listeners, which may still defer effects.
+#[AsDoctrineListener(event: Events::postFlush, priority: -1024)]
+final class DeferredEffects implements EventSubscriberInterface, ResetInterface
+{
+    /**
+     * Effects waiting for the next commit.
+     *
+     * @var array<string, \Closure(): mixed>
+     */
+    private array $pending = [];
+
+    /**
+     * One buffer per open TransactionRunner::run(), innermost last.
+     *
+     * @var list<array<string, \Closure(): mixed>>
+     */
+    private array $frames = [];
+
+    public function __construct(
+        private readonly LoggerInterface $logger = new NullLogger(),
+        private readonly ?ManagerRegistry $managerRegistry = null,
+    ) {
+    }
+
+    #[\Override]
+    public static function getSubscribedEvents(): array
+    {
+        return [
+            KernelEvents::TERMINATE => 'drain',
+            ConsoleEvents::TERMINATE => 'drain',
+            WorkerMessageHandledEvent::class => 'drain',
+            WorkerMessageFailedEvent::class => 'drain',
+        ];
+    }
+
+    /**
+     * Runs $effect once the current changes are committed.
+     *
+     * Effects sharing the same $key are deduplicated: the last one deferred
+     * replaces the previous ones and moves to the end of the queue. An effect that
+     * throws is logged and does not prevent the others from running.
+     *
+     * Build messages and read entity identifiers before deferring: the closure
+     * runs later, possibly after the entity manager was cleared.
+     */
+    public function defer(\Closure $effect, ?string $key = null): void
+    {
+        $this->push([$key ?? '#'.spl_object_id($effect) => $effect]);
+    }
+
+    /**
+     * @internal tells TransactionRunner whether one of its runs is open
+     */
+    public function isInTransaction(): bool
+    {
+        return [] !== $this->frames;
+    }
+
+    /**
+     * @internal called by TransactionRunner when it opens a transaction
+     */
+    public function begin(): void
+    {
+        $this->frames[] = [];
+    }
+
+    /**
+     * Hands the innermost buffer over to its parent, or to the pending effects
+     * when it is the outermost one. TransactionRunner drains them once the
+     * database transaction is really committed.
+     *
+     * @internal called by TransactionRunner after its commit
+     */
+    public function commit(): void
+    {
+        $this->push(array_pop($this->frames) ?? []);
+    }
+
+    /**
+     * Drops the effects deferred since the matching begin().
+     *
+     * @internal called by TransactionRunner on rollback
+     */
+    public function rollback(): void
+    {
+        array_pop($this->frames);
+    }
+
+    /**
+     * A flush outside any database transaction has committed its changes.
+     */
+    public function postFlush(PostFlushEventArgs $args): void
+    {
+        if ([] !== $this->frames || $args->getObjectManager()->getConnection()->isTransactionActive()) {
+            return;
+        }
+        $this->drain();
+    }
+
+    /**
+     * Runs pending effects, unless a TransactionRunner transaction is still open.
+     * Drops them when an entity manager is closed.
+     */
+    public function drain(): void
+    {
+        if ([] !== $this->frames) {
+            return;
+        }
+        if ([] !== $this->pending && $this->hasClosedEntityManager()) {
+            $this->logger->warning('Deferred effects dropped: an entity manager was closed by a failed flush.', [
+                'keys' => array_keys($this->pending),
+            ]);
+            $this->pending = [];
+
+            return;
+        }
+        // Effects may defer new effects: run them too.
+        while ([] !== $this->pending) {
+            $effects = $this->pending;
+            $this->pending = [];
+            foreach ($effects as $key => $effect) {
+                try {
+                    $effect();
+                } catch (\Throwable $exception) {
+                    $this->logger->error('Deferred effect failed: {message}', [
+                        'message' => $exception->getMessage(),
+                        'key' => $key,
+                        'exception' => $exception,
+                    ]);
+                }
+            }
+        }
+    }
+
+    /**
+     * A failed flush closes the entity manager without dispatching postFlush.
+     */
+    private function hasClosedEntityManager(): bool
+    {
+        foreach ($this->managerRegistry?->getManagers() ?? [] as $manager) {
+            if ($manager instanceof EntityManagerInterface && !$manager->isOpen()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Appends effects to the innermost open buffer, or to the pending effects.
+     *
+     * @param array<string, \Closure(): mixed> $effects
+     */
+    private function push(array $effects): void
+    {
+        $top = array_key_last($this->frames);
+        foreach ($effects as $key => $effect) {
+            if (null === $top) {
+                unset($this->pending[$key]);
+                $this->pending[$key] = $effect;
+            } else {
+                unset($this->frames[$top][$key]);
+                $this->frames[$top][$key] = $effect;
+            }
+        }
+    }
+
+    #[\Override]
+    public function reset(): void
+    {
+        $this->pending = [];
+        $this->frames = [];
+    }
+}

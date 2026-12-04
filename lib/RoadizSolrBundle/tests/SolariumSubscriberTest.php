@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\SolrBundle\Tests;
 
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use PHPUnit\Framework\TestCase;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\SolrBundle\EventListener\SolariumSubscriber;
@@ -21,7 +23,7 @@ final class SolariumSubscriberTest extends TestCase
      */
     private array $sent = [];
 
-    private function createSubscriber(): SolariumSubscriber
+    private function createSubscriber(bool $deferred = true): SolariumSubscriber
     {
         $this->sent = [];
         $bus = new class($this->sent) implements MessageBusInterface {
@@ -42,12 +44,15 @@ final class SolariumSubscriberTest extends TestCase
             }
         };
 
-        return new SolariumSubscriber($bus);
+        return new SolariumSubscriber($bus, $deferred ? new DeferredEffects() : null);
     }
 
     private function postFlushArgs(): PostFlushEventArgs
     {
-        return new PostFlushEventArgs($this->createMock(EntityManagerInterface::class));
+        $entityManager = $this->createStub(EntityManagerInterface::class);
+        $entityManager->method('getConnection')->willReturn($this->createStub(Connection::class));
+
+        return new PostFlushEventArgs($entityManager);
     }
 
     private function nodeUpdated(int $id): NodeUpdatedEvent
@@ -117,5 +122,27 @@ final class SolariumSubscriberTest extends TestCase
         $subscriber->send();
 
         $this->assertCount(1, $this->sent);
+    }
+
+    public function testSameIndexingMessageIsSentOnce(): void
+    {
+        $subscriber = $this->createSubscriber();
+
+        $subscriber->onSolariumNodeUpdate($this->nodeUpdated(357));
+        $subscriber->onSolariumNodeUpdate($this->nodeUpdated(357));
+        $subscriber->onSolariumNodeUpdate($this->nodeUpdated(358));
+        $subscriber->postFlush($this->postFlushArgs());
+
+        $this->assertSame([357, 358], array_map(fn (SolrReindexMessage $message) => $message->getIdentifier(), $this->sent));
+    }
+
+    public function testWithoutDeferredEffectsMessageIsSentRightAway(): void
+    {
+        $subscriber = $this->createSubscriber(deferred: false);
+
+        $subscriber->onSolariumNodeUpdate($this->nodeUpdated(357));
+
+        $this->assertCount(1, $this->sent);
+        $this->assertInstanceOf(SolrReindexMessage::class, $this->sent[0]);
     }
 }

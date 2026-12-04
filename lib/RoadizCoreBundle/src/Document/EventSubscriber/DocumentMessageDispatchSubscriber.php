@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Document\EventSubscriber;
 
+use RZ\Roadiz\CoreBundle\Document\Message\AbstractDocumentMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentAudioVideoMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentAverageColorMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentExifMessage;
@@ -12,6 +13,7 @@ use RZ\Roadiz\CoreBundle\Document\Message\DocumentPdfMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentRawMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentSizeMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentSvgMessage;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentFileUpdatedEvent;
@@ -22,8 +24,10 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 final readonly class DocumentMessageDispatchSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private MessageBusInterface $bus)
-    {
+    public function __construct(
+        private MessageBusInterface $bus,
+        private ?DeferredEffects $deferredEffects = null,
+    ) {
     }
 
     #[\Override]
@@ -48,18 +52,32 @@ final readonly class DocumentMessageDispatchSubscriber implements EventSubscribe
             // Custom form attachments never get derived documents (raw copy, thumbnails).
             $isAttachment = $document->isCustomFormAttachment();
             if (!$isAttachment) {
-                $this->bus->dispatch(new Envelope(new DocumentRawMessage($id)));
+                $this->dispatch(new DocumentRawMessage($id));
             }
-            $this->bus->dispatch(new Envelope(new DocumentFilesizeMessage($id)));
-            $this->bus->dispatch(new Envelope(new DocumentSizeMessage($id)));
-            $this->bus->dispatch(new Envelope(new DocumentAverageColorMessage($id)));
-            $this->bus->dispatch(new Envelope(new DocumentExifMessage($id)));
-            $this->bus->dispatch(new Envelope(new DocumentSvgMessage($id)));
+            $this->dispatch(new DocumentFilesizeMessage($id));
+            $this->dispatch(new DocumentSizeMessage($id));
+            $this->dispatch(new DocumentAverageColorMessage($id));
+            $this->dispatch(new DocumentExifMessage($id));
+            $this->dispatch(new DocumentSvgMessage($id));
             // Attachments are private: media metadata only, no thumbnail.
-            $this->bus->dispatch(new Envelope(new DocumentAudioVideoMessage($id)));
+            $this->dispatch(new DocumentAudioVideoMessage($id));
             if (!$isAttachment) {
-                $this->bus->dispatch(new Envelope(new DocumentPdfMessage($id)));
+                $this->dispatch(new DocumentPdfMessage($id));
             }
         }
+    }
+
+    /**
+     * Sent once the document is committed: the worker reads it from the database.
+     */
+    private function dispatch(AbstractDocumentMessage $message): void
+    {
+        $send = fn () => $this->bus->dispatch(new Envelope($message));
+        if (null === $this->deferredEffects) {
+            $send();
+
+            return;
+        }
+        $this->deferredEffects->defer($send, $message::class.':'.$message->getDocumentId());
     }
 }

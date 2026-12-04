@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\SolrBundle\EventListener;
 
-use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\Event\PostFlushEventArgs;
-use Doctrine\ORM\Events;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -33,23 +32,19 @@ use RZ\Roadiz\Documents\Events\DocumentInFolderEvent;
 use RZ\Roadiz\Documents\Events\DocumentOutFolderEvent;
 use RZ\Roadiz\Documents\Events\DocumentUpdatedEvent;
 use RZ\Roadiz\Documents\Events\FilterDocumentEvent;
+use RZ\Roadiz\SolrBundle\Message\AbstractSolrMessage;
 use RZ\Roadiz\SolrBundle\Message\SolrDeleteMessage;
 use RZ\Roadiz\SolrBundle\Message\SolrReindexMessage;
-use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
-use Symfony\Component\Messenger\Event\WorkerMessageHandledEvent;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Workflow\Event\Event;
 use Symfony\Contracts\Service\ResetInterface;
 
-#[AsDoctrineListener(event: Events::postFlush)]
-final class SolariumSubscriber implements EventSubscriberInterface, ResetInterface
+final readonly class SolariumSubscriber implements EventSubscriberInterface, ResetInterface
 {
     /**
-     * Indexing messages wait here until the unit of work is committed.
+     * Indexing messages wait in DeferredEffects until the unit of work is committed.
      *
      * Rozier dispatches its node events *before* `EntityManager::flush()` — see
      * AbstractAdminController::editAction, where that ordering is deliberate so a
@@ -57,13 +52,11 @@ final class SolariumSubscriber implements EventSubscriberInterface, ResetInterfa
      * against the commit: the async worker re-reads the entity by id and can get
      * there first, indexing the pre-flush state. That is how a freshly published
      * node-source kept `node_status_i:10` in Solr and disappeared from search.
-     *
-     * @var list<object>
      */
-    private array $pending = [];
-
-    public function __construct(private readonly MessageBusInterface $messageBus)
-    {
+    public function __construct(
+        private MessageBusInterface $messageBus,
+        private ?DeferredEffects $deferredEffects = null,
+    ) {
     }
 
     #[\Override]
@@ -89,51 +82,53 @@ final class SolariumSubscriber implements EventSubscriberInterface, ResetInterfa
             DocumentUpdatedEvent::class => 'onSolariumDocumentUpdate',
             DocumentDeletedEvent::class => 'onSolariumDocumentDelete',
             FolderUpdatedEvent::class => 'onSolariumFolderUpdate', // Possibly too greedy if lots of docs tagged
-            /*
-             * Last resort for the callers that dispatch *after* their own flush
-             * (TranslateNodeMessageHandler does): without these the buffer would
-             * wait for a flush that never comes and the source stays unindexed.
-             */
-            KernelEvents::TERMINATE => 'send',
-            ConsoleEvents::TERMINATE => 'send',
-            WorkerMessageHandledEvent::class => 'send',
-            WorkerMessageFailedEvent::class => 'send',
         ];
     }
 
     /**
-     * The ORM has committed: the worker now reads what the editor just saved.
+     * @deprecated DeferredEffects listens to postFlush itself
      */
     public function postFlush(PostFlushEventArgs $event): void
     {
-        $this->send();
-    }
-
-    public function send(): void
-    {
-        $pending = $this->pending;
-        $this->pending = [];
-
-        foreach ($pending as $message) {
-            $this->messageBus->dispatch(new Envelope($message));
-        }
+        $this->deferredEffects?->postFlush($event);
     }
 
     /**
-     * A worker runtime (FrankenPHP, Swoole, RoadRunner) keeps this instance alive
-     * across requests, so the buffer must not outlive the one that filled it.
-     * Anything still here belongs to a request that died before any of the drains
-     * above — its transaction rolled back too, so there is nothing left to index.
+     * @deprecated use DeferredEffects::drain()
+     */
+    public function send(): void
+    {
+        $this->deferredEffects?->drain();
+    }
+
+    /**
+     * @deprecated DeferredEffects is reset by the kernel itself
      */
     #[\Override]
     public function reset(): void
     {
-        $this->pending = [];
+        $this->deferredEffects?->reset();
     }
 
-    private function defer(object $message): void
+    /**
+     * The same indexing message deferred twice is sent once. Without
+     * DeferredEffects, the message is sent right away.
+     */
+    private function defer(AbstractSolrMessage $message): void
     {
-        $this->pending[] = $message;
+        if (null === $this->deferredEffects) {
+            $this->messageBus->dispatch(new Envelope($message));
+
+            return;
+        }
+        $identifier = $message->getIdentifier();
+        $key = \is_int($identifier) || \is_string($identifier)
+            ? $message::class.':'.$message->getClassname().':'.$identifier
+            : null;
+        $this->deferredEffects->defer(
+            fn () => $this->messageBus->dispatch(new Envelope($message)),
+            $key,
+        );
     }
 
     public function onSolariumNodeWorkflowComplete(Event $event): void
