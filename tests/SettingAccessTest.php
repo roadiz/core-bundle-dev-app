@@ -1,0 +1,381 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests;
+
+use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\CoreBundle\Entity\Setting;
+use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
+use RZ\Roadiz\CoreBundle\Entity\User;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+
+/**
+ * Back-office setting and setting group pages and actions grant and deny access from the settings role:
+ * each page keeps the exact roles it required before going through SettingVoter.
+ * Hidden settings are listed, edited and deleted like any other setting.
+ */
+final class SettingAccessTest extends WebTestCase
+{
+    private const array ROLE_SETS = [
+        'backend user only' => [],
+        'settings' => ['ROLE_ACCESS_SETTINGS'],
+        'nodes' => ['ROLE_ACCESS_NODES'],
+        'superadmin' => ['ROLE_SUPERADMIN'],
+    ];
+
+    private KernelBrowser $client;
+    private string $token;
+
+    /** @var list<array{class-string, int}> */
+    private array $created = [];
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        $this->client = self::createClient();
+        $this->client->disableReboot();
+        $this->token = $this->letters();
+    }
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        $em = $this->em();
+        $em->clear();
+        // Settings and groups created by requests are looked up by name, settings first.
+        $created = [];
+        foreach ([Setting::class, SettingGroup::class] as $class) {
+            foreach ($em->getRepository($class)->findAll() as $entity) {
+                if (str_starts_with($entity->getName(), $this->namePrefix())) {
+                    $created[] = [$class, (int) $entity->getId()];
+                }
+            }
+        }
+        foreach ([...$created, ...array_reverse($this->created)] as [$class, $id]) {
+            $entity = $em->find($class, $id);
+            if (null !== $entity) {
+                $em->remove($entity);
+                $em->flush();
+            }
+        }
+
+        parent::tearDown();
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function pageProvider(): iterable
+    {
+        yield 'setting list' => ['/rz-admin/settings'];
+        yield 'setting list by group' => ['/rz-admin/setting-groups/settings/{group}'];
+        yield 'setting add' => ['/rz-admin/settings/add'];
+        yield 'setting edit' => ['/rz-admin/settings/edit/{setting}'];
+        yield 'hidden setting edit' => ['/rz-admin/settings/edit/{hidden}'];
+        yield 'setting delete' => ['/rz-admin/settings/delete/{setting}'];
+        yield 'hidden setting delete' => ['/rz-admin/settings/delete/{hidden}'];
+        yield 'setting export' => ['/rz-admin/settings/export'];
+        yield 'setting export by group' => ['/rz-admin/settings/export/{group}'];
+        yield 'setting import' => ['/rz-admin/settings/import'];
+        yield 'setting group list' => ['/rz-admin/setting-groups'];
+        yield 'setting group add' => ['/rz-admin/setting-groups/add'];
+        yield 'setting group edit' => ['/rz-admin/setting-groups/edit/{group}'];
+        yield 'setting group delete' => ['/rz-admin/setting-groups/delete/{group}'];
+    }
+
+    /**
+     * @dataProvider pageProvider
+     */
+    public function testPageIsGrantedFromSettingsRoleOnly(string $page): void
+    {
+        $group = $this->createGroup();
+        $url = strtr($page, [
+            '{setting}' => (string) $this->createSetting($group)->getId(),
+            '{hidden}' => (string) $this->createSetting($group, false)->getId(),
+            '{group}' => (string) $group->getId(),
+        ]);
+
+        foreach (self::ROLE_SETS as $label => $roles) {
+            $this->client->loginUser($this->createUser($roles), 'main');
+            $this->client->request('GET', $url);
+
+            self::assertSame(
+                $this->isGranted($roles) ? 200 : 403,
+                $this->client->getResponse()->getStatusCode(),
+                $label
+            );
+        }
+    }
+
+    public function testSettingAddIsGrantedFromSettingsRoleOnly(): void
+    {
+        foreach (self::ROLE_SETS as $label => $roles) {
+            $this->client->loginUser($this->createUser($roles), 'main');
+            $crawler = $this->client->request('GET', '/rz-admin/settings/add');
+            if (!$this->isGranted($roles)) {
+                self::assertResponseStatusCodeSame(403, $label);
+                continue;
+            }
+            $name = $this->namePrefix().'_add_'.$this->letters();
+            $this->client->submit($crawler->filter('#add-setting-form')->form(['setting[name]' => $name]));
+
+            self::assertResponseRedirects('/rz-admin/settings', 302, $label);
+            self::assertNotNull($this->findSetting($name), $label);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function visibilityProvider(): iterable
+    {
+        yield 'visible setting' => [true];
+        yield 'hidden setting' => [false];
+    }
+
+    /**
+     * @dataProvider visibilityProvider
+     */
+    public function testSettingEditIsGrantedFromSettingsRoleOnly(bool $visible): void
+    {
+        $setting = $this->createSetting(null, $visible);
+        $url = '/rz-admin/settings/edit/'.$setting->getId();
+
+        foreach (self::ROLE_SETS as $label => $roles) {
+            $this->client->loginUser($this->createUser($roles), 'main');
+            $crawler = $this->client->request('GET', $url);
+            if (!$this->isGranted($roles)) {
+                self::assertResponseStatusCodeSame(403, $label);
+                continue;
+            }
+            $value = 'edited-'.uniqid();
+            $this->client->submit($crawler->filter('#edit-setting-form')->form(['setting[value]' => $value]));
+
+            self::assertResponseRedirects($url, 302, $label);
+            self::assertSame($value, $this->findSetting($setting->getName())?->getRawValue(), $label);
+        }
+    }
+
+    /**
+     * @dataProvider visibilityProvider
+     */
+    public function testSettingDeleteIsGrantedFromSettingsRoleOnly(bool $visible): void
+    {
+        foreach (self::ROLE_SETS as $label => $roles) {
+            $setting = $this->createSetting(null, $visible);
+            $this->client->loginUser($this->createUser($roles), 'main');
+            $crawler = $this->client->request('GET', '/rz-admin/settings/delete/'.$setting->getId());
+            if (!$this->isGranted($roles)) {
+                self::assertResponseStatusCodeSame(403, $label);
+                continue;
+            }
+            $this->client->submit($crawler->filter('input[name="form[_token]"]')->closest('form')?->form() ?? self::fail($label));
+
+            self::assertResponseRedirects('/rz-admin/settings', 302, $label);
+            self::assertNull($this->findSetting($setting->getName()), $label);
+        }
+    }
+
+    public function testInlineEditFromGroupListIsGrantedFromSettingsRoleOnly(): void
+    {
+        $group = $this->createGroup();
+        $setting = $this->createSetting($group, false);
+        $url = '/rz-admin/setting-groups/settings/'.$group->getId();
+
+        foreach (self::ROLE_SETS as $label => $roles) {
+            $this->client->loginUser($this->createUser($roles), 'main');
+            $crawler = $this->client->request('GET', $url);
+            if (!$this->isGranted($roles)) {
+                self::assertResponseStatusCodeSame(403, $label);
+                continue;
+            }
+            $value = 'inline-'.uniqid();
+            $form = $crawler->filter('form[name="'.$setting->getName().'"]')->form([$setting->getName().'[value]' => $value]);
+            $this->client->xmlHttpRequest('POST', $url, $form->getPhpValues());
+
+            self::assertResponseStatusCodeSame(202, $label);
+            self::assertSame($value, $this->findSetting($setting->getName())?->getRawValue(), $label);
+        }
+    }
+
+    public function testInlineEditFromListIsGrantedFromSettingsRoleOnly(): void
+    {
+        $setting = $this->createSetting();
+        $url = '/rz-admin/settings?search='.$setting->getName();
+
+        foreach (self::ROLE_SETS as $label => $roles) {
+            $this->client->loginUser($this->createUser($roles), 'main');
+            $crawler = $this->client->request('GET', $url);
+            if (!$this->isGranted($roles)) {
+                self::assertResponseStatusCodeSame(403, $label);
+                continue;
+            }
+            $value = 'inline-'.uniqid();
+            $this->client->submit($crawler->filter('form[name="'.$setting->getName().'"]')->form([$setting->getName().'[value]' => $value]));
+
+            self::assertResponseRedirects('/rz-admin/settings', 302, $label);
+            self::assertSame($value, $this->findSetting($setting->getName())?->getRawValue(), $label);
+        }
+    }
+
+    public function testImportIsGrantedFromSettingsRoleOnly(): void
+    {
+        foreach (self::ROLE_SETS as $label => $roles) {
+            $this->client->loginUser($this->createUser($roles), 'main');
+            $crawler = $this->client->request('GET', '/rz-admin/settings/import');
+            if (!$this->isGranted($roles)) {
+                self::assertResponseStatusCodeSame(403, $label);
+                continue;
+            }
+            $name = $this->namePrefix().'_import_'.$this->letters();
+            $file = tempnam(sys_get_temp_dir(), 'settings').'.json';
+            file_put_contents($file, json_encode([['name' => $name, 'value' => 'imported', 'type' => 0]], \JSON_THROW_ON_ERROR));
+            $form = $crawler->filter('input[name="form[setting_file]"]')->closest('form')?->form() ?? self::fail($label);
+            $form['form[setting_file]']->upload($file);
+            $this->client->submit($form);
+            unlink($file);
+
+            self::assertResponseRedirects('/rz-admin/settings', 302, $label);
+            self::assertNotNull($this->findSetting($name), $label);
+        }
+    }
+
+    public function testGroupAddIsGrantedFromSettingsRoleOnly(): void
+    {
+        foreach (self::ROLE_SETS as $label => $roles) {
+            $this->client->loginUser($this->createUser($roles), 'main');
+            $crawler = $this->client->request('GET', '/rz-admin/setting-groups/add');
+            if (!$this->isGranted($roles)) {
+                self::assertResponseStatusCodeSame(403, $label);
+                continue;
+            }
+            $name = $this->namePrefix().'_group_add_'.$this->letters();
+            $this->client->submit($crawler->filter('#add-settingGroup-form')->form(['setting_group[name]' => $name]));
+
+            $group = $this->findGroup($name);
+            self::assertNotNull($group, $label);
+            self::assertResponseRedirects('/rz-admin/setting-groups/edit/'.$group->getId(), 302, $label);
+        }
+    }
+
+    public function testGroupEditIsGrantedFromSettingsRoleOnly(): void
+    {
+        $group = $this->createGroup();
+        $url = '/rz-admin/setting-groups/edit/'.$group->getId();
+
+        foreach (self::ROLE_SETS as $label => $roles) {
+            $this->client->loginUser($this->createUser($roles), 'main');
+            $crawler = $this->client->request('GET', $url);
+            if (!$this->isGranted($roles)) {
+                self::assertResponseStatusCodeSame(403, $label);
+                continue;
+            }
+            $name = $this->namePrefix().'_group_edited_'.$this->letters();
+            $this->client->submit($crawler->filter('#edit-settingGroup-form')->form(['setting_group[name]' => $name]));
+
+            self::assertResponseRedirects($url, 302, $label);
+            self::assertSame($group->getId(), $this->findGroup($name)?->getId(), $label);
+        }
+    }
+
+    public function testGroupDeleteIsGrantedFromSettingsRoleOnly(): void
+    {
+        foreach (self::ROLE_SETS as $label => $roles) {
+            $group = $this->createGroup();
+            $this->client->loginUser($this->createUser($roles), 'main');
+            $crawler = $this->client->request('GET', '/rz-admin/setting-groups/delete/'.$group->getId());
+            if (!$this->isGranted($roles)) {
+                self::assertResponseStatusCodeSame(403, $label);
+                continue;
+            }
+            $this->client->submit($crawler->filter('input[name="form[_token]"]')->closest('form')?->form() ?? self::fail($label));
+
+            self::assertResponseRedirects('/rz-admin/setting-groups', 302, $label);
+            self::assertNull($this->findGroup($group->getName()), $label);
+        }
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    private function isGranted(array $roles): bool
+    {
+        return [] !== array_intersect(['ROLE_SUPERADMIN', 'ROLE_ACCESS_SETTINGS'], $roles);
+    }
+
+    private function namePrefix(): string
+    {
+        return 'setting_access_'.$this->token;
+    }
+
+    /**
+     * Setting names only keep lowercase letters.
+     */
+    private function letters(): string
+    {
+        return strtr(substr(md5(uniqid('', true)), 0, 10), '0123456789', 'ghijklmnop');
+    }
+
+    private function findSetting(string $name): ?Setting
+    {
+        $this->em()->clear();
+
+        return $this->em()->getRepository(Setting::class)->findOneBy(['name' => $name]);
+    }
+
+    private function findGroup(string $name): ?SettingGroup
+    {
+        $this->em()->clear();
+
+        return $this->em()->getRepository(SettingGroup::class)->findOneBy(['name' => $name]);
+    }
+
+    private function createSetting(?SettingGroup $group = null, bool $visible = true): Setting
+    {
+        $setting = new Setting();
+        $setting->setName($this->namePrefix().'_'.$this->letters());
+        $setting->setVisible($visible);
+        $setting->setSettingGroup(null !== $group ? $this->em()->find(SettingGroup::class, $group->getId()) : null);
+        $this->em()->persist($setting);
+        $this->em()->flush();
+        $this->created[] = [Setting::class, (int) $setting->getId()];
+
+        return $setting;
+    }
+
+    private function createGroup(): SettingGroup
+    {
+        $group = new SettingGroup();
+        $group->setName($this->namePrefix().'_group_'.$this->letters());
+        $this->em()->persist($group);
+        $this->em()->flush();
+        $this->created[] = [SettingGroup::class, (int) $group->getId()];
+
+        return $group;
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    private function createUser(array $roles): User
+    {
+        $user = new User();
+        $user->setUsername('setting-access-'.uniqid().'@test.test');
+        $user->setEmail($user->getUsername());
+        $user->setPassword('not-used');
+        $user->setUserRoles(['ROLE_BACKEND_USER', ...$roles]);
+        $user->setEnabled(true);
+        $this->em()->persist($user);
+        $this->em()->flush();
+        $this->created[] = [User::class, (int) $user->getId()];
+
+        return $user;
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return static::getContainer()->get(EntityManagerInterface::class);
+    }
+}

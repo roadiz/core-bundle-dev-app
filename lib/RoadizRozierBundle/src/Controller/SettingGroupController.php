@@ -6,6 +6,7 @@ namespace RZ\Roadiz\RozierBundle\Controller;
 
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\SettingVoter;
 use RZ\Roadiz\RozierBundle\Form\SettingGroupType;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -78,5 +79,16 @@ final class SettingGroupController extends AbstractAdminController
     protected function getDefaultOrder(Request $request): array
     {
         return ['name' => 'ASC'];
+    }
+
+    #[\Override]
+    protected function denyAccessUnlessItemGranted(PersistableInterface $item): void
+    {
+        // Edition and deletion share this check: vote the right of the requested action.
+        $attribute = match ($this->container->get('request_stack')->getCurrentRequest()?->attributes->get('_route')) {
+            'settingGroupsDeletePage' => SettingVoter::DELETE,
+            default => SettingVoter::EDIT,
+        };
+        $this->denyAccessUnlessGranted($attribute, $item);
     }
 }

@@ -19,6 +19,7 @@ use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializer;
 use RZ\Roadiz\CoreBundle\Form\SettingType;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\ListManager\SessionListFilters;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\SettingVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Cache\ResettableInterface;
@@ -75,6 +76,7 @@ final class SettingController extends AbstractController
         if (null === $settingGroup) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(SettingVoter::READ, $settingGroup);
 
         $assignation['settingGroup'] = $settingGroup;
 
@@ -138,6 +140,7 @@ final class SettingController extends AbstractController
         ]);
         $form->handleRequest($request);
         if ($form->isSubmitted()) {
+            $this->denyAccessUnlessGranted(SettingVoter::EDIT, $setting);
             if ($form->isValid()) {
                 try {
                     $this->resetSettingsCache();
@@ -211,6 +214,7 @@ final class SettingController extends AbstractController
         if (null === $setting) {
             throw $this->createNotFoundException();
         }
+        $this->denyAccessUnlessGranted(SettingVoter::EDIT, $setting);
 
         $form = $this->createForm(SettingType::class, $setting, [
             'shortEdit' => false,
@@ -274,6 +278,7 @@ final class SettingController extends AbstractController
 
         $setting = new Setting();
         $setting->setSettingGroup(null);
+        $this->denyAccessUnlessGranted(SettingVoter::CREATE, $setting);
 
         $form = $this->createForm(SettingType::class, $setting, [
             'shortEdit' => false,
@@ -316,6 +321,7 @@ final class SettingController extends AbstractController
         if (null === $setting) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(SettingVoter::DELETE, $setting);
 
         $form = $this->createForm(FormType::class, $setting);
         $form->handleRequest($request);
