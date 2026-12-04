@@ -9,6 +9,7 @@ use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Entity\Webhook;
 use RZ\Roadiz\CoreBundle\Form\WebhookType;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\WebhookVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\CoreBundle\Webhook\Exception\TooManyWebhookTriggeredException;
 use RZ\Roadiz\CoreBundle\Webhook\WebhookDispatcher;
@@ -47,7 +48,7 @@ final class WebhookController extends AbstractAdminWithBulkController
             throw $this->createNotFoundException();
         }
 
-        $this->denyAccessUnlessItemGranted($item);
+        $this->denyAccessUnlessGranted(WebhookVoter::TRIGGER, $item);
 
         $form = $this->createForm(FormType::class);
         $form->handleRequest($request);
@@ -154,5 +155,16 @@ final class WebhookController extends AbstractAdminWithBulkController
     protected function getBulkDeleteRouteName(): string
     {
         return 'webhooksBulkDeletePage';
+    }
+
+    #[\Override]
+    protected function denyAccessUnlessItemGranted(PersistableInterface $item): void
+    {
+        // Edition, deletion and bulk deletion share this check: vote the right of the requested action.
+        $attribute = match ($this->container->get('request_stack')->getCurrentRequest()?->attributes->get('_route')) {
+            'webhooksDeletePage', $this->getBulkDeleteRouteName() => WebhookVoter::DELETE,
+            default => WebhookVoter::EDIT,
+        };
+        $this->denyAccessUnlessGranted($attribute, $item);
     }
 }
