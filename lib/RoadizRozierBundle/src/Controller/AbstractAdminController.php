@@ -412,7 +412,7 @@ abstract class AbstractAdminController extends AbstractController
      *
      * @param TEvent|iterable<TEvent>|list<TEvent>|null $event
      *
-     * @return TEvent|iterable<TEvent>|list<TEvent>|null
+     * @return TEvent|iterable<TEvent>|list<Event>|null
      */
     protected function dispatchSingleOrMultipleEvent(mixed $event): object|array|null
     {
