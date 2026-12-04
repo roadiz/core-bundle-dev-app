@@ -20,6 +20,7 @@ use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
 use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializer;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Controller\VersionedControllerTrait;
 use RZ\Roadiz\RozierBundle\Form\TagTranslationType;
@@ -129,7 +130,7 @@ final class TagController extends AbstractController
         )]
         Translation $translation,
     ): Response {
-        $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS');
+        $this->denyAccessUnlessGranted(TagVoter::EDIT, $tag);
         /*
          * Here we need to directly select tagTranslation
          * if not doctrine will grab a cache tag because of TagTreeWidget
@@ -354,7 +355,7 @@ final class TagController extends AbstractController
         )]
         Tag $tag,
     ): Response {
-        $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS');
+        $this->denyAccessUnlessGranted(TagVoter::EDIT, $tag);
 
         $translation = $this->managerRegistry->getRepository(Translation::class)->findDefault();
 
@@ -426,7 +427,7 @@ final class TagController extends AbstractController
         )]
         Translation $translation,
     ): Response {
-        $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS');
+        $this->denyAccessUnlessGranted(TagVoter::READ, $tag);
 
         $widget = $this->treeWidgetFactory->createTagTree($tag, $translation);
 
@@ -458,6 +459,7 @@ final class TagController extends AbstractController
         if ($tag->isLocked()) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(TagVoter::DELETE, $tag);
 
         $form = $this->buildDeleteForm($tag);
         $form->handleRequest($request);
@@ -506,7 +508,7 @@ final class TagController extends AbstractController
         )]
         Translation $translation,
     ): Response {
-        $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS');
+        $this->denyAccessUnlessGranted(TagVoter::CREATE, $parentTag);
 
         $tag = new Tag();
         $tag->setParent($parentTag);
@@ -551,7 +553,7 @@ final class TagController extends AbstractController
         )]
         Tag $tag,
     ): Response {
-        $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS');
+        $this->denyAccessUnlessGranted(TagVoter::READ, $tag);
 
         $translation = $this->managerRegistry->getRepository(Translation::class)->findDefault();
 
@@ -651,6 +653,10 @@ final class TagController extends AbstractController
                 // Removed locked tags from bulk deletion
                 'locked' => false,
             ]);
+
+        foreach ($tags as $tag) {
+            $this->denyAccessUnlessGranted(TagVoter::DELETE, $tag);
+        }
 
         foreach ($tags as $tag) {
             /** @var TagHandler $handler */

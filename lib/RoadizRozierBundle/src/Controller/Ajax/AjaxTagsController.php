@@ -15,6 +15,7 @@ use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemFactoryInterface;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Repository\TagRepository;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 use RZ\Roadiz\RozierBundle\Model\PositionDto;
 use RZ\Roadiz\RozierBundle\Model\TagCreationDto;
 use RZ\Roadiz\Utils\StringHandler;
@@ -238,6 +239,13 @@ final class AjaxTagsController extends AbstractAjaxExplorerController
 
         if (null === $tag) {
             throw $this->createNotFoundException('Tag '.$tagPositionDto->id.' does not exists');
+        }
+        $this->denyAccessUnlessGranted(TagVoter::EDIT, $tag);
+        $newParent = null !== $tagPositionDto->newParentId && $tagPositionDto->newParentId > 0
+            ? $this->tagRepository->find($tagPositionDto->newParentId)
+            : null;
+        if (null !== $newParent) {
+            $this->denyAccessUnlessGranted(TagVoter::CREATE, $newParent);
         }
 
         $this->updatePositionAndParent($tagPositionDto, $tag, $this->tagRepository);

@@ -31,37 +31,65 @@ final class TagVoterTest extends TestCase
         );
     }
 
+    private const array ALL = [
+        TagVoter::READ,
+        TagVoter::CREATE,
+        TagVoter::EDIT,
+        TagVoter::DELETE,
+        TagVoter::ATTACH,
+    ];
+
     /**
-     * @return iterable<string, array{list<string>, int}>
+     * @return iterable<string, array{list<string>, list<string>}>
      */
     public static function roleMatrixProvider(): iterable
     {
-        yield 'backend user only' => [[], VoterInterface::ACCESS_DENIED];
-        yield 'tags delete only' => [['ROLE_ACCESS_TAGS_DELETE'], VoterInterface::ACCESS_DENIED];
-        yield 'nodes only' => [['ROLE_ACCESS_NODES'], VoterInterface::ACCESS_DENIED];
-        yield 'tags' => [['ROLE_ACCESS_TAGS'], VoterInterface::ACCESS_GRANTED];
-        yield 'superadmin' => [['ROLE_SUPERADMIN'], VoterInterface::ACCESS_GRANTED];
+        $tags = [TagVoter::READ, TagVoter::CREATE, TagVoter::EDIT, TagVoter::ATTACH];
+
+        yield 'backend user only' => [[], []];
+        yield 'tags delete only' => [['ROLE_ACCESS_TAGS_DELETE'], [TagVoter::DELETE]];
+        yield 'nodes only' => [['ROLE_ACCESS_NODES'], [TagVoter::ATTACH]];
+        yield 'tags' => [['ROLE_ACCESS_TAGS'], $tags];
+        yield 'tags + delete' => [['ROLE_ACCESS_TAGS', 'ROLE_ACCESS_TAGS_DELETE'], self::ALL];
+        yield 'superadmin' => [['ROLE_SUPERADMIN'], self::ALL];
     }
 
     /**
      * @dataProvider roleMatrixProvider
      *
      * @param list<string> $roles
+     * @param list<string> $granted
      */
-    public function testRead(array $roles, int $expected): void
+    public function testRoleMatrix(array $roles, array $granted): void
     {
-        self::assertSame($expected, $this->vote($roles, TagVoter::READ, new Tag()));
+        foreach (self::ALL as $attribute) {
+            self::assertSame(
+                \in_array($attribute, $granted, true) ? VoterInterface::ACCESS_GRANTED : VoterInterface::ACCESS_DENIED,
+                $this->vote($roles, $attribute, new Tag()),
+                $attribute
+            );
+        }
+    }
+
+    public function testLockedTagCannotBeDeletedEvenBySuperadmin(): void
+    {
+        $tag = (new Tag())->setLocked(true);
+
+        self::assertSame(VoterInterface::ACCESS_DENIED, $this->vote(['ROLE_SUPERADMIN'], TagVoter::DELETE, $tag));
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $this->vote(['ROLE_SUPERADMIN'], TagVoter::EDIT, $tag));
     }
 
     public function testAbstainsOnUnsupportedSubject(): void
     {
-        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], TagVoter::READ, null));
-        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], TagVoter::READ, new Folder()));
-        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], TagVoter::READ, Tag::class));
+        foreach (self::ALL as $attribute) {
+            self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], $attribute, null), $attribute);
+            self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], $attribute, new Folder()), $attribute);
+            self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], $attribute, Tag::class), $attribute);
+        }
     }
 
     public function testAbstainsOnUnsupportedAttribute(): void
     {
-        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], 'EDIT', new Tag()));
+        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], 'MOVE', new Tag()));
     }
 }
