@@ -7,6 +7,7 @@ namespace RZ\Roadiz\RozierBundle\Controller\CustomForm;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Form\CustomFormFieldType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -40,6 +41,7 @@ final class CustomFormFieldController extends AbstractController
         if (null === $customForm) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(CustomFormVoter::READ, $customForm);
 
         return $this->render('@RoadizRozier/custom-form-fields/list.html.twig', [
             'customForm' => $customForm,
@@ -59,6 +61,7 @@ final class CustomFormFieldController extends AbstractController
         if (null === $field) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(CustomFormVoter::EDIT, $field);
 
         $form = $this->createForm(CustomFormFieldType::class, $field);
         $form->handleRequest($request);
@@ -98,6 +101,8 @@ final class CustomFormFieldController extends AbstractController
         if (null === $customForm) {
             throw new ResourceNotFoundException();
         }
+        // Adding a field changes the custom form structure.
+        $this->denyAccessUnlessGranted(CustomFormVoter::EDIT, $customForm);
 
         $field = new CustomFormField();
         $field->setCustomForm($customForm);
@@ -161,6 +166,7 @@ final class CustomFormFieldController extends AbstractController
         if (null === $field) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(CustomFormVoter::DELETE, $field);
 
         $form = $this->buildDeleteForm($field);
         $form->handleRequest($request);

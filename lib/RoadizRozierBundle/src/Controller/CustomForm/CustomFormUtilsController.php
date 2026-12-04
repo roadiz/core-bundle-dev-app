@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormAnswerSerializer;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -97,6 +98,7 @@ final class CustomFormUtilsController extends AbstractController
         if (null === $existingCustomForm) {
             throw $this->createNotFoundException();
         }
+        $this->denyAccessUnlessGranted(CustomFormVoter::DUPLICATE, $existingCustomForm);
 
         try {
             $newCustomForm = clone $existingCustomForm;
