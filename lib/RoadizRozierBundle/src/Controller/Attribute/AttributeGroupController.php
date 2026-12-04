@@ -7,6 +7,7 @@ namespace RZ\Roadiz\RozierBundle\Controller\Attribute;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Entity\AttributeGroup;
 use RZ\Roadiz\CoreBundle\Form\AttributeGroupType;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\AttributeVoter;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminController;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -16,6 +17,16 @@ final class AttributeGroupController extends AbstractAdminController
     protected function supports(PersistableInterface $item): bool
     {
         return $item instanceof AttributeGroup;
+    }
+
+    #[\Override]
+    protected function denyAccessUnlessItemGranted(PersistableInterface $item): void
+    {
+        // Edition and deletion share this check: vote the right of the requested action,
+        // read from the controller method so that renamed routes keep the deletion attribute.
+        $controller = $this->container->get('request_stack')->getCurrentRequest()?->attributes->get('_controller');
+        $isDeletion = \is_string($controller) && str_ends_with($controller, '::deleteAction');
+        $this->denyAccessUnlessGranted($isDeletion ? AttributeVoter::DELETE : AttributeVoter::EDIT, $item);
     }
 
     #[\Override]
