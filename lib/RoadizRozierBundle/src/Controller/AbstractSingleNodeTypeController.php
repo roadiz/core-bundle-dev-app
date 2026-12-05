@@ -88,6 +88,14 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
     }
 
     #[\Override]
+    public function reset(): void
+    {
+        parent::reset();
+        $this->tag = null;
+        $this->shadowContainer = null;
+    }
+
+    #[\Override]
     protected function additionalAssignation(Request $request): void
     {
         parent::additionalAssignation($request);

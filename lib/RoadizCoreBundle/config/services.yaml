@@ -1,6 +1,6 @@
 ---
 parameters:
-    roadiz_core.cms_version: '2.7.61'
+    roadiz_core.cms_version: '2.7.62'
     roadiz_core.cms_version_prefix: 'develop'
     env(APP_NAMESPACE): "roadiz"
     env(APP_VERSION): "0.1.0"
@@ -450,6 +450,8 @@ services:
         class: Gedmo\Mapping\Driver\AttributeReader
 
     Gedmo\Loggable\LoggableListener:
+        # Explicit username, or else the user of the security token at flush time; reset between requests.
+        class: RZ\Roadiz\CoreBundle\Doctrine\Loggable\LoggableListener
         tags:
             - { name: doctrine.event_listener, event: 'onFlush' }
             - { name: doctrine.event_listener, event: 'loadClassMetadata' }

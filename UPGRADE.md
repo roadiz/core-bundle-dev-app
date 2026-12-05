@@ -548,6 +548,28 @@ A batch of quick security fixes landed with sensible built-in defaults — **no 
 - Recommended web server change: serve public SVG, HTML and XML documents from `/files/` with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, as the example `docker/nginx/conf.d/default.dev.conf` and `docker/frankenphp/Caddyfile` now do. Apply it to your own nginx or Caddy configuration.
 - Chroot-ed users can now edit their chroot content: `NodeVoter::EDIT_CONTENT` grants access to the user chroot itself, no more need for a neutral parent node. Review your own `EDIT_CONTENT` checks (controllers, templates, API operations): use the new `NodeVoter::EDIT_BASE_CONTENT` attribute for actions that must exclude the user chroot. `EDIT_BASE_CONTENT` locks node-source title, publication dates and URL aliases (SEO page), and the new `NodeVoter::TRANSLATE` attribute prevents creating new translations. `review`, `reject` and `unarchive` node workflow transitions now require `EDIT_STATUS`.
 
+## Long-running workers (since 2.7.62)
+
+Services no longer keep request state between two requests or Messenger messages handled by the same kernel
+(FrankenPHP worker mode, or any runtime that reuses the kernel). No configuration change is required.
+
+- Node repositories reset their status flags (`setDisplayingNotPublishedNodes()`, `setDisplayingAllNodesStatuses()`)
+  between requests, and `NodeRepository::findOneWithoutSecurity()` restores them before returning. Code relying on a
+  flag left by an earlier request must set it explicitly, or inject `NotPublishedNodeRepository`,
+  `AllStatusesNodeRepository`, `NotPublishedNodesSourcesRepository` or `AllStatusesNodesSourcesRepository`. A generated
+  repository that is not autoconfigured must be tagged `kernel.reset` (method `reset`).
+- JWT users are built from each token's payload: the `lexik_jwt` user provider no longer caches users by identifier.
+- Loggable versions read the user at flush time: the `Gedmo\Loggable\LoggableListener` service uses
+  `RZ\Roadiz\CoreBundle\Doctrine\Loggable\LoggableListener` (username set with `setUsername()`, else the user of
+  the security token, else none). `LoggableSubscriber` is deprecated and no longer subscribes to any event.
+- Settings and node-type decorators are reloaded on the first use of each request; the document URL generator, Solr
+  search handlers and back-office controllers are reset between requests. A subclass of `AbstractSearchHandler`,
+  `AbstractAdminController` or a controller using `VersionedControllerTrait` that declares its own `reset()` must keep
+  `public function reset(): void` and call `parent::reset()`.
+- Realm decisions are cached with a `realms` tag and invalidated as soon as a realm, its nodes or its users are saved
+  (they were cached up to 2 hours). `RealmResolver` now takes a `Symfony\Contracts\Cache\TagAwareCacheInterface`
+  (autowired to `cache.app.taggable`).
+
 ## New custom-form webhook system
 
 - When a CustomForm is submitted, Roadiz can now dispatch the submission to external systems (CRMs or any HTTP endpoint) automatically.
