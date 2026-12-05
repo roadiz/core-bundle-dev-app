@@ -12,15 +12,18 @@ use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\Attribute\Required;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
+ * Status flags are reset between requests (kernel.reset): they never outlive the request that set them.
+ *
  * @template TEntityClass of object
  *
  * @extends EntityRepository<TEntityClass>
  *
  * @deprecated stateful repositories are deprecated and should not be used as services
  */
-abstract class StatusAwareRepository extends EntityRepository implements StatusAwareRepositoryInterface
+abstract class StatusAwareRepository extends EntityRepository implements StatusAwareRepositoryInterface, ResetInterface
 {
     private bool $displayNotPublishedNodes;
     private bool $displayAllNodesStatuses;
@@ -50,6 +53,12 @@ abstract class StatusAwareRepository extends EntityRepository implements StatusA
     public function setPreviewChrootResolver(PreviewChrootResolver $previewChrootResolver): void
     {
         $this->previewChrootResolver = $previewChrootResolver;
+    }
+
+    #[\Override]
+    public function reset(): void
+    {
+        $this->resetStatuses();
     }
 
     /**
