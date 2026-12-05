@@ -72,6 +72,9 @@ final class AdminSecurityMetaTest extends KernelTestCase
     private static array $routeExceptions = [
         'roadiz_api_cli_token' => 'json_login check path of the api_cli firewall (PUBLIC_ACCESS on the exact path, '
             .'password + 2FA + login_throttling + UserChecker): tests/Api/Cli/CliTokenTest.php, CliAccessControlTest.php',
+        'roadiz_api_cli_token_exchange' => 'browser login code exchange of the api_cli firewall (PUBLIC_ACCESS on the exact '
+            .'path, single-use PKCE code, rate limited, ApiTokenIssuer conditions): tests/Api/Cli/CliBrowserAuthorizationTest.php, '
+            .'CliAccessControlTest.php',
     ];
 
     /**

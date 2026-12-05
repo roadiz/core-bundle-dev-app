@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\DependencyInjection;
 
+use RZ\Roadiz\ApiBundle\Controller\CliPagesController;
+use RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController;
 use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -48,6 +50,18 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
                     'policy' => 'sliding_window',
                     'limit' => 600,
                     'interval' => '1 minute',
+                ],
+                // Exchanges of browser login codes, per IP.
+                CliTokenExchangeController::LIMITER => [
+                    'policy' => 'sliding_window',
+                    'limit' => 10,
+                    'interval' => '1 minute',
+                ],
+                // Password typed again on the token creation page, per user.
+                CliPagesController::SUDO_LIMITER => [
+                    'policy' => 'sliding_window',
+                    'limit' => 5,
+                    'interval' => '15 minutes',
                 ],
             ],
         ]);

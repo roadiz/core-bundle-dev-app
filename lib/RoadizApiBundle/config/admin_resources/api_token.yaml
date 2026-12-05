@@ -1,4 +1,4 @@
-# Personal tokens of the current user. `rz auth logout` revokes the token serving the request,
+# Personal tokens of the current user. A client logging out revokes the token serving the request,
 # which a read-only token may do (roadiz_api.safe, voted REVOKE_OWN).
 resources:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminApiToken:

@@ -1,0 +1,16 @@
+{#- Stand-alone layout, used when the back-office layout of RoadizRozierBundle is not installed. -#}
+<!DOCTYPE html>
+<html lang="{{ app.request.locale }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{{ block('content_title') }}{% endblock %}</title>
+</head>
+<body>
+<main>
+    <h1>{%- block content_title -%}{%- endblock -%}</h1>
+    {%- block content_body -%}{%- endblock -%}
+</main>
+</body>
+</html>

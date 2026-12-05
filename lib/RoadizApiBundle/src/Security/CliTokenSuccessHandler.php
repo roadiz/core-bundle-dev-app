@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Security;
 
+use RZ\Roadiz\ApiBundle\Entity\ApiToken;
 use RZ\Roadiz\ApiBundle\Http\ProblemJsonResponse;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
@@ -61,6 +62,15 @@ final readonly class CliTokenSuccessHandler implements AuthenticationSuccessHand
             return new ProblemJsonResponse(Response::HTTP_FORBIDDEN, $exception->getMessageKey());
         }
 
+        return self::tokenResponse($apiToken, $secret);
+    }
+
+    /**
+     * `201 Created` response of a newly issued token, shared by the token endpoints of the
+     * `api_cli` firewall.
+     */
+    public static function tokenResponse(ApiToken $apiToken, #[\SensitiveParameter] string $secret): JsonResponse
+    {
         return new JsonResponse([
             'token' => $secret,
             'id' => $apiToken->getId(),

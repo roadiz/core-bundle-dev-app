@@ -8,6 +8,7 @@ use RZ\Roadiz\ApiBundle\Http\ProblemJsonResponse;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
+use Symfony\Component\HttpKernel\EventListener\AbstractSessionListener;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
@@ -49,5 +50,7 @@ final readonly class AdminResponseHeadersListener
         }
 
         $response->headers->set('Cache-Control', 'no-store, private');
+        // Keep it when a session cookie came along: the session listener would replace it.
+        $response->headers->set(AbstractSessionListener::NO_AUTO_CACHE_CONTROL_HEADER, 'true');
     }
 }

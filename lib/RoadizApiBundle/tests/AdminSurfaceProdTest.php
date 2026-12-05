@@ -36,7 +36,7 @@ final class AdminSurfaceProdTest extends KernelTestCase
         self::assertInstanceOf(RouterInterface::class, $router);
         // Static routes only: the chained redirection and node matchers would query the database.
         $matcher = new UrlMatcher($router->getRouteCollection(), new RequestContext());
-        foreach (['/api/cli/token', '/api/admin/me/tokens'] as $path) {
+        foreach (['/api/cli/token', '/api/cli/token/exchange', '/rz-admin/cli/authorize', '/rz-admin/cli/tokens', '/api/admin/me/tokens'] as $path) {
             try {
                 $matcher->match($path);
                 self::fail(\sprintf('%s must not be routed while the surface is disabled.', $path));

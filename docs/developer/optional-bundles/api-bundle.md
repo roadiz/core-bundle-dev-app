@@ -18,6 +18,8 @@ This page describes contract version **`0.15.0`**, which is read-only apart from
 - **Personal API tokens** (`rzp_…`): issued from the console or by a password login, optionally read-only, always
   expiring, revocable, and revoked automatically when the user's credentials change
 - **Password login for command-line clients** (`POST /api/cli/token`), with two-factor authentication support
+- **Browser login for command-line clients** (authorization code with PKCE, `/rz-admin/cli/authorize`), for every
+  back-office account including single sign-on ones, and a **token creation page** (`/rz-admin/cli/tokens`)
 - **Back-office rights**: roles, voters and node chroot apply as in the back-office
 - **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, subtree
   export, translation diff, relation field candidates, documents, folders and tags (with their trees and exports), content statistics
@@ -130,10 +132,14 @@ security:
     access_control:
         # …rz-admin and 2fa rules
         - { path: ^/api/cli/token$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/token/exchange$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/, roles: ROLE_BACKEND_USER }
         - { path: ^/api/admin/, roles: ROLE_BACKEND_USER }
         # …^/api rules
 ```
+
+The browser login pages (`/rz-admin/cli/*`) are served by your back-office firewall (`main`) and its
+`^/rz-admin` rule: they need no extra configuration.
 
 ### Startup guard
 
@@ -206,6 +212,59 @@ The response is a `201 Created`. Errors:
 The two-factor code is checked by [roadiz/two-factor-bundle](./two-factor-bundle.md), only after the password.
 A token is never issued from another credential: a JWT, a personal token or a back-office session does not
 authenticate this endpoint.
+
+### Browser login (authorization code with PKCE) {#browser-login}
+
+A command-line client running on the user's computer can obtain a token through the back-office, which works for
+every account loaded as a `User` entity, with or without a password (single sign-on included). It is the OAuth 2.0
+authorization code flow for native applications (RFC 8252) with PKCE `S256` (RFC 7636):
+
+1. The client listens on a loopback port, creates a random `code_verifier` and opens the browser on:
+
+    ```
+    https://example.com/rz-admin/cli/authorize?response_type=code&client_name=laptop
+        &redirect_uri=http://127.0.0.1:53682/callback&code_challenge=…&code_challenge_method=S256&state=…
+    ```
+
+    | Parameter               | Required | Description                                                                           |
+    |-------------------------|----------|---------------------------------------------------------------------------------------|
+    | `response_type`         | yes      | `code`                                                                                |
+    | `redirect_uri`          | yes      | `http://127.0.0.1:{port}/callback` or `http://[::1]:{port}/callback`, port 1024–65535 |
+    | `code_challenge`        | yes      | `BASE64URL(SHA256(code_verifier))`, without padding                                   |
+    | `code_challenge_method` | yes      | `S256`                                                                                |
+    | `state`                 | yes      | Opaque value (1 to 255 printable ASCII characters), returned unchanged                |
+    | `client_name`           | no       | Token name, shown on the page. Defaults to `CLI`                                      |
+    | `read_only`             | no       | `1` for a read-only token                                                             |
+    | `expires_in`            | no       | Lifetime in days, bounded by `token_max_lifetime`                                     |
+
+2. The user approves the request on the page, which shows the site host, the client name, the token access and
+   lifetime. The page requires a back-office session that is not impersonated and whose login (password or single
+   sign-on, two-factor authentication included) is less than 15 minutes old; a remembered (`remember_me`) or older
+   session is offered to log out and log in again. An invalid request is never redirected.
+3. The browser is redirected to `redirect_uri?code=…&state=…` (or `?error=access_denied&state=…` when denied). The
+   code is valid once, for 60 seconds.
+4. The client exchanges the code, its `code_verifier` and the same `redirect_uri` (JSON or form body):
+
+    ```bash
+    curl -X POST https://example.com/api/cli/token/exchange \
+        -H 'Content-Type: application/json' \
+        -d '{"code": "…", "code_verifier": "…", "redirect_uri": "http://127.0.0.1:53682/callback"}'
+    ```
+
+    The response is the same `201 Created` as the [password login](#password-login), with `"createdFrom": "browser"`.
+    Any invalid code (unknown, expired, already used, other `redirect_uri`, wrong verifier, account no longer allowed)
+    gets the same `400` problem document, and consumes the code. The endpoint is rate limited per IP
+    (`roadiz_api_cli_exchange` limiter, 10 requests per minute by default, `429` beyond).
+
+Pending codes are deleted, like the user's tokens, when their credentials or account state change.
+
+### Token creation page
+
+`/rz-admin/cli/tokens` issues a token from the back-office, for a client or an agent that cannot open a browser on
+the user's computer: it applies the same rules as the authorization page and requires the current password again
+(`roadiz_api_sudo` limiter, 5 attempts per 15 minutes by default). An account without password (single sign-on) must
+have logged in less than 5 minutes ago instead. The secret is shown once, the form cannot be submitted twice, and
+the token is recorded with `"createdFrom": "backoffice"`.
 
 ### Creating a token from the console
 

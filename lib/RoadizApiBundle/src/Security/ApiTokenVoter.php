@@ -14,7 +14,7 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  * Votes on the current user's own personal tokens (`me/tokens`).
  *
  * - VIEW_OWN: the token belongs to the current user;
- * - REVOKE_OWN: the same, and a read-only token may only revoke itself (`rz auth logout`):
+ * - REVOKE_OWN: the same, and a read-only token may only revoke itself (logout):
  *   revoking another token requires a writable one.
  *
  * @extends Voter<string, ApiToken>

@@ -138,8 +138,9 @@ security:
         - { path: ^/rz-admin, roles: ROLE_BACKEND_USER }
         # This ensures that the form can only be accessed when two-factor authentication is in progress.
         - { path: ^/2fa, role: IS_AUTHENTICATED_2FA_IN_PROGRESS }
-        # Exact path only: any other /api/cli/ path is denied (nobody is authenticated there).
+        # Exact paths only: any other /api/cli/ path is denied (nobody is authenticated there).
         - { path: ^/api/cli/token$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/token/exchange$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/, roles: ROLE_BACKEND_USER }
         - { path: ^/api/admin/, roles: ROLE_BACKEND_USER }
         - { path: ^/api/token, roles: PUBLIC_ACCESS }

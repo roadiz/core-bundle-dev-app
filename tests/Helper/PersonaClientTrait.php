@@ -16,6 +16,7 @@ use Lexik\Bundle\JWTAuthenticationBundle\Security\Http\Authentication\Authentica
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use OTPHP\TOTP;
 use RZ\Roadiz\ApiBundle\Entity\ApiToken;
+use RZ\Roadiz\ApiBundle\Security\RecentAuthentication;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -25,6 +26,8 @@ use RZ\Roadiz\CoreBundle\Repository\UserRepository;
 use RZ\Roadiz\OpenId\User\OpenIdAccount;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
+use Symfony\Component\Security\Core\User\UserInterface;
 
 /**
  * Authenticates test clients as a PersonaStory persona, one helper per firewall.
@@ -46,6 +49,23 @@ trait PersonaClientTrait
     protected static function loginPersona(Client|KernelBrowser $client, Persona $persona): void
     {
         $client->loginUser(static::persona($persona), 'main');
+    }
+
+    /**
+     * Session on the `main` firewall whose interactive login happened at $authenticatedAt
+     * (default: now), as the pages issuing personal API tokens require. $token replaces the
+     * session token (e.g. a RememberMeToken or a SwitchUserToken).
+     */
+    protected static function loginRecently(KernelBrowser $client, UserInterface $user, ?int $authenticatedAt = null, ?TokenInterface $token = null): void
+    {
+        $client->loginUser($user, 'main');
+        $session = $client->getSession();
+        static::assertNotNull($session);
+        if (null !== $token) {
+            $session->set('_security_main', serialize($token));
+        }
+        $session->set(RecentAuthentication::SESSION_KEY, $authenticatedAt ?? time());
+        $session->save();
     }
 
     /**

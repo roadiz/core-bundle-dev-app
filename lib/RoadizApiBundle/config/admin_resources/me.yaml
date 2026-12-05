@@ -1,4 +1,4 @@
-# Current actor: user, effective roles, chroot and the token serving the request (`rz auth status`).
+# Current actor: user, effective roles, chroot and the token serving the request.
 resources:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminMe:
         shortName: AdminMe

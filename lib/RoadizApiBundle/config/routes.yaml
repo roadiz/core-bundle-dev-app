@@ -6,3 +6,26 @@ roadiz_api_cli_token:
     path: /api/cli/token
     methods: [POST]
     controller: RZ\Roadiz\ApiBundle\Controller\CliTokenController
+
+# Browser login flow: the code issued by the consent page is exchanged here (public path of the
+# `api_cli` firewall, rate limited) for a personal API token.
+roadiz_api_cli_token_exchange:
+    path: /api/cli/token/exchange
+    methods: [POST]
+    controller: RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController
+
+# Back-office pages (firewall `main`) issuing personal API tokens to a command-line client.
+roadiz_api_cli_authorize:
+    path: /rz-admin/cli/authorize
+    methods: [GET, POST]
+    controller: RZ\Roadiz\ApiBundle\Controller\CliPagesController::authorize
+
+roadiz_api_cli_tokens:
+    path: /rz-admin/cli/tokens
+    methods: [GET, POST]
+    controller: RZ\Roadiz\ApiBundle\Controller\CliPagesController::tokens
+
+roadiz_api_cli_reauthenticate:
+    path: /rz-admin/cli/reauthenticate
+    methods: [POST]
+    controller: RZ\Roadiz\ApiBundle\Controller\CliPagesController::reauthenticate

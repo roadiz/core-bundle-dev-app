@@ -1,0 +1,28 @@
+{% extends ['@RoadizRozier/admin/base.html.twig', '@RoadizApi/cli/base.html.twig'] %}
+
+{%- block content_title -%}{% trans %}api_token.cli.authorize.title{% endtrans %}{%- endblock -%}
+
+{%- block content_body -%}
+    <article class="content content-cli-authorize">
+        {% if error is defined and error %}
+            <p class="uk-alert uk-alert-danger" role="alert">{% trans %}api_token.cli.authorize.error{% endtrans %} {{ error|trans }}</p>
+        {% else %}
+            <p>{{ 'api_token.cli.authorize.intro.%client%.%host%'|trans({'%client%': authorization.clientName, '%host%': host}) }}</p>
+            <dl>
+                <dt>{% trans %}api_token.access{% endtrans %}</dt>
+                <dd>{{ (authorization.readOnly ? 'api_token.read_only' : 'api_token.read_write')|trans }}</dd>
+                <dt>{% trans %}api_token.cli.lifetime{% endtrans %}</dt>
+                <dd>{{ 'api_token.cli.lifetime.%days%'|trans({'%days%': lifetime}) }}</dd>
+            </dl>
+            <p class="uk-alert uk-alert-warning">{{ 'api_token.cli.authorize.warning.%port%'|trans({'%port%': authorization.port}) }}</p>
+            <form method="post" action="{{ path('roadiz_api_cli_authorize') }}" class="uk-form">
+                {% for name, value in authorization.toParameters %}
+                    <input type="hidden" name="{{ name }}" value="{{ value }}">
+                {% endfor %}
+                <input type="hidden" name="_token" value="{{ csrf_token(csrf_token_id) }}">
+                <button class="uk-button uk-button-primary" type="submit" name="decision" value="allow">{% trans %}api_token.cli.authorize.allow{% endtrans %}</button>
+                <button class="uk-button" type="submit" name="decision" value="deny">{% trans %}api_token.cli.authorize.deny{% endtrans %}</button>
+            </form>
+        {% endif %}
+    </article>
+{%- endblock -%}
