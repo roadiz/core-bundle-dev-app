@@ -20,6 +20,14 @@ class NodeSourceSearchHandler extends AbstractSearchHandler implements NodeSourc
     protected bool $boostByUpdateDate = false;
     protected bool $boostByCreationDate = false;
 
+    public function reset(): void
+    {
+        parent::reset();
+        $this->boostByPublicationDate = false;
+        $this->boostByUpdateDate = false;
+        $this->boostByCreationDate = false;
+    }
+
     /**
      * @param string  $q
      * @param array   $args

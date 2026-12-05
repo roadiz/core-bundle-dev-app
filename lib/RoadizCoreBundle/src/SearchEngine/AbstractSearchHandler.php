@@ -12,8 +12,12 @@ use Solarium\Core\Client\Client;
 use Solarium\Core\Query\Helper;
 use Solarium\QueryType\Select\Query\Query;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
-abstract class AbstractSearchHandler implements SearchHandlerInterface
+/**
+ * Shared service: highlighting options set by a request never outlive it.
+ */
+abstract class AbstractSearchHandler implements SearchHandlerInterface, ResetInterface
 {
     /**
      * Word distance tolerance for the exact-match Lucene PhraseQuery.
@@ -32,6 +36,11 @@ abstract class AbstractSearchHandler implements SearchHandlerInterface
      * @see https://solr.apache.org/guide/solr/latest/query-guide/highlighting.html
      */
     protected string $highlightingBsType = 'WORD';
+    /**
+     * Initial highlighting options, restored between requests.
+     */
+    private readonly int $initialHighlightingFragmentSize;
+    private readonly string $initialHighlightingBsType;
 
     public function __construct(
         ClientRegistry $clientRegistry,
@@ -43,6 +52,14 @@ abstract class AbstractSearchHandler implements SearchHandlerInterface
         $this->em = $em;
         $this->logger = $searchEngineLogger;
         $this->eventDispatcher = $eventDispatcher;
+        $this->initialHighlightingFragmentSize = $this->highlightingFragmentSize;
+        $this->initialHighlightingBsType = $this->highlightingBsType;
+    }
+
+    public function reset(): void
+    {
+        $this->highlightingFragmentSize = $this->initialHighlightingFragmentSize;
+        $this->highlightingBsType = $this->initialHighlightingBsType;
     }
 
     public function getSolr(): Client
