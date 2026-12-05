@@ -1001,12 +1001,12 @@ EOT,
 
     /**
      * Use by UniqueEntity Validator to bypass node status query filtering.
+     * Status flags are restored before returning.
      *
      * @throws NonUniqueResultException
      */
     public function findOneWithoutSecurity(array $criteria): ?Node
     {
-        $this->setDisplayingAllNodesStatuses(true);
         if (1 === count($criteria) && !empty($criteria['nodeName'])) {
             /*
              * Test if nodeName is used as an url-alias too
@@ -1027,7 +1027,13 @@ EOT,
             return $qb->getQuery()->getOneOrNullResult();
         }
 
-        return $this->findOneBy($criteria);
+        $displayingAllNodesStatuses = $this->isDisplayingAllNodesStatuses();
+        $this->setDisplayingAllNodesStatuses(true);
+        try {
+            return $this->findOneBy($criteria);
+        } finally {
+            $this->setDisplayingAllNodesStatuses($displayingAllNodesStatuses);
+        }
     }
 
     protected function classicLikeComparison(

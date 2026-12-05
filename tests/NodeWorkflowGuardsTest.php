@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Entity\Role;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
+use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -297,7 +298,8 @@ final class NodeWorkflowGuardsTest extends WebTestCase
     private function childrenOf(Node $parent): array
     {
         $this->em()->clear();
-        $children = $this->em()->getRepository(Node::class)->findBy(['parent' => $parent->getId()]);
+        // Created children are drafts: read them without status filtering.
+        $children = static::getContainer()->get(AllStatusesNodeRepository::class)->findBy(['parent' => $parent->getId()]);
         foreach ($children as $child) {
             $this->created[] = [Node::class, (int) $child->getId()];
         }
