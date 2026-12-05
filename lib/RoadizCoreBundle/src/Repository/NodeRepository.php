@@ -1119,6 +1119,7 @@ final class NodeRepository extends StatusAwareRepository
 
     /**
      * Use by UniqueEntity Validator to bypass node status query filtering.
+     * Status flags are restored before returning.
      *
      * @param array $criteria
      * @return Node|null
@@ -1126,7 +1127,6 @@ final class NodeRepository extends StatusAwareRepository
      */
     public function findOneWithoutSecurity(array $criteria): ?Node
     {
-        $this->setDisplayingAllNodesStatuses(true);
         if (count($criteria) === 1 && !empty($criteria['nodeName'])) {
             /*
              * Test if nodeName is used as an url-alias too
@@ -1146,7 +1146,14 @@ final class NodeRepository extends StatusAwareRepository
             ;
             return $qb->getQuery()->getOneOrNullResult();
         }
-        return $this->findOneBy($criteria);
+
+        $displayingAllNodesStatuses = $this->isDisplayingAllNodesStatuses();
+        $this->setDisplayingAllNodesStatuses(true);
+        try {
+            return $this->findOneBy($criteria);
+        } finally {
+            $this->setDisplayingAllNodesStatuses($displayingAllNodesStatuses);
+        }
     }
 
     protected function classicLikeComparison(
