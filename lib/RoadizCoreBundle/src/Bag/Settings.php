@@ -10,8 +10,12 @@ use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Repository\SettingRepository;
 use Symfony\Component\Stopwatch\Stopwatch;
+use Symfony\Contracts\Service\ResetInterface;
 
-final class Settings extends LazyParameterBag
+/**
+ * Settings are read again by each request, as they can change in another process.
+ */
+final class Settings extends LazyParameterBag implements ResetInterface
 {
     private ?SettingRepository $repository = null;
 
