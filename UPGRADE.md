@@ -521,9 +521,9 @@ scripts, command-line clients and CI jobs acting on behalf of a back-office user
       resource: .
       type: roadiz_api
   ```
-- Run its migrations: the first one creates the `api_tokens` table (personal API tokens, `ON DELETE CASCADE` on
-  `users`), even while the surface is disabled. They live in the `RZ\Roadiz\RoadizApiBundle\Migrations` namespace and
-  must run after Core migrations:
+- Run its migrations: they create the `api_tokens` table (personal API tokens, `ON DELETE CASCADE` on `users`) and the
+  `api_authorization_codes` table (browser login), even while the surface is disabled. They live in the
+  `RZ\Roadiz\RoadizApiBundle\Migrations` namespace and must run after Core migrations:
   - the supported setup compares migrations **by class-name timestamp** (a comparator such as the development app's
     `App\Doctrine\ProjectVersionComparator`, set as the `Doctrine\Migrations\Version\Comparator` service in
     `doctrine_migrations.yaml`);
@@ -570,6 +570,7 @@ security:
     access_control:
         # …rz-admin and 2fa rules
         - { path: ^/api/cli/token$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/token/exchange$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/, roles: ROLE_BACKEND_USER }
         - { path: ^/api/admin/, roles: ROLE_BACKEND_USER }
         # …^/api rules
@@ -584,6 +585,13 @@ security:
 - `POST /api/cli/token` exchanges a back-office user's password (and `_auth_code` when two-factor authentication is
   enabled) for a personal token (`createdFrom: password`), for command-line clients. Users without `ROLE_BACKEND_USER`
   get `403`; every credential or account failure gets the same `401` problem document.
+- Command-line clients can also log in through the browser (authorization code with PKCE): the client opens
+  `/rz-admin/cli/authorize`, the user approves it, and the client exchanges the code at `POST /api/cli/token/exchange`
+  (`createdFrom: browser`). Without the `^/api/cli/token/exchange$` rule above, the exchange is denied (`401`).
+- Back-office users can create a token from the `/rz-admin/cli/tokens` page (`createdFrom: page`), shown once, after
+  typing their password again (accounts without a password: a sign-in of less than 5 minutes instead).
+- Both pages use your back-office firewall (`main`) and its `^/rz-admin` rule, with no extra configuration. They
+  require a full sign-in (not remember-me) of less than 15 minutes and refuse impersonated sessions.
 - List and revoke your own tokens with `GET /api/admin/me/tokens` and `DELETE /api/admin/me/tokens/{id}`.
 - Every issued token (console, CLI login) sends an email to its owner through Messenger (`ApiTokenIssuedMessage`, an
   `AsyncMessage`): run a worker on your `async` transport.
@@ -603,6 +611,8 @@ security:
 - Reads of `/api/admin/*` are rate limited per user (`429` with `Retry-After`) by the `roadiz_api_admin_read` limiter,
   prepended as a sliding window of 600 requests per minute: override it in your `framework.rate_limiter` configuration
   if needed. It uses the `cache.rate_limiter` pool (`cache.app` by default): share it between servers and workers.
+- Two more limiters can be overridden in `framework.rate_limiter`: `roadiz_api_cli_exchange` (code exchange, 10 per
+  minute per IP) and `roadiz_api_sudo` (password typed again, 5 per 15 minutes per user).
 - `roadiz_api.admin.tree_max_nodes` (default 1000) bounds tree and export responses: beyond, a `422`.
 
 ### Endpoints
