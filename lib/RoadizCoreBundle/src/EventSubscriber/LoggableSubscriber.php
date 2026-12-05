@@ -4,40 +4,39 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\EventSubscriber;
 
-use Gedmo\Loggable\LoggableListener;
-use Symfony\Bundle\SecurityBundle\Security;
+use RZ\Roadiz\CoreBundle\Doctrine\Loggable\LoggableListener;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
-use Symfony\Component\HttpKernel\HttpKernelInterface;
-use Symfony\Component\HttpKernel\KernelEvents;
 
+/**
+ * @deprecated since 2.3.57, the loggable listener reads the current user at flush time
+ *             (RZ\Roadiz\CoreBundle\Doctrine\Loggable\LoggableListener). Will be removed in 3.0.
+ */
 final class LoggableSubscriber implements EventSubscriberInterface
 {
-    public function __construct(
-        private readonly LoggableListener $loggableListener,
-        private readonly Security $security,
-    ) {
+    /**
+     * Former arguments (LoggableListener, Security) are still accepted and ignored.
+     */
+    public function __construct()
+    {
+        trigger_deprecation(
+            'roadiz/core-bundle',
+            '2.3.57',
+            'The "%s" class is deprecated, "%s" reads the current user at flush time.',
+            self::class,
+            LoggableListener::class
+        );
     }
 
     public function onKernelRequest(RequestEvent $event): void
     {
-        if (HttpKernelInterface::MAIN_REQUEST !== $event->getRequestType()) {
-            return;
-        }
-
-        if (null === $user = $this->security->getUser()) {
-            return;
-        }
-
-        if ($this->security->isGranted('IS_AUTHENTICATED_REMEMBERED')) {
-            $this->loggableListener->setUsername($user);
-        }
     }
 
+    /**
+     * No subscribed event anymore: the class is only instantiated by code that still references it.
+     */
     public static function getSubscribedEvents(): array
     {
-        return array(
-            KernelEvents::REQUEST => 'onKernelRequest',
-        );
+        return [];
     }
 }

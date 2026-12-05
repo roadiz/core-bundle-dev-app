@@ -455,6 +455,8 @@ services:
             - '%roadiz_core.entity_generator_factory.options%'
 
     Gedmo\Loggable\LoggableListener:
+        # Explicit username, or else the user of the security token at flush time; reset between requests.
+        class: RZ\Roadiz\CoreBundle\Doctrine\Loggable\LoggableListener
         tags:
             - { name: doctrine.event_subscriber, connection: default }
         calls:
