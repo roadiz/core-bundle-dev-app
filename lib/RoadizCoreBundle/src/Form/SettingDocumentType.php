@@ -46,9 +46,8 @@ final class SettingDocumentType extends AbstractType
             },
             function ($file) {
                 if ($file instanceof UploadedFile && $file->isValid()) {
-                    $this->documentFactory->setFile($file);
                     try {
-                        $document = $this->documentFactory->getDocument();
+                        $document = $this->documentFactory->createFromFile($file);
                     } catch (DocumentTypeNotAllowedException $exception) {
                         throw new TransformationFailedException($exception->getMessage(), 0, $exception);
                     }

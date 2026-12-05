@@ -1,0 +1,14 @@
+{% extends ['@RoadizRozier/admin/base.html.twig', '@RoadizApi/cli/base.html.twig'] %}
+
+{%- block content_title -%}{% trans %}api_token.cli.reauthenticate.title{% endtrans %}{%- endblock -%}
+
+{%- block content_body -%}
+    <article class="content content-cli-reauthenticate">
+        <p>{{ 'api_token.cli.reauthenticate.intro.%minutes%'|trans({'%minutes%': max_age}) }}</p>
+        <form method="post" action="{{ path('roadiz_api_cli_reauthenticate') }}" class="uk-form">
+            <input type="hidden" name="target" value="{{ target }}">
+            <input type="hidden" name="_token" value="{{ csrf_token(csrf_token_id) }}">
+            <button class="uk-button uk-button-primary" type="submit">{% trans %}api_token.cli.reauthenticate.submit{% endtrans %}</button>
+        </form>
+    </article>
+{%- endblock -%}

@@ -12,6 +12,7 @@ parameters:
         - lib/Models/src
         - lib/OpenId/src
         - lib/Random/src
+        - lib/RoadizApiBundle/src
         - lib/RoadizCoreBundle/src
         - lib/RoadizRozierBundle/src
         - lib/RoadizUserBundle/src

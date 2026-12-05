@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\ApiBundle\Security;
+
+use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\CoreBundle\Entity\User;
+use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Http\Authenticator\Token\PostAuthenticationToken;
+
+/**
+ * Authentication of the current administration request, read from the security token of the
+ * request on every call: the current ApiToken is never stored in a service (stateless workers).
+ *
+ * Defense in depth for admin providers and processors: whatever the project's security.yaml,
+ * they only serve a personal token authenticated by the `api_admin` firewall, for a reloaded
+ * User entity with ROLE_BACKEND_USER (a JWT accepted by another firewall never qualifies).
+ */
+final readonly class AdminAuthentication
+{
+    public const string FIREWALL = 'api_admin';
+    public const string TOKEN_ID = 'rz_api_token_id';
+    public const string TOKEN_NAME = 'rz_api_token_name';
+    public const string READ_ONLY = 'rz_read_only';
+
+    public function __construct(
+        private TokenStorageInterface $tokenStorage,
+        private AuthorizationCheckerInterface $authorizationChecker,
+        private EntityManagerInterface $entityManager,
+    ) {
+    }
+
+    /**
+     * Whether the security token was created by the `api_admin` firewall from a personal token.
+     *
+     * @phpstan-assert-if-true PostAuthenticationToken $token
+     */
+    public static function isAdminToken(?TokenInterface $token): bool
+    {
+        return $token instanceof PostAuthenticationToken
+            && self::FIREWALL === $token->getFirewallName()
+            && $token->hasAttribute(self::TOKEN_ID)
+            && \is_int($token->getAttribute(self::TOKEN_ID));
+    }
+
+    /**
+     * @throws UnauthorizedHttpException
+     */
+    public function getUser(): User
+    {
+        $user = $this->getToken()->getUser();
+        \assert($user instanceof User);
+
+        return $user;
+    }
+
+    /**
+     * @throws UnauthorizedHttpException
+     */
+    public function getApiTokenId(): int
+    {
+        $id = $this->getToken()->getAttribute(self::TOKEN_ID);
+        \assert(\is_int($id));
+
+        return $id;
+    }
+
+    /**
+     * Same rule as ReadOnlyTokenListener: only an explicit `false` makes a token writable.
+     *
+     * @throws UnauthorizedHttpException
+     */
+    public function isReadOnly(): bool
+    {
+        return false !== ($this->getToken()->getAttributes()[self::READ_ONLY] ?? true);
+    }
+
+    /**
+     * @throws UnauthorizedHttpException
+     */
+    private function getToken(): TokenInterface
+    {
+        $token = $this->tokenStorage->getToken();
+        if (
+            !self::isAdminToken($token)
+            || !($user = $token->getUser()) instanceof User
+            || !$this->entityManager->contains($user)
+            || !$this->authorizationChecker->isGranted('ROLE_BACKEND_USER')
+        ) {
+            throw new UnauthorizedHttpException('Bearer', 'A personal API token is required.');
+        }
+
+        return $token;
+    }
+}

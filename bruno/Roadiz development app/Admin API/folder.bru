@@ -1,0 +1,14 @@
+meta {
+  name: Admin API
+  seq: 2
+}
+
+auth {
+  mode: inherit
+}
+
+docs {
+  RoadizApiBundle administration surface (`roadiz_api.admin.enabled: true`): `/api/cli/*` and
+  `/api/admin/*`. `/api/admin/*` only accepts personal tokens (`rzp_…`): run `CLI token` first
+  to mint one into the `apiToken` variable (add `"_auth_code"` when 2FA is enabled).
+}

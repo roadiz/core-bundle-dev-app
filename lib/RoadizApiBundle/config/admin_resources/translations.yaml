@@ -1,0 +1,18 @@
+# Site translations, available or not: every back-office user reads content in them.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminTranslation:
+        shortName: AdminTranslation
+        description: A translation (language) of the website, default one first.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_translations_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/translations
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\TranslationProvider
+            admin_translations_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/translations/{id}
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\TranslationProvider

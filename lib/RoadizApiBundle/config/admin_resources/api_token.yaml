@@ -1,0 +1,26 @@
+# Personal tokens of the current user. A client logging out revokes the token serving the request,
+# which a read-only token may do (roadiz_api.safe, voted REVOKE_OWN).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminApiToken:
+        shortName: AdminApiToken
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_me_tokens_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/me/tokens
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\ApiTokenCollectionProvider
+            admin_me_tokens_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/me/tokens/{id}
+                security: "is_granted('VIEW_OWN', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\ApiTokenItemProvider
+            admin_me_tokens_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/me/tokens/{id}
+                security: "is_granted('REVOKE_OWN', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\ApiTokenItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\ApiTokenRevokeProcessor
+                extraProperties:
+                    roadiz_api.safe: true

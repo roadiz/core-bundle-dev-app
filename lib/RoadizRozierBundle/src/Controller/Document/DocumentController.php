@@ -13,6 +13,8 @@ use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\EntityHandler\DocumentHandler;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemFactoryInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
@@ -63,6 +65,7 @@ final class DocumentController extends AbstractController
         if (null === $document) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(DocumentVoter::DELETE, $document);
 
         $form = $this->buildDeleteForm($document);
         $form->handleRequest($request);
@@ -123,6 +126,9 @@ final class DocumentController extends AbstractController
         if (0 === count($documents)) {
             throw new ResourceNotFoundException();
         }
+        foreach ($documents as $document) {
+            $this->denyAccessUnlessGranted(DocumentVoter::DELETE, $document);
+        }
 
         $form = $this->buildBulkDeleteForm($documentsIds);
         $form->handleRequest($request);
@@ -163,10 +169,7 @@ final class DocumentController extends AbstractController
             ->find($documentId);
 
         if (null !== $document) {
-            if ($document->isCustomFormAttachment()) {
-                // Custom form answer attachments also require the custom forms role.
-                $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
-            }
+            $this->denyAccessUnlessGranted(DocumentVoter::DOWNLOAD, $document);
             /** @var DocumentHandler $handler */
             $handler = $this->handlerFactory->getHandler($document);
 
@@ -191,10 +194,7 @@ final class DocumentController extends AbstractController
             ->find($documentId);
 
         if (null !== $document) {
-            if ($document->isCustomFormAttachment()) {
-                // Custom form answer attachments also require the custom forms role.
-                $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
-            }
+            $this->denyAccessUnlessGranted(DocumentVoter::DOWNLOAD, $document);
             /** @var DocumentHandler $handler */
             $handler = $this->handlerFactory->getHandler($document);
 
@@ -211,6 +211,9 @@ final class DocumentController extends AbstractController
         $folder = null;
         if (null !== $folderId && $folderId > 0) {
             $folder = $this->managerRegistry->getRepository(Folder::class)->find($folderId);
+        }
+        if (null !== $folder) {
+            $this->denyAccessUnlessGranted(FolderVoter::ATTACH, $folder);
         }
 
         $isXhr = 'json' === $_format || $request->isXmlHttpRequest();
@@ -409,10 +412,7 @@ final class DocumentController extends AbstractController
 
         $uploadedFile = $data['attachment']->getData();
 
-        $this->documentFactory->setFile($uploadedFile);
-        $this->documentFactory->setFolder($folder);
-
-        if (null === $document = $this->documentFactory->getDocument()) {
+        if (null === $document = $this->documentFactory->createFromFile($uploadedFile, $folder)) {
             return null;
         }
 

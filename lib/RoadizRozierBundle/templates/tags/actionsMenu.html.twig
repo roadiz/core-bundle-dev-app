@@ -25,7 +25,7 @@
     {% endif %}
 
     {# Delete current node #}
-    {% if tag.id and (is_granted('ROLE_ACCESS_TAGS_DELETE') and not tag.locked and not readOnly) %}
+    {% if tag.id and (is_granted('DELETE', tag) and not readOnly) %}
     <a class="uk-button uk-button-danger" href="{{ path('tagsDeletePage', { tagId: tag.getId}) }}">
         <span class="icon-container"><i class="uk-icon-rz-trash-o"></i></span>
         <span class="label"><span class="label-text">{% trans %}delete{% endtrans %}</span></span>

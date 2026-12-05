@@ -12,6 +12,7 @@ use RZ\Roadiz\CoreBundle\Event\Translation\TranslationCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationUpdatedEvent;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TranslationVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Form\TranslationType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -62,6 +63,7 @@ final class TranslationController extends AbstractController
                 ->getForm();
             $form->handleRequest($request);
             if ($form->isSubmitted() && $form->isValid()) {
+                $this->denyAccessUnlessGranted(TranslationVoter::MAKE_DEFAULT, $translation);
                 /** @var TranslationHandler $handler */
                 $handler = $this->handlerFactory->getHandler($translation);
                 $handler->makeDefault();
@@ -98,6 +100,7 @@ final class TranslationController extends AbstractController
         if (null === $translation) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(TranslationVoter::EDIT, $translation);
 
         $form = $this->createForm(TranslationType::class, $translation);
         $form->handleRequest($request);
@@ -129,6 +132,7 @@ final class TranslationController extends AbstractController
         $this->denyAccessUnlessGranted('ROLE_ACCESS_TRANSLATIONS');
 
         $translation = new Translation();
+        $this->denyAccessUnlessGranted(TranslationVoter::CREATE, $translation);
 
         $form = $this->createForm(TranslationType::class, $translation);
         $form->handleRequest($request);
@@ -166,6 +170,7 @@ final class TranslationController extends AbstractController
         if (null === $translation) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(TranslationVoter::DELETE, $translation);
 
         $form = $this->createForm(FormType::class);
         $form->handleRequest($request);

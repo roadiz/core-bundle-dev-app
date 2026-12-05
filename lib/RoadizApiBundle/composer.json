@@ -1,0 +1,63 @@
+{
+    "name": "roadiz/api-bundle",
+    "description": "Optional REST API administration surface for Roadiz CMS",
+    "license": "MIT",
+    "keywords": [
+        "cms",
+        "api",
+        "roadiz",
+        "rezo zero"
+    ],
+    "authors": [
+        {
+            "name": "Ambroise Maupate",
+            "email": "ambroise@roadiz.io",
+            "homepage": "https://www.roadiz.io",
+            "role": "Lead developer"
+        }
+    ],
+    "type": "symfony-bundle",
+    "prefer-stable": true,
+    "require": {
+        "php": ">=8.3",
+        "api-platform/symfony": "^4.2",
+        "league/commonmark": "^2.2.0",
+        "roadiz/core-bundle": "2.7.*",
+        "symfony/framework-bundle": "7.4.*",
+        "symfony/rate-limiter": "7.4.*"
+    },
+    "require-dev": {
+        "doctrine/doctrine-migrations-bundle": "^3.1",
+        "phpstan/phpstan": "^2.1.36",
+        "phpunit/phpunit": "^9.6",
+        "symfony/phpunit-bridge": "^7.0"
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": {
+            "*": "dist"
+        },
+        "sort-packages": true,
+        "allow-plugins": {
+            "symfony/flex": false,
+            "symfony/runtime": false,
+            "php-http/discovery": false
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "RZ\\Roadiz\\ApiBundle\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "RZ\\Roadiz\\ApiBundle\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "2.7.x-dev",
+            "dev-develop": "2.8.x-dev"
+        }
+    }
+}

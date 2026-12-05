@@ -6,6 +6,7 @@ namespace RZ\Roadiz\CoreBundle\Repository;
 
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\NoResultException;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
@@ -46,6 +47,17 @@ final class TranslationRepository extends EntityRepository
      *
      * @throws NonUniqueResultException
      */
+    /**
+     * Every translation, available or not: default first, then by locale.
+     */
+    public function createAllDefaultFirstQueryBuilder(): QueryBuilder
+    {
+        return $this->createQueryBuilder('t')
+            ->orderBy('t.defaultTranslation', 'DESC')
+            ->addOrderBy('t.locale', 'ASC')
+            ->addOrderBy('t.id', 'ASC');
+    }
+
     public function findDefault(): ?TranslationInterface
     {
         $qb = $this->createQueryBuilder('t');

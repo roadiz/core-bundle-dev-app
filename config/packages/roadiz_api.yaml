@@ -1,0 +1,13 @@
+# RoadizApiBundle administration surface (/api/admin/*): enabled in dev and test only. prod keeps
+# the api_admin firewall of security.yaml with the surface disabled.
+when@dev:
+    roadiz_api:
+        admin:
+            enabled: true
+
+when@test:
+    roadiz_api:
+        admin:
+            enabled: true
+            # Lowered to test the bound with the fixtures (NodeTreeTest).
+            tree_max_nodes: 30

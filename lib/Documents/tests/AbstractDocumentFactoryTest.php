@@ -11,23 +11,129 @@ use RZ\Roadiz\Documents\AbstractDocumentFactory;
 use RZ\Roadiz\Documents\DocumentFinderInterface;
 use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
+use RZ\Roadiz\Documents\Models\FolderInterface;
+use RZ\Roadiz\Documents\Models\SimpleDocument;
+use Symfony\Bridge\PhpUnit\ExpectDeprecationTrait;
 use Symfony\Component\HttpFoundation\File\File;
 
 final class AbstractDocumentFactoryTest extends TestCase
 {
-    private function createFactory(): AbstractDocumentFactory
+    use ExpectDeprecationTrait;
+
+    /** @var string[] */
+    private array $tempFiles = [];
+
+    protected function tearDown(): void
     {
-        return new class($this->createMock(MountManager::class), $this->createMock(DocumentFinderInterface::class), new NullLogger()) extends AbstractDocumentFactory {
+        foreach ($this->tempFiles as $path) {
+            if (file_exists($path)) {
+                unlink($path);
+            }
+        }
+        $this->tempFiles = [];
+    }
+
+    private function createFactory(?MountManager $storage = null): AbstractDocumentFactory
+    {
+        return new class($storage ?? $this->createMock(MountManager::class), $this->createMock(DocumentFinderInterface::class), new NullLogger()) extends AbstractDocumentFactory {
+            /** @var DocumentInterface[] */
+            public array $persisted = [];
+
             protected function createDocument(): DocumentInterface
             {
-                throw new \BadMethodCallException('Not needed for this test.');
+                return new SimpleDocument();
             }
 
             protected function persistDocument(DocumentInterface $document): void
             {
-                throw new \BadMethodCallException('Not needed for this test.');
+                $this->persisted[] = $document;
             }
         };
+    }
+
+    private function createTempFile(string $extension = 'txt'): File
+    {
+        $path = sys_get_temp_dir().'/'.uniqid('roadiz_test_', true).'.'.$extension;
+        file_put_contents($path, uniqid('content', true));
+        $this->tempFiles[] = $path;
+
+        return new File($path);
+    }
+
+    private function createFolder(): FolderInterface
+    {
+        $folder = $this->createMock(FolderInterface::class);
+        $folder->method('addDocument')->willReturnSelf();
+
+        return $folder;
+    }
+
+    public function testCreateFromFileDoesNotInheritPreviousFolder(): void
+    {
+        $factory = $this->createFactory();
+        $folder = $this->createFolder();
+
+        $first = $factory->createFromFile($this->createTempFile(), $folder);
+        $second = $factory->createFromFile($this->createTempFile());
+
+        $this->assertInstanceOf(SimpleDocument::class, $first);
+        $this->assertSame([$folder], $first->getFolders()->toArray());
+        $this->assertInstanceOf(SimpleDocument::class, $second);
+        $this->assertCount(0, $second->getFolders());
+    }
+
+    public function testCreateEmptyPersistsDocumentWithoutFile(): void
+    {
+        $factory = $this->createFactory();
+
+        $document = $factory->createEmpty();
+
+        $this->assertSame('', $document->getFilename());
+        $this->assertSame([$document], $factory->persisted);
+    }
+
+    public function testReplaceFileUpdatesDocumentFromGivenFile(): void
+    {
+        $storage = $this->createMock(MountManager::class);
+        $storage->expects($this->once())->method('writeStream');
+        $document = (new SimpleDocument())->setFilename('old.txt')->setMimeType('text/plain');
+        $file = $this->createTempFile('csv');
+
+        $result = $this->createFactory($storage)->replaceFile($document, $file);
+
+        $this->assertSame($document, $result);
+        $this->assertSame($file->getFilename(), $document->getFilename());
+    }
+
+    /**
+     * @group legacy
+     */
+    public function testLegacyStatefulPathStillWorks(): void
+    {
+        $this->expectDeprecation('Since roadiz/documents 2.7.62: Method "RZ\Roadiz\Documents\AbstractDocumentFactory::setFolder()" is deprecated, pass the folder to "createFromFile()" instead.');
+        $this->expectDeprecation('Since roadiz/documents 2.7.62: Method "RZ\Roadiz\Documents\AbstractDocumentFactory::setFile()" is deprecated, pass the file to "createFromFile()" or "replaceFile()" instead.');
+        $this->expectDeprecation('Since roadiz/documents 2.7.62: Method "RZ\Roadiz\Documents\AbstractDocumentFactory::getDocument()" is deprecated, use "createFromFile()" or "createEmpty()" instead.');
+
+        $folder = $this->createFolder();
+        $document = $this->createFactory()->setFolder($folder)->setFile($this->createTempFile())->getDocument();
+
+        $this->assertInstanceOf(SimpleDocument::class, $document);
+        $this->assertSame([$folder], $document->getFolders()->toArray());
+    }
+
+    /**
+     * @group legacy
+     */
+    public function testResetClearsLegacyState(): void
+    {
+        $factory = $this->createFactory();
+        $factory->setFolder($this->createFolder())->setFile($this->createTempFile());
+
+        $factory->reset();
+
+        $this->assertNull($factory->getFolder());
+        $this->expectException(\BadMethodCallException::class);
+        $factory->getFile();
     }
 
     /**
@@ -76,7 +182,7 @@ final class AbstractDocumentFactoryTest extends TestCase
 
         try {
             $this->expectException(DocumentTypeNotAllowedException::class);
-            $this->createFactory()->setFile(new File($path))->getDocument();
+            $this->createFactory()->createFromFile(new File($path));
         } finally {
             if (file_exists($path)) {
                 unlink($path);
@@ -136,7 +242,7 @@ final class AbstractDocumentFactoryTest extends TestCase
         };
 
         try {
-            $factory->setFile(new File($path))->getDocument();
+            $factory->createFromFile(new File($path));
         } finally {
             foreach ([$path, $tempnam] as $file) {
                 if (file_exists($file)) {

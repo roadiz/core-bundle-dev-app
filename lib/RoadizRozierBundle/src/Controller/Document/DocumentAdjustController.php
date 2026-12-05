@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\Documents\Events\DocumentFileUpdatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentUpdatedEvent;
 use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
@@ -44,13 +45,12 @@ final class DocumentAdjustController extends AbstractController
         if (!$document instanceof Document) {
             throw new ResourceNotFoundException();
         }
+        $this->denyAccessUnlessGranted(DocumentVoter::EDIT, $document);
         if (!$document->isLocal()) {
             throw new ResourceNotFoundException('Document is not local');
         }
-        if ($document->isCustomFormAttachment()) {
-            // Custom form answer attachments also require the custom forms role.
-            $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
-        }
+        // Custom form answer attachments also require reading their answer.
+        $this->denyAccessUnlessGranted(DocumentVoter::READ, $document);
 
         // Build form and handle it
         $fileForm = $this->buildFileForm();
@@ -87,9 +87,8 @@ final class DocumentAdjustController extends AbstractController
 
             /** @var UploadedFile $uploadedFile */
             $uploadedFile = $fileForm->get('editDocument')->getData();
-            $this->documentFactory->setFile($uploadedFile);
             try {
-                $this->documentFactory->updateDocument($document);
+                $this->documentFactory->replaceFile($document, $uploadedFile);
             } catch (DocumentTypeNotAllowedException $exception) {
                 return new JsonResponse([
                     'errors' => ['attachment' => [$this->translator->trans('document.type_not_allowed', [

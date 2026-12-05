@@ -1,0 +1,15 @@
+meta {
+  name: Translations
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/admin/translations
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

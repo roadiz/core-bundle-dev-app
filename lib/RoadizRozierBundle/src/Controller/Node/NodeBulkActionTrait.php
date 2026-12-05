@@ -9,6 +9,7 @@ use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 use RZ\Roadiz\RozierBundle\Security\LocalPath;
 use Symfony\Component\Form\ClickableInterface;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -319,6 +320,7 @@ trait NodeBulkActionTrait
                 if (null === $tag) {
                     continue;
                 }
+                $this->denyAccessUnlessGranted(TagVoter::ATTACH, $tag);
                 foreach ($nodes as $node) {
                     $node->addTag($tag);
                 }

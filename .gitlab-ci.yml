@@ -1,0 +1,123 @@
+# Same checks as .github/workflows/run-test.yml, for GitLab mirrors and merge requests.
+# Each database engine runs in its own job: no Redis flush is needed between passes.
+
+workflow:
+    rules:
+        - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+        - if: $CI_COMMIT_BRANCH =~ /^(develop|release\/.+|hotfix\/.+)$/
+        - if: $CI_COMMIT_TAG
+
+stages:
+    - test
+
+variables:
+    PHP_VERSION: '8.3'
+    REDIS_DSN: 'redis://redis:6379'
+    MESSENGER_TRANSPORT_DSN: 'redis://redis:6379/messages'
+    MAILER_DSN: 'smtp://mailpit:1025'
+    VARNISH_URL: 'http://varnish'
+    JWT_PASSPHRASE: '6e5690ad7417d7b8dea7d497e6d552f1'
+
+.php:
+    # Roadiz CI image: PHP with the extensions of the app image (gd, imagick, intl, redis…) and Composer.
+    image: roadiz/php-runner:${PHP_VERSION}
+    interruptible: true
+    cache:
+        key: vendor-$PHP_VERSION
+        paths:
+            - vendor/
+    variables:
+        XDEBUG_MODE: 'off'
+        # Extra ini (leading ":" keeps the image conf.d): no memory limit, CLI OPcache with a file
+        # cache shared by the PHP subprocesses (tests/bootstrap.php, bin/console).
+        PHP_INI_SCAN_DIR: ':/tmp/php-ci-ini'
+    before_script:
+        - |
+            mkdir -p /tmp/php-ci-ini /tmp/php-opcache
+            printf '%s\n' 'memory_limit=-1' 'opcache.enable_cli=1' 'opcache.file_cache=/tmp/php-opcache' \
+                'opcache.memory_consumption=256' 'opcache.max_accelerated_files=30000' > /tmp/php-ci-ini/zz-ci.ini
+        - composer install --no-scripts --no-ansi --no-interaction --no-progress
+        # config/jwt/*.pem is gitignored: tests of the JWT firewall need a keypair.
+        - php bin/console lexik:jwt:generate-keypair --overwrite -n
+        # The Rozier asset manifest is a pnpm build artifact: admin pages only need it to exist.
+        - mkdir -p public/bundles/roadizrozier && echo '{}' > public/bundles/roadizrozier/manifest.json
+
+checks:
+    extends: .php
+    stage: test
+    script:
+        - composer audit --abandoned=report --format=plain
+        - vendor/bin/monorepo-builder validate
+        - vendor/bin/rector process --dry-run
+        - vendor/bin/php-cs-fixer check --ansi
+        - vendor/bin/phpstan analyse -c phpstan.neon --no-progress
+        - vendor/bin/deptrac analyse --config-file=deptrac.yaml --no-progress
+        - |
+            for dir in lib/Documents/src/Resources/views lib/RoadizCoreBundle/templates lib/RoadizRozierBundle/templates lib/RoadizTwoFactorBundle/templates lib/RoadizUserBundle/templates; do
+                bin/console lint:twig "$dir"
+            done
+
+.phpunit:
+    extends: .php
+    stage: test
+    parallel:
+        matrix:
+            - PHP_VERSION: ['8.3', '8.4', '8.5']
+    script:
+        - vendor/bin/phpunit --no-coverage
+
+.services:
+    - &redis
+      name: redis:7-alpine
+      alias: redis
+    - &mailpit
+      name: axllent/mailpit
+      alias: mailpit
+    # Only BAN/PURGE requests (API Platform cache invalidation) reach Varnish in tests.
+    - &varnish
+      name: varnish:7.7.3
+      alias: varnish
+      entrypoint:
+          - sh
+          - -c
+          - |
+              printf '%s\n' 'vcl 4.1;' 'backend default none;' 'sub vcl_recv { if (req.method == "BAN" || req.method == "PURGE") { return (synth(200)); } }' > /tmp/ci.vcl
+              exec varnishd -F -f /tmp/ci.vcl -a :80 -s malloc,32m
+
+phpunit-mariadb:
+    extends: .phpunit
+    services:
+        - *redis
+        - *mailpit
+        - *varnish
+        # Ephemeral test database: no durability (no flush/doublewrite, no binary log).
+        - name: mariadb:11.8.3
+          alias: mariadb
+          command: ['--innodb-flush-log-at-trx-commit=0', '--innodb-doublewrite=0', '--skip-log-bin', '--innodb-buffer-pool-size=512M']
+          variables:
+              MARIADB_ROOT_PASSWORD: db_password
+              # Doctrine's `dbname_suffix: '_test'` targets `db_name_test`.
+              MARIADB_DATABASE: db_name_test
+              MARIADB_USER: db_user
+              MARIADB_PASSWORD: db_password
+    variables:
+        DATABASE_URL: 'mysql://db_user:db_password@mariadb:3306/db_name?serverVersion=mariadb-11.8.3&charset=utf8mb4'
+
+phpunit-mysql:
+    extends: .phpunit
+    services:
+        - *redis
+        - *mailpit
+        - *varnish
+        # Ephemeral test database: no durability (no flush/doublewrite, no binary log).
+        - name: mysql:8.4.7
+          alias: mysql
+          command: ['--innodb-flush-log-at-trx-commit=0', '--innodb-doublewrite=OFF', '--skip-log-bin', '--innodb-buffer-pool-size=512M']
+          variables:
+              MYSQL_ROOT_PASSWORD: db_password
+              MYSQL_DATABASE: db_name_test
+              MYSQL_USER: db_user
+              MYSQL_PASSWORD: db_password
+    variables:
+        DATABASE_URL: 'mysql://db_user:db_password@mysql:3306/db_name?serverVersion=8.4.7&charset=utf8mb4'

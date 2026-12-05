@@ -5,266 +5,260 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Tests\Security\Authorization\Voter;
 
 use PHPUnit\Framework\TestCase;
+use RZ\Roadiz\Core\AbstractEntities\NodeInterface;
+use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
-use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
-use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
+use Symfony\Component\Security\Core\Authorization\AccessDecisionManager;
+use Symfony\Component\Security\Core\Authorization\Voter\RoleHierarchyVoter;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
+use Symfony\Component\Security\Core\Role\RoleHierarchy;
+use Symfony\Component\Security\Core\User\InMemoryUser;
 use Symfony\Component\Security\Core\User\UserInterface;
+use Symfony\Component\Yaml\Yaml;
 
+/**
+ * Roles are resolved through the real Core role hierarchy, as in the application.
+ * Node 1 is the parent of node 2; node 3 is outside both.
+ */
 final class UserVoterTest extends TestCase
 {
-    /**
-     * @param array<string, Node> $chroots chroot node by user identifier
-     */
-    private function createVoter(AccessDecisionManagerInterface $accessDecisionManager, array $chroots = []): UserVoter
+    private const array ALL = [
+        UserVoter::VIEW,
+        UserVoter::EDIT,
+        UserVoter::EDIT_DETAIL,
+        UserVoter::EDIT_ROLES,
+        UserVoter::EDIT_GROUPS,
+        UserVoter::EDIT_CHROOT,
+        UserVoter::EDIT_SECURITY,
+        UserVoter::DELETE,
+        UserVoter::VIEW_HISTORY,
+    ];
+
+    public static function createVoter(): UserVoter
     {
-        $chrootResolver = $this->createMock(NodeChrootResolver::class);
-        $chrootResolver->method('getChroot')->willReturnCallback(
-            static fn (mixed $user): ?Node => $user instanceof UserInterface ? ($chroots[$user->getUserIdentifier()] ?? null) : null
+        $hierarchy = Yaml::parseFile(__DIR__.'/../../../../config/packages/role_hierarchy.yaml')['security']['role_hierarchy'];
+        $chrootResolver = new class implements NodeChrootResolver {
+            public function supports(mixed $user): bool
+            {
+                return $user instanceof User;
+            }
+
+            public function getChroot(mixed $user): ?Node
+            {
+                return $user instanceof User ? $user->getChroot() : null;
+            }
+        };
+        $offspringResolver = new class implements NodeOffspringResolverInterface {
+            public function getAllOffspringIds(NodeInterface $ancestor): array
+            {
+                return 1 === $ancestor->getId() ? [2] : [];
+            }
+        };
+
+        return new UserVoter(
+            new AccessDecisionManager([new RoleHierarchyVoter(new RoleHierarchy($hierarchy))]),
+            $chrootResolver,
+            $offspringResolver,
         );
-        $offspringResolver = $this->createMock(NodeOffspringResolverInterface::class);
-        $offspringResolver->method('getAllOffspringIds')->willReturn([]);
+    }
 
-        return new UserVoter($accessDecisionManager, $chrootResolver, $offspringResolver);
+    public static function node(int $id): Node
+    {
+        $node = new Node();
+        $node->setId($id);
+
+        return $node;
     }
 
     /**
-     * @param array<string> $grantedRoles roles the AccessDecisionManager grants; anything else is denied
+     * @param list<string> $roles
      */
-    private function createAccessDecisionManager(array $grantedRoles): AccessDecisionManagerInterface
+    public static function user(string $username, array $roles = [], ?Node $chroot = null): User
     {
-        $manager = $this->createMock(AccessDecisionManagerInterface::class);
-        $manager->method('decide')->willReturnCallback(
-            static fn (TokenInterface $token, array $attributes): bool => \in_array($attributes[0], $grantedRoles, true)
-        );
-
-        return $manager;
-    }
-
-    private function createToken(UserInterface $user): TokenInterface
-    {
-        $token = $this->createMock(TokenInterface::class);
-        $token->method('getUser')->willReturn($user);
-
-        return $token;
-    }
-
-    /**
-     * @param array<string> $roles
-     */
-    private function createUser(string $identifier, array $roles = []): UserInterface
-    {
-        $user = $this->createMock(UserInterface::class);
-        $user->method('getUserIdentifier')->willReturn($identifier);
-        $user->method('getRoles')->willReturn($roles);
+        $user = new User();
+        $user->setUsername($username);
+        $user->setUserRoles(['ROLE_BACKEND_USER', ...$roles]);
+        $user->setChroot($chroot);
 
         return $user;
     }
 
-    /*
-     * --- ROLE_SUPERADMIN bypass ---
+    /**
+     * @return array<string, bool> attribute => granted
      */
-
-    public function testSuperAdminTokenIsGrantedAnyAttributeEvenOnAdminSubject(): void
+    private function votes(UserInterface $actor, mixed $subject): array
     {
-        $subject = $this->createUser('other', ['ROLE_SUPERADMIN']);
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_SUPERADMIN']));
+        $voter = self::createVoter();
+        $token = new UsernamePasswordToken($actor, 'main', $actor->getRoles());
+        $votes = [];
+        foreach (self::ALL as $attribute) {
+            $votes[$attribute] = VoterInterface::ACCESS_GRANTED === $voter->vote($token, $subject, [$attribute]);
+        }
 
-        self::assertSame(
-            VoterInterface::ACCESS_GRANTED,
-            $voter->vote($token, $subject, [UserVoter::EDIT]),
-        );
+        return $votes;
     }
 
-    /*
-     * --- Subject being a super admin is protected from non-super-admin tokens ---
+    /**
+     * @param list<string> $granted
+     *
+     * @return array<string, bool>
      */
-
-    public function testEditDeniedWhenSubjectIsSuperAdminAndTokenIsNot(): void
+    private static function expected(array $granted): array
     {
-        $subject = $this->createUser('other', ['ROLE_SUPERADMIN']);
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_USERS']));
-
-        self::assertSame(
-            VoterInterface::ACCESS_DENIED,
-            $voter->vote($token, $subject, [UserVoter::EDIT]),
-        );
+        return array_combine(self::ALL, array_map(static fn (string $attribute): bool => \in_array($attribute, $granted, true), self::ALL));
     }
 
-    /*
-     * --- EDIT: ROLE_ACCESS_USERS or object == user ---
+    /**
+     * @return iterable<string, array{list<string>, list<string>}>
      */
-
-    public function testEditDeniedOnAnotherUserWithoutRole(): void
+    public static function otherUserMatrixProvider(): iterable
     {
-        $subject = $this->createUser('other');
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager([]));
+        $manage = [UserVoter::VIEW, UserVoter::EDIT, UserVoter::EDIT_DETAIL, UserVoter::EDIT_ROLES, UserVoter::EDIT_GROUPS, UserVoter::EDIT_SECURITY];
 
-        self::assertSame(
-            VoterInterface::ACCESS_DENIED,
-            $voter->vote($token, $subject, [UserVoter::EDIT]),
-        );
+        yield 'backend user' => [[], []];
+        yield 'users' => [['ROLE_ACCESS_USERS'], $manage];
+        yield 'users and delete' => [['ROLE_ACCESS_USERS', 'ROLE_ACCESS_USERS_DELETE'], [...$manage, UserVoter::DELETE]];
+        yield 'users and logs' => [['ROLE_ACCESS_USERS', 'ROLE_ACCESS_LOGS'], [...$manage, UserVoter::VIEW_HISTORY]];
+        yield 'delete without users' => [['ROLE_ACCESS_USERS_DELETE'], []];
+        yield 'groups' => [['ROLE_ACCESS_GROUPS'], [UserVoter::EDIT_GROUPS]];
+        yield 'logs' => [['ROLE_ACCESS_LOGS'], []];
+        yield 'superadmin' => [['ROLE_SUPERADMIN'], self::ALL];
     }
 
-    public function testEditGrantedOnAnotherUserWithRole(): void
-    {
-        $subject = $this->createUser('other');
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_USERS']));
-
-        self::assertSame(
-            VoterInterface::ACCESS_GRANTED,
-            $voter->vote($token, $subject, [UserVoter::EDIT]),
-        );
-    }
-
-    public function testEditDeniedOnAnotherUserHoldingRoleNotGrantedToToken(): void
-    {
-        $subject = $this->createUser('other', ['ROLE_ACCESS_GROUPS']);
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_USERS']));
-
-        self::assertSame(
-            VoterInterface::ACCESS_DENIED,
-            $voter->vote($token, $subject, [UserVoter::EDIT]),
-        );
-    }
-
-    public function testEditDeniedOnUserOutsideTokenChroot(): void
-    {
-        $chroot = new Node();
-        $chroot->setId(1);
-        $subject = $this->createUser('other');
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_USERS']), ['me' => $chroot]);
-
-        self::assertSame(
-            VoterInterface::ACCESS_DENIED,
-            $voter->vote($token, $subject, [UserVoter::EDIT]),
-        );
-    }
-
-    public function testEditGrantedOnUserSharingTokenChroot(): void
-    {
-        $chroot = new Node();
-        $chroot->setId(1);
-        $subject = $this->createUser('other');
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_USERS']), ['me' => $chroot, 'other' => $chroot]);
-
-        self::assertSame(
-            VoterInterface::ACCESS_GRANTED,
-            $voter->vote($token, $subject, [UserVoter::EDIT]),
-        );
-    }
-
-    public function testEditGrantedOnOwnAccountWithoutRole(): void
-    {
-        $subject = $this->createUser('me');
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager([]));
-
-        self::assertSame(
-            VoterInterface::ACCESS_GRANTED,
-            $voter->vote($token, $subject, [UserVoter::EDIT]),
-        );
-    }
-
-    /*
-     * --- VIEW_HISTORY ---
+    /**
+     * @param list<string> $roles
+     * @param list<string> $granted
+     *
+     * @dataProvider otherUserMatrixProvider
      */
-
-    public function testViewHistoryGrantedForOwnAccountRegardlessOfRoles(): void
+    public function testOtherUserMatrix(array $roles, array $granted): void
     {
-        $subject = $this->createUser('me');
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager([]));
-
-        self::assertSame(
-            VoterInterface::ACCESS_GRANTED,
-            $voter->vote($token, $subject, [UserVoter::VIEW_HISTORY]),
-        );
+        self::assertSame(self::expected($granted), $this->votes(self::user('me', $roles), self::user('other')));
     }
 
-    public function testViewHistoryDeniedForOtherUserWithoutLogsRole(): void
-    {
-        $subject = $this->createUser('other');
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_USERS']));
-
-        self::assertSame(
-            VoterInterface::ACCESS_DENIED,
-            $voter->vote($token, $subject, [UserVoter::VIEW_HISTORY]),
-        );
-    }
-
-    public function testViewHistoryGrantedForOtherUserWithBothRoles(): void
-    {
-        $subject = $this->createUser('other');
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_LOGS', 'ROLE_ACCESS_USERS']));
-
-        self::assertSame(
-            VoterInterface::ACCESS_GRANTED,
-            $voter->vote($token, $subject, [UserVoter::VIEW_HISTORY]),
-        );
-    }
-
-    /*
-     * --- EDIT_DETAIL: ROLE_ACCESS_USERS_DETAIL is mandatory, then ROLE_ACCESS_USERS or own account ---
+    /**
+     * @return iterable<string, array{list<string>, list<string>}>
      */
-
-    public function testEditDetailDeniedWithoutDetailRoleEvenForOwnAccount(): void
+    public static function ownAccountMatrixProvider(): iterable
     {
-        $subject = $this->createUser('me');
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager([]));
+        $own = [UserVoter::VIEW, UserVoter::EDIT, UserVoter::EDIT_DETAIL, UserVoter::VIEW_HISTORY];
+
+        yield 'backend user' => [[], $own];
+        yield 'users managers' => [['ROLE_ACCESS_USERS', 'ROLE_ACCESS_USERS_DELETE', 'ROLE_ACCESS_GROUPS'], [...$own, UserVoter::DELETE]];
+        yield 'superadmin' => [['ROLE_SUPERADMIN'], self::ALL];
+    }
+
+    /**
+     * @param list<string> $roles
+     * @param list<string> $granted
+     *
+     * @dataProvider ownAccountMatrixProvider
+     */
+    public function testOwnAccountMatrix(array $roles, array $granted): void
+    {
+        $me = self::user('me', $roles);
+
+        self::assertSame(self::expected($granted), $this->votes($me, $me));
+    }
+
+    public function testOwnAccountIsRecognizedByIdentifierForNonEntityUser(): void
+    {
+        $actor = new InMemoryUser('me', null, ['ROLE_BACKEND_USER', 'ROLE_ACCESS_USERS']);
 
         self::assertSame(
-            VoterInterface::ACCESS_DENIED,
-            $voter->vote($token, $subject, [UserVoter::EDIT_DETAIL]),
+            self::expected([UserVoter::VIEW, UserVoter::EDIT, UserVoter::EDIT_DETAIL, UserVoter::VIEW_HISTORY]),
+            $this->votes($actor, self::user('me')),
         );
     }
 
-    public function testEditDetailGrantedForOwnAccountWithDetailRole(): void
+    public function testNoActionOnUserHoldingRoleTheActorLacks(): void
     {
-        $subject = $this->createUser('me');
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_USERS_DETAIL']));
+        $actor = self::user('me', ['ROLE_ACCESS_USERS', 'ROLE_ACCESS_USERS_DELETE', 'ROLE_ACCESS_GROUPS', 'ROLE_ACCESS_LOGS']);
 
+        // Viewing and history do not compare roles.
         self::assertSame(
-            VoterInterface::ACCESS_GRANTED,
-            $voter->vote($token, $subject, [UserVoter::EDIT_DETAIL]),
+            self::expected([UserVoter::VIEW, UserVoter::VIEW_HISTORY]),
+            $this->votes($actor, self::user('other', ['ROLE_ACCESS_NODES'])),
         );
     }
 
-    public function testEditDetailDeniedForOtherUserWithDetailRoleButNoUsersRole(): void
+    public function testRolesGivenByGroupsCountAsTargetRoles(): void
     {
-        $subject = $this->createUser('other');
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_USERS_DETAIL']));
+        $actor = self::user('me', ['ROLE_ACCESS_USERS', 'ROLE_ACCESS_GROUPS']);
+        $group = new Group();
+        $group->setRoles(['ROLE_ACCESS_NODES']);
+        $target = self::user('other')->addGroup($group);
 
+        self::assertSame(self::expected([UserVoter::VIEW]), $this->votes($actor, $target));
+    }
+
+    public function testTargetRolesReachedThroughHierarchyAreHeld(): void
+    {
+        // ROLE_BACKEND_USER reaches ROLE_ACCESS_USERS_DETAIL and ROLE_ACCESS_PREVIEW.
+        $actor = self::user('me', ['ROLE_ACCESS_USERS']);
+        $target = self::user('other', ['ROLE_ACCESS_USERS_DETAIL', 'ROLE_ACCESS_PREVIEW']);
+
+        self::assertTrue($this->votes($actor, $target)[UserVoter::EDIT_ROLES]);
+    }
+
+    public function testOnlySuperadminActsOnSuperadmin(): void
+    {
+        $target = self::user('other', ['ROLE_SUPERADMIN']);
+
+        self::assertSame(self::expected([]), $this->votes(self::user('me', ['ROLE_ACCESS_USERS', 'ROLE_ACCESS_USERS_DELETE', 'ROLE_ACCESS_LOGS']), $target));
+        self::assertSame(self::expected(self::ALL), $this->votes(self::user('me', ['ROLE_SUPERADMIN']), $target));
+    }
+
+    /**
+     * @return iterable<string, array{?int, bool}>
+     */
+    public static function scopeProvider(): iterable
+    {
+        yield 'unchrooted target' => [null, false];
+        yield 'same chroot' => [1, true];
+        yield 'chroot inside' => [2, true];
+        yield 'chroot outside' => [3, false];
+    }
+
+    /**
+     * @dataProvider scopeProvider
+     */
+    public function testChrootedActorOnlyActsInsideItsChroot(?int $targetChroot, bool $inside): void
+    {
+        $actor = self::user('me', ['ROLE_ACCESS_USERS', 'ROLE_ACCESS_USERS_DELETE', 'ROLE_ACCESS_GROUPS', 'ROLE_ACCESS_LOGS'], self::node(1));
+        $target = self::user('other', [], null === $targetChroot ? null : self::node($targetChroot));
+
+        $granted = $inside
+            ? [UserVoter::VIEW, UserVoter::EDIT, UserVoter::EDIT_DETAIL, UserVoter::EDIT_ROLES, UserVoter::EDIT_GROUPS, UserVoter::EDIT_SECURITY, UserVoter::DELETE, UserVoter::VIEW_HISTORY]
+            // History does not compare scopes.
+            : [UserVoter::VIEW_HISTORY];
+        self::assertSame(self::expected($granted), $this->votes($actor, $target));
+    }
+
+    public function testChrootedSuperadminActsEverywhere(): void
+    {
         self::assertSame(
-            VoterInterface::ACCESS_DENIED,
-            $voter->vote($token, $subject, [UserVoter::EDIT_DETAIL]),
+            self::expected(self::ALL),
+            $this->votes(self::user('me', ['ROLE_SUPERADMIN'], self::node(1)), self::user('other')),
         );
     }
 
-    public function testEditDetailGrantedForOtherUserWithBothRoles(): void
+    public function testUnsupportedAttributeOrSubjectAbstains(): void
     {
-        $subject = $this->createUser('other');
-        $token = $this->createToken($this->createUser('me'));
-        $voter = $this->createVoter($this->createAccessDecisionManager(['ROLE_ACCESS_USERS_DETAIL', 'ROLE_ACCESS_USERS']));
+        $voter = self::createVoter();
+        $actor = self::user('me', ['ROLE_SUPERADMIN']);
+        $token = new UsernamePasswordToken($actor, 'main', $actor->getRoles());
 
-        self::assertSame(
-            VoterInterface::ACCESS_GRANTED,
-            $voter->vote($token, $subject, [UserVoter::EDIT_DETAIL]),
-        );
+        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $voter->vote($token, self::user('other'), ['USER_UNKNOWN']));
+        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $voter->vote($token, self::user('other'), ['ROLE_ACCESS_USERS']));
+        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $voter->vote($token, new Group(), [UserVoter::EDIT]));
+        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $voter->vote($token, null, [UserVoter::EDIT]));
+        self::assertFalse($voter->supportsType(Group::class));
+        self::assertFalse($voter->supportsAttribute('GROUP_EDIT'));
     }
 }

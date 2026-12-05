@@ -8,7 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
-use RZ\Roadiz\CoreBundle\EntityHandler\NodesSourcesHandler;
+use RZ\Roadiz\CoreBundle\Node\NodeFieldRelationWriter;
 use RZ\Roadiz\CoreBundle\Repository\DocumentRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodesSourcesDocumentsRepository;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -22,7 +22,7 @@ final class NodeSourceDocumentType extends AbstractNodeSourceFieldType
 {
     public function __construct(
         ManagerRegistry $managerRegistry,
-        private readonly NodesSourcesHandler $nodesSourcesHandler,
+        private readonly NodeFieldRelationWriter $nodeFieldRelationWriter,
         private readonly NodesSourcesDocumentsRepository $nodesSourcesDocumentsRepository,
         private readonly DocumentRepository $documentRepository,
     ) {
@@ -98,15 +98,8 @@ final class NodeSourceDocumentType extends AbstractNodeSourceFieldType
         /** @var NodeTypeField $nodeTypeField */
         $nodeTypeField = $event->getForm()->getConfig()->getOption('nodeTypeField');
 
-        $this->nodesSourcesHandler->setNodeSource($nodeSource);
-        $this->nodesSourcesHandler->cleanDocumentsFromField($nodeTypeField, false);
-
-        if (!is_array($event->getData())) {
-            return;
-        }
-
-        $position = 0.0;
-        foreach ($event->getData() as $documentDto) {
+        $documents = [];
+        foreach (is_array($event->getData()) ? $event->getData() : [] as $documentDto) {
             if (!isset($documentDto['document'])) {
                 throw new \RuntimeException('Document was not found in submitted data.');
             }
@@ -114,20 +107,16 @@ final class NodeSourceDocumentType extends AbstractNodeSourceFieldType
             $tempDoc = $this->documentRepository->find((int) $documentDto['document']);
 
             if (null !== $tempDoc) {
-                $hotspot = (isset($documentDto['hotspot'])) ? \json_decode((string) $documentDto['hotspot'], true, flags: JSON_THROW_ON_ERROR) : null;
-                $imageCropAlignment = $documentDto['imageCropAlignment'] ?? null;
-                $this->nodesSourcesHandler->addDocumentForField(
-                    $tempDoc,
-                    $nodeTypeField,
-                    false,
-                    $position,
-                    $hotspot,
-                    $imageCropAlignment
-                );
-                ++$position;
+                $documents[] = [
+                    'document' => $tempDoc,
+                    'hotspot' => (isset($documentDto['hotspot'])) ? \json_decode((string) $documentDto['hotspot'], true, flags: JSON_THROW_ON_ERROR) : null,
+                    'imageCropAlignment' => $documentDto['imageCropAlignment'] ?? null,
+                ];
             } else {
                 throw new \RuntimeException('Document #'.$documentDto['document'].' was not found during relationship creation.');
             }
         }
+
+        $this->nodeFieldRelationWriter->replaceDocuments($nodeSource, $nodeTypeField, $documents);
     }
 }

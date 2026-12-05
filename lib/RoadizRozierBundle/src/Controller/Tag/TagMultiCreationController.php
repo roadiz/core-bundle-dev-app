@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagCreatedEvent;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\CoreBundle\Tag\TagFactory;
 use RZ\Roadiz\RozierBundle\Form\MultiTagType;
@@ -46,7 +47,7 @@ final class TagMultiCreationController extends AbstractController
         )]
         Tag $parentTag,
     ): Response {
-        $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS');
+        $this->denyAccessUnlessGranted(TagVoter::CREATE, $parentTag);
 
         $translation = $this->managerRegistry->getRepository(Translation::class)->findDefault();
 

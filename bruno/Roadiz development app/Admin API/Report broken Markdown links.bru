@@ -1,0 +1,15 @@
+meta {
+  name: Report broken Markdown links
+  type: http
+  seq: 49
+}
+
+get {
+  url: {{baseUrl}}/api/admin/reports/broken_markdown_links?locale=en
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

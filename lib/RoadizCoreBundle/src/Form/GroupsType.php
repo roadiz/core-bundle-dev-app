@@ -7,6 +7,7 @@ namespace RZ\Roadiz\CoreBundle\Form;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Group;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\GroupVoter;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\CallbackTransformer;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -63,7 +64,7 @@ final class GroupsType extends AbstractType
 
             /** @var Group $group */
             foreach ($groups as $group) {
-                if ($this->authorizationChecker->isGranted($group)) {
+                if ($this->authorizationChecker->isGranted(GroupVoter::ASSIGN, $group)) {
                     $choices[$group->getName()] = $group->getId();
                 }
             }

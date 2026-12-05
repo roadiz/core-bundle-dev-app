@@ -1,0 +1,15 @@
+meta {
+  name: Tag tree root
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{baseUrl}}/api/admin/tags/tree?depth=1&childrenPerPage=50
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

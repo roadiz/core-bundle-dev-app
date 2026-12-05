@@ -1,0 +1,14 @@
+# Rights of the current token (`rz can`, `rz can 12`): subject-less, or on a node with `?node=`
+# (404 when the node is not readable).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminCapabilities:
+        shortName: AdminCapabilities
+        description: Rights of the current personal token (roles and node attributes), subject-less or on a node (`?node={id}`).
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_capabilities_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/capabilities
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CapabilitiesProvider

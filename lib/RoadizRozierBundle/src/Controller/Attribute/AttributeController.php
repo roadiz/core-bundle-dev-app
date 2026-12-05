@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Form\AttributeImportType;
 use RZ\Roadiz\CoreBundle\Form\AttributeType;
 use RZ\Roadiz\CoreBundle\Importer\AttributeImporter;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\AttributeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminWithBulkController;
 use Symfony\Component\Filesystem\Filesystem;
@@ -51,6 +52,17 @@ final class AttributeController extends AbstractAdminWithBulkController
     protected function getBulkDeleteRouteName(): string
     {
         return 'attributesBulkDeletePage';
+    }
+
+    #[\Override]
+    protected function denyAccessUnlessItemGranted(PersistableInterface $item): void
+    {
+        // Edition, deletion and bulk deletion share this check: vote the right of the requested action,
+        // read from the controller method so that renamed routes keep the deletion attribute.
+        $controller = $this->container->get('request_stack')->getCurrentRequest()?->attributes->get('_controller');
+        $isDeletion = \is_string($controller)
+            && (str_ends_with($controller, '::deleteAction') || str_ends_with($controller, '::bulkDeleteAction'));
+        $this->denyAccessUnlessGranted($isDeletion ? AttributeVoter::DELETE : AttributeVoter::EDIT, $item);
     }
 
     #[\Override]

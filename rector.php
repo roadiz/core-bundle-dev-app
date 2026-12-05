@@ -18,6 +18,7 @@ return RectorConfig::configure()
         __DIR__.'/lib/Models/src',
         __DIR__.'/lib/OpenId/src',
         __DIR__.'/lib/Random/src',
+        __DIR__.'/lib/RoadizApiBundle/src',
         __DIR__.'/lib/RoadizCoreBundle/src',
         __DIR__.'/lib/RoadizRozierBundle/src',
         __DIR__.'/lib/RoadizTwoFactorBundle/src',

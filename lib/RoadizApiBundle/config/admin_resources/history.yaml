@@ -1,0 +1,78 @@
+# History of an entity, read before overwriting it (versions: versions.yaml).
+# Logs: one operation per entity, all served by AdminLogProvider, which loads the subject
+# (`roadiz_api.logs.class`), answers 404 unless `roadiz_api.logs.security` (default
+# `is_granted('READ', object)`) grants it, then 403 unless `roadiz_api.logs.logs_security` (default
+# `is_granted('ROLE_ACCESS_LOGS')`) does; the IP address and raw data need ROLE_ACCESS_LOGS too.
+# Every admin item `/admin/{resource}/{id}` of an entity has its logs (AdminHistoryCoverageTest).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog:
+        shortName: AdminLog
+        description: An entry of the history of an entity, or of an entity of its history (the node-sources of a node…).
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_node_logs_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/nodes/{id}/logs
+                description: |
+                    Logs of the node and of its node-sources, newest first (id as tiebreaker). 404 unless
+                    the node is readable, 403 unless its logs are (NodeVoter::READ_LOGS, which excludes
+                    a chrooted user's own chroot node). `clientIp` and `additionalData` (user email…)
+                    are null without ROLE_ACCESS_LOGS.
+                uriVariables: [id]
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+                        logs_security: "is_granted('READ_LOGS', object)"
+            admin_document_logs_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/documents/{id}/logs
+                description: |
+                    Logs of the document, newest first. 404 unless the document is readable (as its
+                    item), 403 without ROLE_ACCESS_LOGS.
+                uriVariables: [id]
+                security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Document
+                        # As AdminDocumentNormalizer::canRead(); raw copies are never exposed.
+                        security: "is_granted('READ', object) and (not object.isPrivate() or is_granted('READ_PRIVATE', object)) and not object.isRaw()"
+            admin_folder_logs_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/folders/{id}/logs
+                description: Logs of the folder, newest first. 404 unless the folder is readable, 403 without ROLE_ACCESS_LOGS.
+                uriVariables: [id]
+                security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Folder
+            admin_tag_logs_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/tags/{id}/logs
+                description: Logs of the tag, newest first. 404 unless the tag is readable, 403 without ROLE_ACCESS_LOGS.
+                uriVariables: [id]
+                security: "is_granted('ROLE_ACCESS_TAGS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Tag
+            # Translations have no voter: readable by every back-office user, as their item.
+            admin_translation_logs_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/translations/{id}/logs
+                description: Logs of the translation, newest first. 404 for an unknown translation, 403 without ROLE_ACCESS_LOGS.
+                uriVariables: [id]
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Translation
+                        security: "is_granted('ROLE_BACKEND_USER')"
+            # Log entries are no resources of their own: their IRI is not dereferenceable.
+            admin_logs_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/logs/{id}

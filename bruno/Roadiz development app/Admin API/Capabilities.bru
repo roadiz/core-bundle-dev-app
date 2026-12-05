@@ -1,0 +1,15 @@
+meta {
+  name: Capabilities
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/api/admin/capabilities
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

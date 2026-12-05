@@ -6,6 +6,7 @@ namespace RZ\Roadiz\RozierBundle\Controller\CustomForm;
 
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminWithBulkController;
 use RZ\Roadiz\RozierBundle\Form\CustomFormType;
 use RZ\Roadiz\RozierBundle\Form\CustomFormWebhookType;
@@ -90,6 +91,17 @@ class CustomFormController extends AbstractAdminWithBulkController
         return 'customFormsBulkDeletePage';
     }
 
+    #[\Override]
+    protected function denyAccessUnlessItemGranted(PersistableInterface $item): void
+    {
+        // Edition, deletion and bulk deletion share this check: vote the right of the requested action.
+        $attribute = match ($this->container->get('request_stack')->getCurrentRequest()?->attributes->get('_route')) {
+            'customFormsDeletePage', 'customFormsBulkDeletePage' => CustomFormVoter::DELETE,
+            default => CustomFormVoter::EDIT,
+        };
+        $this->denyAccessUnlessGranted($attribute, $item);
+    }
+
     /**
      * Configure webhook settings for a custom form.
      */
@@ -101,7 +113,7 @@ class CustomFormController extends AbstractAdminWithBulkController
     )]
     public function webhookAction(Request $request, CustomForm $customForm): Response
     {
-        $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS');
+        $this->denyAccessUnlessGranted(CustomFormVoter::EDIT_WEBHOOK, $customForm);
 
         $form = $this->createForm(CustomFormWebhookType::class, $customForm);
         $form->handleRequest($request);

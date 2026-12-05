@@ -6,6 +6,7 @@ namespace RZ\Roadiz\RozierBundle\Controller\Document;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\Documents\Events\DocumentUpdatedEvent;
 use RZ\Roadiz\RozierBundle\Form\DocumentLimitationsType;
@@ -27,7 +28,7 @@ final class DocumentLimitationController extends AbstractController
 
     public function limitationsAction(Request $request, Document $document): Response
     {
-        $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS_LIMITATIONS');
+        $this->denyAccessUnlessGranted(DocumentVoter::EDIT_LIMITATIONS, $document);
 
         $form = $this->createForm(DocumentLimitationsType::class, $document, [
             'referer' => $request->get('referer'),

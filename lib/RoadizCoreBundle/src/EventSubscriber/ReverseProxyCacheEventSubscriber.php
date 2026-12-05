@@ -6,6 +6,7 @@ namespace RZ\Roadiz\CoreBundle\EventSubscriber;
 
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Cache\ReverseProxyCacheLocator;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
@@ -24,6 +25,7 @@ final readonly class ReverseProxyCacheEventSubscriber implements EventSubscriber
         private ReverseProxyCacheLocator $reverseProxyCacheLocator,
         private MessageBusInterface $bus,
         private LoggerInterface $logger,
+        private ?DeferredEffects $deferredEffects = null,
     ) {
     }
 
@@ -109,13 +111,27 @@ final readonly class ReverseProxyCacheEventSubscriber implements EventSubscriber
         return $requests;
     }
 
+    /**
+     * Sent once the node-source changes are committed, so that the reverse proxy
+     * does not cache the previous version again.
+     */
     private function purgeNodesSources(NodesSources $nodeSource): void
     {
-        try {
-            $this->bus->dispatch(new Envelope(new PurgeReverseProxyCacheMessage($nodeSource->getId())));
-        } catch (ExceptionInterface $exception) {
-            $this->logger->error($exception->getMessage());
+        $nodeSourceId = $nodeSource->getId();
+        $message = new PurgeReverseProxyCacheMessage($nodeSourceId);
+        $send = function () use ($message): void {
+            try {
+                $this->bus->dispatch(new Envelope($message));
+            } catch (ExceptionInterface $exception) {
+                $this->logger->error($exception->getMessage());
+            }
+        };
+        if (null === $this->deferredEffects) {
+            $send();
+
+            return;
         }
+        $this->deferredEffects->defer($send, null === $nodeSourceId ? null : PurgeReverseProxyCacheMessage::class.':'.$nodeSourceId);
     }
 
     private function sendRequest(CachePurgeHttpRequestMessage $requestMessage): void

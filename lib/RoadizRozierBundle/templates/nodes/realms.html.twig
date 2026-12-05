@@ -33,8 +33,8 @@
                     </tr>
                     </thead>
                     <tbody>
-                    {% set accessRealms = is_granted('ROLE_ACCESS_REALMS') %}
                     {% for nodeRealm in nodeRealms %}
+                        {% set accessRealms = nodeRealm.realm and is_granted('EDIT', nodeRealm.realm) %}
                         <tr>
                             <td>
                                 {% if nodeRealm.realm %}

@@ -1,0 +1,15 @@
+meta {
+  name: Tag logs
+  type: http
+  seq: 40
+}
+
+get {
+  url: {{baseUrl}}/api/admin/tags/1/logs
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

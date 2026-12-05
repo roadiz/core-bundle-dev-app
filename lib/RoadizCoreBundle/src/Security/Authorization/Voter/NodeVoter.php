@@ -19,7 +19,7 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  *
  * This is overridable from project by inheriting this class and overriding service.
  *
- * @extends Voter<'CREATE'|'DUPLICATE'|'CREATE_AT_ROOT'|'SEARCH'|'READ'|'READ_AT_ROOT'|'EMPTY_TRASH'|'READ_LOGS'|'EDIT_CONTENT'|'EDIT_BASE_CONTENT'|'TRANSLATE'|'EDIT_TAGS'|'EDIT_REALMS'|'EDIT_SETTING'|'EDIT_STATUS'|'EDIT_ATTRIBUTE'|'DELETE', Node>
+ * @extends Voter<'CREATE'|'DUPLICATE'|'CREATE_AT_ROOT'|'SEARCH'|'READ'|'READ_AT_ROOT'|'EMPTY_TRASH'|'READ_LOGS'|'EDIT_CONTENT'|'EDIT_BASE_CONTENT'|'TRANSLATE'|'EDIT_TAGS'|'EDIT_REALMS'|'EDIT_SETTING'|'EDIT_STATUS'|'EDIT_ATTRIBUTE'|'DELETE'|'PUBLISH'|'UNPUBLISH'|'ARCHIVE'|'UNDELETE'|'MOVE'|'EDIT_HOME'|'TRANSTYPE', Node>
  */
 class NodeVoter extends Voter
 {
@@ -46,6 +46,14 @@ class NodeVoter extends Voter
     public const string EDIT_STATUS = 'EDIT_STATUS';
     public const string EDIT_ATTRIBUTE = 'EDIT_ATTRIBUTE';
     public const string DELETE = 'DELETE';
+    public const string PUBLISH = 'PUBLISH';
+    public const string UNPUBLISH = 'UNPUBLISH';
+    public const string ARCHIVE = 'ARCHIVE';
+    public const string UNDELETE = 'UNDELETE';
+    /** Moving a node also needs CREATE on its destination (CREATE_AT_ROOT at root). */
+    public const string MOVE = 'MOVE';
+    public const string EDIT_HOME = 'EDIT_HOME';
+    public const string TRANSTYPE = 'TRANSTYPE';
 
     public function __construct(
         private readonly NodeChrootResolver $chrootResolver,
@@ -83,6 +91,13 @@ class NodeVoter extends Voter
                 self::EDIT_STATUS,
                 self::EDIT_ATTRIBUTE,
                 self::DELETE,
+                self::PUBLISH,
+                self::UNPUBLISH,
+                self::ARCHIVE,
+                self::UNDELETE,
+                self::MOVE,
+                self::EDIT_HOME,
+                self::TRANSTYPE,
             ])
         ) {
             return false;
@@ -121,6 +136,11 @@ class NodeVoter extends Voter
             self::EDIT_ATTRIBUTE => $this->canEditAttribute($subject, $token, $vote),
             self::DELETE => $this->canDelete($subject, $token, $vote),
             self::EMPTY_TRASH => $this->canEmptyTrash($token, $vote),
+            self::PUBLISH, self::UNPUBLISH, self::ARCHIVE => $this->canChangeStatus($subject, $token, $vote),
+            self::UNDELETE => $this->canUndelete($subject, $token, $vote),
+            self::MOVE => $this->canMove($subject, $token, $vote),
+            self::EDIT_HOME => $this->canEditHome($subject, $token, $vote),
+            self::TRANSTYPE => $this->canTranstype($subject, $token, $vote),
             default => throw new \LogicException('This code should not be reached!'),
         };
     }
@@ -328,5 +348,43 @@ class NodeVoter extends Voter
     protected function canEditAttribute(NodeInterface $node, TokenInterface $token, ?Vote $vote = null): bool
     {
         return $this->isGrantedWithUserChroot($node, $token, 'ROLE_ACCESS_NODE_ATTRIBUTES', false, $vote);
+    }
+
+    /*
+     * Back-office status changes need the status role, and the node workflow guards
+     * also need EDIT_CONTENT on every transition.
+     */
+    protected function canChangeStatus(NodeInterface $node, TokenInterface $token, ?Vote $vote = null): bool
+    {
+        return $this->canEditContent($node, $token, $vote) && $this->canEditStatus($node, $token, $vote);
+    }
+
+    protected function canUndelete(NodeInterface $node, TokenInterface $token, ?Vote $vote = null): bool
+    {
+        return $this->canEditContent($node, $token, $vote) && $this->canDelete($node, $token, $vote);
+    }
+
+    protected function canMove(NodeInterface $node, TokenInterface $token, ?Vote $vote = null): bool
+    {
+        return $this->canEditSetting($node, $token, $vote);
+    }
+
+    /*
+     * The home page is a site-wide setting: chrooted users cannot choose it.
+     */
+    protected function canEditHome(NodeInterface $node, TokenInterface $token, ?Vote $vote = null): bool
+    {
+        if (null !== $this->chrootResolver->getChroot($token->getUser())) {
+            $vote?->addReason('User has a chroot, cannot change the home node.');
+
+            return false;
+        }
+
+        return $this->canEditSetting($node, $token, $vote);
+    }
+
+    protected function canTranstype(NodeInterface $node, TokenInterface $token, ?Vote $vote = null): bool
+    {
+        return $this->canEditSetting($node, $token, $vote);
     }
 }

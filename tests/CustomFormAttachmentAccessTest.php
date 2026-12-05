@@ -17,6 +17,7 @@ use RZ\Roadiz\CoreBundle\Document\Message\DocumentPdfMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentRawMessage;
 use RZ\Roadiz\CoreBundle\Document\MessageHandler\DocumentAudioVideoMessageHandler;
 use RZ\Roadiz\CoreBundle\Document\MessageHandler\DocumentPdfMessageHandler;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
@@ -217,6 +218,8 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
 
         $attachments = $this->submitAnswerWithFile($this->createCustomForm(), '%PDF-1.4 '.uniqid());
         self::assertCount(1, $attachments);
+        // Document messages wait for the next flush or the end of the request.
+        static::getContainer()->get(DeferredEffects::class)->drain();
 
         $dispatched = [];
         foreach ($transport->getSent() as $envelope) {
@@ -330,7 +333,7 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         file_put_contents($path, $content);
         /** @var DocumentFactory $factory */
         $factory = static::getContainer()->get(DocumentFactory::class);
-        $document = $factory->setFolder(null)->setFile(new File($path))->getDocument();
+        $document = $factory->createFromFile(new File($path));
         self::assertInstanceOf(Document::class, $document);
         $this->em()->flush();
         $this->created[] = [Document::class, (int) $document->getId()];

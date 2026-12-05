@@ -10,6 +10,7 @@ use RZ\Roadiz\CoreBundle\Event\Redirection\PostCreatedRedirectionEvent;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostDeletedRedirectionEvent;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostUpdatedRedirectionEvent;
 use RZ\Roadiz\CoreBundle\Event\Redirection\RedirectionEvent;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\RedirectionVoter;
 use RZ\Roadiz\RozierBundle\Form\RedirectionType;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -118,5 +119,16 @@ final class RedirectionController extends AbstractAdminWithBulkController
     protected function getBulkDeleteRouteName(): string
     {
         return 'redirectionsBulkDeletePage';
+    }
+
+    #[\Override]
+    protected function denyAccessUnlessItemGranted(PersistableInterface $item): void
+    {
+        // Edition, deletion and bulk deletion share this check: vote the right of the requested action.
+        $attribute = match ($this->container->get('request_stack')->getCurrentRequest()?->attributes->get('_route')) {
+            'redirectionsDeletePage', $this->getBulkDeleteRouteName() => RedirectionVoter::DELETE,
+            default => RedirectionVoter::EDIT,
+        };
+        $this->denyAccessUnlessGranted($attribute, $item);
     }
 }

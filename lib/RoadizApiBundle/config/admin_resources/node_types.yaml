@@ -1,0 +1,23 @@
+# Node-type schemas (`rz schema Page`): readable by node editors, fields filtered by
+# NodeTypeFieldVoter::VIEW. ROLE_ACCESS_NODETYPES stays required by exports and decorators.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeType:
+        shortName: AdminNodeType
+        description: Schema of a node-type (decorators applied) and of the fields the current user may view.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_node_types_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/node_types
+                security: "is_granted('ROLE_ACCESS_NODES')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeProvider
+            admin_node_types_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/node_types/{name}
+                security: "is_granted('ROLE_ACCESS_NODES')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeProvider
+properties:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeType:
+        name:
+            identifier: true

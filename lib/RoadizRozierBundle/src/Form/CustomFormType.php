@@ -7,6 +7,7 @@ namespace RZ\Roadiz\RozierBundle\Form;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Form\Constraint\HexadecimalColor;
 use RZ\Roadiz\CoreBundle\Form\MarkdownType;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
@@ -59,7 +60,7 @@ final class CustomFormType extends AbstractType
                 ],
             ])
         ;
-        if ($this->security->isGranted('ROLE_ACCESS_CUSTOMFORMS_RETENTION')) {
+        if ($this->security->isGranted(CustomFormVoter::EDIT_RETENTION, $builder->getData())) {
             $builder->add('retentionTime', ChoiceType::class, [
                 'label' => 'customForm.retentionTime',
                 'help' => 'customForm.retentionTime.help',

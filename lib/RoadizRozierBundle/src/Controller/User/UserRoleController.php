@@ -39,7 +39,7 @@ final class UserRoleController extends AbstractController
         if (null === $user) {
             throw new ResourceNotFoundException();
         }
-        $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
+        $this->denyAccessUnlessGranted(UserVoter::EDIT_ROLES, $user);
 
         $form = $this->buildEditRolesForm($user);
         $form->handleRequest($request);
@@ -85,7 +85,7 @@ final class UserRoleController extends AbstractController
         if (null === $user) {
             throw new ResourceNotFoundException();
         }
-        $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
+        $this->denyAccessUnlessGranted(UserVoter::EDIT_ROLES, $user);
 
         if (!$this->isGranted($role)) {
             throw $this->createAccessDeniedException();

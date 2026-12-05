@@ -134,6 +134,16 @@ class UserController extends AbstractAdminWithBulkController
         parent::denyAccessUnlessItemGranted($item);
 
         $this->denyAccessUnlessGranted(UserVoter::EDIT, $item);
+
+        // Edition, deletion and bulk actions share this check: vote the right of the requested action.
+        $attribute = match ($this->container->get('request_stack')->getCurrentRequest()?->attributes->get('_route')) {
+            'usersDeletePage', $this->getBulkDeleteRouteName() => UserVoter::DELETE,
+            $this->getBulkEnableRouteName(), $this->getBulkDisableRouteName() => UserVoter::EDIT_SECURITY,
+            default => null,
+        };
+        if (null !== $attribute) {
+            $this->denyAccessUnlessGranted($attribute, $item);
+        }
     }
 
     #[\Override]

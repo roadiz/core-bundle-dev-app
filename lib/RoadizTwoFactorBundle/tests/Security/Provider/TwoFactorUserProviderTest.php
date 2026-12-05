@@ -7,13 +7,17 @@ namespace RZ\Roadiz\TwoFactorBundle\Tests\Security\Provider;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use PHPUnit\Framework\TestCase;
+use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Event\User\UserTwoFactorChangedEvent;
 use RZ\Roadiz\TwoFactorBundle\Entity\TwoFactorUser;
 use RZ\Roadiz\TwoFactorBundle\Security\Provider\TwoFactorUserProvider;
 use Scheb\TwoFactorBundle\Security\TwoFactor\Provider\Totp\TotpAuthenticatorInterface;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final class TwoFactorUserProviderTest extends TestCase
 {
-    private function createProvider(): TwoFactorUserProvider
+    private function createProvider(?EventDispatcherInterface $dispatcher = null): TwoFactorUserProvider
     {
         $objectManager = $this->createMock(ObjectManager::class);
 
@@ -23,7 +27,30 @@ final class TwoFactorUserProviderTest extends TestCase
         return new TwoFactorUserProvider(
             $managerRegistry,
             $this->createMock(TotpAuthenticatorInterface::class),
+            $dispatcher ?? new EventDispatcher(),
         );
+    }
+
+    public function testActivateAndDisableDispatchUserTwoFactorChangedEvent(): void
+    {
+        $user = new User();
+        $twoFactorUser = (new TwoFactorUser())->setUser($user);
+        /** @var list<UserTwoFactorChangedEvent> $events */
+        $events = [];
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(UserTwoFactorChangedEvent::class, function (UserTwoFactorChangedEvent $event) use (&$events): void {
+            $events[] = $event;
+        });
+        $provider = $this->createProvider($dispatcher);
+
+        $provider->activate($twoFactorUser);
+        $provider->disable($twoFactorUser);
+
+        self::assertCount(2, $events);
+        self::assertSame($user, $events[0]->getUser());
+        self::assertTrue($events[0]->isEnabled());
+        self::assertSame($user, $events[1]->getUser());
+        self::assertFalse($events[1]->isEnabled());
     }
 
     public function testGenerateBackupCodesReturnsTenUniqueAlphanumericCodesOfExpectedLength(): void

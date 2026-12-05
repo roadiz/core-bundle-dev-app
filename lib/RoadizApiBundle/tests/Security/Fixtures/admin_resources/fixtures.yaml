@@ -1,0 +1,216 @@
+# Security meta-test fixtures (AdminSecurityMetaTest): loaded by AdminSurfaceKernel only.
+# Each defective resource must trigger exactly the violations the meta-test expects.
+resources:
+    # Follows every rule: proves the meta-test raises no false positive.
+    RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\ValidResource:
+        shortName: AdminTestFixtureValid
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_test_fixture_valid_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/valid/{id}
+                security: "is_granted('READ', object.getEntity())"
+            admin_test_fixture_valid_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/test_fixtures/valid/{id}
+                security: "is_granted('EDIT', object.getEntity())"
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_test_fixture_valid_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/test_fixtures/valid/{id}
+                security: "is_granted('DELETE', object.getEntity()) and is_granted('ROLE_ACCESS_NODES')"
+                extraProperties:
+                    roadiz_api.safe: true
+            admin_test_fixture_valid_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/test_fixtures/valid
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_test_fixture_valid_action:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/test_fixtures/valid/{id}/publish
+                security: "is_granted('PUBLISH', object.getEntity())"
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_test_fixture_valid_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/valid
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider
+            admin_test_fixture_valid_aggregate:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/valid_stats
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider
+            admin_test_fixture_valid_usage:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/valid/{id}/usage
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider
+            admin_test_fixture_valid_logs:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/valid/{id}/logs
+                uriVariables: [id]
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+            admin_test_fixture_valid_versions:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/valid/{id}/versions
+                uriVariables: [id]
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
+                extraProperties:
+                    roadiz_api.versions:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+            # The provider votes on the subject: a subject-less security is enough.
+            admin_test_fixture_valid_version:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/valid/{id}/versions/{version}
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
+                extraProperties:
+                    roadiz_api.versions:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+
+    # Item operations protected by nothing, by a global role (RoleVoter ignores the subject),
+    # by a negation or by a disjunction;
+    # creation without securityPostDenormalize; collection without a filtered provider.
+    RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\InsecureResource:
+        shortName: AdminTestFixtureInsecure
+        extraProperties:
+            roadiz_api.admin: true
+            roadiz_api.dry_run: true
+        operations:
+            admin_test_fixture_insecure_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}
+            admin_test_fixture_insecure_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/test_fixtures/insecure/{id}
+                security: "is_granted('ROLE_ACCESS_NODES', object.getEntity())"
+            admin_test_fixture_insecure_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/test_fixtures/insecure/{id}
+                security: "is_granted('ROLE_SUPERADMIN') or is_granted('DELETE', object.getEntity())"
+            admin_test_fixture_insecure_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/test_fixtures/insecure
+                security: "is_granted('ROLE_ACCESS_NODES')"
+            admin_test_fixture_insecure_put:
+                class: ApiPlatform\Metadata\Put
+                uriTemplate: /admin/test_fixtures/insecure/{id}
+                security: "not is_granted('EDIT', object.getEntity())"
+            # A filtered provider does not replace the vote of an item operation.
+            admin_test_fixture_insecure_filtered_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/filtered
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider
+            # Votes on another object than the entity itself.
+            admin_test_fixture_insecure_parent_vote:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/parent
+                security: "is_granted('READ', object.getEntity().getParent())"
+            admin_test_fixture_insecure_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/insecure
+                security: "is_granted('SEARCH')"
+            # A usage operation served by another provider than the generic one.
+            admin_test_fixture_insecure_usage:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/usage
+                security: "is_granted('READ', object.getEntity())"
+            # A logs operation served by another provider than the generic one.
+            admin_test_fixture_insecure_logs:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/insecure/{id}/logs
+                uriVariables: [id]
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+            # A logs operation without subject class.
+            admin_test_fixture_insecure_logs_class:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/insecure/{id}/class/logs
+                uriVariables: [id]
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+
+            # A versions operation without subject class.
+            admin_test_fixture_insecure_versions:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/insecure/{id}/versions
+                uriVariables: [id]
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
+            # A version item served by another provider: nothing votes on the subject.
+            admin_test_fixture_insecure_version:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/versions/{version}
+                security: "is_granted('ROLE_BACKEND_USER')"
+                extraProperties:
+                    roadiz_api.versions:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+            # A version item without security.
+            admin_test_fixture_insecure_version_security:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/security/versions/{version}
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
+                extraProperties:
+                    roadiz_api.versions:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+
+    # Admin resource served outside /api/admin/.
+    RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\OutsideAdminPathResource:
+        shortName: AdminTestFixtureOutside
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_test_fixture_outside_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /test_fixtures/outside/{id}
+                security: "is_granted('READ', object.getEntity())"
+
+    # Served under /api/admin/ by a class without AdminResourceInterface nor roadiz_api.admin.
+    RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\UnmarkedResource:
+        shortName: AdminTestFixtureUnmarked
+        operations:
+            admin_test_fixture_unmarked_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/unmarked/{id}
+                security: "is_granted('READ', object.getEntity())"
+
+    # Write operation declaring neither roadiz_api.safe nor roadiz_api.dry_run.
+    RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\WriteWithoutReadOnlyPolicyResource:
+        shortName: AdminTestFixtureWriteWithoutReadOnlyPolicy
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_test_fixture_write_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/write/{id}
+                security: "is_granted('READ', object.getEntity())"
+            admin_test_fixture_write_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/test_fixtures/write/{id}
+                security: "is_granted('EDIT', object.getEntity())"
+
+    # No item Get: API Platform adds a NotExposed operation outside /admin/.
+    RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\CollectionOnlyResource:
+        shortName: AdminTestFixtureCollectionOnly
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_test_fixture_collection_only_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/collection_only
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider

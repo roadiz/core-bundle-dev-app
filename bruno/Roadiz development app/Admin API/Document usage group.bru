@@ -1,0 +1,15 @@
+meta {
+  name: Document usage group
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{baseUrl}}/api/admin/documents/1/usage?group=nodes&page=2&itemsPerPage=50
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

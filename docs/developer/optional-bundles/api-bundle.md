@@ -1,0 +1,1440 @@
+# API Bundle
+
+The Roadiz API Bundle (`roadiz/api-bundle`) adds an **administration REST surface** under `/api/admin/*`,
+meant for scripts, command-line clients and CI jobs that act on behalf of a back-office user.
+
+It is distinct from the public headless API described in the [API section](../api/intro.md): the headless API serves
+published content to your front-end, while the administration surface exposes back-office data (drafts included) to
+authenticated back-office users, with the same rights they have in the back-office.
+
+::: warning Experimental
+The administration surface is opt-in and disabled by default. Its contract is versioned on its own
+(`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
+This page describes contract version **`0.15.0`**, which is read-only apart from personal token management.
+:::
+
+## Features
+
+- **Personal API tokens** (`rzp_…`): issued from the console or by a password login, optionally read-only, always
+  expiring, revocable, and revoked automatically when the user's credentials change
+- **Password login for command-line clients** (`POST /api/cli/token`), with two-factor authentication support
+- **Browser login for command-line clients** (authorization code with PKCE, `/rz-admin/cli/authorize`), for every
+  back-office account including single sign-on ones, and a **token creation page** (`/rz-admin/cli/tokens`)
+- **Back-office rights**: roles, voters and node chroot apply as in the back-office
+- **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, subtree
+  export, translation diff, relation field candidates, documents, folders and tags (with their trees and exports), content statistics
+- **Usage**: where a document, node, tag or custom form is used, extensible to project entities
+- **Search**: text search across node-sources (every text field), documents and tags, extensible to project entities
+- **Reports**: editorial worklists (missing translations, published nodes under an unpublished parent, missing
+  required content, missing SEO metadata, broken references and Markdown links, documents without description or
+  copyright), extensible by bundles and projects
+- **History and versions**: logs of nodes, documents, folders, tags and translations, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
+- **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read rate limit
+- **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
+
+## Installation
+
+Install the bundle using Composer:
+
+```bash
+composer require roadiz/api-bundle
+```
+
+If you're not using Symfony Flex, enable the bundle in `config/bundles.php`:
+
+```php
+// config/bundles.php
+
+return [
+    // ...
+    \RZ\Roadiz\ApiBundle\RoadizApiBundle::class => ['all' => true],
+];
+```
+
+Import its routes in `config/routes.yaml`. The loader returns no route while the surface is disabled:
+
+```yaml
+# config/routes.yaml
+roadiz_api:
+    resource: .
+    type: roadiz_api
+```
+
+Then run the migrations: the bundle registers its own migration path and creates an `api_tokens` table, even while
+the surface is disabled.
+
+```bash
+bin/console doctrine:migrations:migrate
+```
+
+::: tip
+The bundle migrations depend on Core tables and must run after Core migrations. This is the case when your project
+compares migrations by class-name timestamp (the supported setup), and with Doctrine's default comparator. If you use
+another comparator, make sure the bundle migrations still run after Core's.
+:::
+
+Registering the bundle changes nothing else: no route, no API resource and no `security.yaml` change are needed until
+you enable the surface.
+
+## Enabling the administration surface
+
+### Step 1: Enable it
+
+```yaml
+# config/packages/roadiz_api.yaml
+roadiz_api:
+    admin:
+        enabled: true
+```
+
+`enabled` is read when the container is built: it must be a static boolean, environment variables are not supported.
+Use `when@dev` / `when@prod` blocks to enable it per environment.
+
+### Step 2: Declare the firewalls
+
+Add the `api_cli` and `api_admin` firewalls **before** your `api` firewall (whose `^/api` pattern would otherwise
+serve these paths), and their `access_control` rules before your `^/api` rules:
+
+```yaml
+# config/packages/security.yaml
+security:
+    firewalls:
+        # …dev, api_login…
+
+        # Password login (POST /api/cli/token) for a personal token
+        api_cli:
+            pattern: ^/api/cli/
+            stateless: true
+            provider: roadiz_user_provider
+            user_checker: RZ\Roadiz\CoreBundle\Security\UserChecker
+            login_throttling:
+                max_attempts: 3
+            json_login:
+                check_path: /api/cli/token
+                username_path: username
+                password_path: password
+                success_handler: RZ\Roadiz\ApiBundle\Security\CliTokenSuccessHandler
+                failure_handler: RZ\Roadiz\ApiBundle\Security\CliLoginFailureHandler
+
+        # Personal API tokens (rzp_…) only: no JWT, no session
+        api_admin:
+            pattern: ^/api/admin/
+            stateless: true
+            provider: roadiz_user_provider
+            user_checker: RZ\Roadiz\CoreBundle\Security\UserChecker
+            access_token:
+                token_handler: RZ\Roadiz\ApiBundle\Security\ApiTokenHandler
+
+        api:
+            pattern: ^/api
+            # …unchanged
+
+    access_control:
+        # …rz-admin and 2fa rules
+        - { path: ^/api/cli/token$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/token/exchange$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/, roles: ROLE_BACKEND_USER }
+        - { path: ^/api/admin/, roles: ROLE_BACKEND_USER }
+        # …^/api rules
+```
+
+The browser login pages (`/rz-admin/cli/*`) are served by your back-office firewall (`main`) and its
+`^/rz-admin` rule: they need no extra configuration.
+
+### Startup guard
+
+When the surface is enabled, the bundle checks these firewalls while the container compiles and refuses to compile
+(`roadiz_api.admin.enabled is true but the "…" firewall is not safe: …`) when:
+
+- `/api/admin/` is not served by `api_admin`, or `/api/cli/token` by `api_cli` (missing firewall, or declared after `api`);
+- a firewall is not `stateless: true`, does not use Core's `UserChecker`, or its provider does not reload the
+  `User` entity (`roadiz_user_provider`);
+- `api_admin` uses anything else than the `access_token` authenticator (JWT, session, `remember_me`, `switch_user`…),
+  another token handler than `ApiTokenHandler`, or reads tokens from somewhere else than the `Authorization` header;
+- `api_cli` uses anything else than a throttled `json_login`, or other success and failure handlers than the bundle ones.
+
+### Step 3: Run a Messenger worker
+
+Every issued token sends an email to its owner (asynchronous `ApiTokenIssuedMessage`, never carrying the secret).
+Run a worker on your `async` transport so these notifications are delivered.
+
+## Authentication
+
+The administration surface only accepts **personal API tokens**, sent as a bearer token:
+
+```http
+Authorization: Bearer rzp_0123…
+```
+
+Tokens are only issued to back-office users (`ROLE_BACKEND_USER`) accepted by the `UserChecker`. The secret is
+shown once: only its SHA-256 hash is stored.
+
+### Password login (`POST /api/cli/token`) {#password-login}
+
+Command-line clients exchange a back-office user's password for a personal token. The body is JSON
+(`Content-Type: application/json`):
+
+| Field        | Required | Description                                                                                      |
+|--------------|----------|--------------------------------------------------------------------------------------------------|
+| `username`   | yes      | Back-office username                                                                             |
+| `password`   | yes      | Password                                                                                         |
+| `_auth_code` | with 2FA | TOTP or backup code, required when the account has two-factor authentication enabled             |
+| `name`       | no       | Token name (1 to 255 characters), e.g. the machine using it. Defaults to `CLI`                   |
+| `readOnly`   | no       | Boolean, `false` by default                                                                      |
+| `expiresIn`  | no       | Lifetime in days (integer), defaults to `token_default_lifetime`, bounded by `token_max_lifetime` |
+
+```bash
+curl -X POST https://example.com/api/cli/token \
+    -H 'Content-Type: application/json' \
+    -d '{"username": "jane", "password": "…", "_auth_code": "123456", "name": "laptop", "readOnly": true, "expiresIn": 7}'
+```
+
+```json
+{
+    "token": "rzp_9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "id": 42,
+    "name": "laptop",
+    "readOnly": true,
+    "createdFrom": "password",
+    "expiresAt": "2026-12-08T10:00:00+00:00"
+}
+```
+
+The response is a `201 Created`. Errors:
+
+- `401`: every credential or account failure (wrong password, unknown, disabled, locked or expired account) gets the
+  same `Invalid credentials.` problem document, so the endpoint does not reveal which accounts exist. Only two other
+  messages are exposed: `Two-factor authentication code required.` (right password, missing or wrong code), and the
+  throttling message after 3 failed attempts (`login_throttling`).
+- `403`: the user is not a back-office user (front-office account).
+- `400`: invalid `name`, `readOnly` or `expiresIn`, or a request without a JSON body.
+
+The two-factor code is checked by [roadiz/two-factor-bundle](./two-factor-bundle.md), only after the password.
+A token is never issued from another credential: a JWT, a personal token or a back-office session does not
+authenticate this endpoint.
+
+### Browser login (authorization code with PKCE) {#browser-login}
+
+A command-line client running on the user's computer can obtain a token through the back-office, which works for
+every account loaded as a `User` entity, with or without a password (single sign-on included). It is the OAuth 2.0
+authorization code flow for native applications (RFC 8252) with PKCE `S256` (RFC 7636):
+
+1. The client listens on a loopback port, creates a random `code_verifier` and opens the browser on:
+
+    ```
+    https://example.com/rz-admin/cli/authorize?response_type=code&client_name=laptop
+        &redirect_uri=http://127.0.0.1:53682/callback&code_challenge=…&code_challenge_method=S256&state=…
+    ```
+
+    | Parameter               | Required | Description                                                                           |
+    |-------------------------|----------|---------------------------------------------------------------------------------------|
+    | `response_type`         | yes      | `code`                                                                                |
+    | `redirect_uri`          | yes      | `http://127.0.0.1:{port}/callback` or `http://[::1]:{port}/callback`, port 1024–65535 |
+    | `code_challenge`        | yes      | `BASE64URL(SHA256(code_verifier))`, without padding                                   |
+    | `code_challenge_method` | yes      | `S256`                                                                                |
+    | `state`                 | yes      | Opaque value (1 to 255 printable ASCII characters), returned unchanged                |
+    | `client_name`           | no       | Token name, shown on the page. Defaults to `CLI`                                      |
+    | `read_only`             | no       | `1` for a read-only token                                                             |
+    | `expires_in`            | no       | Lifetime in days, bounded by `token_max_lifetime`                                     |
+
+2. The user approves the request on the page, which shows the site host, the client name, the token access and
+   lifetime. The page requires a back-office session that is not impersonated and whose login (password or single
+   sign-on, two-factor authentication included) is less than 15 minutes old; a remembered (`remember_me`) or older
+   session is offered to log out and log in again. An invalid request is never redirected.
+3. The browser is redirected to `redirect_uri?code=…&state=…` (or `?error=access_denied&state=…` when denied). The
+   code is valid once, for 60 seconds.
+4. The client exchanges the code, its `code_verifier` and the same `redirect_uri` (JSON or form body):
+
+    ```bash
+    curl -X POST https://example.com/api/cli/token/exchange \
+        -H 'Content-Type: application/json' \
+        -d '{"code": "…", "code_verifier": "…", "redirect_uri": "http://127.0.0.1:53682/callback"}'
+    ```
+
+    The response is the same `201 Created` as the [password login](#password-login), with `"createdFrom": "browser"`.
+    Any invalid code (unknown, expired, already used, other `redirect_uri`, wrong verifier, account no longer allowed)
+    gets the same `400` problem document, and consumes the code. The endpoint is rate limited per IP
+    (`roadiz_api_cli_exchange` limiter, 10 requests per minute by default, `429` beyond).
+
+Pending codes are deleted, like the user's tokens, when their credentials or account state change.
+
+### Token creation page
+
+`/rz-admin/cli/tokens` issues a token from the back-office, for a client or an agent that cannot open a browser on
+the user's computer: it applies the same rules as the authorization page and requires the current password again
+(`roadiz_api_sudo` limiter, 5 attempts per 15 minutes by default). An account without password (single sign-on) must
+have logged in less than 5 minutes ago instead. The secret is shown once, the form cannot be submitted twice, and
+the token is recorded with `"createdFrom": "backoffice"`.
+
+### Creating a token from the console
+
+For service accounts and CI jobs, issue a token without a password:
+
+```bash
+bin/console api:token:create <username> --name <name> [--expires <days>] [--read-only]
+```
+
+| Option        | Description                                                      |
+|---------------|------------------------------------------------------------------|
+| `--name`      | Token name, e.g. the machine or the CI job using it (required)   |
+| `--expires`   | Lifetime in days, defaults to `token_default_lifetime`           |
+| `--read-only` | Refuse every write with this token                               |
+
+```bash
+bin/console api:token:create ci-bot --name "GitLab CI" --expires 90 --read-only
+```
+
+The secret is printed once, on its own line after the success message: copy it into your secret store.
+
+### Read-only tokens
+
+A read-only token is refused (`403 This API token is read-only.`) on every unsafe request (`POST`, `PUT`, `PATCH`,
+`DELETE`), with one exception: it may revoke itself (`DELETE /api/admin/me/tokens/{id}` on its own id).
+`/api/admin/capabilities` reports write attributes as `false` for a read-only token.
+
+### Expiry and lifetime
+
+Every token expires. Its lifetime is requested in days (`expiresIn`, `--expires`), defaults to
+`roadiz_api.admin.token_default_lifetime` (30 days) and cannot exceed `roadiz_api.admin.token_max_lifetime`
+(90 days). An expired token gets a `401`. Each token records when it was last used (`lastUsedAt`, updated at most once
+every 5 minutes).
+
+### Listing and revoking your tokens
+
+```bash
+# Active tokens of the current user, most recent first
+curl https://example.com/api/admin/me/tokens -H "Authorization: Bearer $API_TOKEN"
+
+# Revoke one of them (204 No Content)
+curl -X DELETE https://example.com/api/admin/me/tokens/42 -H "Authorization: Bearer $API_TOKEN"
+```
+
+Each token exposes `id`, `name`, `readOnly`, `createdFrom` (`password`, `console`…), `createdAt`, `expiresAt`,
+`lastUsedAt` and `current` (whether it authenticates the request). Revoked and expired tokens are not listed, and
+tokens of other users answer `404`. Revoking the current token logs the client out: its next request gets a `401`.
+
+### Automatic revocation
+
+Every token of a user is revoked when the `User` entity's **password**, **email**, `enabled` (disabling) or `locked`
+(locking) changes, whatever writes it (back-office, password reset, `users:password` command, API), and when
+two-factor authentication is **activated or disabled**.
+
+::: warning
+Revocation relies on Doctrine's unit of work: DQL or SQL updates of the `users` table do not revoke tokens. Account
+and credentials expiration dates do not revoke tokens either: expired accounts are refused by the `UserChecker` on
+every request instead.
+:::
+
+### Why JWT is not accepted
+
+JWTs issued by `/api/token` are stateless until they expire and cannot be revoked one by one, and a session cookie
+would bypass read-only tokens and revocation. The `api_admin` firewall therefore only accepts personal tokens, which
+are looked up and checked on every request; the startup guard enforces it.
+
+## Security model
+
+- **Back-office users only**: every endpoint requires `ROLE_BACKEND_USER`. The `User` entity is reloaded and checked
+  by the `UserChecker` on every request, so a disabled, locked or expired account is refused immediately.
+- **Same rights as the back-office**: roles and voters (`NodeVoter`, `NodeTypeFieldVoter`, `DocumentVoter`,
+  `FolderVoter`, `TagVoter`…) decide what each request may read, and the user's node chroot restricts nodes to the
+  chroot and its descendants. Realms do not restrict these endpoints, as in the back-office. A node or a document the
+  user may not read answers `404`, not `403`, and is left out of collections and their totals.
+- **Lists are filtered in SQL**: collections, trees, statistics, usage and search groups, and reports apply the default rules of the
+  voters (roles, node chroot, document privacy and form attachments) in the query, without calling the voter for each
+  item. If your project overrides a voter with per-item rules (for example `NodeVoter::canRead()` by node type), those
+  rules apply to item endpoints (`/nodes/{id}`, `/documents/{id}`, `…/usage` subjects) but not to lists: items your
+  voter refuses can still be listed and counted.
+- **Stateless**: no session, no cookie. Each request carries its token.
+- **Rate limited**: reads are limited per user (whatever the token or IP) by the `roadiz_api_admin_read` limiter,
+  a sliding window of 600 requests per minute. Beyond, a `429` with a `Retry-After` header.
+
+The limiter uses the `cache.rate_limiter` pool (`cache.app` by default): share it between servers and workers.
+Override it in your own configuration if needed:
+
+```yaml
+# config/packages/framework.yaml
+framework:
+    rate_limiter:
+        roadiz_api_admin_read:
+            policy: sliding_window
+            limit: 1200
+            interval: '1 minute'
+```
+
+## Conventions
+
+### Responses
+
+Responses are JSON-LD by default (`application/ld+json`, collections as `hydra:member`, `hydra:totalItems` and
+`hydra:view`); send `Accept: application/json` for plain JSON. Null values are always serialized, so a field is never
+missing from a response. Select fields with `properties[]`, e.g. `?properties[]=id&properties[]=nodeName`.
+
+Every response under `/api/admin/` and `/api/cli/`, errors included, is sent with `Cache-Control: no-store, private`.
+
+### Errors
+
+Every error, including authentication failures and unknown routes, is an
+[RFC 7807](https://www.rfc-editor.org/rfc/rfc7807) `application/problem+json` document:
+
+```json
+{
+    "type": "/errors/401",
+    "title": "Unauthorized",
+    "status": 401,
+    "detail": "Unauthorized"
+}
+```
+
+An invalid, expired or revoked token also gets a
+`WWW-Authenticate: Bearer error="invalid_token",error_description="Invalid credentials."` header.
+
+### Pagination
+
+Collections are paginated with `page` and `itemsPerPage`. The default page size is your API Platform
+`pagination_items_per_page`; `itemsPerPage` is capped by the operation's `paginationMaximumItemsPerPage` (your API
+Platform default, else 100).
+
+```bash
+curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorization: Bearer $API_TOKEN"
+```
+
+### Capabilities and versioning
+
+`GET /api/admin/capabilities` tells a client what the current token may do, so it can adapt before trying:
+
+- without parameter: the effective roles and the subject-less node attributes `SEARCH`, `READ_AT_ROOT` and
+  `CREATE_AT_ROOT`;
+- with `?node={id}`: the node voter attributes on that node (`READ`, `READ_LOGS`, `CREATE`, `DUPLICATE`,
+  `EDIT_CONTENT`, `EDIT_SETTING`, `EDIT_STATUS`, `EDIT_TAGS`, `EDIT_REALMS`, `EDIT_ATTRIBUTE`, `DELETE`, and since
+  `0.14.0` `EDIT_BASE_CONTENT`, `PUBLISH`, `UNPUBLISH`, `ARCHIVE`, `UNDELETE`, `MOVE`, `EDIT_HOME`, `TRANSTYPE`, `TRANSLATE`), or a `404`
+  when the node is not readable. Moving a node also needs `CREATE` on its destination.
+
+```json
+{
+    "apiVersion": "0.15.0",
+    "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
+    "node": null,
+    "attributes": {
+        "SEARCH": true,
+        "READ_AT_ROOT": true,
+        "CREATE_AT_ROOT": false
+    }
+}
+```
+
+`apiVersion` (semantic versioning) is the version of the administration API contract, also returned by
+`/api/admin/me`: check it from your scripts. The attribute list is versioned by it.
+
+## Endpoint reference
+
+All endpoints are `GET` unless stated otherwise and require a personal token, except `POST /api/cli/token`.
+
+| Method | Path                                                     | Required right                     | Notes                                                                                                   |
+|--------|----------------------------------------------------------|------------------------------------|---------------------------------------------------------------------------------------------------------|
+| POST   | `/api/cli/token`                                         | password (+ 2FA code)              | Issues a personal token, see [Password login](#password-login)                      |
+| GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, current `token` (id, name, readOnly, expiresAt) |
+| GET    | `/api/admin/me/tokens`                                   | `ROLE_BACKEND_USER`                | Active tokens of the current user                                                                       |
+| GET    | `/api/admin/me/tokens/{id}`                              | owner                              | `404` for another user's, revoked or expired token                                                     |
+| DELETE | `/api/admin/me/tokens/{id}`                              | owner                              | `204`; a read-only token may only revoke itself                                                         |
+| GET    | `/api/admin/capabilities`                                | `ROLE_BACKEND_USER`                | `?node={id}` for node attributes                                                                        |
+| GET    | `/api/admin/translations`, `/api/admin/translations/{id}` | `ROLE_BACKEND_USER`               | Available or not, default translation first                                                             |
+| GET    | `/api/admin/node_types`, `/api/admin/node_types/{name}`  | `ROLE_ACCESS_NODES`                | Node-type schemas, decorators applied, fields filtered by `NodeTypeFieldVoter::VIEW`                    |
+| GET    | `/api/admin/node_types/{name}/fields/{field}/candidates` | `ROLE_ACCESS_NODES`                | Values a relation field accepts (`id`, `label`), `?search=`                                             |
+| GET    | `/api/admin/nodes`                                       | `NodeVoter::SEARCH`                | Readable nodes of any status but `deleted`, sorted by id, see [filters](#node-filters)                 |
+| GET    | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`)     | Node, node-sources and their field values                                                               |
+| GET    | `/api/admin/tree`                                        | `NodeVoter::READ_AT_ROOT`          | Root nodes and children down to `?depth=` (default 1); refused to chrooted users                        |
+| GET    | `/api/admin/nodes/{id}/tree`                             | `NodeVoter::READ` (else `404`)     | Node and children down to `?depth=` (default 1, 0 for none)                                            |
+| GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
+| GET    | `/api/admin/nodes/{id}/export`                           | `NodeVoter::READ` (else `404`)     | Node and descendants down to `?depth=` (default 1) as node items, `?locale[]=`, see [Node export](#node-export) |
+| GET    | `/api/admin/nodes/{id}/translation_diff`                 | `NodeVoter::READ` (else `404`)     | State of each field between the node-sources of `?from=` and `?to=`, see [Translation diff](#translation-diff) |
+| GET    | `/api/admin/documents`                                   | `ROLE_ACCESS_DOCUMENTS`            | Readable documents, private ones included, sorted by id, see [filters](#document-filters)               |
+| GET    | `/api/admin/documents/{id}`                              | `DocumentVoter::READ` (else `404`) | Document, its translated metadata and folders; `READ_PRIVATE` too for a private document                |
+| GET    | `/api/admin/documents/{id}/usage`                        | `DocumentVoter::READ` (else `404`) | Node-sources, tags, attributes and custom form answers holding the document, see [Usage](#usage)       |
+| GET    | `/api/admin/folders`, `/api/admin/folders/{id}`          | `FolderVoter::READ`                | Document folders, `?search=`, `?parent=`                                                                |
+| GET    | `/api/admin/tags`, `/api/admin/tags/{id}`                | `TagVoter::READ`                   | Tags, `?search=`, `?parent=`; the item holds the documents of its translations                          |
+| GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
+| GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
+| GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
+| GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
+| GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents and tags containing a text, as far as readable, see [Search](#search)          |
+| GET    | `/api/admin/reports`                                     | `ROLE_BACKEND_USER`                | Reports the user may run, with their parameters, see [Reports](#reports)                                |
+| GET    | `/api/admin/reports/{key}`                               | role of the report (else `403`)    | Paginated items of a report, as far as readable; unknown report `404`, invalid parameter `400`          |
+| GET    | `/api/admin/nodes/{id}/usage`                            | `NodeVoter::READ` (else `404`)     | Nodes referencing the node in a `nodes` field, see [Usage](#usage)                                      |
+| GET    | `/api/admin/tags/{id}/usage`                             | `TagVoter::READ` (else `404`)      | Nodes tagged with the tag, see [Usage](#usage)                                                          |
+| GET    | `/api/admin/custom_forms/{id}/usage`                     | `ROLE_ACCESS_CUSTOMFORMS`          | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                            |
+| GET    | `/api/admin/nodes/{id}/logs`                             | `NodeVoter::READ` (else `404`), `READ_LOGS` (else `403`) | Logs of the node and its node-sources, newest first, see [History and versions](#history-and-versions) |
+| GET    | `/api/admin/documents/{id}/logs`, `/api/admin/folders/{id}/logs`, `/api/admin/tags/{id}/logs` | `ROLE_ACCESS_DOCUMENTS` or `ROLE_ACCESS_TAGS` (else `403`), readable entity (else `404`), `ROLE_ACCESS_LOGS` (else `403`) | Logs of the entity, see [History and versions](#history-and-versions) |
+| GET    | `/api/admin/translations/{id}/logs`                      | `ROLE_BACKEND_USER`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the translation                                                                 |
+| GET    | `/api/admin/nodes/{id}/versions[/{version}]`             | `NodeVoter::READ` (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the node settings, see [Versions](#versions)                     |
+| GET    | `/api/admin/node_sources/{id}/versions[/{version}]`      | `NodeVoter::READ` on its node (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of a node-source and its field values                   |
+| GET    | `/api/admin/document_translations/{id}/versions[/{version}]` | readable document (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the translated metadata of a document                        |
+| GET    | `/api/admin/tag_translations/{id}/versions[/{version}]`  | `TagVoter::READ` on its tag (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of a tag translation                                      |
+
+### Nodes
+
+A node exposes its settings (`nodeName`, `nodeType`, `status`, `visible`, `locked`, `shadow`, `home`, `position`,
+`parent`…) and its node-sources (one per translation, default first, with `id`, `locale`, `title`, `publishedAt`
+and `fields`). On the item endpoint, `fields` holds the node-type field values; it is `null` in collections.
+
+- Fields the user may not view (`NodeTypeFieldVoter::VIEW`) are omitted.
+- Relations are lists of `{id, label, accessible}` (a single object or `null` for a many-to-one field). A related node
+  the user cannot read is `{id, label: null, accessible: false}`.
+- `documents` fields are lists of `{id, label, accessible, hotspot, imageCropAlignment}` in position order, `hotspot`
+  and `imageCropAlignment` being those of the node-source. A document the user cannot read (see
+  [Documents](#documents-folders-and-tags)) has a `null` label and `accessible: false`.
+- `parent` is `null` at root or when the parent is outside the user's chroot.
+
+#### Node filters
+
+| Filter                                            | Description                                                                 |
+|---------------------------------------------------|-----------------------------------------------------------------------------|
+| `search`                                          | Titles and node names                                                       |
+| `nodeType` / `nodeType[]`                         | Node-type names                                                             |
+| `status` / `status[]`                             | `draft`, `pending`, `published`, `archived`, `deleted` (all but `deleted` by default) |
+| `parent`                                          | Parent node id (`404` when not readable)                                    |
+| `tags[]`                                          | Tag ids (any of them)                                                       |
+| `nodeName`                                        | Exact node name                                                             |
+| `path`                                            | Path as in public URLs (`/en/about`, `/` for the home), drafts included     |
+| `visible`, `locked`, `shadow`                     | `true`/`1` or `false`/`0`                                                   |
+| `createdAt[after\|before]`, `updatedAt[after\|before]` | Dates                                                                   |
+| `order[id\|nodeName\|position\|createdAt\|updatedAt]` | `asc` or `desc`                                                         |
+
+An invalid filter value answers `400`.
+
+```bash
+curl 'https://example.com/api/admin/nodes?nodeType[]=Page&status[]=draft&status[]=pending&order[updatedAt]=desc' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
+
+### Node tree
+
+Each tree node exposes `id`, `nodeName`, `nodeType`, `status`, `visible`, `position`, its translations (`sources`,
+with `id`, `locale` and `title`), `childrenCount`, `proposedChildTypes` (a hint, not enforced: defaults of the node-type
+`children-nodes` fields, then the node stack types), `children` and `childrenNext`.
+
+- Children and counts only include nodes the user may read, deleted nodes excluded, sorted by position then id.
+- Each level holds at most `?childrenPerPage=` children (default 50, max 100); `childrenCount` is always the total.
+- `children` is `null` when the requested depth is reached, or when the node hides its children from the back-office
+  tree (`hideChildren`, node-type `hidingNodes`, i.e. stacks): such children are counted but not loaded.
+- **Partial levels**: `childrenNext` is `null` when `children` holds every child. Otherwise it is the URL of the next
+  page of children on `/api/admin/nodes/{id}/children`: page 2 when the level was cut at `childrenPerPage`, page 1
+  when `children` is `null`. A client completes a level by following `childrenNext`, then the `hydra:view`
+  `hydra:next` links of each page.
+- `/api/admin/nodes/{id}/children` returns the same tree nodes as a paginated collection (`page`, `itemsPerPage`),
+  with their own `childrenCount` and `childrenNext`, and their children down to `?depth=` (default 0).
+- A tree of more than `roadiz_api.admin.tree_max_nodes` loaded nodes is refused with a `422`: lower `depth` or
+  `childrenPerPage`. Wide levels alone do not trigger it, since each level is capped.
+- A chrooted user cannot read `/api/admin/tree`: read the tree of its chroot (`chroot.id` in `/api/admin/me`) instead.
+
+```bash
+curl 'https://example.com/api/admin/nodes/1/tree?depth=3' -H "Authorization: Bearer $API_TOKEN"
+```
+
+A truncated level, then its next page:
+
+```json
+{
+    "@id": "/api/admin/nodes/12/tree",
+    "id": 12,
+    "nodeType": "Page",
+    "childrenCount": 5,
+    "children": [{ "id": 13, "...": "..." }, { "id": 14, "...": "..." }],
+    "childrenNext": "/api/admin/nodes/12/children?page=2&itemsPerPage=2"
+}
+```
+
+```bash
+curl 'https://example.com/api/admin/nodes/12/children?page=2&itemsPerPage=2' -H "Authorization: Bearer $API_TOKEN"
+```
+
+### Node export
+
+`/api/admin/nodes/{id}/export` exports a subtree in one call: the node and its descendants down to `?depth=`
+(default 1, 0 for the node only), each with the content of `/api/admin/nodes/{id}` (settings, node-sources and their
+field values, filtered and serialized the same way), plus `children`.
+
+- `children` lists the readable children, deleted nodes excluded, sorted by position then id, **including** children
+  hidden from the back-office tree (stacks): an export holds the whole content. It is `null` when the requested depth
+  is reached, `[]` for a node without children.
+- `?locale[]=fr&locale[]=en` (or `?locale=fr`) keeps the node-sources of these locales only, default: all. A node
+  without a node-source in these locales is exported with empty `sources`; an unknown locale answers `400`.
+- A chrooted user exports its chroot or one of its descendants (else `404`). Related nodes the user cannot read are
+  `{id, label: null, accessible: false}`, as on the node item.
+- A subtree of more than `roadiz_api.admin.tree_max_nodes` nodes is refused with a `422`, before its nodes are loaded:
+  lower `depth`, or export the children one by one.
+
+```bash
+curl 'https://example.com/api/admin/nodes/12/export?depth=2&locale[]=fr&locale[]=en' -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+    "@id": "/api/admin/nodes/12/export",
+    "@type": "AdminNodeExport",
+    "id": 12,
+    "nodeType": "Page",
+    "sources": [{ "id": 31, "locale": "fr", "title": "Saison", "fields": { "...": "..." } }],
+    "children": [{ "@id": "/api/admin/nodes/13/export", "id": 13, "...": "...", "children": [] }]
+}
+```
+
+### Translation diff
+
+`/api/admin/nodes/{id}/translation_diff?from=fr&to=en` compares two node-sources of a node, to find what is left to
+translate. For each node-type field the user may view (`NodeTypeFieldVoter::VIEW`), in node-type order, `fields`
+gives its `name`, `type`, `translatable` (as the node-type schema) and `state`:
+
+| State       | Meaning                                                                       |
+|-------------|-------------------------------------------------------------------------------|
+| `empty`     | Empty in both node-sources                                                    |
+| `emptyFrom` | Empty in `from`, filled in `to`                                               |
+| `emptyTo`   | Filled in `from`, empty in `to`: to translate                                 |
+| `different` | Filled in both, with different values                                         |
+| `identical` | Filled in both with the same value: likely untranslated when `translatable`   |
+
+- Values are read and serialized as on the node item: empty means `null`, a blank text or an empty list; text is
+  compared trimmed, relations (documents, many-to-many, many-to-one, providers) by item id. `nodes` and
+  `custom-forms` fields are not listed: they belong to the node, shared by every translation.
+- `from` and `to` describe each node-source: `locale`, `nodeSource` id, `title` and `updatedAt`, the date of its latest
+  recorded version (`null` without version: node-sources have no update date of their own).
+- `from` and `to` are required, different locales (see `/api/admin/translations`): missing, repeated or unknown, they
+  answer `400`. A node the user cannot read answers `404`, as a node without node-source in one of the locales (see
+  the `missing_translations` report).
+
+```bash
+curl 'https://example.com/api/admin/nodes/12/translation_diff?from=fr&to=en' -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+    "@id": "/api/admin/nodes/12/translation_diff",
+    "@type": "AdminNodeTranslationDiff",
+    "id": 12,
+    "from": { "locale": "fr", "nodeSource": 31, "title": "Saison", "updatedAt": "2026-11-30T10:12:00+01:00" },
+    "to": { "locale": "en", "nodeSource": 32, "title": "Season", "updatedAt": null },
+    "fields": [
+        { "name": "sub_title", "type": "string", "translatable": true, "state": "emptyTo" },
+        { "name": "content", "type": "markdown", "translatable": true, "state": "identical" }
+    ]
+}
+```
+
+### Relation field candidates
+
+`/api/admin/node_types/{name}/fields/{field}/candidates?search=` lists the values a `nodes`, `many-to-many`,
+`many-to-one`, `custom-forms`, `single-provider` or `multiple-provider` field accepts, with the back-office explorer
+rules: nodes the user may read (or published nodes) of the allowed node-types, entities searched in their searchable
+fields, custom forms, and explorer provider items (a provider may require its own role, else `403`). Other fields and
+fields the user may not view answer `404`.
+
+### Documents, folders and tags
+
+A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageWidth`, `imageHeight`,
+`mediaDuration`, `imageAverageColor`), `private`, its embed (`embedId`, `embedPlatform`), its default `hotspot` and
+`imageCropAlignment`, its copyright dates, `url`, `original` (the document it is a thumbnail of), `folders` (`id` and
+`label`) and its translated metadata (`translations`, default translation first, with `id`, `locale`, `name`,
+`description`, `copyright` and `externalUrl`; `id` reads their [versions](#versions)).
+
+- A document is readable with `DocumentVoter::READ`, plus `READ_PRIVATE` when it is private. A private document
+  attached to a custom form answer, and any document derived from one (e.g. its thumbnail), also needs
+  `CustomFormAnswerVoter::READ` on the answers (`ROLE_ACCESS_CUSTOMFORMS`): without it, it is left out of collections
+  and their totals, answers `404`, and is opaque where it is referenced. A public document linked to an answer is an
+  ordinary document.
+- `url` is the public URL of the original file. It is always `null` for a private document (and for an embed without
+  file): the administration API does not serve files.
+- Raw copies (the full-size original of a downscaled image) are never listed and answer `404`.
+
+```json
+{
+    "@id": "/api/admin/documents/12",
+    "@type": "AdminDocument",
+    "id": 12,
+    "filename": "poster.jpg",
+    "mimeType": "image/jpeg",
+    "type": "image",
+    "private": false,
+    "url": "https://example.com/files/a1b2c3d4/poster.jpg",
+    "original": null,
+    "folders": [{ "id": 3, "label": "Season 2026" }],
+    "translations": [
+        { "id": 21, "locale": "en", "name": "Poster", "description": null, "copyright": "© Studio", "externalUrl": null }
+    ],
+    "...": "..."
+}
+```
+
+#### Document filters
+
+| Filter                                              | Description                                                                         |
+|-----------------------------------------------------|-------------------------------------------------------------------------------------|
+| `search`                                            | File names, embed ids, translated names, descriptions and copyrights                |
+| `private`                                           | `true`/`1` or `false`/`0`                                                           |
+| `mimeType`                                          | A family (`image`, `video`…) or an exact type (`image/png`, `application/pdf`)      |
+| `embedPlatform`                                     | Embed platform, e.g. `youtube`                                                      |
+| `folder`                                            | Folder id, its sub-folders included (`404` when unknown)                            |
+| `orphan`                                            | `true`: documents used by no node-source, tag, attribute, setting nor custom form answer, thumbnails excluded; `false`: the others |
+| `duplicate`                                         | `true`: documents sharing their file with another document you may read; `false`: the others |
+| `order[id\|filename\|filesize\|createdAt\|updatedAt]` | `asc` or `desc`                                                                |
+
+```bash
+curl 'https://example.com/api/admin/documents?mimeType=image&orphan=true&order[createdAt]=desc' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
+
+#### Folders and tags
+
+A folder exposes `folderName`, `name` (default translation, else the folder name), `color`, `visible`, `locked`,
+`position`, `parent` and its translated names. List the documents of a folder with
+`/api/admin/documents?folder={id}`.
+
+A tag exposes `tagName`, `name`, `color`, `visible`, `locked`, `position`, `parent`, `childrenOrder`,
+`childrenOrderDirection` and its `translations` (`id`, `locale`, `name`, `description` and `documents`). Translation
+`documents` are references (`{id, label, accessible}`) read on the item only, `null` in collections. List the nodes
+of a tag with `/api/admin/nodes?tags[]={id}`.
+
+Both collections accept `search` (names and translated names), `parent` (id) and
+`order[id|folderName or tagName|position|createdAt|updatedAt]`, and are sorted by id by default.
+
+```bash
+curl 'https://example.com/api/admin/tags?parent=4&order[position]=asc' -H "Authorization: Bearer $API_TOKEN"
+```
+
+#### Folder and tag trees
+
+`/api/admin/folders/tree` and `/api/admin/tags/tree` list the root folders or tags (paginated, sorted by position then
+id), `/api/admin/folders/{id}/tree` and `/api/admin/tags/{id}/tree` one folder or tag, with their children down to
+`?depth=`, as the [node tree](#node-tree). Each item exposes `id`, `folderName` or `tagName`, `name`, `color`,
+`visible`, `locked`, `position`, `childrenCount`, `children` and `childrenNext`.
+
+- Each level holds at most `?childrenPerPage=` children (default 50, max 100), sorted by position then id;
+  `childrenCount` is always the total, and `children` is `null` when the requested depth is reached.
+- `childrenNext` completes a partial level on the collection, sorted as the tree:
+  `/api/admin/folders?parent={id}&order[position]=asc&page=2&itemsPerPage=…` (or `/api/admin/tags?…`), `page=1` when
+  `children` is `null`. It is `null` when `children` holds every child.
+- Folders and tags are not chrooted: the whole tree is readable with `ROLE_ACCESS_DOCUMENTS` (folders) or
+  `ROLE_ACCESS_TAGS` (tags). Tag children follow their position, not the parent tag `childrenOrder`.
+- A tree of more than `roadiz_api.admin.tree_max_nodes` loaded items is refused with a `422`.
+
+```bash
+curl 'https://example.com/api/admin/tags/4/tree?depth=2' -H "Authorization: Bearer $API_TOKEN"
+```
+
+#### Folder and tag export
+
+`/api/admin/tags/{id}/export` and `/api/admin/folders/{id}/export` export a subtree in one call, as the
+[node export](#node-export): the tag or folder and its descendants down to `?depth=` (default 1, 0 for the item
+only), each with the content of `/api/admin/tags/{id}` or `/api/admin/folders/{id}`, plus `children`.
+
+- `children` is sorted by position then id. It is `null` when the requested depth is reached, `[]` for an item without
+  children. Folders and tags are not chrooted: descendants are not filtered.
+- A tag keeps the documents of its translations as `{id, label, accessible}`, opaque when not readable, as on the
+  tag item.
+- A folder adds `documents`: the documents filed in it, sorted by id, each with the content of
+  `/api/admin/documents/{id}` (metadata, folders and public `url`; never the file itself). Only readable documents are
+  listed, with the rules of `/api/admin/documents`: private documents have no `url`, custom form answer attachments
+  need `ROLE_ACCESS_CUSTOMFORMS`, raw copies are never listed. A document filed in several exported folders is listed
+  in each of them.
+- `?locale[]=fr&locale[]=en` (or `?locale=fr`) keeps the translations of these locales only (tags, folders and
+  documents), default: all; an unknown locale answers `400`.
+- An export of more than `roadiz_api.admin.tree_max_nodes` items (tags, or folders and their readable documents) is
+  refused with a `422`, before its documents are loaded: lower `depth`, or export the children one by one.
+
+```bash
+curl 'https://example.com/api/admin/folders/7/export?depth=2&locale[]=fr' -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+    "@id": "/api/admin/folders/7/export",
+    "@type": "AdminFolderExport",
+    "id": 7,
+    "folderName": "photos",
+    "translations": [{ "locale": "fr", "name": "Photos" }],
+    "documents": [{ "@id": "/api/admin/documents/34", "@type": "AdminDocument", "id": 34, "url": "https://example.com/files/abc/photo.jpg", "...": "..." }],
+    "children": [{ "@id": "/api/admin/folders/8/export", "id": 8, "...": "...", "documents": [], "children": [] }]
+}
+```
+
+### Usage
+
+`/api/admin/{resource}/{id}/usage` tells where an entity is used, one group per kind of usage, as far as the user may
+read. The entity itself must be readable, else `404`.
+
+```json
+{
+    "@id": "/api/admin/documents/34/usage",
+    "@type": "AdminUsage",
+    "id": 34,
+    "groups": [
+        {
+            "key": "nodes",
+            "label": "Node-sources",
+            "total": 212,
+            "items": [{ "node": 7, "locale": "en", "title": "About", "field": "images" }],
+            "next": "/api/admin/documents/34/usage?group=nodes&page=2"
+        },
+        { "key": "tags", "label": "Tags", "total": 1, "items": [{ "id": 5, "label": "Backend" }], "next": null }
+    ]
+}
+```
+
+- Each group holds at most `?itemsPerPage=` items (default 50, max 100); `total` counts every readable item.
+- `next` links the next page of a group: `?group={key}&page=` returns that group alone. An unknown group, a `page`
+  without `group` or an invalid number is a `400`.
+- A group too large to compute (since `0.15.0`, e.g. `markdown_links`) does not fail the response: it is
+  `{"key", "label", "total": null, "items": [], "next": null, "error": "<message>"}` among the other groups. Requested
+  alone (`?group={key}`), it answers `422`.
+- **Security**: items the user may not read are left out **and not counted**, so a total never reveals them. A group
+  that needs a role the user lacks is empty (`total: 0`); the list of groups only depends on the entity type.
+- Nodes are filtered as `NodeVoter::READ` (`ROLE_ACCESS_NODES`, node chroot), all statuses included, and through the
+  node-type fields the user may view (`NodeTypeFieldVoter::VIEW`).
+
+| Entity        | Group                 | Items                                  | Lists                                                                    |
+|---------------|-----------------------|----------------------------------------|--------------------------------------------------------------------------|
+| document      | `nodes`               | `node`, `locale`, `title`, `field`     | Node-source fields holding the document                                  |
+| document      | `tags`                | `id`, `label`                          | Tags whose translations hold it (`TagVoter::READ`)                       |
+| document      | `attributes`          | `id`, `label` (code)                   | Attributes holding it (`ROLE_ACCESS_ATTRIBUTES`)                         |
+| document      | `custom_form_answers` | `id`, `customForm`, `label`            | Custom form answers it is linked to (`CustomFormAnswerVoter::READ`)      |
+| node          | `nodes`               | `node`, `nodeName`, `title`, `field`   | Nodes referencing it in a `nodes` field                                  |
+| node          | `markdown_links`      | `node`, `locale`, `title`, `field`     | Node-source Markdown fields linking to it (since `0.15.0`)               |
+| tag           | `nodes`               | `node`, `nodeName`, `title`            | Nodes tagged with it                                                     |
+| custom form   | `nodes`               | `node`, `nodeName`, `title`, `field`   | Nodes holding it in a `custom-forms` field                               |
+| any entity    | `node_relations`      | `node`, `locale`, `title`, `field`     | Node-sources referencing it in a `many-to-many` or `many-to-one` field   |
+
+`title` is the node-source title, or the title in the default translation for node-level relations. The
+`node_relations` group appears for every entity class configured as the `classname` of a `many-to-many` or
+`many-to-one` node-type field (proxied fields included), so your own entities get it without code once they have a
+usage operation.
+
+`markdown_links` resolves the internal links of the Markdown fields the user may view as the `broken_markdown_links`
+report does (root-relative path, optional locale prefix, node name or URL alias as last segment, see
+[Reports](#reports)), whatever the locale of the path: one item per node-source and field, sorted by node, node-source
+then field. Candidates are the node-sources whose Markdown fields hold a root-relative link and `/` followed by the
+node name or one of its URL aliases at the end of a path segment (followed by `)`, `.html`, `?`, `#`, a link title,
+`/)`, a line break or the end of the text); their links are then parsed. More than 5000 candidates make the group an
+error (`422` with `?group=markdown_links`).
+
+```bash
+curl 'https://example.com/api/admin/documents/34/usage?group=nodes&page=2&itemsPerPage=100' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
+
+#### Adding a usage group
+
+A usage group is a service implementing `AdminUsageContributorInterface` (autoconfigured): `supports()` tells which
+entities have the group, `getUsage()` returns one page of items and their total. It must filter **every** item by the
+current user's rights and **never count a hidden item**: filter in the query (count and slice in SQL when the group can
+be large), or with a voter on small groups; check a role required by the whole group there too (empty group without
+it). For instance, documents used by a project `Event` entity:
+
+```php
+namespace App\Api\Usage;
+
+use App\Repository\EventRepository;
+use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributorInterface;
+use RZ\Roadiz\CoreBundle\Entity\Document;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+
+final readonly class DocumentEventsUsageContributor implements AdminUsageContributorInterface
+{
+    public function __construct(
+        private AuthorizationCheckerInterface $authorizationChecker,
+        private EventRepository $eventRepository,
+    ) {
+    }
+
+    public function supports(object $subject): bool
+    {
+        return $subject instanceof Document;
+    }
+
+    public function getKey(): string
+    {
+        return 'events';
+    }
+
+    public function getLabel(): string
+    {
+        return 'Events';
+    }
+
+    public function getUsage(object $subject, int $offset, int $limit): array
+    {
+        // Events are readable with ROLE_ACCESS_EVENTS: an empty group without it.
+        if (!$this->authorizationChecker->isGranted('ROLE_ACCESS_EVENTS')) {
+            return [[], 0];
+        }
+
+        // [list<array{id: int, label: string}>, int]: one page and the total, counted in SQL.
+        return $this->eventRepository->findDocumentUsage($subject, $offset, $limit);
+    }
+}
+```
+
+To give an entity of your own a usage endpoint, declare an operation on `AdminUsage` served by `AdminUsageProvider`,
+with the entity class and, when `READ` on the entity is not the right check, the `security` expression the provider
+evaluates on it (`object`) before anything else (`404` when it is not granted):
+
+```yaml
+# config/api_resources/event_usage.yaml
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage:
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_event_usage_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/events/{id}/usage
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider
+                extraProperties:
+                    roadiz_api.usage:
+                        class: App\Entity\Event
+                        # Default: "is_granted('READ', object)"
+                        security: "is_granted('READ', object)"
+```
+
+The entity then gets the `node_relations` group if node-types reference it, and the groups of your contributors.
+Usage operations must be served by `AdminUsageProvider` (checked by the bundle's security tests). The entity id may be
+an integer (digits only in the URL) or a UUID (RFC 4122 string, e.g. `0190b1e2-…`); any other id answers `404`.
+
+### Search
+
+`/api/admin/search?search={text}` finds a text (at least 2 characters, case insensitive) in the content the user may
+read, one group per kind of content, with the grouped shape and paging of [Usage](#usage) (`itemsPerPage`,
+`?group={key}&page=`, `next`). `?group={key}` alone restricts the response to one group.
+
+```json
+{
+    "@id": "/api/admin/search",
+    "@type": "AdminSearch",
+    "search": "billetterie",
+    "groups": [
+        {
+            "key": "nodes_sources",
+            "label": "Node-sources",
+            "total": 3,
+            "items": [
+                {
+                    "node": 7,
+                    "nodeSource": 12,
+                    "locale": "fr",
+                    "title": "Infos pratiques",
+                    "nodeType": "Page",
+                    "status": "published",
+                    "matches": ["content"]
+                }
+            ],
+            "next": "/api/admin/search?search=billetterie&group=nodes_sources&page=2"
+        },
+        { "key": "documents", "label": "Documents", "total": 0, "items": [], "next": null },
+        { "key": "tags", "label": "Tags", "total": 0, "items": [], "next": null }
+    ]
+}
+```
+
+| Group           | Items                                                                  | Searches                                                                                     |
+|-----------------|------------------------------------------------------------------------|----------------------------------------------------------------------------------------------|
+| `nodes_sources` | `node`, `nodeSource`, `locale`, `title`, `nodeType`, `status`, `matches` | Titles and `string`, `text`, `markdown`, `rich-text` and `email` fields (`ROLE_ACCESS_NODES`) |
+| `documents`     | `id`, `label`, `filename`, `mimeType`, `private`                       | As `/api/admin/documents?search=` (`ROLE_ACCESS_DOCUMENTS`)                                  |
+| `tags`          | `id`, `tagName`, `name`                                                | As `/api/admin/tags?search=` (`ROLE_ACCESS_TAGS`)                                            |
+
+- **Security**: as for usage, items the user may not read are left out and not counted, and a group needing a role
+  the user lacks is empty. Node-sources are filtered as `/api/admin/nodes` (node chroot, every status but `deleted`),
+  and only the fields the user may view (`NodeTypeFieldVoter::VIEW`) are searched: `matches` lists the matching
+  ones, `title` included. Documents and tags are filtered as their collections.
+- Node-source filters: `nodeType[]`, `locale` (exact translation locale), `status[]` (`deleted` included only when
+  asked) and `under` (node id: its subtree, the node included; a node the user cannot read answers `404`). Documents
+  and tags ignore them.
+- Items are sorted by update date, newest first (node update date for node-sources), then by id. A missing or too
+  short `search`, an unknown group or status, or an invalid number is a `400`.
+
+The search runs in SQL (`LIKE`), with the database collation. A full-text engine can replace a group by decorating
+or replacing its contributor service.
+
+```bash
+curl 'https://example.com/api/admin/search?search=billetterie&nodeType[]=Page&locale=fr&under=12' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
+
+#### Adding a search group
+
+A search group is a service implementing `AdminSearchContributorInterface` (autoconfigured): `search()` receives the
+validated `AdminSearchQuery` (`search`, and the node filters `nodeTypes`, `locale`, `under`, `statuses`) and returns
+one page of items and their total. As usage groups, it must filter **every** item by the current user's rights in the
+query, **never count a hidden item**, never search a field the user may not see, and check a role required by the
+whole group (empty group without it). For instance, a project `Event` entity:
+
+```php
+namespace App\Api\Search;
+
+use App\Repository\EventRepository;
+use RZ\Roadiz\ApiBundle\Admin\Search\AdminSearchContributorInterface;
+use RZ\Roadiz\ApiBundle\Admin\Search\AdminSearchQuery;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+
+final readonly class EventsSearchContributor implements AdminSearchContributorInterface
+{
+    public function __construct(
+        private AuthorizationCheckerInterface $authorizationChecker,
+        private EventRepository $eventRepository,
+    ) {
+    }
+
+    public function getKey(): string
+    {
+        return 'events';
+    }
+
+    public function getLabel(): string
+    {
+        return 'Events';
+    }
+
+    public function search(AdminSearchQuery $query, int $offset, int $limit): array
+    {
+        if (!$this->authorizationChecker->isGranted('ROLE_ACCESS_EVENTS')) {
+            return [[], 0];
+        }
+
+        // [list<array{id: int, label: string}>, int]: one page and the total, counted in SQL.
+        return $this->eventRepository->search($query->search, $offset, $limit);
+    }
+}
+```
+
+### History and versions
+
+Read what changed on an entity before overwriting it.
+
+`/api/admin/{resource}/{id}/logs` lists the logs of an entity, newest first (`id` as tiebreaker), paginated. Every
+administration item of an entity has one (checked by the bundle's tests):
+
+| Logs                                 | Rights                                                                                                   |
+|--------------------------------------|----------------------------------------------------------------------------------------------------------|
+| `/api/admin/nodes/{id}/logs`         | `NodeVoter::SEARCH` (`403`), `NodeVoter::READ` (`404`), `NodeVoter::READ_LOGS` (`403`): the node and its node-sources, as the back-office node history |
+| `/api/admin/documents/{id}/logs`     | `ROLE_ACCESS_DOCUMENTS` (`403`), readable document as its item (`404`), `ROLE_ACCESS_LOGS` (`403`)        |
+| `/api/admin/folders/{id}/logs`       | `ROLE_ACCESS_DOCUMENTS` (`403`), `FolderVoter::READ` (`404`), `ROLE_ACCESS_LOGS` (`403`)                  |
+| `/api/admin/tags/{id}/logs`          | `ROLE_ACCESS_TAGS` (`403`), `TagVoter::READ` (`404`), `ROLE_ACCESS_LOGS` (`403`)                          |
+| `/api/admin/translations/{id}/logs`  | `ROLE_BACKEND_USER`, unknown translation (`404`), `ROLE_ACCESS_LOGS` (`403`)                              |
+
+`NodeVoter::READ_LOGS` needs `ROLE_ACCESS_NODES` or `ROLE_ACCESS_LOGS` and, unlike `READ`, excludes a chrooted user's own
+chroot node.
+
+Each entry has `id`, `loggedAt`, `level` (Monolog level) and `levelName` (`INFO`, `WARNING`…), `message`, `channel`,
+`username`, `userId`, `entityClass` and `entityId` (the entity the entry is about: the node, or one of its node-sources
+as `RZ\Roadiz\CoreBundle\Entity\NodesSources`, whose `id` is in the node item `sources`). `clientIp` and `additionalData` (the raw log context, user email
+included) are `null` without `ROLE_ACCESS_LOGS`.
+
+```bash
+curl 'https://example.com/api/admin/nodes/12/logs?itemsPerPage=20' \
+    -H 'Authorization: Bearer rzp_…'
+```
+
+#### Adding logs to your entity
+
+The Doctrine log handler records the entity of a log when you pass it as `entity` in the log context
+(`$logger->info('Event published', ['entity' => $event])`). To list these logs, declare an operation on `AdminLog`
+served by `AdminLogProvider`, with the entity class, the `security` expression the provider evaluates on it
+(`object`) first (`404` when it is not granted) and the `logs_security` expression it evaluates next (`403`):
+
+```yaml
+# config/api_resources/event_logs.yaml
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog:
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_event_logs_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/events/{id}/logs
+                uriVariables: [id]
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.logs:
+                        class: App\Entity\Event
+                        # Default: "is_granted('READ', object)"
+                        security: "is_granted('READ', object)"
+                        # Default: "is_granted('ROLE_ACCESS_LOGS')"
+                        logs_security: "is_granted('ROLE_ACCESS_LOGS')"
+```
+
+Logs operations must be served by `AdminLogProvider` and declare `roadiz_api.logs.class` (checked by the bundle's
+security tests). The entity id may be an integer or a UUID, compared with the `entityId` the log handler stores (the
+RFC 4122 string of a UUID).
+
+To list the logs of other entities in the history of a subject, as the node-sources of a node, add a service
+implementing `AdminLogScopeInterface` (autoconfigured). Their logs are shown to whoever may read the subject's logs,
+without any other check: only return entities that are part of the subject. For instance, the logs of the sessions of
+an event:
+
+```php
+namespace App\Api\Log;
+
+use App\Entity\Event;
+use App\Entity\EventSession;
+use RZ\Roadiz\ApiBundle\Admin\Log\AdminLogScopeInterface;
+
+final readonly class EventSessionsLogScope implements AdminLogScopeInterface
+{
+    public function supports(object $subject): bool
+    {
+        return $subject instanceof Event;
+    }
+
+    public function getLogEntities(object $subject): array
+    {
+        return [EventSession::class => $subject->getSessions()->map(fn (EventSession $session) => $session->getId())->getValues()];
+    }
+}
+```
+
+#### Versions
+
+`/api/admin/{resource}/{id}/versions` lists the recorded versions of an entity (`version`, `action`: `create`,
+`update` or `remove`, `loggedAt`, `username`), newest first, paginated. `…/versions/{version}` adds `data`, the values
+at that version, to compare with the current entity before overwriting it. Every Gedmo loggable entity has them
+(checked by the bundle's tests). They answer `404` unless the entity is readable, then `403` without
+`ROLE_ACCESS_VERSIONS`; an unknown version is a `404`.
+
+| Versions                                         | Readable when                                       | `data`                                                     |
+|--------------------------------------------------|-----------------------------------------------------|------------------------------------------------------------|
+| `/api/admin/nodes/{id}/versions`                 | `NodeVoter::READ`                                   | Versioned settings: `visible`, `locked`, `hideChildren`, `ttl`, `childrenOrder`… |
+| `/api/admin/node_sources/{id}/versions`          | `NodeVoter::READ` on its node                       | `title`, `publishedAt` and `fields`, serialized and filtered (`NodeTypeFieldVoter::VIEW`) as the node item fields |
+| `/api/admin/document_translations/{id}/versions` | its document is readable (as `/api/admin/documents/{id}`) | `name`, `description`, `copyright`, `externalUrl`    |
+| `/api/admin/tag_translations/{id}/versions`      | `TagVoter::READ` on its tag                         | `name`, `description`                                      |
+
+Node-source ids are in the node item `sources`, document and tag translation ids in their item `translations`.
+
+- Only versioned properties are recorded: node-source relation fields (`nodes`, `documents`, `custom-forms`,
+  `many-to-many`, `many-to-one`) are never part of a version.
+- Versions only store changed values: those of a version are replayed from the earlier ones, without touching the
+  entity. A value without any record up to that version (e.g. after `versions:purge`) is omitted.
+- A chrooted user can read the versions of their chroot node itself, whose current content they can already read;
+  the back-office only shows versions from the content edit page, which excludes the chroot node.
+- Reverting a version is not available yet.
+
+```bash
+curl 'https://example.com/api/admin/node_sources/34/versions/3' \
+    -H 'Authorization: Bearer rzp_…'
+```
+
+```json
+{
+    "@id": "/api/admin/node_sources/34/versions/3",
+    "@type": "AdminVersion",
+    "version": 3,
+    "action": "update",
+    "loggedAt": "2026-11-30T10:12:00+00:00",
+    "username": "editor@example.com",
+    "data": { "title": "About us", "publishedAt": "2026-11-02T00:00:00+00:00", "fields": { "content": "…" } }
+}
+```
+
+#### Adding versions to your entity
+
+Make the entity loggable with Gedmo, recording its versions with the Roadiz log entry class, and mark the properties to
+record:
+
+```php
+use Gedmo\Mapping\Annotation as Gedmo;
+use RZ\Roadiz\CoreBundle\Entity\UserLogEntry;
+
+#[ORM\Entity, Gedmo\Loggable(logEntryClass: UserLogEntry::class)]
+class Event implements PersistableInterface
+{
+    #[ORM\Column(type: 'string'), Gedmo\Versioned]
+    private string $title = '';
+
+    #[ORM\ManyToOne(targetEntity: Place::class), Gedmo\Versioned]
+    private ?Place $place = null;
+}
+```
+
+Then declare two operations on `AdminVersion` served by `AdminVersionProvider`, with the entity class, the `security`
+expression the provider evaluates on it (`object`) first (`404` when it is not granted) and the `versions_security`
+expression it evaluates next (`403`). The operation `security` is checked before the provider: keep it subject-less.
+
+```yaml
+# config/api_resources/event_versions.yaml
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion:
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_event_versions_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/events/{id}/versions
+                itemUriTemplate: /admin/events/{id}/versions/{version}
+                uriVariables: [id]
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
+                extraProperties:
+                    roadiz_api.versions:
+                        class: App\Entity\Event
+                        # Default: "is_granted('READ', object)"
+                        security: "is_granted('READ', object)"
+                        # Default: "is_granted('ROLE_ACCESS_VERSIONS')"
+                        versions_security: "is_granted('ROLE_ACCESS_VERSIONS')"
+            admin_event_version_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/events/{id}/versions/{version}
+                uriVariables:
+                    id:
+                        fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion
+                        identifiers: [subjectId]
+                    version: version
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
+                extraProperties:
+                    roadiz_api.versions:
+                        class: App\Entity\Event
+```
+
+Versions operations must be served by `AdminVersionProvider` and declare `roadiz_api.versions.class` (checked by the
+bundle's security tests); the entity id may be an integer or a UUID. Without a normalizer, `data` holds the recorded
+values by property name, associations as their id (`"place": {"id": 4}`). To expose other keys, or to hide values
+some users may not see, add a service implementing `AdminVersionNormalizerInterface` (autoconfigured):
+
+```php
+namespace App\Api\Version;
+
+use App\Entity\Event;
+use RZ\Roadiz\ApiBundle\Admin\Version\AdminVersionNormalizerInterface;
+
+final readonly class EventVersionNormalizer implements AdminVersionNormalizerInterface
+{
+    public function supports(object $subject): bool
+    {
+        return $subject instanceof Event;
+    }
+
+    public function normalize(object $subject, array $data): array
+    {
+        return [
+            'title' => $data['title'] ?? null,
+            'placeId' => $data['place']['id'] ?? null,
+        ];
+    }
+}
+```
+
+### Statistics
+
+`/api/admin/stats` counts the content the user may list, with the same rules as the collections:
+
+- `nodes` (`null` without `ROLE_ACCESS_NODES`): nodes the user may read (inside its chroot), deleted nodes excluded,
+  as a `total`, by node-type (`byNodeType`) and by status (`byStatus`), and their node-sources by locale
+  (`sourcesByLocale`). `?under={id}` restricts them to the subtree of a node (the node included); a node the user
+  cannot read answers `404`, an invalid id `400`.
+- `documents` (`null` without `ROLE_ACCESS_DOCUMENTS`): documents listed by `/api/admin/documents` (raw copies
+  excluded, custom form attachments only with `ROLE_ACCESS_CUSTOMFORMS`), as a `total` and by mime type
+  (`byMimeType`). `under` does not apply to documents.
+
+Counts are lists sorted by name (`byStatus` in status order); values without content are omitted.
+
+```bash
+curl 'https://example.com/api/admin/stats?under=12' -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+    "@id": "/api/admin/stats",
+    "@type": "AdminStats",
+    "under": 12,
+    "nodes": {
+        "total": 42,
+        "byNodeType": [{ "nodeType": "Article", "count": 30 }, { "nodeType": "Page", "count": 12 }],
+        "byStatus": [{ "status": "draft", "count": 5 }, { "status": "published", "count": 37 }],
+        "sourcesByLocale": [{ "locale": "en", "count": 42 }, { "locale": "fr", "count": 20 }]
+    },
+    "documents": {
+        "total": 120,
+        "byMimeType": [{ "mimeType": "application/pdf", "count": 8 }, { "mimeType": "image/jpeg", "count": 112 }]
+    }
+}
+```
+
+### Reports
+
+Reports are editorial worklists: what to translate, publish or document next. `/api/admin/reports` lists the reports
+the user may run (`key`, `label`, `description` and accepted `parameters`, each with `name`, `required` and
+`description`), sorted by key; `/api/admin/reports/{key}` runs one and returns its items as a paginated collection
+(`page`, `itemsPerPage`, see [Pagination](#pagination)). Items have no `@id` nor `@type`: their shape depends on the
+report.
+
+| Report                       | Role                    | Parameters                              | Items                                                                 |
+|------------------------------|-------------------------|-----------------------------------------|-----------------------------------------------------------------------|
+| `missing_translations`       | `ROLE_ACCESS_NODES`     | `locale` (required), `compareFields`, `under`, `nodeType[]` | Nodes without node-source in `locale` (or, with `compareFields=true`, with untranslated fields): `node`, `nodeType`, `status`, `title`, `locales`, `nodeSource`, `emptyFields`, `identicalFields`, `updatedAt`, `defaultUpdatedAt` |
+| `unpublished_parents`        | `ROLE_ACCESS_NODES`     | `under`, `nodeType[]`                   | Published nodes whose parent is not published: `node`, `nodeType`, `title`, `status`, `parent` (`id`, `status`) |
+| `documents_without_metadata` | `ROLE_ACCESS_DOCUMENTS` | `locale` (default: default translation) | Documents without description or copyright in `locale`: `id`, `label`, `filename`, `missing` |
+| `missing_required_content`   | `ROLE_ACCESS_NODES`     | `locale` (default: all), `under`, `nodeType[]` | Node-sources with an empty required field or too few or too many relations: `node`, `nodeSource`, `locale`, `title`, `nodeType`, `status`, `fields` |
+| `missing_seo_metadata`       | `ROLE_ACCESS_NODES`     | `locale` (default: all), `under`, `nodeType[]` | Published node-sources without effective meta title or meta-description: `node`, `nodeSource`, `locale`, `title`, `nodeType`, `missing` |
+| `broken_references`          | `ROLE_ACCESS_NODES`     | `under`, `nodeType[]`                   | References of a `nodes` field to a deleted or unpublished node: `node`, `nodeType`, `title`, `status`, `field`, `target` (`id`, `status`) |
+| `broken_markdown_links`      | `ROLE_ACCESS_NODES`     | `locale` (default: all), `under`, `nodeType[]` | Node-sources whose Markdown fields link to a deleted, untranslated or unpublished node: `node`, `nodeSource`, `locale`, `title`, `nodeType`, `status`, `links` |
+| `unproposed_blocks`          | `ROLE_ACCESS_NODES`     | `under`, `nodeType[]`                   | Blocks whose node-type is not proposed by their parent: `node`, `nodeType`, `title`, `status`, `parent` (`id`, `nodeType`, `status`), `proposedNodeTypes` |
+
+- **Security**: a report the user may not run (missing role) is left out of the list, and running it is a `403`; an
+  unknown report is a `404`. Items the user may not read are left out and not counted.
+- **Node reports** list nodes as `/api/admin/nodes`: inside the user's chroot, every status but `deleted`, sorted by
+  id. `under` (node id) restricts them to its subtree, the node included (a node the user cannot read answers `404`),
+  `nodeType[]` to some node-types. `title` is the title of the default translation (`null` without one), `locales`
+  the locales of the node's node-sources.
+- `missing_translations` lists the nodes without node-source in `locale` (`nodeSource: null`). Since `0.15.0`,
+  `compareFields=true` (`true`/`false`, `1`/`0`) also lists the nodes whose node-source in `locale` leaves
+  translatable fields untranslated, compared with the default translation as the
+  [translation diff](#translation-diff) does: `emptyFields` names the fields empty in `locale` but filled in the
+  default translation, `identicalFields` the fields holding the same value (likely copied text); both are `null`
+  when fields are not compared. Only the translatable fields the user may view and stored as a column are compared
+  (relations and virtual fields are not); `locale` being the default translation compares nothing. Fields are
+  compared in PHP: with `compareFields=true`, more than 5000 translated nodes to compare answer `422`, narrow the
+  report with `under` or `nodeType[]`. `updatedAt` and `defaultUpdatedAt` are the dates of the latest recorded
+  version of the node-sources in `locale` and in the default translation (`null` without one).
+- `unpublished_parents` only checks the parent: in a chain of unpublished ancestors, the topmost published node under
+  an unpublished one is listed (fix it, then run the report again). Deleted parents count as unpublished. A parent
+  outside the user's chroot (or outside `under`) is not revealed: a chrooted user's own chroot node is never listed.
+- `broken_references` lists the references of the `nodes` fields of the nodes a node report lists, sorted by node,
+  field and position, whose target is `deleted`, or not published while the referencing node is (a draft referencing
+  a draft is fine). A target outside the user's chroot (or outside `under`) is neither listed nor counted. Documents
+  and custom forms references cannot break (they are removed with the document or custom form); provider and
+  many-to-many fields are not checked.
+- **Node-source reports** (`missing_required_content`, `missing_seo_metadata`, `broken_markdown_links`) list the node-sources of the nodes a
+  node report lists, in every locale unless `locale` is given, sorted by node then node-source; `title` is the
+  node-source title.
+- `missing_required_content` checks the node-type fields the user may view (`NodeTypeFieldVoter::VIEW`: documents
+  fields need `ROLE_ACCESS_DOCUMENTS`, custom form fields `ROLE_ACCESS_CUSTOMFORMS`), as the back-office validates them: a `required` field fails when null or
+  blank (spaces only), an unchecked `required` boolean, an empty JSON value or a relation without item; documents,
+  nodes, custom forms and many-to-many fields also fail with less than `minLength` or more than `maxLength` items.
+  `fields` names the failing fields, in node-type order. `children-nodes` fields, the item count of provider,
+  collection and multiple choice fields and the length of text fields are not checked.
+- `missing_seo_metadata` reproduces the page head of the API (`NodesSourcesHead`) for the published node-sources of
+  reachable node-types, `noIndex` ones excluded: `metaTitle` is missing when the meta title and the title are both
+  blank (the head would only show the site name), `metaDescription` when the meta-description is 20 characters or
+  less, or empty with no `metaDescriptionFallback` field longer than 20 characters (a short meta-description does not
+  fall back). Lengths are counted on the raw value, Markdown included, as the head does. A project overriding the
+  head or `getMetaDescriptionOrFallback()` is not followed.
+- `broken_markdown_links` checks the Markdown fields the user may view. Roadiz has no internal link syntax: a link is
+  internal when its destination is a root-relative path (`[label](/fr/season)`, reference definitions included;
+  images, code and absolute URLs are ignored), resolved as public paths and the `path` filter of `/api/admin/nodes`:
+  an optional locale prefix (default: default translation), then a node name or URL alias as last segment. `links`
+  lists the broken ones, in field then text order: `field`, `url`, `reason` and `target` (`id`, `status`), `reason`
+  being `deleted`, `unavailableTranslation` (the locale of the path is not available: public paths do not resolve it), `missingTranslation` (the node has no node-source in the locale of the path) or `unpublished` (the
+  node is not published while the linking node is). Paths designating no node (the home page, custom routes,
+  documents, front-end pages, nodes removed from the trash) are not checked, nor are targets outside the user's
+  chroot (or outside `under`). Links are extracted from the node-sources holding a root-relative link: more than
+  5000 such node-sources answer `422`, narrow the report with `under`, `nodeType[]` or `locale`.
+- `unproposed_blocks` lists the blocks (nodes of a node-type that is not reachable) whose node-type is not proposed
+  for the children of their parent, as the back-office tree proposes them: the defaults of the `children-nodes` fields
+  of the parent's node-type (those the user may view), then the parent's stack types; `proposedNodeTypes` lists them.
+  A block whose parent proposes no node-type is not listed (nothing tells where it belongs), nor are reachable nodes
+  (pages under pages). `nodeType[]` filters the blocks. A parent outside the user's chroot (or outside `under`) is not
+  revealed.
+- `documents_without_metadata` lists the documents of `/api/admin/documents` (private ones included, raw copies
+  excluded, custom form attachments only with `ROLE_ACCESS_CUSTOMFORMS`) whose translation in `locale` is missing, or
+  has a blank description or copyright; `missing` names the blank ones.
+- A missing or unknown `locale` (see `/api/admin/translations`), an invalid id or page is a `400`.
+
+```bash
+curl 'https://example.com/api/admin/reports/missing_translations?locale=fr&nodeType[]=Page&under=12' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+    "@id": "/api/admin/reports/missing_translations",
+    "@type": "hydra:Collection",
+    "hydra:totalItems": 1,
+    "hydra:member": [
+        {
+            "node": 14,
+            "nodeType": "Page",
+            "status": "published",
+            "title": "Practical information",
+            "locales": ["en"],
+            "nodeSource": null,
+            "emptyFields": null,
+            "identicalFields": null,
+            "updatedAt": null,
+            "defaultUpdatedAt": "2026-11-30T10:12:00+01:00"
+        }
+    ]
+}
+```
+
+#### Adding a report
+
+A report is a service implementing `AdminReportInterface` (autoconfigured): a unique `getKey()`, a `getLabel()`, a
+`getDescription()` (what it lists, how items are sorted), the `getParameters()` it accepts, `isGranted()` (the roles
+the whole report needs) and `run()`, which receives the query parameters and returns one page of items and their total.
+As usage and search groups, it must filter **every** item by the current user's rights in the query and **never count
+a hidden item**; an invalid parameter throws a `BadRequestHttpException` (`AdminQueryFilters` parses the common
+types). Node reports can reuse `NodeReportScope` (chroot, `under`, `nodeType[]`). For instance, a project `Event`
+entity:
+
+```php
+namespace App\Api\Report;
+
+use App\Repository\EventRepository;
+use RZ\Roadiz\ApiBundle\Admin\Report\AdminReportInterface;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+
+final readonly class EventsWithoutVenueReport implements AdminReportInterface
+{
+    public function __construct(
+        private AuthorizationCheckerInterface $authorizationChecker,
+        private EventRepository $eventRepository,
+    ) {
+    }
+
+    public function getKey(): string
+    {
+        return 'events_without_venue';
+    }
+
+    public function getLabel(): string
+    {
+        return 'Events without venue';
+    }
+
+    public function getDescription(): string
+    {
+        return 'Upcoming events without venue, soonest first: `id`, `title`, `startsAt`.';
+    }
+
+    public function getParameters(): array
+    {
+        return [];
+    }
+
+    public function isGranted(): bool
+    {
+        return $this->authorizationChecker->isGranted('ROLE_ACCESS_EVENTS');
+    }
+
+    public function run(array $filters, int $offset, int $limit): array
+    {
+        // [list<array{id: int, title: string, startsAt: \DateTimeInterface}>, int]: one page and the total, counted in SQL.
+        return $this->eventRepository->findUpcomingWithoutVenue($offset, $limit);
+    }
+}
+```
+
+## Configuration reference
+
+```yaml
+# config/packages/roadiz_api.yaml
+roadiz_api:
+    admin:
+        enabled: false
+        token_default_lifetime: 30
+        token_max_lifetime: 90
+        tree_max_nodes: 1000
+```
+
+| Option                                     | Default | Description                                                                                                                          |
+|--------------------------------------------|---------|--------------------------------------------------------------------------------------------------------------------------------------|
+| `roadiz_api.admin.enabled`                 | `false` | Enables the administration surface (`/api/admin/*`, `/api/cli/*`). Static value, read when the container is built: environment variables are not supported |
+| `roadiz_api.admin.token_default_lifetime`  | `30`    | Lifetime of a personal token, in days, when none is requested. Cannot exceed `token_max_lifetime`                                     |
+| `roadiz_api.admin.token_max_lifetime`      | `90`    | Maximum lifetime of a personal token, in days                                                                                        |
+| `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded items of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`, `/nodes/{id}/export`, folder and tag trees, `/tags/{id}/export`, `/folders/{id}/export` with its documents): beyond, `422` |

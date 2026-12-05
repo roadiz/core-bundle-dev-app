@@ -1,0 +1,15 @@
+meta {
+  name: Documents
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{baseUrl}}/api/admin/documents?mimeType=image&order[createdAt]=desc
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

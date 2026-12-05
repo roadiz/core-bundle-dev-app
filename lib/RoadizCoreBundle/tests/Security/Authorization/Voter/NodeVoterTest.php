@@ -11,8 +11,14 @@ use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
+use Symfony\Component\Security\Core\Authorization\AccessDecisionManager;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
+use Symfony\Component\Security\Core\Authorization\Voter\RoleHierarchyVoter;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
+use Symfony\Component\Security\Core\Role\RoleHierarchy;
+use Symfony\Component\Security\Core\User\InMemoryUser;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * NodeVoter delegates all chroot/ancestor-walk logic to the injected
@@ -537,5 +543,120 @@ final class NodeVoterTest extends TestCase
             VoterInterface::ACCESS_GRANTED,
             $voter->vote($this->createToken(), $this->createNode(10), [NodeVoter::EDIT_CONTENT]),
         );
+    }
+
+    /*
+     * --- Workflow and node setting attributes, with the real Core role hierarchy ---
+     */
+
+    private const array WORKFLOW_ATTRIBUTES = [
+        NodeVoter::EDIT_CONTENT,
+        NodeVoter::EDIT_BASE_CONTENT,
+        NodeVoter::EDIT_SETTING,
+        NodeVoter::EDIT_STATUS,
+        NodeVoter::DELETE,
+        NodeVoter::PUBLISH,
+        NodeVoter::UNPUBLISH,
+        NodeVoter::ARCHIVE,
+        NodeVoter::UNDELETE,
+        NodeVoter::MOVE,
+        NodeVoter::EDIT_HOME,
+        NodeVoter::TRANSTYPE,
+        NodeVoter::TRANSLATE,
+    ];
+
+    /**
+     * @param list<string> $roles
+     */
+    private function voteWithRoles(array $roles, string $attribute, Node $node, ?Node $chroot = null, array $offspringIds = []): int
+    {
+        /** @var array<string, list<string>> $hierarchy */
+        $hierarchy = Yaml::parseFile(__DIR__.'/../../../../config/packages/role_hierarchy.yaml')['security']['role_hierarchy'];
+        $voter = $this->createVoter(
+            chrootResolver: $this->createChrootResolver($chroot),
+            offspringResolver: $this->createOffspringResolver($offspringIds),
+            accessDecisionManager: new AccessDecisionManager([new RoleHierarchyVoter(new RoleHierarchy($hierarchy))]),
+        );
+        $roles = ['ROLE_BACKEND_USER', ...$roles];
+
+        return $voter->vote(new UsernamePasswordToken(new InMemoryUser('test', null, $roles), 'main', $roles), $node, [$attribute]);
+    }
+
+    /**
+     * Same roles as the back-office: status changes need the nodes role (workflow guard) and the status role,
+     * restoring needs the nodes role and the delete role, moving, transtyping and the home node need the
+     * node setting role, translating needs the nodes role.
+     *
+     * @return iterable<string, array{list<string>, list<string>}>
+     */
+    public static function workflowRoleMatrixProvider(): iterable
+    {
+        $content = [NodeVoter::EDIT_CONTENT, NodeVoter::EDIT_BASE_CONTENT, NodeVoter::TRANSLATE];
+        $status = [NodeVoter::PUBLISH, NodeVoter::UNPUBLISH, NodeVoter::ARCHIVE];
+        $setting = [NodeVoter::EDIT_SETTING, NodeVoter::MOVE, NodeVoter::EDIT_HOME, NodeVoter::TRANSTYPE];
+
+        yield 'backend user only' => [[], []];
+        yield 'nodes' => [['ROLE_ACCESS_NODES'], $content];
+        yield 'status only' => [['ROLE_ACCESS_NODES_STATUS'], [NodeVoter::EDIT_STATUS]];
+        yield 'nodes + status' => [['ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_STATUS'], [...$content, NodeVoter::EDIT_STATUS, ...$status]];
+        yield 'delete only' => [['ROLE_ACCESS_NODES_DELETE'], [NodeVoter::DELETE]];
+        yield 'nodes + delete' => [['ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_DELETE'], [...$content, NodeVoter::DELETE, NodeVoter::UNDELETE]];
+        yield 'setting only' => [['ROLE_ACCESS_NODES_SETTING'], $setting];
+        yield 'superadmin' => [['ROLE_SUPERADMIN'], self::WORKFLOW_ATTRIBUTES];
+    }
+
+    /**
+     * @dataProvider workflowRoleMatrixProvider
+     *
+     * @param list<string> $roles
+     * @param list<string> $granted
+     */
+    public function testWorkflowRoleMatrix(array $roles, array $granted): void
+    {
+        foreach (self::WORKFLOW_ATTRIBUTES as $attribute) {
+            self::assertSame(
+                \in_array($attribute, $granted, true) ? VoterInterface::ACCESS_GRANTED : VoterInterface::ACCESS_DENIED,
+                $this->voteWithRoles($roles, $attribute, $this->createNode(1)),
+                $attribute
+            );
+        }
+    }
+
+    /**
+     * On its chroot, a chrooted user only edits content: composite attributes stay denied.
+     */
+    public function testChrootedUserGetsWorkflowAttributesInsideChrootButNotOnIt(): void
+    {
+        $chroot = $this->createNode(10);
+        $insideChroot = array_diff(self::WORKFLOW_ATTRIBUTES, [NodeVoter::EDIT_HOME]);
+
+        foreach (self::WORKFLOW_ATTRIBUTES as $attribute) {
+            self::assertSame(
+                \in_array($attribute, $insideChroot, true) ? VoterInterface::ACCESS_GRANTED : VoterInterface::ACCESS_DENIED,
+                $this->voteWithRoles(['ROLE_SUPERADMIN'], $attribute, $this->createNode(20), $chroot, [20]),
+                $attribute.' inside chroot'
+            );
+            self::assertSame(
+                NodeVoter::EDIT_CONTENT === $attribute ? VoterInterface::ACCESS_GRANTED : VoterInterface::ACCESS_DENIED,
+                $this->voteWithRoles(['ROLE_SUPERADMIN'], $attribute, $this->createNode(10), $chroot, [20]),
+                $attribute.' on chroot'
+            );
+            self::assertSame(
+                VoterInterface::ACCESS_DENIED,
+                $this->voteWithRoles(['ROLE_SUPERADMIN'], $attribute, $this->createNode(99), $chroot, [20]),
+                $attribute.' outside chroot'
+            );
+        }
+    }
+
+    public function testWorkflowAttributesAbstainWithoutNodeSubject(): void
+    {
+        foreach ([NodeVoter::PUBLISH, NodeVoter::UNDELETE, NodeVoter::MOVE, NodeVoter::EDIT_HOME, NodeVoter::TRANSTYPE, NodeVoter::TRANSLATE] as $attribute) {
+            self::assertSame(
+                VoterInterface::ACCESS_ABSTAIN,
+                $this->createVoter()->vote($this->createToken(), null, [$attribute]),
+                $attribute
+            );
+        }
     }
 }

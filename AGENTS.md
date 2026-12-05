@@ -42,6 +42,7 @@ Build, lint, and test commands
 - Single test file (Docker): `docker compose exec app vendor/bin/phpunit tests/SomeTest.php`.
 - Single test by name: `docker compose exec app vendor/bin/phpunit --filter SomeTest`.
 - Bundle tests: use bundle paths listed in `phpunit.xml.dist` (for example `lib/RoadizCoreBundle/tests`).
+- PHPUnit runs with `APP_DEBUG=0` (forced in `phpunit.xml.dist`) for faster kernel boots; `tests/bootstrap.php` deletes `var/cache/test*` whenever config, sources, templates, translations or dependencies changed since the last run, so tests never run on a stale container.
 - CI note: `make test` runs requirements-checker, monorepo-builder validate, composer audit, PHPStan, Rector (dry run), Deptrac, PHP-CS-Fixer check, Twig lint, and PHPUnit, in that order.
 - PHPStan can misbehave when `lib/*` bundles are symlinked.
 

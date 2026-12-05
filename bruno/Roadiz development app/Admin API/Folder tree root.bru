@@ -1,0 +1,15 @@
+meta {
+  name: Folder tree root
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{baseUrl}}/api/admin/folders/tree?depth=1&childrenPerPage=50
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

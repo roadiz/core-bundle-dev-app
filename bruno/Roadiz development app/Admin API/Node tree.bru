@@ -1,0 +1,15 @@
+meta {
+  name: Node tree
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseUrl}}/api/admin/nodes/1/tree?depth=3&childrenPerPage=50
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

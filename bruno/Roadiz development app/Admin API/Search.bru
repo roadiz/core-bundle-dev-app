@@ -1,0 +1,15 @@
+meta {
+  name: Search
+  type: http
+  seq: 34
+}
+
+get {
+  url: {{baseUrl}}/api/admin/search?search=page&nodeType[]=Page&locale=en
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

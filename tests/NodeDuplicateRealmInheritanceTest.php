@@ -33,6 +33,36 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 final class NodeDuplicateRealmInheritanceTest extends KernelTestCase
 {
+    public function testDuplicateKeepsInheritedRealmBeforeWorkersRun(): void
+    {
+        $ancestor = $this->createNode();
+        $source = $this->createNode($ancestor);
+        $child = $this->createNode($source);
+
+        $realmId = $this->createRealm([
+            [$ancestor, RealmInterface::INHERITANCE_ROOT],
+            [$source, RealmInterface::INHERITANCE_AUTO],
+            [$child, RealmInterface::INHERITANCE_AUTO],
+        ])->getId();
+
+        $duplicate = (new NodeDuplicator(
+            $source,
+            $this->em(),
+            self::getContainer()->get(NodeNamePolicyInterface::class),
+        ))->duplicate();
+        $duplicatedChild = $duplicate->getChildren()->first();
+        self::assertInstanceOf(Node::class, $duplicatedChild);
+
+        // No realm inheritance message handled yet: the copy is already protected.
+        foreach ([$duplicate->getId(), $duplicatedChild->getId()] as $nodeId) {
+            self::assertCount(1, $this->em()->getRepository(RealmNode::class)->findBy([
+                'node' => $nodeId,
+                'realm' => $realmId,
+                'inheritanceType' => RealmInterface::INHERITANCE_AUTO,
+            ]), 'Duplicated node '.$nodeId.' must stay in the realm');
+        }
+    }
+
     public function testDuplicateStaysProtectedWhenApplyRunsBeforeClean(): void
     {
         $ancestor = $this->createNode();

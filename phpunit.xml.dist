@@ -13,6 +13,9 @@
         <ini name="error_reporting" value="-1" />
         <server name="APP_ENV" value="test" force="true" />
         <env name="APP_ENV" value="test" force="true" />
+        <!-- Faster kernel boots; tests/bootstrap.php drops stale test caches instead. -->
+        <server name="APP_DEBUG" value="0" force="true" />
+        <env name="APP_DEBUG" value="0" force="true" />
         <server name="SHELL_VERBOSITY" value="-1" />
         <server name="SYMFONY_PHPUNIT_REMOVE" value="" />
         <server name="SYMFONY_PHPUNIT_VERSION" value="9.6" />
@@ -44,6 +47,7 @@
         <testsuite name="Roadiz Monorepo Test Suite">
             <directory>tests</directory>
             <directory>lib/Models/tests</directory>
+            <directory>lib/RoadizApiBundle/tests</directory>
             <directory>lib/RoadizCoreBundle/tests</directory>
             <directory>lib/Documents/tests</directory>
             <directory>lib/EntityGenerator/tests</directory>
@@ -70,6 +74,7 @@
         <exclude>
             <directory>lib/EntityGenerator/tests</directory>
             <directory>tests</directory>
+            <directory>lib/RoadizApiBundle/tests</directory>
             <directory>lib/RoadizCoreBundle/tests</directory>
             <directory>lib/Models/tests</directory>
             <directory>lib/Documents/tests</directory>

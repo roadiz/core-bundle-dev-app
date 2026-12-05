@@ -1,0 +1,15 @@
+meta {
+  name: Nodes
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/api/admin/nodes?nodeType=Page&status=published
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

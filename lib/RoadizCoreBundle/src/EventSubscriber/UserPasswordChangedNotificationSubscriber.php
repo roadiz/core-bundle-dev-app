@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\EventSubscriber;
 
 use Psr\Log\LoggerInterface;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
+use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\User\UserPasswordChangedEvent;
 use RZ\Roadiz\CoreBundle\Notifier\ResetPasswordNotification;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -24,6 +26,7 @@ final readonly class UserPasswordChangedNotificationSubscriber implements EventS
         private UrlGeneratorInterface $urlGenerator,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
+        private ?DeferredEffects $deferredEffects = null,
     ) {
     }
 
@@ -35,13 +38,27 @@ final readonly class UserPasswordChangedNotificationSubscriber implements EventS
         ];
     }
 
+    /**
+     * The event is dispatched during the flush: the email waits for the commit.
+     */
     public function onUserPasswordChanged(UserPasswordChangedEvent $event): void
     {
         $user = $event->getUser();
-        if (empty($user->getEmail())) {
+        $email = $user->getEmail();
+        if (empty($email)) {
             return;
         }
 
+        $send = fn () => $this->send($user, $email);
+        if (null === $this->deferredEffects) {
+            $send();
+        } else {
+            $this->deferredEffects->defer($send);
+        }
+    }
+
+    private function send(User $user, string $email): void
+    {
         try {
             $this->notifier->send(new ResetPasswordNotification(
                 $user,
@@ -50,7 +67,7 @@ final readonly class UserPasswordChangedNotificationSubscriber implements EventS
                 ['email'],
                 '@RoadizCore/email/users/password_changed_email.html.twig',
                 '@RoadizCore/email/users/password_changed_email.txt.twig',
-            ), new Recipient($user->getEmail()));
+            ), new Recipient($email));
         } catch (\Exception $e) {
             // Silent error not to prevent password update if mailer is not configured
             $this->logger->error('Unable to send password changed notification', [

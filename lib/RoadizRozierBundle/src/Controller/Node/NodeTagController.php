@@ -12,6 +12,7 @@ use RZ\Roadiz\CoreBundle\Event\Node\NodeTaggedEvent;
 use RZ\Roadiz\CoreBundle\Node\NodeFactory;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Controller\NodeControllerTrait;
 use RZ\Roadiz\RozierBundle\Form\NodesTagsType;
@@ -75,9 +76,15 @@ final class NodeTagController extends AbstractController
 
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_TAGS, $source);
 
+        $previousTags = $node->getTags()->toArray();
         $form = $this->createForm(NodesTagsType::class, $node);
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
+            foreach ($node->getTags() as $tag) {
+                if (!\in_array($tag, $previousTags, true)) {
+                    $this->denyAccessUnlessGranted(TagVoter::ATTACH, $tag);
+                }
+            }
             $this->eventDispatcher->dispatch(new NodeTaggedEvent($node));
             $this->managerRegistry->getManagerForClass(Node::class)?->flush();
 

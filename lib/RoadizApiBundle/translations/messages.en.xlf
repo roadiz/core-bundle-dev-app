@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+    <file original="" source-language="en" datatype="plaintext" target-language="en">
+        <body>
+            <trans-unit xml:space="preserve" id="api_token.issued.subject" approved="yes">
+                <source>api_token.issued.subject</source>
+                <target state="final">A personal API token was created for your account</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.issued.title" approved="yes">
+                <source>api_token.issued.title</source>
+                <target state="final">New personal API token</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.issued.intro.%name%.%username%.%site%" approved="yes">
+                <source>api_token.issued.intro.%name%.%username%.%site%</source>
+                <target state="final">The personal API token “%name%” was created for the account %username% on %site%.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.created_from" approved="yes">
+                <source>api_token.created_from</source>
+                <target state="final">Created from</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.password" approved="yes">
+                <source>api_token.origin.password</source>
+                <target state="final">Password login (CLI)</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.browser" approved="yes">
+                <source>api_token.origin.browser</source>
+                <target state="final">Browser login (CLI)</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.backoffice" approved="yes">
+                <source>api_token.origin.backoffice</source>
+                <target state="final">Back-office</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.console" approved="yes">
+                <source>api_token.origin.console</source>
+                <target state="final">Console command</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.access" approved="yes">
+                <source>api_token.access</source>
+                <target state="final">Access</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.read_only" approved="yes">
+                <source>api_token.read_only</source>
+                <target state="final">Read-only</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.read_write" approved="yes">
+                <source>api_token.read_write</source>
+                <target state="final">Read and write</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.created_at" approved="yes">
+                <source>api_token.created_at</source>
+                <target state="final">Created on</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.expires_at" approved="yes">
+                <source>api_token.expires_at</source>
+                <target state="final">Expires on</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.issued.warning" approved="yes">
+                <source>api_token.issued.warning</source>
+                <target state="final">If you did not create this token, revoke it and change your password now.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.title" approved="yes">
+                <source>api_token.cli.authorize.title</source>
+                <target state="final">Authorize a command-line client</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.intro.%client%.%host%" approved="yes">
+                <source>api_token.cli.authorize.intro.%client%.%host%</source>
+                <target state="final">“%client%” asks for a personal API token for your account on %host%.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.warning.%port%" approved="yes">
+                <source>api_token.cli.authorize.warning.%port%</source>
+                <target state="final">Only continue if you have just started this login from a command-line client on this computer: the token is handed over to port %port% of this computer.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.allow" approved="yes">
+                <source>api_token.cli.authorize.allow</source>
+                <target state="final">Authorize</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.deny" approved="yes">
+                <source>api_token.cli.authorize.deny</source>
+                <target state="final">Deny</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.error" approved="yes">
+                <source>api_token.cli.authorize.error</source>
+                <target state="final">This authorization request is invalid.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime" approved="yes">
+                <source>api_token.cli.lifetime</source>
+                <target state="final">Lifetime</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%days%" approved="yes">
+                <source>api_token.cli.lifetime.%days%</source>
+                <target state="final">%days% days</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.title" approved="yes">
+                <source>api_token.cli.reauthenticate.title</source>
+                <target state="final">Log in again</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.intro.%minutes%" approved="yes">
+                <source>api_token.cli.reauthenticate.intro.%minutes%</source>
+                <target state="final">Issuing a personal API token requires a login of less than %minutes% minutes (password or single sign-on), not a remembered session.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.submit" approved="yes">
+                <source>api_token.cli.reauthenticate.submit</source>
+                <target state="final">Log out and log in again</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.title" approved="yes">
+                <source>api_token.cli.tokens.title</source>
+                <target state="final">Create a personal API token</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.intro" approved="yes">
+                <source>api_token.cli.tokens.intro</source>
+                <target state="final">For a command-line client or an agent that cannot open a browser on your computer. The token is shown only once.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.name" approved="yes">
+                <source>api_token.cli.tokens.name</source>
+                <target state="final">Name</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.expires_in.%max%" approved="yes">
+                <source>api_token.cli.tokens.expires_in.%max%</source>
+                <target state="final">Lifetime in days (1 to %max%)</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.password" approved="yes">
+                <source>api_token.cli.tokens.password</source>
+                <target state="final">Current password</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.no_password" approved="yes">
+                <source>api_token.cli.tokens.no_password</source>
+                <target state="final">Your account has no password: a very recent login is required.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.submit" approved="yes">
+                <source>api_token.cli.tokens.submit</source>
+                <target state="final">Create the token</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.created" approved="yes">
+                <source>api_token.cli.tokens.created</source>
+                <target state="final">Copy this token now: it will never be shown again.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.another" approved="yes">
+                <source>api_token.cli.tokens.another</source>
+                <target state="final">Create another token</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.form_token" approved="yes">
+                <source>api_token.cli.error.form_token</source>
+                <target state="final">This form is invalid or was already submitted: fill it in again.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.password" approved="yes">
+                <source>api_token.cli.error.password</source>
+                <target state="final">Invalid password.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.too_many_attempts" approved="yes">
+                <source>api_token.cli.error.too_many_attempts</source>
+                <target state="final">Too many attempts, retry later.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.recent_login" approved="yes">
+                <source>api_token.cli.error.recent_login</source>
+                <target state="final">Log in again, then create the token within 5 minutes.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.lifetime" approved="yes">
+                <source>api_token.cli.error.lifetime</source>
+                <target state="final">Invalid lifetime.</target>
+            </trans-unit>
+        </body>
+    </file>
+</xliff>

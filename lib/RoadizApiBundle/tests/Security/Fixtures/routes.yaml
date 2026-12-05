@@ -1,0 +1,22 @@
+# Router resource of AdminSurfaceKernel: the application routes, plus security meta-test
+# fixtures (routes of the surface that API Platform does not serve).
+application:
+    resource: 'kernel::loadRoutes'
+    type: service
+
+roadiz_api_test_fixture_admin_plain_route:
+    path: /api/admin/test_fixtures/plain_route
+
+roadiz_api_test_fixture_cli_plain_route:
+    path: /api/cli/test_fixtures/plain_route
+
+# Outside the ^/api/admin/ firewall pattern, still part of the surface.
+roadiz_api_test_fixture_admin_format_route:
+    path: /api/admin.json
+
+# Looks like an API Platform route, but no such operation exists.
+roadiz_api_test_fixture_fake_api_route:
+    path: /api/admin/test_fixtures/fake_api_route
+    defaults:
+        _api_resource_class: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\ValidResource
+        _api_operation_name: admin_test_fixture_unknown
