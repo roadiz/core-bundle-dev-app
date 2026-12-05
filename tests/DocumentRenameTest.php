@@ -113,8 +113,7 @@ final class DocumentRenameTest extends WebTestCase
         file_put_contents($path, "a,b\n1,2\n");
         /** @var DocumentFactory $factory */
         $factory = static::getContainer()->get(DocumentFactory::class);
-        $factory->setFile(new File($path));
-        $factory->updateDocument($document);
+        $factory->replaceFile($document, new File($path));
         $this->em()->flush();
 
         self::assertSame(basename($path), $document->getFilename());

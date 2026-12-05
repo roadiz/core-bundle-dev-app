@@ -234,11 +234,9 @@ abstract class AbstractEmbedFinder implements EmbedFinderInterface
                 throw new \RuntimeException('no.embed.document.found');
             }
 
-            if (null !== $file) {
-                $documentFactory->setFile($file);
-            }
-
-            $document = $documentFactory->getDocument($this->isEmptyThumbnailAllowed(), $this->areDuplicatesAllowed());
+            $document = null !== $file
+                ? $documentFactory->createFromFile($file, null, $this->areDuplicatesAllowed())
+                : $documentFactory->createEmpty();
             if (null !== $document) {
                 /*
                  * Create document metas
@@ -247,8 +245,8 @@ abstract class AbstractEmbedFinder implements EmbedFinderInterface
                 $this->injectMetaInDocument($objectManager, $document);
             }
         } catch (APINeedsAuthentificationException|ClientExceptionInterface) {
-            $document = $documentFactory->getDocument(true, $this->areDuplicatesAllowed());
-            $document?->setFilename($this->getPlatform().'_'.$this->embedId.'.jpg');
+            $document = $documentFactory->createEmpty();
+            $document->setFilename($this->getPlatform().'_'.$this->embedId.'.jpg');
         }
 
         if (null === $document) {

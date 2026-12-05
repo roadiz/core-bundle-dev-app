@@ -11,13 +11,14 @@ use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\Documents\AbstractDocumentFactory;
 use RZ\Roadiz\Documents\DocumentFinderInterface;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Create documents from UploadedFile.
  *
  * Factory methods do not flush, only persist in order to use it in loops.
  */
-final class DocumentFactory extends AbstractDocumentFactory
+final class DocumentFactory extends AbstractDocumentFactory implements ResetInterface
 {
     public function __construct(
         private readonly ManagerRegistry $managerRegistry,

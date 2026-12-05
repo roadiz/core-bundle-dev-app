@@ -160,12 +160,9 @@ final readonly class CustomFormHelper
         UploadedFile $file,
         CustomFormFieldAttribute $fieldAttr,
     ): ?DocumentInterface {
-        $this->documentFactory->setFile($file);
-        $this->documentFactory->setFolder($this->getDocumentFolderForCustomForm());
-
         try {
             // Never reuse an existing document with the same content: each attachment is a new document.
-            $document = $this->documentFactory->getDocument(false, true);
+            $document = $this->documentFactory->createFromFile($file, $this->getDocumentFolderForCustomForm(), true);
         } catch (DocumentTypeNotAllowedException $exception) {
             $this->logger->warning(
                 'Rejected custom-form file upload with a forbidden file type.',

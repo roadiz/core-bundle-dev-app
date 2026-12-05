@@ -333,7 +333,7 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         file_put_contents($path, $content);
         /** @var DocumentFactory $factory */
         $factory = static::getContainer()->get(DocumentFactory::class);
-        $document = $factory->setFolder(null)->setFile(new File($path))->getDocument();
+        $document = $factory->createFromFile(new File($path));
         self::assertInstanceOf(Document::class, $document);
         $this->em()->flush();
         $this->created[] = [Document::class, (int) $document->getId()];

@@ -105,7 +105,7 @@ final class DocumentStoredExtensionTest extends WebTestCase
 
         $refused = false;
         try {
-            $this->documentFactory()->setFile($file)->getDocument();
+            $this->documentFactory()->createFromFile($file);
             $this->em()->flush();
         } catch (DocumentTypeNotAllowedException) {
             $refused = true;
@@ -117,7 +117,7 @@ final class DocumentStoredExtensionTest extends WebTestCase
 
     public function testDocumentFactoryAcceptsJpg(): void
     {
-        $document = $this->documentFactory()->setFile($this->createUploadedFile('jpg'))->getDocument();
+        $document = $this->documentFactory()->createFromFile($this->createUploadedFile('jpg'));
         $this->em()->flush();
 
         self::assertInstanceOf(Document::class, $document);
@@ -130,7 +130,7 @@ final class DocumentStoredExtensionTest extends WebTestCase
         $file = $this->createUploadedFile("\u{017F}vg", '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="1" height="1"/></svg>', 'application/octet-stream');
 
         try {
-            $document = $this->documentFactory()->setFile($file)->getDocument();
+            $document = $this->documentFactory()->createFromFile($file);
             $this->em()->flush();
         } catch (DocumentTypeNotAllowedException) {
             self::assertSame(0, $this->countStoredDocuments());
@@ -147,14 +147,14 @@ final class DocumentStoredExtensionTest extends WebTestCase
 
     public function testFileReplacementRefusesForbiddenStoredExtension(): void
     {
-        $document = $this->documentFactory()->setFile($this->createUploadedFile('jpg'))->getDocument();
+        $document = $this->documentFactory()->createFromFile($this->createUploadedFile('jpg'));
         $this->em()->flush();
         self::assertInstanceOf(Document::class, $document);
         $originalPath = (string) $document->getMountPath();
 
         $refused = false;
         try {
-            $this->documentFactory()->setFile($this->createUploadedFile("ph\u{1E57}"))->updateDocument($document);
+            $this->documentFactory()->replaceFile($document, $this->createUploadedFile("ph\u{1E57}"));
             $this->em()->flush();
         } catch (DocumentTypeNotAllowedException) {
             $refused = true;

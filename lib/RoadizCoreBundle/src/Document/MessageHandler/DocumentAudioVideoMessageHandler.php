@@ -147,10 +147,10 @@ final class DocumentAudioVideoMessageHandler extends AbstractLockingDocumentMess
             $process->mustRun();
             $process->wait();
 
-            $thumbnailDocument = $this->documentFactory
-                ->setFolder($document->getFolders()->first() ?: null)
-                ->setFile(new File($thumbnailPath))
-                ->getDocument();
+            $thumbnailDocument = $this->documentFactory->createFromFile(
+                new File($thumbnailPath),
+                $document->getFolders()->first() ?: null,
+            );
             if ($thumbnailDocument instanceof HasThumbnailInterface && $document instanceof HasThumbnailInterface) {
                 $thumbnailDocument->setOriginal($document);
                 $document->getThumbnails()->add($thumbnailDocument);

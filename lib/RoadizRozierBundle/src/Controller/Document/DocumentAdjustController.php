@@ -87,9 +87,8 @@ final class DocumentAdjustController extends AbstractController
 
             /** @var UploadedFile $uploadedFile */
             $uploadedFile = $fileForm->get('editDocument')->getData();
-            $this->documentFactory->setFile($uploadedFile);
             try {
-                $this->documentFactory->updateDocument($document);
+                $this->documentFactory->replaceFile($document, $uploadedFile);
             } catch (DocumentTypeNotAllowedException $exception) {
                 return new JsonResponse([
                     'errors' => ['attachment' => [$this->translator->trans('document.type_not_allowed', [

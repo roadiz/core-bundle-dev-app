@@ -71,8 +71,7 @@ final class DocumentEditController extends AbstractController
                 * if present
                 */
                 if (null !== $newDocumentFile = $form->get('newDocument')->getData()) {
-                    $this->documentFactory->setFile($newDocumentFile);
-                    $this->documentFactory->updateDocument($document);
+                    $this->documentFactory->replaceFile($document, $newDocumentFile);
                     $msg = $this->translator->trans('document.file.%name%.updated', [
                         '%name%' => (string) $document,
                     ]);

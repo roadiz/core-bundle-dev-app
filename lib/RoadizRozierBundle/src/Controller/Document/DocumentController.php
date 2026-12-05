@@ -412,10 +412,7 @@ final class DocumentController extends AbstractController
 
         $uploadedFile = $data['attachment']->getData();
 
-        $this->documentFactory->setFile($uploadedFile);
-        $this->documentFactory->setFolder($folder);
-
-        if (null === $document = $this->documentFactory->getDocument()) {
+        if (null === $document = $this->documentFactory->createFromFile($uploadedFile, $folder)) {
             return null;
         }
 
