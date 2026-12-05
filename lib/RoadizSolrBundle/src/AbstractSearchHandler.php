@@ -17,8 +17,12 @@ use Solarium\Core\Query\Helper;
 use Solarium\Exception\ExceptionInterface;
 use Solarium\QueryType\Select\Query\Query;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
-abstract class AbstractSearchHandler implements SearchHandlerInterface
+/**
+ * Shared service: highlighting options set by a request never outlive it.
+ */
+abstract class AbstractSearchHandler implements SearchHandlerInterface, ResetInterface
 {
     protected const int DEFAULT_TITLE_BOOST = 10;
     protected const int EXACT_TITLE_BOOST = 20;
@@ -36,6 +40,12 @@ abstract class AbstractSearchHandler implements SearchHandlerInterface
      */
     protected SolrHighlightingBsTypeEnum $highlightingBsType = SolrHighlightingBsTypeEnum::WORD;
     protected SolrHighlightingMethodEnum $highlightingMethod = SolrHighlightingMethodEnum::UNIFIED;
+    /**
+     * Initial highlighting options, restored between requests.
+     */
+    private readonly int $initialHighlightingFragmentSize;
+    private readonly SolrHighlightingBsTypeEnum $initialHighlightingBsType;
+    private readonly SolrHighlightingMethodEnum $initialHighlightingMethod;
 
     public function __construct(
         protected readonly ClientRegistryInterface $clientRegistry,
@@ -45,6 +55,17 @@ abstract class AbstractSearchHandler implements SearchHandlerInterface
         protected readonly int $fuzzyProximity,
         protected readonly int $fuzzyMinTermLength,
     ) {
+        $this->initialHighlightingFragmentSize = $this->highlightingFragmentSize;
+        $this->initialHighlightingBsType = $this->highlightingBsType;
+        $this->initialHighlightingMethod = $this->highlightingMethod;
+    }
+
+    #[\Override]
+    public function reset(): void
+    {
+        $this->highlightingFragmentSize = $this->initialHighlightingFragmentSize;
+        $this->highlightingBsType = $this->initialHighlightingBsType;
+        $this->highlightingMethod = $this->initialHighlightingMethod;
     }
 
     public function getSolr(): Client
