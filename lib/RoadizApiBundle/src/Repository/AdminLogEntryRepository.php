@@ -111,9 +111,26 @@ final class AdminLogEntryRepository extends ServiceEntityRepository
         $state = [];
         foreach ($entries as $entry) {
             // The most recent value of each property wins, null values included.
-            $state += $entry->getData() ?? [];
+            $state += array_map(self::reviveDate(...), $entry->getData() ?? []);
         }
 
         return [$entries[0], $state];
+    }
+
+    /**
+     * Entry data is stored as JSON (DBAL 4 `array` type): dates come back as
+     * `{date, timezone_type, timezone}` arrays. Legacy PHP-serialized entries keep their objects.
+     */
+    private static function reviveDate(mixed $value): mixed
+    {
+        if (!\is_array($value) || 3 !== \count($value) || !\array_key_exists('timezone_type', $value)
+            || !\is_string($value['date'] ?? null) || !\is_string($value['timezone'] ?? null)) {
+            return $value;
+        }
+        try {
+            return new \DateTime($value['date'], new \DateTimeZone($value['timezone']));
+        } catch (\Exception) {
+            return $value;
+        }
     }
 }
