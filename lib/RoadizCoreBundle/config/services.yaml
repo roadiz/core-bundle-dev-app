@@ -679,6 +679,11 @@ services:
     RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface:
         factory: ['@RZ\Roadiz\CoreBundle\Node\NodeNamePolicyFactory', 'create']
 
+    RZ\Roadiz\CoreBundle\Node\NodeDuplicator:
+        arguments:
+            $originalNode: null
+        public: true
+
     RZ\Roadiz\CoreBundle\Repository\NodeTypeRepositoryInterface:
         class: 'RZ\Roadiz\CoreBundle\Repository\NodeTypeFilesRepository'
 
