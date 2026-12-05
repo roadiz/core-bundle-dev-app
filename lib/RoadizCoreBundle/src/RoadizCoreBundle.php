@@ -9,6 +9,7 @@ use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\DoctrineMigrationCompilerP
 use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\DocumentRendererCompilerPass;
 use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\FlysystemStorageCompilerPass;
 use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\ImporterCompilerPass;
+use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\JwtUserProviderCompilerPass;
 use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\MediaFinderCompilerPass;
 use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\NodesSourcesEntitiesPathCompilerPass;
 use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\NodeWorkflowCompilerPass;
@@ -42,5 +43,6 @@ class RoadizCoreBundle extends Bundle
         $container->addCompilerPass(new FlysystemStorageCompilerPass());
         $container->addCompilerPass(new TwigLoaderCompilerPass());
         $container->addCompilerPass(new TreeWalkerDefinitionFactoryCompilerPass());
+        $container->addCompilerPass(new JwtUserProviderCompilerPass());
     }
 }
