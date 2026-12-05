@@ -14,14 +14,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 use Symfony\Component\String\UnicodeString;
+use Symfony\Contracts\Service\ResetInterface;
 use Twig\Error\LoaderError;
 use Twig\Error\RuntimeError;
 use Twig\Error\SyntaxError;
 
 /**
  * Base class for Roadiz themes.
+ *
+ * Shared service: template variables set by a request never outlive it.
  */
-abstract class AppController extends Controller
+abstract class AppController extends Controller implements ResetInterface
 {
     /**
      * @deprecated
@@ -66,6 +69,11 @@ abstract class AppController extends Controller
      * Assignation for twig template engine.
      */
     protected array $assignation = [];
+
+    public function reset(): void
+    {
+        $this->assignation = [];
+    }
 
     public static function getThemeName(): string
     {

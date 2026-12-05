@@ -21,13 +21,14 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Themes\Rozier\Forms\DocumentTranslationType;
 use Themes\Rozier\Traits\VersionedControllerTrait;
 use Twig\Error\RuntimeError;
 
 #[AsController]
-final class DocumentTranslationsController extends AbstractController
+final class DocumentTranslationsController extends AbstractController implements ResetInterface
 {
     use VersionedControllerTrait;
 
