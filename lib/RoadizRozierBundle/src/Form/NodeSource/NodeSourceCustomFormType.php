@@ -8,7 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
-use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
+use RZ\Roadiz\CoreBundle\Node\NodeFieldRelationWriter;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
@@ -18,7 +18,7 @@ final class NodeSourceCustomFormType extends AbstractNodeSourceFieldType
 {
     public function __construct(
         ManagerRegistry $managerRegistry,
-        private readonly NodeHandler $nodeHandler,
+        private readonly NodeFieldRelationWriter $nodeFieldRelationWriter,
     ) {
         parent::__construct($managerRegistry);
     }
@@ -78,23 +78,21 @@ final class NodeSourceCustomFormType extends AbstractNodeSourceFieldType
         /** @var NodeTypeField $nodeTypeField */
         $nodeTypeField = $event->getForm()->getConfig()->getOption('nodeTypeField');
 
-        $this->nodeHandler->setNode($nodeSource->getNode());
-        $this->nodeHandler->cleanCustomFormsFromField($nodeTypeField, false);
-
+        $customForms = [];
         if (is_array($event->getData())) {
-            $position = 0.0;
             foreach ($event->getData() as $customFormId) {
                 $manager = $this->managerRegistry->getManager();
                 /** @var CustomForm|null $tempCForm */
                 $tempCForm = $manager->find(CustomForm::class, (int) $customFormId);
 
                 if (null !== $tempCForm) {
-                    $this->nodeHandler->addCustomFormForField($tempCForm, $nodeTypeField, false, $position);
-                    ++$position;
+                    $customForms[] = $tempCForm;
                 } else {
                     throw new \RuntimeException('Custom form #'.$customFormId.' was not found during relationship creation.');
                 }
             }
         }
+
+        $this->nodeFieldRelationWriter->replaceCustomForms($nodeSource->getNode(), $nodeTypeField, $customForms);
     }
 }
