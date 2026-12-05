@@ -28,6 +28,15 @@ class DocumentTranslationsController extends RozierApp
     use VersionedControllerTrait;
 
     /**
+     * Read-only mode set by a request never outlives it.
+     */
+    public function reset(): void
+    {
+        parent::reset();
+        $this->isReadOnly = false;
+    }
+
+    /**
      * @param Request $request
      * @param int $documentId
      * @param int|null $translationId

@@ -34,6 +34,15 @@ class NodesSourcesController extends RozierApp
 {
     use VersionedControllerTrait;
 
+    /**
+     * Read-only mode set by a request never outlives it.
+     */
+    public function reset(): void
+    {
+        parent::reset();
+        $this->isReadOnly = false;
+    }
+
     public function __construct(
         private readonly JwtExtension $jwtExtension,
         private readonly FormErrorSerializer $formErrorSerializer

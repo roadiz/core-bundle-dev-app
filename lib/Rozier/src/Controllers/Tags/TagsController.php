@@ -40,6 +40,15 @@ class TagsController extends RozierApp
 {
     use VersionedControllerTrait;
 
+    /**
+     * Read-only mode set by a request never outlives it.
+     */
+    public function reset(): void
+    {
+        parent::reset();
+        $this->isReadOnly = false;
+    }
+
     public function __construct(
         private readonly FormFactoryInterface $formFactory,
         private readonly FormErrorSerializer $formErrorSerializer,
