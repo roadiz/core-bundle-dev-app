@@ -7,7 +7,6 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\TraversablePaginator;
 use Doctrine\Common\Collections\Criteria;
-use Doctrine\Common\Collections\Selectable;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminFieldCandidate;
@@ -169,7 +168,7 @@ final readonly class FieldCandidateProvider implements AdminFilteredCollectionPr
     {
         $metadata = $this->entityManager->getClassMetadata($class);
         $repository = $this->entityManager->getRepository($class);
-        if (!$repository instanceof Selectable || !method_exists($class, $displayable)) {
+        if (!method_exists($class, $displayable)) {
             throw new NotFoundHttpException('This field has no candidates.');
         }
 
