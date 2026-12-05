@@ -2,6 +2,19 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.3.57](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.56...v2.3.57) - 2026-12-05
+
+### Bug Fixes
+
+- **(core)** invalidate realm cache on realm changes - ([e8644e9](https://github.com/roadiz/core-bundle-dev-app/commit/e8644e98cf972435ecbb58a288a503f0d961fde2))
+- **(core)** reset settings and decorators per request - ([095e0ea](https://github.com/roadiz/core-bundle-dev-app/commit/095e0ea08dda90db276b5ae168406841bc89678b))
+- **(core)** reset document URL generator state - ([9583279](https://github.com/roadiz/core-bundle-dev-app/commit/958327982d3f06ce28a21849e34a744d81607f92))
+- **(core)** build JWT users from their own payload - ([d671de7](https://github.com/roadiz/core-bundle-dev-app/commit/d671de7b33a8a7a49904d185d7a3eaa62a9e3e3a))
+- **(core)** resolve loggable user at flush time - ([8120e00](https://github.com/roadiz/core-bundle-dev-app/commit/8120e006de608c6582a44f8c0566076e72d3ea9d))
+- **(core)** reset status flags between requests - ([71fa047](https://github.com/roadiz/core-bundle-dev-app/commit/71fa047f203dcca3b69aee255ef9aacee8f601ff))
+- **(rozier)** reset controller state between requests - ([fd1a01a](https://github.com/roadiz/core-bundle-dev-app/commit/fd1a01a278be44b5d17ec5fb1b322879f6a10e8e))
+- **(solr)** reset search handler options - ([97f6a9c](https://github.com/roadiz/core-bundle-dev-app/commit/97f6a9c0ecf5284e62b9aa9f678ecf0954f4b975))
+
 ## [2.3.56](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.55...v2.3.56) - 2026-12-01
 
 ### Bug Fixes
