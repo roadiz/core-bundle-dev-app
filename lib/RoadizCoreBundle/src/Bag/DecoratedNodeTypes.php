@@ -10,11 +10,14 @@ use RZ\Roadiz\Contracts\NodeType\NodeTypeClassLocatorInterface;
 use RZ\Roadiz\Contracts\NodeType\NodeTypeResolverInterface;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Repository\NodeTypeDecoratorRepository;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
+ * Node-type decorators are read again by each request, as they can change in another process.
+ *
  * @method NodeType|null get(string $key, $default = null)
  */
-final class DecoratedNodeTypes extends LazyParameterBag implements NodeTypeResolverInterface
+final class DecoratedNodeTypes extends LazyParameterBag implements NodeTypeResolverInterface, ResetInterface
 {
     public function __construct(
         private readonly NodeTypes $nodeTypesBag,
