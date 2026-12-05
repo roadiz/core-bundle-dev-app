@@ -18,6 +18,15 @@ class NodeSourceSearchHandler extends AbstractSearchHandler implements NodeSourc
     protected bool $boostByUpdateDate = false;
     protected bool $boostByCreationDate = false;
 
+    #[\Override]
+    public function reset(): void
+    {
+        parent::reset();
+        $this->boostByPublicationDate = false;
+        $this->boostByUpdateDate = false;
+        $this->boostByCreationDate = false;
+    }
+
     protected function nativeSearch(
         string $q,
         array $args = [],

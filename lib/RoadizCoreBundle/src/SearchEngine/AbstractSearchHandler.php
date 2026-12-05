@@ -12,8 +12,12 @@ use Solarium\Core\Client\Client;
 use Solarium\Core\Query\Helper;
 use Solarium\QueryType\Select\Query\Query;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
-abstract class AbstractSearchHandler implements SearchHandlerInterface
+/**
+ * Shared service: highlighting options set by a request never outlive it.
+ */
+abstract class AbstractSearchHandler implements SearchHandlerInterface, ResetInterface
 {
     protected const DEFAULT_TITLE_BOOST = 10;
     protected const EXACT_TITLE_BOOST = 20;
@@ -31,6 +35,11 @@ abstract class AbstractSearchHandler implements SearchHandlerInterface
      * @see https://solr.apache.org/guide/solr/latest/query-guide/highlighting.html
      */
     protected string $highlightingBsType = 'WORD';
+    /**
+     * Initial highlighting options, restored between requests.
+     */
+    private readonly int $initialHighlightingFragmentSize;
+    private readonly string $initialHighlightingBsType;
 
     public function __construct(
         protected readonly ClientRegistry $clientRegistry,
@@ -41,6 +50,15 @@ abstract class AbstractSearchHandler implements SearchHandlerInterface
         protected readonly int $fuzzyMinTermLength,
     ) {
         $this->logger = $searchEngineLogger;
+        $this->initialHighlightingFragmentSize = $this->highlightingFragmentSize;
+        $this->initialHighlightingBsType = $this->highlightingBsType;
+    }
+
+    #[\Override]
+    public function reset(): void
+    {
+        $this->highlightingFragmentSize = $this->initialHighlightingFragmentSize;
+        $this->highlightingBsType = $this->initialHighlightingBsType;
     }
 
     public function getSolr(): Client
