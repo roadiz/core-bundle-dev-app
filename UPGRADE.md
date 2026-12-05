@@ -1,5 +1,27 @@
 # Upgrade to 2.5
 
+## Long-running workers (since 2.5.64)
+
+Services no longer keep request state between two requests or Messenger messages handled by the same kernel
+(FrankenPHP worker mode, or any runtime that reuses the kernel). No configuration change is required.
+
+- Node repositories reset their status flags (`setDisplayingNotPublishedNodes()`, `setDisplayingAllNodesStatuses()`)
+  between requests, and `NodeRepository::findOneWithoutSecurity()` restores them before returning. Code relying on a
+  flag left by an earlier request must set it explicitly. A generated repository that is not autoconfigured must be
+  tagged `kernel.reset` (method `reset`).
+- JWT users are built from each token's payload: the `lexik_jwt` user provider no longer caches users by identifier.
+- Loggable versions read the user at flush time: the `Gedmo\Loggable\LoggableListener` service uses
+  `RZ\Roadiz\CoreBundle\Doctrine\Loggable\LoggableListener` (username set with `setUsername()`, else the user of
+  the security token, else none). `LoggableSubscriber` is deprecated and no longer subscribes to any event.
+- Settings and node-type decorators are reloaded on the first use of each request; the document URL generator, search
+  handlers and controllers extending `AppController` (back-office and themes) are reset between requests: their
+  `$assignation` array starts empty on each request. A subclass of `AbstractSearchHandler` or `AppController`, or a
+  controller using `VersionedControllerTrait`, must not declare a `reset()` action; a `reset()` override must keep
+  `public function reset(): void` and call `parent::reset()`.
+- Realm decisions are cached with a `realms` tag and invalidated as soon as a realm, its nodes or its users are saved
+  (they were cached up to 1 hour). `RealmResolver` now takes a `Symfony\Contracts\Cache\TagAwareCacheInterface`
+  (autowired to `cache.app.taggable`).
+
 ## Realms, custom form attachments and served files
 
 - Only superadmins can set a realm serialization group in the back-office realm form; the field is read-only for other realm managers, and realms they create no longer get a group derived from their name.
