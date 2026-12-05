@@ -527,6 +527,37 @@ changes they depend on are committed.
 
 [doc-solr-schema]: https://docs.roadiz.io/developer/optional-bundles/solr-bundle.html#initializing-the-solr-schema
 
+### Long-running workers and stateless services (since 2.7.62)
+
+Services no longer keep request state between two requests or Messenger messages of the same worker (FrankenPHP
+worker mode or any runtime that reuses the kernel):
+
+- Node repositories reset their status flags: `StatusAwareRepository` (so `NodeRepository`, `NodesSourcesRepository`
+  and generated `NS*Repository`) implements `ResetInterface`. Flags set with `setDisplayingNotPublishedNodes()` or
+  `setDisplayingAllNodesStatuses()` no longer carry over to the next request, and
+  `NodeRepository::findOneWithoutSecurity()` restores them before returning.
+  - Code relying on a flag left by an earlier request or by `findOneWithoutSecurity()` must set it explicitly, or
+    inject `NotPublishedNodeRepository`, `AllStatusesNodeRepository`, `NotPublishedNodesSourcesRepository` or
+    `AllStatusesNodesSourcesRepository`.
+  - A generated repository that is not autoconfigured must be tagged `kernel.reset` (method `reset`).
+- Loggable versions read the user at flush time: the `Gedmo\Loggable\LoggableListener` service now uses
+  `RZ\Roadiz\CoreBundle\Doctrine\Loggable\LoggableListener`. It logs the username set with `setUsername()`, else
+  the user of the current security token, else no username; the explicit username is cleared between requests.
+  `LoggableSubscriber` no longer subscribes to any event.
+- The document factory is stateless: `AbstractDocumentFactory` (`DocumentFactory`, `PrivateDocumentFactory`) gains
+  `createFromFile(File $file, ?FolderInterface $folder = null, bool $allowDuplicates = false)`, `createEmpty()` and
+  `replaceFile(DocumentInterface $document, File $file)`. The previous stateful methods still work, their state is
+  cleared between requests (see [Deprecations](#deprecations)).
+  - Core no longer calls `getFileName()`, `getDocument()` or `updateDocument()`: a factory subclass overrides
+    `createFromFile()` / `replaceFile()` instead.
+  - Embed and podcast finders (`createDocumentFromFeed()`) no longer use a folder set with `setFolder()`: attach the
+    folder to the returned document.
+- `NodeDuplicator` is a service: inject it and call `duplicate(Node $node)`. Constructing it with a node then calling
+  `duplicate()` still works.
+- New `NodeFieldRelationWriter` service replaces the documents, nodes or custom forms of a node-type field
+  (`replaceDocuments()`, `replaceNodes()`, `replaceCustomForms()`): prefer it to `setNodeSource()` / `setNode()` then
+  `clean…` / `add…ForField()` on a shared handler.
+
 ## Optional `roadiz/api-bundle`
 
 New optional bundle `RZ\Roadiz\ApiBundle\RoadizApiBundle`: an administration REST surface under `/api/admin/*` for
@@ -684,6 +715,8 @@ Contract changes during the 2.7 patch releases, for projects that enabled the su
 | Service ids `FolderNormalizer`, `DocumentNormalizer`, `DocumentSourcesNormalizer`, `TagTranslationNormalizer`, `CustomFormNormalizer`, `AttributeValueNormalizer`, `NodesSourcesPathNormalizer`, `NodesSourcesTypeNormalizer` (class-named ids in `RZ\Roadiz\CoreBundle\Serializer\Normalizer`) and `roadiz_core.serializer.normalizer.{folder,document,document_sources,tag,custom_form,attribute_value,nodes_sources_path}.json` | Now aliases of the `EnrichingItemNormalizer` services: decorate or replace the matching enricher in `RZ\Roadiz\CoreBundle\Serializer\Enricher` |
 | Voting with a `Group` object as attribute (`is_granted(group)`) | `GROUP_EDIT` (group pages) or `GROUP_ASSIGN` (group choices), with the group as subject |
 | `SolariumSubscriber::postFlush()`, `send()` and `reset()` | `DeferredEffects` (they delegate to it) |
+| `AbstractDocumentFactory::setFile()`, `setFolder()`, `getFile()`, `getFolder()`, `getDocument()`, `updateDocument()` (since 2.7.62) | `createFromFile($file, $folder, $allowDuplicates)`, `createEmpty()`, `replaceFile($document, $file)` |
+| `LoggableSubscriber` (since 2.7.62) | Nothing: the `Gedmo\Loggable\LoggableListener` service reads the token at flush time |
 
 
 # Upgrade to 2.6
