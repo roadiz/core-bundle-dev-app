@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Repository;
 
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepositoryInterface;
+use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\NoResultException;
 use Doctrine\Persistence\ManagerRegistry;
@@ -31,6 +32,26 @@ final class UserLogEntryRepository extends LogEntryRepository implements Service
 
         // @phpstan-ignore argument.type (UserLogEntry implements LogEntryInterface, not AbstractLogEntry)
         parent::__construct($manager, $manager->getClassMetadata($entityClass));
+    }
+
+    /**
+     * Log data is stored as JSON: versioned dates come back as {date, timezone_type, timezone} arrays.
+     */
+    #[\Override]
+    protected function mapValue(ClassMetadata $objectMeta, $field, &$value)
+    {
+        if (\is_array($value) && isset($value['date'], $value['timezone']) && $objectMeta->hasField($field)) {
+            $dateClass = match ($objectMeta->getTypeOfField($field)) {
+                'date', 'datetime', 'datetime_utc', 'datetimetz', 'time' => \DateTime::class,
+                'date_immutable', 'datetime_immutable', 'datetime_utc_immutable', 'datetimetz_immutable', 'time_immutable' => \DateTimeImmutable::class,
+                default => null,
+            };
+            if (null !== $dateClass) {
+                $value = new $dateClass($value['date'], new \DateTimeZone($value['timezone']));
+            }
+        }
+
+        parent::mapValue($objectMeta, $field, $value);
     }
 
     /**
