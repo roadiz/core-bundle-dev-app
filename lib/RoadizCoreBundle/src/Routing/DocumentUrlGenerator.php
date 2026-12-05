@@ -9,9 +9,15 @@ use Psr\Cache\CacheItemPoolInterface;
 use RZ\Roadiz\Documents\UrlGenerators\AbstractDocumentUrlGenerator;
 use Symfony\Component\HttpFoundation\UrlHelper;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
-final class DocumentUrlGenerator extends AbstractDocumentUrlGenerator
+/**
+ * Shared service: document and options set by a request never outlive it.
+ */
+final class DocumentUrlGenerator extends AbstractDocumentUrlGenerator implements ResetInterface
 {
+    private readonly array $initialOptions;
+
     public function __construct(
         FilesystemOperator $documentsStorage,
         UrlHelper $urlHelper,
@@ -19,6 +25,13 @@ final class DocumentUrlGenerator extends AbstractDocumentUrlGenerator
         CacheItemPoolInterface $optionsCacheAdapter
     ) {
         parent::__construct($documentsStorage, $urlHelper, $optionsCacheAdapter);
+        $this->initialOptions = $this->options;
+    }
+
+    public function reset(): void
+    {
+        $this->document = null;
+        $this->options = $this->initialOptions;
     }
 
     /**

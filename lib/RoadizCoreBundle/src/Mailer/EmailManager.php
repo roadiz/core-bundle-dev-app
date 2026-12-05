@@ -127,7 +127,7 @@ class EmailManager
         if (empty($this->assignation['headerImageSrc']) && null !== $this->settingsBag) {
             $adminImage = $this->settingsBag->getDocument('admin_image');
             if ($adminImage instanceof DocumentInterface && null !== $this->documentUrlGenerator) {
-                $this->documentUrlGenerator->setDocument($adminImage);
+                $this->documentUrlGenerator->setDocument($adminImage)->setOptions();
                 $this->assignation['headerImageSrc'] = $this->documentUrlGenerator->getUrl(true);
             }
         }
