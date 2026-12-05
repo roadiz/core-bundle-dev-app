@@ -19,6 +19,14 @@ trait VersionedControllerTrait
 {
     protected bool $isReadOnly = false;
 
+    /**
+     * Read-only mode set by a request never outlives it.
+     */
+    public function reset(): void
+    {
+        $this->isReadOnly = false;
+    }
+
     public function isReadOnly(): bool
     {
         return $this->isReadOnly;

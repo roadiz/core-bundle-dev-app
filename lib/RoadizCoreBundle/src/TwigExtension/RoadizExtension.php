@@ -59,7 +59,7 @@ final class RoadizExtension extends AbstractExtension implements GlobalsInterfac
         if (empty($projectLogoUrl)) {
             $adminImage = $this->settingsBag->getDocument('admin_image');
             if ($adminImage instanceof DocumentInterface) {
-                $this->documentUrlGenerator->setDocument($adminImage);
+                $this->documentUrlGenerator->setDocument($adminImage)->setOptions();
                 $projectLogoUrl = $this->documentUrlGenerator->getUrl(true);
             }
         }

@@ -20,12 +20,15 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
+ * Shared service: template variables set by a request never outlive it.
+ *
  * @template TEntity of PersistableInterface
  */
-abstract class AbstractAdminController extends AbstractController
+abstract class AbstractAdminController extends AbstractController implements ResetInterface
 {
     protected array $assignation = [];
 
@@ -37,6 +40,12 @@ abstract class AbstractAdminController extends AbstractController
         protected readonly LogTrail $logTrail,
         protected readonly EventDispatcherInterface $eventDispatcher,
     ) {
+    }
+
+    #[\Override]
+    public function reset(): void
+    {
+        $this->assignation = [];
     }
 
     protected function additionalAssignation(Request $request): void
