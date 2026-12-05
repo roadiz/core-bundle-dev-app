@@ -222,7 +222,7 @@ class RoadizRozierExtension extends Extension implements PrependExtensionInterfa
             (new Definition())
                 ->setClass(\RZ\Roadiz\RozierBundle\Model\BookmarkCollection::class)
                 ->setPublic(true)
-                ->setFactory('\RZ\Roadiz\RozierBundle\Model\BookmarkCollection::fromConfiguration')
+                ->setFactory(\RZ\Roadiz\RozierBundle\Model\BookmarkCollection::class.'::fromConfiguration')
                 ->setArguments([
                     $config['bookmarks'],
                 ])

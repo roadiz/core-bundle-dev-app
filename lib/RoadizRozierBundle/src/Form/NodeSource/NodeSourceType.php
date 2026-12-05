@@ -65,6 +65,7 @@ final class NodeSourceType extends AbstractType
                 'publishable' => $options['nodeType']->isPublishable(),
                 'unpublishable' => $options['nodeType']->isUnpublishable(),
                 'translation' => $builder->getData()->getTranslation(),
+                'disabled' => $options['lockBase'],
             ]);
         }
 
@@ -89,6 +90,7 @@ final class NodeSourceType extends AbstractType
             'property' => 'id',
             'withTitle' => true,
             'withVirtual' => true,
+            'lockBase' => false,
         ]);
         $resolver->setRequired([
             'class',
@@ -96,6 +98,7 @@ final class NodeSourceType extends AbstractType
         ]);
         $resolver->setAllowedTypes('withTitle', 'boolean');
         $resolver->setAllowedTypes('withVirtual', 'boolean');
+        $resolver->setAllowedTypes('lockBase', 'boolean');
         $resolver->setAllowedTypes('nodeType', NodeType::class);
         $resolver->setAllowedTypes('class', 'string');
     }

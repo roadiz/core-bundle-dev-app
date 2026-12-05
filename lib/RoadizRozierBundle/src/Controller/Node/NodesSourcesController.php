@@ -36,11 +36,12 @@ use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Error\RuntimeError;
 
 #[AsController]
-final class NodesSourcesController extends AbstractController
+final class NodesSourcesController extends AbstractController implements ResetInterface
 {
     use VersionedControllerTrait;
 
@@ -111,12 +112,13 @@ final class NodesSourcesController extends AbstractController
     ): Response {
         $node = $source->getNode();
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_CONTENT, $source->getNode());
+        $canEditBaseContent = $this->isGranted(NodeVoter::EDIT_BASE_CONTENT, $node);
 
         $assignation = [];
         /*
-         * Versioning
+         * Versioning: reverting would restore base fields too.
          */
-        if ($this->isGranted('ROLE_ACCESS_VERSIONS')) {
+        if ($canEditBaseContent && $this->isGranted('ROLE_ACCESS_VERSIONS')) {
             if (null !== $response = $this->handleVersions($request, $source, $assignation)) {
                 return $response;
             }
@@ -134,6 +136,7 @@ final class NodesSourcesController extends AbstractController
                 'nodeType' => $nodeType,
                 'withVirtual' => true,
                 'withTitle' => true,
+                'lockBase' => !$canEditBaseContent,
                 'disabled' => $this->isReadOnly,
             ]
         );

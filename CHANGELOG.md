@@ -2,6 +2,29 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.7.62](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.61...v2.7.62) - 2026-12-05
+
+### Bug Fixes
+
+- **(core)** invalidate realm cache on realm changes - ([518d259](https://github.com/roadiz/core-bundle-dev-app/commit/518d25936a729fbcc54c89368594f70495a1c380))
+- **(core)** reset settings and decorators per request - ([7c65c30](https://github.com/roadiz/core-bundle-dev-app/commit/7c65c30764ffd9741eb33510617b7f25db4f53d8))
+- **(core)** reset document URL generator state - ([0e5a8f0](https://github.com/roadiz/core-bundle-dev-app/commit/0e5a8f0cde149aa5e782c875587b0092118f4fd4))
+- **(core)** build JWT users from their own payload - ([e6fe993](https://github.com/roadiz/core-bundle-dev-app/commit/e6fe993d0dd09c18efc073dbcbcb2d9ec4f53b02))
+- **(core)** resolve loggable user at flush time - ([699cbab](https://github.com/roadiz/core-bundle-dev-app/commit/699cbabbea9d2c3b4cabebbea07040269a98862c))
+- **(core)** reset status flags between requests - ([fc2499f](https://github.com/roadiz/core-bundle-dev-app/commit/fc2499f29b433619d1c6819047b746ce6dc15d2b))
+- **(rozier)** reset controller state between requests - ([019b952](https://github.com/roadiz/core-bundle-dev-app/commit/019b95255622a98477956f04df0cc70e28812332))
+- **(solr)** reset search handler options - ([d89684b](https://github.com/roadiz/core-bundle-dev-app/commit/d89684b358c449c9af6d599d1e45d27bdb6d819f))
+
+### Documentation
+
+- add long-running worker upgrade notes - ([3b4879d](https://github.com/roadiz/core-bundle-dev-app/commit/3b4879db3cc4efed4be1cbf35e9f443df9c03221))
+
+## [2.7.61](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.60...v2.7.61) - 2026-12-03
+
+### Features
+
+- **(core)** allow editing own chroot content ([#628](https://github.com/roadiz/core-bundle-dev-app/issues/628)) - ([ebc1024](https://github.com/roadiz/core-bundle-dev-app/commit/ebc1024b7f02fe2a114ec7fd3f01c05827788a58))
+
 ## [2.7.60](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.59...v2.7.60) - 2026-12-01
 
 ### Bug Fixes

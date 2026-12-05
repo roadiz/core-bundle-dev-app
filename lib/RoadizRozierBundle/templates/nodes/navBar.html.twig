@@ -36,12 +36,14 @@
                 </li>
             {% endif %}
             {% block node_seo %}
-                <li class="uk-navbar-item{% if current == 'seo' %} uk-active{% endif %}">
-                    <a class="uk-navbar-link" href="{{ path('nodesEditSEOPage', {
-                        nodeId: node.id,
-                        translationId: translation.id
-                    }) }}">{% trans %}seo{% endtrans %}</a>
-                </li>
+                {% if is_granted('EDIT_BASE_CONTENT', node) %}
+                    <li class="uk-navbar-item{% if current == 'seo' %} uk-active{% endif %}">
+                        <a class="uk-navbar-link" href="{{ path('nodesEditSEOPage', {
+                            nodeId: node.id,
+                            translationId: translation.id
+                        }) }}">{% trans %}seo{% endtrans %}</a>
+                    </li>
+                {% endif %}
             {% endblock %}
         {% endif %}
 

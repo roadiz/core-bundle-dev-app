@@ -472,10 +472,13 @@ final class NodeVoterTest extends TestCase
             accessDecisionManager: $this->createAccessDecisionManager(true),
         );
 
-        self::assertSame(
-            VoterInterface::ACCESS_GRANTED,
-            $voter->vote($this->createToken(), $descendant, [NodeVoter::EDIT_CONTENT]),
-        );
+        foreach ([NodeVoter::EDIT_CONTENT, NodeVoter::EDIT_BASE_CONTENT, NodeVoter::TRANSLATE] as $attribute) {
+            self::assertSame(
+                VoterInterface::ACCESS_GRANTED,
+                $voter->vote($this->createToken(), $descendant, [$attribute]),
+                $attribute,
+            );
+        }
     }
 
     public function testChrootedUserDeniedOnSiblingSubtreeOutsideChroot(): void
@@ -505,11 +508,14 @@ final class NodeVoterTest extends TestCase
             accessDecisionManager: $this->createAccessDecisionManager(true),
         );
 
-        // EDIT_CONTENT does not include the chroot node itself.
-        self::assertSame(
-            VoterInterface::ACCESS_DENIED,
-            $voter->vote($this->createToken(), $this->createNode(10), [NodeVoter::EDIT_CONTENT]),
-        );
+        // These attributes do not include the chroot node itself.
+        foreach ([NodeVoter::EDIT_SETTING, NodeVoter::EDIT_BASE_CONTENT, NodeVoter::TRANSLATE, NodeVoter::READ_LOGS, NodeVoter::DUPLICATE] as $attribute) {
+            self::assertSame(
+                VoterInterface::ACCESS_DENIED,
+                $voter->vote($this->createToken(), $this->createNode(10), [$attribute]),
+                $attribute,
+            );
+        }
     }
 
     public function testChrootedUserGrantedOnChrootNodeItselfWhenActionIncludesChroot(): void
@@ -522,10 +528,14 @@ final class NodeVoterTest extends TestCase
             accessDecisionManager: $this->createAccessDecisionManager(true),
         );
 
-        // READ includes the chroot node itself.
+        // READ and EDIT_CONTENT include the chroot node itself.
         self::assertSame(
             VoterInterface::ACCESS_GRANTED,
             $voter->vote($this->createToken(), $this->createNode(10), [NodeVoter::READ]),
+        );
+        self::assertSame(
+            VoterInterface::ACCESS_GRANTED,
+            $voter->vote($this->createToken(), $this->createNode(10), [NodeVoter::EDIT_CONTENT]),
         );
     }
 }

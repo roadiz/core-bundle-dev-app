@@ -88,18 +88,12 @@ final class NotFilter extends AbstractFilter
                     'type' => 'string',
                     'required' => false,
                     'description' => 'Filter items that are not equal.',
-                    'openapi' => [
-                        'description' => 'Filter items that are not equal.',
-                    ],
                 ];
                 $carry[sprintf('%s[%s][]', self::PARAMETER, $property)] = [
                     'property' => $property,
                     'type' => 'string',
                     'required' => false,
                     'description' => 'Filter items that are not equal.',
-                    'openapi' => [
-                        'description' => 'Filter items that are not equal.',
-                    ],
                 ];
 
                 return $carry;

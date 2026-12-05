@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Realm;
 
 use Doctrine\Persistence\ManagerRegistry;
-use Psr\Cache\CacheItemPoolInterface;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\RealmVoter;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
+use Symfony\Contracts\Cache\ItemInterface;
+use Symfony\Contracts\Cache\TagAwareCacheInterface;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -22,9 +23,13 @@ use Symfony\Contracts\Service\ResetInterface;
  * pay a Redis round-trip each time instead of once. ResetInterface clears the memo
  * between requests/messages so long-lived Messenger workers don't serve stale grants
  * for the process lifetime.
+ *
+ * Shared cache entries are tagged with CACHE_TAG, invalidated whenever a realm changes.
  */
 final class RealmResolver implements RealmResolverInterface, ResetInterface
 {
+    public const string CACHE_TAG = 'realms';
+
     private ?array $grantedRealms = null;
     private ?array $deniedRealms = null;
     private ?bool $hasRealms = null;
@@ -33,7 +38,7 @@ final class RealmResolver implements RealmResolverInterface, ResetInterface
     public function __construct(
         private readonly ManagerRegistry $managerRegistry,
         private readonly Security $security,
-        private readonly CacheItemPoolInterface $cache,
+        private readonly TagAwareCacheInterface $cache,
     ) {
     }
 
@@ -92,8 +97,9 @@ final class RealmResolver implements RealmResolverInterface, ResetInterface
      */
     private function resolveRealms(): array
     {
-        $cacheItem = $this->cache->getItem('realm_decisions_'.$this->getTokenCacheKey());
-        if (!$cacheItem->isHit()) {
+        $decisions = $this->cache->get('realms_decisions_'.$this->getTokenCacheKey(), function (ItemInterface $item): array {
+            $item->tag(self::CACHE_TAG);
+            $item->expiresAfter(new \DateInterval('PT1H'));
             $decisions = ['granted' => [], 'denied' => [], 'password' => []];
             foreach ($this->managerRegistry->getRepository(Realm::class)->findBy([]) as $realm) {
                 if (RealmInterface::TYPE_PLAIN_PASSWORD === $realm->getType()) {
@@ -104,12 +110,11 @@ final class RealmResolver implements RealmResolverInterface, ResetInterface
                     $decisions['denied'][] = $realm;
                 }
             }
-            $cacheItem->set($decisions);
-            $cacheItem->expiresAfter(new \DateInterval('PT1H'));
-            $this->cache->save($cacheItem);
-        }
 
-        ['granted' => $granted, 'denied' => $denied, 'password' => $passwordRealms] = $cacheItem->get();
+            return $decisions;
+        });
+
+        ['granted' => $granted, 'denied' => $denied, 'password' => $passwordRealms] = $decisions;
         foreach ($passwordRealms as $realm) {
             if ($this->isGranted($realm)) {
                 $granted[] = $realm;
@@ -143,15 +148,12 @@ final class RealmResolver implements RealmResolverInterface, ResetInterface
             return $this->hasRealms;
         }
 
-        $cacheItem = $this->cache->getItem('app_has_realms');
-        if (!$cacheItem->isHit()) {
-            $hasRealms = $this->managerRegistry->getRepository(Realm::class)->countBy([]) > 0;
-            $cacheItem->set($hasRealms);
-            $cacheItem->expiresAfter(new \DateInterval('PT2H'));
-            $this->cache->save($cacheItem);
-        }
+        return $this->hasRealms = $this->cache->get('realms_has_realms', function (ItemInterface $item): bool {
+            $item->tag(self::CACHE_TAG);
+            $item->expiresAfter(new \DateInterval('PT2H'));
 
-        return $this->hasRealms = $cacheItem->get();
+            return $this->managerRegistry->getRepository(Realm::class)->countBy([]) > 0;
+        });
     }
 
     #[\Override]
@@ -161,15 +163,12 @@ final class RealmResolver implements RealmResolverInterface, ResetInterface
             return $this->hasRealmsWithSerializationGroup;
         }
 
-        $cacheItem = $this->cache->getItem('app_has_realms_with_serialization_group');
-        if (!$cacheItem->isHit()) {
-            $hasRealms = $this->managerRegistry->getRepository(Realm::class)->countWithSerializationGroup() > 0;
-            $cacheItem->set($hasRealms);
-            $cacheItem->expiresAfter(new \DateInterval('PT2H'));
-            $this->cache->save($cacheItem);
-        }
+        return $this->hasRealmsWithSerializationGroup = $this->cache->get('realms_has_realms_with_serialization_group', function (ItemInterface $item): bool {
+            $item->tag(self::CACHE_TAG);
+            $item->expiresAfter(new \DateInterval('PT2H'));
 
-        return $this->hasRealmsWithSerializationGroup = $cacheItem->get();
+            return $this->managerRegistry->getRepository(Realm::class)->countWithSerializationGroup() > 0;
+        });
     }
 
     #[\Override]
