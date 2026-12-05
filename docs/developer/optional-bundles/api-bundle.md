@@ -473,8 +473,8 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 ### Nodes
 
 A node exposes its settings (`nodeName`, `nodeType`, `status`, `visible`, `locked`, `shadow`, `home`, `position`,
-`parent`…) and its node-sources (one per translation, default first, with `id`, `locale`, `title`, `publishedAt`
-and `fields`). On the item endpoint, `fields` holds the node-type field values; it is `null` in collections.
+`parent`…) and its node-sources (one per translation, default first, with `id`, `locale`, `title`, `publishedAt`,
+`unpublishedAt` and `fields`). On the item endpoint, `fields` holds the node-type field values; it is `null` in collections.
 
 - Fields the user may not view (`NodeTypeFieldVoter::VIEW`) are omitted.
 - Relations are lists of `{id, label, accessible}` (a single object or `null` for a many-to-one field). A related node
@@ -1101,7 +1101,7 @@ at that version, to compare with the current entity before overwriting it. Every
 | Versions                                         | Readable when                                       | `data`                                                     |
 |--------------------------------------------------|-----------------------------------------------------|------------------------------------------------------------|
 | `/api/admin/nodes/{id}/versions`                 | `NodeVoter::READ`                                   | Versioned settings: `visible`, `locked`, `hideChildren`, `ttl`, `childrenOrder`… |
-| `/api/admin/node_sources/{id}/versions`          | `NodeVoter::READ` on its node                       | `title`, `publishedAt` and `fields`, serialized and filtered (`NodeTypeFieldVoter::VIEW`) as the node item fields |
+| `/api/admin/node_sources/{id}/versions`          | `NodeVoter::READ` on its node                       | `title`, `publishedAt`, `unpublishedAt` and `fields`, serialized and filtered (`NodeTypeFieldVoter::VIEW`) as the node item fields |
 | `/api/admin/document_translations/{id}/versions` | its document is readable (as `/api/admin/documents/{id}`) | `name`, `description`, `copyright`, `externalUrl`    |
 | `/api/admin/tag_translations/{id}/versions`      | `TagVoter::READ` on its tag                         | `name`, `description`                                      |
 

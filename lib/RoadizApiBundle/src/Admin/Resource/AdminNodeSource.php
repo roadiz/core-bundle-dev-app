@@ -19,6 +19,7 @@ final readonly class AdminNodeSource
         public string $locale,
         public ?string $title,
         public ?\DateTime $publishedAt,
+        public ?\DateTime $unpublishedAt,
         /**
          * Node-type field values by field name, serialized according to the field type (fields the
          * user may not view are omitted; documents fields are not exposed yet). Relations are lists

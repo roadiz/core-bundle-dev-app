@@ -307,9 +307,11 @@ final class NodeHistoryTest extends ApiTestCase
         self::assertSame($uri.'/1', $first['@id']);
         self::assertSame(1, $first['version']);
         self::assertSame('create', $first['action']);
-        self::assertSame(['title', 'publishedAt', 'fields'], array_keys($first['data']));
+        self::assertSame(['title', 'publishedAt', 'unpublishedAt', 'fields'], array_keys($first['data']));
         self::assertSame('History v1', $first['data']['title']);
         self::assertNotNull($first['data']['publishedAt']);
+        // Stored as JSON, dates are read back as dates.
+        self::assertSame('2030-01-02T10:00:00+00:00', $first['data']['unpublishedAt']);
         self::assertSame('First subtitle', $first['data']['fields']['sub_title']);
         self::assertSame('First content', $first['data']['fields']['content']);
         self::assertFalse($first['data']['fields']['sticky']);
@@ -379,6 +381,7 @@ final class NodeHistoryTest extends ApiTestCase
         static::getContainer()->get(LoggableListener::class)->setUsername('history_editor');
         $source = $this->createPage(null, function (NSPage $source): void {
             $source->setTitle('History v1');
+            $source->setUnpublishedAt(new \DateTime('2030-01-02T10:00:00+00:00'));
             $source->setSubTitle('First subtitle');
             $source->setContent('First content');
         });

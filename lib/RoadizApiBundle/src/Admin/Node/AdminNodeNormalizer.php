@@ -104,6 +104,7 @@ final readonly class AdminNodeNormalizer
             $source->getTranslation()->getLocale(),
             $source->getTitle(),
             $source->getPublishedAt(),
+            $source->getUnpublishedAt(),
             $withFields ? $this->normalizeFields($source, $nodeType) : null,
         ), $sources);
     }

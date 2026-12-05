@@ -60,7 +60,7 @@ resources:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/node_sources/{id}/versions/{version}
                 description: |
-                    A version with its `title`, `publishedAt` and node-type `fields` values in `data`
+                    A version with its `title`, `publishedAt`, `unpublishedAt` and node-type `fields` values in `data`
                     (filtered and serialized as the node item fields; relations are not versioned), to
                     compare with the current node-source before overwriting it. 404 for an unknown version.
                 uriVariables: *version_uri_variables
