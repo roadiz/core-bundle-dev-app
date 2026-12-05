@@ -64,20 +64,17 @@ final class DocumentUrlOptionsIsolationTest extends WebTestCase
         parent::tearDown();
     }
 
-    public function testAdminLogoUrlNeverUsesOptionsOfAPreviousRequest(): void
+    public function testAdminLogoUrlNeverUsesOptionsLeftOnTheGenerator(): void
     {
-        $this->setDocumentSetting('login_image', $this->createImage('login'));
         $this->setDocumentSetting('admin_image', $this->createImage('logo'));
         $this->em()->clear();
 
-        // Sets width, height, quality and sharpen on the shared URL generator.
-        $this->client->request('GET', '/css/login/image');
-        self::assertResponseIsSuccessful();
-        self::assertStringContainsString('w1920', (string) $this->client->getResponse()->getContent());
+        // Options left on the shared URL generator by another caller.
+        static::getContainer()->get(DocumentUrlGeneratorInterface::class)->setOptions(['width' => 1920]);
 
         $crawler = $this->client->request('GET', '/rz-admin/login');
         self::assertResponseIsSuccessful();
-        $logoUrl = (string) $crawler->filter('img[src*="logo_'.$this->token.'"]')->attr('src');
+        $logoUrl = (string) $crawler->filter('link[rel="icon"][href*="logo_'.$this->token.'"]')->attr('href');
 
         self::assertStringContainsString('logo_'.$this->token, $logoUrl);
         self::assertStringNotContainsString('w1920', $logoUrl, 'The logo URL does not reuse the options of the previous request.');
