@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\TraversablePaginator;
 use Doctrine\Common\Collections\Criteria;
+use Doctrine\Common\Collections\Order;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminFieldCandidate;
@@ -198,7 +199,7 @@ final readonly class FieldCandidateProvider implements AdminFilteredCollectionPr
         foreach ($metadata->getIdentifierFieldNames() as $identifier) {
             $orderBy[$identifier] ??= 'ASC';
         }
-        $criteria->orderBy($orderBy);
+        $criteria->orderBy(array_map(Order::from(...), $orderBy));
 
         return $this->pagination->paginate(function (int $offset, int $limit) use ($repository, $criteria, $displayable): array {
             $total = $repository->matching($criteria)->count();
