@@ -5,20 +5,26 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Realm;
 
 use Doctrine\Persistence\ManagerRegistry;
-use Psr\Cache\CacheItemPoolInterface;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\RealmVoter;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
+use Symfony\Contracts\Cache\ItemInterface;
+use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
+/**
+ * Shared cache entries are tagged with CACHE_TAG, invalidated whenever a realm changes.
+ */
 final readonly class RealmResolver implements RealmResolverInterface
 {
+    public const CACHE_TAG = 'realms';
+
     public function __construct(
         private ManagerRegistry $managerRegistry,
         private Security $security,
-        private CacheItemPoolInterface $cache,
+        private TagAwareCacheInterface $cache,
     ) {
     }
 
@@ -73,8 +79,9 @@ final readonly class RealmResolver implements RealmResolverInterface
      */
     private function resolveRealms(): array
     {
-        $cacheItem = $this->cache->getItem('realm_decisions_'.$this->getTokenCacheKey());
-        if (!$cacheItem->isHit()) {
+        $decisions = $this->cache->get('realms_decisions_'.$this->getTokenCacheKey(), function (ItemInterface $item): array {
+            $item->tag(self::CACHE_TAG);
+            $item->expiresAfter(new \DateInterval('PT1H'));
             $decisions = ['granted' => [], 'denied' => [], 'password' => []];
             foreach ($this->managerRegistry->getRepository(Realm::class)->findBy([]) as $realm) {
                 if (RealmInterface::TYPE_PLAIN_PASSWORD === $realm->getType()) {
@@ -85,12 +92,11 @@ final readonly class RealmResolver implements RealmResolverInterface
                     $decisions['denied'][] = $realm;
                 }
             }
-            $cacheItem->set($decisions);
-            $cacheItem->expiresAfter(new \DateInterval('PT1H'));
-            $this->cache->save($cacheItem);
-        }
 
-        ['granted' => $granted, 'denied' => $denied, 'password' => $passwordRealms] = $cacheItem->get();
+            return $decisions;
+        });
+
+        ['granted' => $granted, 'denied' => $denied, 'password' => $passwordRealms] = $decisions;
         foreach ($passwordRealms as $realm) {
             if ($this->isGranted($realm)) {
                 $granted[] = $realm;
@@ -114,27 +120,21 @@ final readonly class RealmResolver implements RealmResolverInterface
 
     public function hasRealms(): bool
     {
-        $cacheItem = $this->cache->getItem('app_has_realms');
-        if (!$cacheItem->isHit()) {
-            $hasRealms = $this->managerRegistry->getRepository(Realm::class)->countBy([]) > 0;
-            $cacheItem->set($hasRealms);
-            $cacheItem->expiresAfter(new \DateInterval('PT2H'));
-            $this->cache->save($cacheItem);
-        }
+        return $this->cache->get('realms_has_realms', function (ItemInterface $item): bool {
+            $item->tag(self::CACHE_TAG);
+            $item->expiresAfter(new \DateInterval('PT2H'));
 
-        return $cacheItem->get();
+            return $this->managerRegistry->getRepository(Realm::class)->countBy([]) > 0;
+        });
     }
 
     public function hasRealmsWithSerializationGroup(): bool
     {
-        $cacheItem = $this->cache->getItem('app_has_realms_with_serialization_group');
-        if (!$cacheItem->isHit()) {
-            $hasRealms = $this->managerRegistry->getRepository(Realm::class)->countWithSerializationGroup() > 0;
-            $cacheItem->set($hasRealms);
-            $cacheItem->expiresAfter(new \DateInterval('PT2H'));
-            $this->cache->save($cacheItem);
-        }
+        return $this->cache->get('realms_has_realms_with_serialization_group', function (ItemInterface $item): bool {
+            $item->tag(self::CACHE_TAG);
+            $item->expiresAfter(new \DateInterval('PT2H'));
 
-        return $cacheItem->get();
+            return $this->managerRegistry->getRepository(Realm::class)->countWithSerializationGroup() > 0;
+        });
     }
 }
