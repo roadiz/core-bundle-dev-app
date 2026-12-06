@@ -19,4 +19,28 @@ final readonly class NodeMoveInput
         public ?Node $before = null,
     ) {
     }
+
+    public function resolvePosition(float $currentPosition): float
+    {
+        return match (true) {
+            null !== $this->before => $this->before->getPosition() - 0.5,
+            null !== $this->after => $this->after->getPosition() + 0.5,
+            default => $this->position ?? $currentPosition,
+        };
+    }
+
+    /**
+     * @return list<'after'|'before'> the sibling references that are $node itself or not children of $parent
+     */
+    public function invalidSiblings(?Node $node = null): array
+    {
+        $invalid = [];
+        foreach (['after' => $this->after, 'before' => $this->before] as $field => $sibling) {
+            if (null !== $sibling && ($sibling === $node || $sibling->getParent() !== $this->parent)) {
+                $invalid[] = $field;
+            }
+        }
+
+        return $invalid;
+    }
 }

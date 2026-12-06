@@ -20,7 +20,7 @@ use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
-use RZ\Roadiz\CoreBundle\Node\NodeDuplicator;
+use RZ\Roadiz\CoreBundle\Node\NodeDuplicatorService;
 use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
@@ -163,19 +163,17 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
     }
 
     /**
+     * Duplicates the template node next to it, for the current user: it needs DUPLICATE on the template
+     * and CREATE on its parent.
+     *
      * @param TEntity $template
      *
      * @return TEntity A new duplicated node source, flushed
      */
     protected function createFromDuplication(NodesSources $template): NodesSources
     {
-        // Duplicate from selected presentation template
-        $duplicator = new NodeDuplicator(
-            $template->getNode(),
-            $this->managerRegistry->getManagerForClass(Node::class) ?? throw new \RuntimeException('No entity manager found for Node class.'),
-            $this->nodeNamePolicy
-        );
-        $duplicatedNode = $duplicator->duplicate();
+        // Do not renumber the siblings: it would update every item of the shadow container.
+        $duplicatedNode = $this->container->get(NodeDuplicatorService::class)->duplicate($this->getActor(), $template->getNode(), cleanPositions: false);
 
         // @phpstan-ignore-next-line
         return $duplicatedNode->getNodeSources()->first() ?: throw new \RuntimeException('Duplicated node has no source.');
@@ -453,6 +451,7 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
         return [
             ...parent::getSubscribedServices(),
             NodeStatusTransitioner::class => NodeStatusTransitioner::class,
+            NodeDuplicatorService::class => NodeDuplicatorService::class,
         ];
     }
 

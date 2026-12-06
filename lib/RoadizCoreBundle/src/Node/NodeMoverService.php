@@ -64,10 +64,8 @@ final readonly class NodeMoverService
         if ($this->nodeMover->createsCycle($node, $input->parent)) {
             $violations->add($this->violation($node, 'A node cannot be moved under itself or one of its descendants.', 'parent'));
         }
-        foreach (['after' => $input->after, 'before' => $input->before] as $field => $sibling) {
-            if (null !== $sibling && ($sibling === $node || $sibling->getParent() !== $input->parent)) {
-                $violations->add($this->violation($node, sprintf('The "%s" node must be another child of the new parent.', $field), $field));
-            }
+        foreach ($input->invalidSiblings($node) as $field) {
+            $violations->add($this->violation($node, sprintf('The "%s" node must be another child of the new parent.', $field), $field));
         }
 
         $changes = [];
@@ -75,7 +73,7 @@ final readonly class NodeMoverService
         if ($node->getParent() !== $input->parent) {
             $changes[sprintf('nodes/%s/parent', $id)] = ['from' => $node->getParent()?->getId(), 'to' => $input->parent?->getId()];
         }
-        $position = $this->position($node, $input);
+        $position = $input->resolvePosition($node->getPosition());
         if ($position !== $node->getPosition()) {
             $changes[sprintf('nodes/%s/position', $id)] = ['from' => $node->getPosition(), 'to' => $position];
         }
@@ -103,7 +101,7 @@ final readonly class NodeMoverService
             }
 
             // Flushes, then cleans sibling positions.
-            $this->nodeMover->move($node, $input->parent, $this->position($node, $input));
+            $this->nodeMover->move($node, $input->parent, $input->resolvePosition($node->getPosition()));
 
             if (\count($oldPaths) > 0 && !$node->isHome()) {
                 $this->eventDispatcher->dispatch(new NodePathChangedEvent($node, $oldPaths));
@@ -121,15 +119,6 @@ final readonly class NodeMoverService
 
             return $node;
         });
-    }
-
-    private function position(Node $node, NodeMoveInput $input): float
-    {
-        return match (true) {
-            null !== $input->before => $input->before->getPosition() - 0.5,
-            null !== $input->after => $input->after->getPosition() + 0.5,
-            default => $input->position ?? $node->getPosition(),
-        };
     }
 
     private function violation(Node $node, string $message, string $path): ConstraintViolation

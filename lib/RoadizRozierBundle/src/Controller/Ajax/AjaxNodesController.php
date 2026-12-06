@@ -5,16 +5,13 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Ajax;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Node;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeDuplicatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeVisibilityChangedEvent;
-use RZ\Roadiz\CoreBundle\Node\NodeDuplicator;
+use RZ\Roadiz\CoreBundle\Node\NodeDuplicatorService;
 use RZ\Roadiz\CoreBundle\Node\NodeMoveInput;
-use RZ\Roadiz\CoreBundle\Node\NodeMover;
 use RZ\Roadiz\CoreBundle\Node\NodeMoverService;
-use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
@@ -41,8 +38,6 @@ final class AjaxNodesController extends AbstractAjaxController
     use UpdatePositionTrait;
 
     public function __construct(
-        private readonly NodeNamePolicyInterface $nodeNamePolicy,
-        private readonly NodeMover $nodeMover,
         private readonly NodeChrootResolver $nodeChrootResolver,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
@@ -61,13 +56,13 @@ final class AjaxNodesController extends AbstractAjaxController
         format: 'json'
     )]
     public function pasteAction(
-        Request $request,
         #[MapRequestPayload]
         NodePasteDto $nodePasteDto,
+        NodeDuplicatorService $nodeDuplicatorService,
+        Actor $actor,
     ): JsonResponse {
         $this->validateCsrfToken($nodePasteDto->csrfToken);
 
-        $newPosition = 99999999;
         $parentNode = null;
 
         /** @var Node|null $node */
@@ -84,43 +79,25 @@ final class AjaxNodesController extends AbstractAjaxController
             }
         }
 
+        $placement = new NodeMoveInput($parentNode, 99999999);
         if (null !== $nodePasteDto->prevNodeId) {
-            /** @var Node|null $parentNode */
+            /** @var Node|null $previousNode */
             $previousNode = $this->allStatusesNodeRepository->find($nodePasteDto->prevNodeId);
             if (null === $previousNode) {
                 throw $this->createNotFoundException($this->translator->trans('node.%nodeId%.not_exists', ['%nodeId%' => $nodePasteDto->prevNodeId]));
             }
 
-            /** @var Node|null $parentNode */
-            $parentNode = $previousNode->getParent();
-            $newPosition = $previousNode->getPosition() + 0.5;
+            $placement = new NodeMoveInput($previousNode->getParent(), after: $previousNode);
         }
 
-        $this->denyAccessUnlessGranted(NodeVoter::DUPLICATE, $node);
-        if (null === $parentNode) {
-            $this->denyAccessUnlessGranted(NodeVoter::CREATE_AT_ROOT);
-        } else {
-            $this->denyAccessUnlessGranted(NodeVoter::CREATE, $parentNode);
-        }
-
-        $duplicator = new NodeDuplicator(
-            $node,
-            $this->managerRegistry->getManager(),
-            $this->nodeNamePolicy
-        );
-        $newNode = $duplicator->duplicate();
-
-        $this->nodeMover->move($newNode, $parentNode, $newPosition);
-        $this->managerRegistry->getManager()->flush();
-
-        $this->eventDispatcher->dispatch(new NodeCreatedEvent($newNode));
-        $this->eventDispatcher->dispatch(new NodeDuplicatedEvent($newNode));
+        $this->throwIfInvalid($nodeDuplicatorService->check($actor, $node, $placement));
+        $newNode = $nodeDuplicatorService->duplicate($actor, $node, $placement);
 
         $msg = $this->translator->trans('copied.node.%name%', [
             '%name%' => $newNode->getNodeName(),
         ]);
 
-        $this->logTrail->publishConfirmMessage($request, $msg, $newNode->getNodeSources()->first() ?: $newNode);
+        $this->addFlash('confirm', $msg);
 
         return new JsonResponse(
             [
@@ -139,9 +116,10 @@ final class AjaxNodesController extends AbstractAjaxController
         format: 'json'
     )]
     public function duplicateAction(
-        Request $request,
         #[MapRequestPayload]
         NodeDuplicateDto $nodeDuplicateDto,
+        NodeDuplicatorService $nodeDuplicatorService,
+        Actor $actor,
     ): JsonResponse {
         $this->validateCsrfToken($nodeDuplicateDto->csrfToken);
 
@@ -151,30 +129,15 @@ final class AjaxNodesController extends AbstractAjaxController
             throw $this->createNotFoundException($this->translator->trans('node.%nodeId%.not_exists', ['%nodeId%' => $nodeDuplicateDto->nodeId]));
         }
 
-        $this->denyAccessUnlessGranted(NodeVoter::DUPLICATE, $node);
         // The duplicated node is created next to the original one.
-        $parentNode = $node->getParent();
-        if (null === $parentNode) {
-            $this->denyAccessUnlessGranted(NodeVoter::CREATE_AT_ROOT);
-        } else {
-            $this->denyAccessUnlessGranted(NodeVoter::CREATE, $parentNode);
-        }
-
-        $duplicator = new NodeDuplicator(
-            $node,
-            $this->managerRegistry->getManager(),
-            $this->nodeNamePolicy
-        );
-        $newNode = $duplicator->duplicate();
-
-        $this->eventDispatcher->dispatch(new NodeCreatedEvent($newNode));
-        $this->eventDispatcher->dispatch(new NodeDuplicatedEvent($newNode));
+        $this->throwIfInvalid($nodeDuplicatorService->check($actor, $node));
+        $newNode = $nodeDuplicatorService->duplicate($actor, $node);
 
         $msg = $this->translator->trans('duplicated.node.%name%', [
             '%name%' => $node->getNodeName(),
         ]);
 
-        $this->logTrail->publishConfirmMessage($request, $msg, $newNode->getNodeSources()->first() ?: $newNode);
+        $this->addFlash('confirm', $msg);
 
         return new JsonResponse(
             [
@@ -215,14 +178,7 @@ final class AjaxNodesController extends AbstractAjaxController
                 before: null !== $nodePositionDto->nextId ? $this->allStatusesNodeRepository->find($nodePositionDto->nextId) : null,
             );
 
-        $check = $nodeMoverService->check($actor, $node, $input);
-        if (!$check->isValid()) {
-            $reasons = [];
-            foreach ($check->violations as $violation) {
-                $reasons[] = (string) $violation->getMessage();
-            }
-            throw $node->isLocked() ? new BadRequestHttpException(implode(' ', $reasons)) : new UnprocessableEntityHttpException(implode(' ', $reasons));
-        }
+        $this->throwIfInvalid($nodeMoverService->check($actor, $node, $input), $node->isLocked() ? 400 : 422);
         $nodeMoverService->move($actor, $node, $input);
 
         return new JsonResponse(
@@ -235,6 +191,22 @@ final class AjaxNodesController extends AbstractAjaxController
             ],
             Response::HTTP_PARTIAL_CONTENT
         );
+    }
+
+    /**
+     * @param 400|422 $statusCode
+     */
+    private function throwIfInvalid(CheckResult $check, int $statusCode = 400): void
+    {
+        if ($check->isValid()) {
+            return;
+        }
+        $reasons = [];
+        foreach ($check->violations as $violation) {
+            $reasons[] = (string) $violation->getMessage();
+        }
+
+        throw 422 === $statusCode ? new UnprocessableEntityHttpException(implode(' ', $reasons)) : new BadRequestHttpException(implode(' ', $reasons));
     }
 
     private function parseParentNode(PositionDto $nodePositionDto): ?Node

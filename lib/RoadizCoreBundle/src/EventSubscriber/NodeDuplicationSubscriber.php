@@ -32,7 +32,9 @@ final readonly class NodeDuplicationSubscriber implements EventSubscriberInterfa
         $nodeHandler = $this->handlerFactory->getHandler($event->getNode());
         $nodeHandler->setNode($event->getNode());
         $nodeHandler->cleanChildrenPositions();
-        $nodeHandler->cleanPositions();
+        if ($event->cleanPositions) {
+            $nodeHandler->cleanPositions();
+        }
 
         $this->managerRegistry->getManager()->flush();
     }

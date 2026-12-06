@@ -17,6 +17,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Node\NodeDuplicator;
+use RZ\Roadiz\CoreBundle\Node\NodeDuplicatorService;
 use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
 use RZ\Roadiz\CoreBundle\Repository\NodeRepository;
@@ -481,10 +482,12 @@ final class NodeHandler extends AbstractHandler
     /**
      * Duplicate current node with all its children.
      *
-     * @deprecated use NodeDuplicator::duplicate() instead
+     * @deprecated since 2.8, use NodeDuplicatorService::duplicate(): it votes for an explicit actor
      */
     public function duplicate(): Node
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8.0', 'Method "%s()" is deprecated, use "%s::duplicate()" instead.', __METHOD__, NodeDuplicatorService::class);
+
         $duplicator = new NodeDuplicator(
             $this->getNode(),
             $this->objectManager,

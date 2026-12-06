@@ -163,6 +163,18 @@ if ($nodeMoverService->check($actor, $node, $input)->isValid()) {
 }
 ```
 
+### Duplicating nodes for an explicit actor
+
+`NodeDuplicatorService` duplicates a node with its children for an actor granted `NodeVoter::DUPLICATE` on the source
+and `CREATE` on the copy parent (`CREATE_AT_ROOT` without parent). The copy is a draft, keeps the realms of its source,
+and is created next to the source unless a `NodeMoveInput` placement is given. Locked sources are refused.
+`NodeCreatedEvent` then `NodeDuplicatedEvent` are dispatched after the flush, inside the transaction.
+
+```php
+$copy = $nodeDuplicatorService->duplicate($actor, $node);
+$pasted = $nodeDuplicatorService->duplicate($actor, $node, new NodeMoveInput(parent: $target, position: 0));
+```
+
 ### Node workflow transitions for an explicit actor
 
 To change node statuses, use `NodeStatusTransitioner`: it votes the actor on every node it touches (descendants

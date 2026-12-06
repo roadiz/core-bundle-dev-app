@@ -4,13 +4,9 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Controller\Node;
 
-use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Node;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeDuplicatedEvent;
-use RZ\Roadiz\CoreBundle\Node\NodeDuplicator;
-use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
-use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use RZ\Roadiz\CoreBundle\Node\NodeDuplicatorService;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -18,16 +14,12 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
 final class NodeDuplicateController extends AbstractController
 {
     public function __construct(
-        private readonly NodeNamePolicyInterface $nodeNamePolicy,
-        private readonly ManagerRegistry $managerRegistry,
-        private readonly EventDispatcherInterface $eventDispatcher,
         private readonly TranslatorInterface $translator,
         private readonly LogTrail $logTrail,
     ) {
@@ -46,15 +38,11 @@ final class NodeDuplicateController extends AbstractController
             message: 'Node does not exist'
         )]
         Node $existingNode,
+        NodeDuplicatorService $nodeDuplicatorService,
+        Actor $actor,
     ): Response {
-        $this->denyAccessUnlessGranted(NodeVoter::DUPLICATE, $existingNode);
-        // The duplicated node is created next to the original one.
-        $parentNode = $existingNode->getParent();
-        if (null === $parentNode) {
-            $this->denyAccessUnlessGranted(NodeVoter::CREATE_AT_ROOT);
-        } else {
-            $this->denyAccessUnlessGranted(NodeVoter::CREATE, $parentNode);
-        }
+        // Votes now: the duplicated node is created next to the original one.
+        $nodeDuplicatorService->check($actor, $existingNode);
 
         $form = $this->createFormBuilder()->getForm();
         $form->handleRequest($request);
@@ -67,21 +55,10 @@ final class NodeDuplicateController extends AbstractController
         }
 
         try {
-            $duplicator = new NodeDuplicator(
-                $existingNode,
-                $this->managerRegistry->getManagerForClass(Node::class) ?? throw new \RuntimeException('No object manager found for Node class.'),
-                $this->nodeNamePolicy
-            );
-            $newNode = $duplicator->duplicate();
-
-            $this->eventDispatcher->dispatch(new NodeCreatedEvent($newNode));
-            $this->eventDispatcher->dispatch(new NodeDuplicatedEvent($newNode));
-
-            $msg = $this->translator->trans('duplicated.node.%name%', [
+            $newNode = $nodeDuplicatorService->duplicate($actor, $existingNode);
+            $this->addFlash('confirm', $this->translator->trans('duplicated.node.%name%', [
                 '%name%' => $existingNode->getNodeName(),
-            ]);
-
-            $this->logTrail->publishConfirmMessage($request, $msg, $newNode->getNodeSources()->first() ?: $newNode);
+            ]));
 
             return $this->redirectToRoute(
                 'nodesEditPage',
