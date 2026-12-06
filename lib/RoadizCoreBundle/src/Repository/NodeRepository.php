@@ -9,6 +9,7 @@ use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\NoResultException;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\Query\Expr;
+use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
@@ -20,6 +21,7 @@ use RZ\Roadiz\CoreBundle\Doctrine\Event\QueryBuilder\QueryBuilderBuildEvent;
 use RZ\Roadiz\CoreBundle\Doctrine\ORM\SimpleQueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\String\Slugger\AsciiSlugger;
@@ -1240,5 +1242,29 @@ final class NodeRepository extends StatusAwareRepository
             $criteria,
             $order
         );
+    }
+
+    /**
+     * Ids of the nodes that are a user chroot or one of its ancestors, whatever their status:
+     * removing one of them would remove a chroot node.
+     *
+     * @return list<int>
+     */
+    public function findUserChrootAndAncestorIds(): array
+    {
+        /** @var list<Node> $chroots */
+        $chroots = $this->createQueryBuilder('n')
+            ->innerJoin(User::class, 'u', Join::WITH, 'u.chroot = n')
+            ->getQuery()
+            ->getResult();
+
+        $ids = [];
+        foreach ($chroots as $node) {
+            for (; null !== $node; $node = $node->getParent()) {
+                $ids[] = (int) $node->getId();
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 }

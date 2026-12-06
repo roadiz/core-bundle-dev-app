@@ -256,7 +256,9 @@ final class AjaxNodesExplorerController extends AbstractAjaxController
         if (count($cleanNodeIds)) {
             /** @var EntityManager $em */
             $em = $this->em();
+            // Nodes in the trash are listed too: saving a form must not drop the values that reference them.
             $nodes = $em->getRepository(Node::class)
+                ->setDisplayingAllNodesStatuses(true)
                 ->setDisplayingNotPublishedNodes(true)
                 ->findBy([
                     'id' => $cleanNodeIds,
@@ -266,8 +268,14 @@ final class AjaxNodesExplorerController extends AbstractAjaxController
             $nodes = $this->sortIsh($nodes, $cleanNodeIds);
             $nodesArray = $this->normalizeNodes($nodes);
 
+            $deletedIds = array_map(fn (Node $node) => $node->getId(), array_filter($nodes, fn (Node $node) => $node->isDeleted()));
+            $nodesArray = array_map(fn (array $item) => \in_array($item['id'], $deletedIds, true) ? [
+                ...$item,
+                'title' => sprintf('%s (%s)', $item['title'], $this->getTranslator()->trans('node.deleted')),
+            ] : $item, $nodesArray);
+
             /*
-             * Unpublished nodes outside the user chroot are kept as anonymous references (id only),
+             * Unpublished nodes outside the user chroot (deleted ones included) are kept as anonymous references (id only),
              * so that saving a node does not drop references the user cannot see.
              */
             $chrootOffspringIds = $this->getChrootOffspringIds();

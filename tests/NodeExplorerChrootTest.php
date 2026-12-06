@@ -25,6 +25,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  * lists the chroot, its descendants and published nodes, the explorer list by ids
  * does not expose unpublished nodes outside the chroot (they are kept as anonymous
  * references), and a node reference field only accepts new published or readable nodes.
+ * Nodes in the trash are listed and kept as references like any other unpublished node.
  */
 final class NodeExplorerChrootTest extends WebTestCase
 {
@@ -168,19 +169,76 @@ final class NodeExplorerChrootTest extends WebTestCase
     }
 
     /**
-     * References set by a user without chroot survive an untouched save by a chrooted user:
-     * the edit form is submitted as the back-office drawer does (initial ids, then explorer list
-     * by ids, then one hidden input per listed item id), and references are checked in database.
-     * MenuLink has no required field, so the form is valid and saved.
+     * References set by a user without chroot survive an untouched save by a chrooted user.
      */
     public function testReferenceFieldKeepsExistingNodesOutsideChroot(): void
+    {
+        $this->assertUntouchedSaveKeepsReferences([$this->outside->getNode(), $this->outsidePublished->getNode()]);
+    }
+
+    /**
+     * References to nodes in the trash, inside or outside the chroot, survive an untouched save.
+     */
+    public function testReferenceFieldKeepsDeletedNodes(): void
+    {
+        $deletedInside = $this->createSource('deletedinside', $this->chroot)->getNode();
+        $deletedInside->setStatus(Node::DELETED);
+        $this->outside->getNode()->setStatus(Node::DELETED);
+        $this->em()->flush();
+
+        $this->assertUntouchedSaveKeepsReferences([$deletedInside, $this->outside->getNode()]);
+    }
+
+    public function testExplorerListByIdsKeepsDeletedNodes(): void
+    {
+        $this->outside->getNode()->setStatus(Node::DELETED);
+        $this->em()->flush();
+        $this->client->loginUser($this->createUser(), 'main');
+
+        $items = $this->requestList();
+        self::assertSame([
+            $this->inside->getNode()->getId(),
+            $this->outside->getNode()->getId(),
+            $this->outsidePublished->getNode()->getId(),
+        ], array_column($items, 'id'));
+        self::assertSame($this->outside->getTitle() . ' (Deleted)', $items[1]['title']);
+        self::assertFalse($items[1]['isPublished']);
+        self::assertSame($this->inside->getTitle(), $items[0]['title']);
+    }
+
+    public function testExplorerListByIdsHidesDeletedNodesOutsideChroot(): void
+    {
+        $this->inside->getNode()->setStatus(Node::DELETED);
+        $this->outside->getNode()->setStatus(Node::DELETED);
+        $this->em()->flush();
+        $this->loginChrooted();
+
+        $items = $this->requestList();
+        self::assertSame([
+            $this->inside->getNode()->getId(),
+            $this->outside->getNode()->getId(),
+            $this->outsidePublished->getNode()->getId(),
+        ], array_column($items, 'id'));
+        self::assertSame($this->inside->getTitle() . ' (Deleted)', $items[0]['title']);
+        self::assertArrayNotHasKey('nodesEditPage', $items[1]);
+        self::assertStringNotContainsString($this->token . ' outside', (string) $this->client->getResponse()->getContent());
+    }
+
+    /**
+     * The link edit form is submitted by a chrooted user as the back-office drawer does (initial ids,
+     * then explorer list by ids, then one hidden input per listed item id), and references are checked
+     * in database. MenuLink has no required field, so the form is valid and saved.
+     *
+     * @param list<Node> $targets
+     */
+    private function assertUntouchedSaveKeepsReferences(array $targets): void
     {
         $link = $this->createSource('link', $this->chroot, 'MenuLink');
         $field = $this->nodeType('MenuLink')->getFieldByName('link_internal_reference');
         self::assertInstanceOf(NodeTypeField::class, $field);
-        $expectedIds = [$this->outside->getNode()->getId(), $this->outsidePublished->getNode()->getId()];
-        foreach ([$this->outside, $this->outsidePublished] as $position => $target) {
-            $reference = new NodesToNodes($link->getNode(), $target->getNode(), $field);
+        $expectedIds = array_map(fn (Node $target) => $target->getId(), $targets);
+        foreach ($targets as $position => $target) {
+            $reference = new NodesToNodes($link->getNode(), $target, $field);
             $reference->setPosition($position + 1);
             $this->em()->persist($reference);
         }

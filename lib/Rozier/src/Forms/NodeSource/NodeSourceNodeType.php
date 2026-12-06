@@ -84,9 +84,11 @@ final class NodeSourceNodeType extends AbstractNodeSourceFieldType
         /** @var NodeTypeField $nodeTypeField */
         $nodeTypeField = $event->getForm()->getConfig()->getOption('nodeTypeField');
 
+        // References to nodes in the trash are kept, or saving the form would drop them.
         /** @var NodeRepository $nodeRepo */
         $nodeRepo = $this->managerRegistry
             ->getRepository(Node::class)
+            ->setDisplayingAllNodesStatuses(true)
             ->setDisplayingNotPublishedNodes(true);
         $event->setData($nodeRepo->findByNodeAndField(
             $nodeSource->getNode(),

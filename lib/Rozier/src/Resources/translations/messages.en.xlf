@@ -4901,6 +4901,10 @@
         <source>node.outside_of_chroot</source>
         <target state="translated">Node outside of your access scope</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="node.%name%.stays.in.trash.as.it.holds.a.user.chroot" approved="yes">
+        <source>node.%name%.stays.in.trash.as.it.holds.a.user.chroot</source>
+        <target state="final">Deleted node “%name%” stays in the trash: it holds the root node of a user.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -9,6 +9,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\EntityHandler\HandlerFactory;
 use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
+use RZ\Roadiz\CoreBundle\Repository\NodeRepository;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -58,7 +59,18 @@ final class NodesEmptyTrashCommand extends Command
                     ->andWhere($countQb->expr()->eq('n.status', Node::DELETED))
                     ->getQuery();
 
+                // Removing a user chroot or one of its ancestors would remove the chroot node: they stay in the trash.
+                /** @var NodeRepository $nodeRepository */
+                $nodeRepository = $this->managerRegistry->getRepository(Node::class);
+                $keptIds = $nodeRepository->findUserChrootAndAncestorIds();
+                $keptNodeNames = [];
+
                 foreach ($q->toIterable() as $row) {
+                    if (\in_array($row->getId(), $keptIds, true)) {
+                        $keptNodeNames[] = $row->getNodeName();
+                        $io->progressAdvance();
+                        continue;
+                    }
                     /** @var NodeHandler $nodeHandler */
                     $nodeHandler = $this->handlerFactory->getHandler($row);
                     $nodeHandler->removeWithChildrenAndAssociations();
@@ -76,6 +88,12 @@ final class NodesEmptyTrashCommand extends Command
                  */
                 $em->flush();
                 $io->progressFinish();
+                if ([] !== $keptNodeNames) {
+                    $io->warning(sprintf(
+                        'These deleted nodes stay in the trash as they hold a user chroot: %s.',
+                        implode(', ', $keptNodeNames)
+                    ));
+                }
                 $io->success('Nodes trashcan has been emptied.');
             }
         } else {

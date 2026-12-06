@@ -24,6 +24,7 @@ use RZ\Roadiz\CoreBundle\Node\NodeFactory;
 use RZ\Roadiz\CoreBundle\Node\NodeMover;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
+use RZ\Roadiz\CoreBundle\Repository\NodeRepository;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\RozierBundle\Security\LocalPath;
@@ -586,9 +587,20 @@ final class NodesController extends RozierApp
                 ->setDisplayingAllNodesStatuses(true)
                 ->setDisplayingNotPublishedNodes(true)
                 ->findBy($criteria);
+            // Removing a user chroot or one of its ancestors would remove the chroot node: they stay in the trash.
+            /** @var NodeRepository $nodeRepository */
+            $nodeRepository = $this->em()->getRepository(Node::class);
+            $keptIds = $nodeRepository->findUserChrootAndAncestorIds();
 
             /** @var Node $node */
             foreach ($nodes as $node) {
+                if (\in_array($node->getId(), $keptIds, true)) {
+                    $this->publishErrorMessage($request, $this->getTranslator()->trans(
+                        'node.%name%.stays.in.trash.as.it.holds.a.user.chroot',
+                        ['%name%' => $node->getNodeName()]
+                    ), $node);
+                    continue;
+                }
                 /** @var NodeHandler $nodeHandler */
                 $nodeHandler = $this->handlerFactory->getHandler($node);
                 $nodeHandler->removeWithChildrenAndAssociations();
