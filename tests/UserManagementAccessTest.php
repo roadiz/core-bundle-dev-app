@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -292,6 +293,49 @@ final class UserManagementAccessTest extends WebTestCase
         $crawler = $this->client->request('GET', '/rz-admin/users/edit/'.$target->getId());
         self::assertResponseIsSuccessful();
         self::assertCount(0, $crawler->filter('input[name="user[currentPassword]"]'));
+    }
+
+    /**
+     * The security form is saved untouched as the back-office <rz-drawer> does (ids from its `items`
+     * attribute, explorer list by ids, then one hidden input `name[index]` per listed item): a chroot in
+     * the trash is kept.
+     */
+    public function testUntouchedSecurityFormKeepsChrootInTrash(): void
+    {
+        $chroot = $this->createNode();
+        $chroot->setStatus(NodeStatus::DELETED);
+        $target = $this->createUser(['ROLE_BACKEND_USER'], $chroot);
+        $this->client->loginUser($this->createUser(['ROLE_SUPERADMIN', 'ROLE_BACKEND_USER']), 'main');
+
+        $uri = '/rz-admin/users/edit/'.$target->getId().'/security';
+        $crawler = $this->client->request('GET', $uri);
+        self::assertResponseIsSuccessful();
+        $drawer = $crawler->filter('form#edit-user-form rz-drawer[accept-entity="node"]');
+        self::assertCount(1, $drawer);
+        $initialIds = json_decode((string) $drawer->attr('items'), true, 512, \JSON_THROW_ON_ERROR);
+        self::assertSame([$chroot->getId()], $initialIds);
+
+        // NodeApi.getNodesByIds()
+        $this->client->request('GET', '/rz-admin/ajax/nodes/list', [
+            '_action' => 'nodesByIds',
+            '_locale' => $drawer->attr('locale'),
+            'ids' => $initialIds,
+        ], [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
+        self::assertResponseIsSuccessful();
+        $items = json_decode((string) $this->client->getResponse()->getContent(), true, 512, \JSON_THROW_ON_ERROR)['items'];
+        // createDrawerItemElement() appends one hidden input `name[index]` per listed item.
+        $submittedIds = array_column($items, 'id');
+
+        $form = $crawler->filter('form#edit-user-form')->form();
+        $values = $form->getPhpValues();
+        foreach ($submittedIds as $index => $id) {
+            parse_str($drawer->attr('name').'['.$index.']='.$id, $input);
+            $values = array_replace_recursive($values, $input);
+        }
+        $this->client->request('POST', $uri, $values);
+        self::assertResponseRedirects();
+
+        self::assertSame($chroot->getId(), $this->reload($target)?->getChroot()?->getId());
     }
 
     private function assertEditFormChangesEmail(User $user): void
