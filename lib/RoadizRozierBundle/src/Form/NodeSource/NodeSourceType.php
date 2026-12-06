@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Form\NodeSource;
 
-use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\AbstractField;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
-use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Form\CssType;
 use RZ\Roadiz\CoreBundle\Form\EnumerationType;
@@ -17,7 +15,7 @@ use RZ\Roadiz\CoreBundle\Form\JsonType;
 use RZ\Roadiz\CoreBundle\Form\MarkdownType;
 use RZ\Roadiz\CoreBundle\Form\MultipleEnumerationType;
 use RZ\Roadiz\CoreBundle\Form\YamlType;
-use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
+use RZ\Roadiz\CoreBundle\NodeSource\NodeSourceEditableFields;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeFieldVoter;
 use RZ\Roadiz\RozierBundle\Form\GeoJsonType;
 use RZ\Roadiz\RozierBundle\Form\NodeTreeType;
@@ -46,9 +44,8 @@ use Symfony\Component\Validator\Constraints\Type;
 final class NodeSourceType extends AbstractType
 {
     public function __construct(
-        private readonly ManagerRegistry $managerRegistry,
         private readonly Security $security,
-        private readonly AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
+        private readonly NodeSourceEditableFields $editableFields,
     ) {
     }
 
@@ -58,7 +55,7 @@ final class NodeSourceType extends AbstractType
     #[\Override]
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $fields = $this->getFieldsForSource($builder->getData(), $options['nodeType']);
+        $fields = $this->editableFields->fields($builder->getData(), $options['nodeType']);
 
         if (true === $options['withTitle']) {
             $builder->add('base', NodeSourceBaseType::class, [
@@ -107,39 +104,6 @@ final class NodeSourceType extends AbstractType
     public function getBlockPrefix(): string
     {
         return 'source';
-    }
-
-    /**
-     * @return array<NodeTypeField>
-     */
-    private function getFieldsForSource(NodesSources $source, NodeType $nodeType): array
-    {
-        $fields = $nodeType->getFields()->filter(fn (NodeTypeField $field) => $field->isVisible());
-
-        if (!$this->needsUniversalFields($source)) {
-            $fields = $fields->filter(fn (NodeTypeField $field) => !$field->isUniversal());
-        }
-
-        return $fields->toArray();
-    }
-
-    private function needsUniversalFields(NodesSources $source): bool
-    {
-        return $source->getTranslation()->isDefaultTranslation() || !$this->hasDefaultTranslation($source);
-    }
-
-    private function hasDefaultTranslation(NodesSources $source): bool
-    {
-        /** @var Translation $defaultTranslation */
-        $defaultTranslation = $this->managerRegistry->getRepository(Translation::class)
-                                            ->findDefault();
-
-        $sourceCount = $this->allStatusesNodesSourcesRepository->countBy([
-            'node' => $source->getNode(),
-            'translation' => $defaultTranslation,
-        ]);
-
-        return 1 === $sourceCount;
     }
 
     /**
