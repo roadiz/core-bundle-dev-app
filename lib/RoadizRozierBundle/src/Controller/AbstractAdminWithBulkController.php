@@ -6,6 +6,7 @@ namespace RZ\Roadiz\RozierBundle\Controller;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
@@ -37,6 +38,15 @@ abstract class AbstractAdminWithBulkController extends AbstractAdminController
         EventDispatcherInterface $eventDispatcher,
     ) {
         parent::__construct($urlGenerator, $entityListManagerFactory, $managerRegistry, $translator, $logTrail, $eventDispatcher);
+    }
+
+    #[\Override]
+    public static function getSubscribedServices(): array
+    {
+        return [
+            ...parent::getSubscribedServices(),
+            TransactionRunner::class => TransactionRunner::class,
+        ];
     }
 
     #[\Override]
@@ -171,37 +181,43 @@ abstract class AbstractAdminWithBulkController extends AbstractAdminController
                         $this->denyAccessUnlessItemGranted($item);
                     }
                 }
-                foreach ($items as $item) {
-                    if ($this->supports($item)) {
-                        /*
-                         * Method to alter each item before persisting it.
-                         */
-                        $alterItemCallable($item, $form);
+                /*
+                 * All items are altered in one transaction: nothing is committed when one of them fails,
+                 * and external effects are sent after the commit.
+                 */
+                $this->container->get(TransactionRunner::class)->run(function () use ($items, $form, $alterItemCallable, $onEachItemEventCallable, $confirmMessageTemplate, $request): void {
+                    foreach ($items as $item) {
+                        if ($this->supports($item)) {
+                            /*
+                             * Method to alter each item before persisting it.
+                             */
+                            $alterItemCallable($item, $form);
 
-                        /*
-                         * Dispatch event for each item
-                         */
-                        if (is_callable($onEachItemEventCallable)) {
-                            $events = $onEachItemEventCallable($item);
-                        } else {
-                            // Default to update event
-                            $events = $this->createUpdateEvent($item);
-                        }
+                            /*
+                             * Dispatch event for each item
+                             */
+                            if (is_callable($onEachItemEventCallable)) {
+                                $events = $onEachItemEventCallable($item);
+                            } else {
+                                // Default to update event
+                                $events = $this->createUpdateEvent($item);
+                            }
 
-                        if (null !== $events) {
-                            $this->dispatchSingleOrMultipleEvent($events);
+                            if (null !== $events) {
+                                $this->dispatchSingleOrMultipleEvent($events);
+                            }
+                            $msg = $this->translator->trans(
+                                $confirmMessageTemplate,
+                                [
+                                    '%item%' => $this->getEntityName($item),
+                                    '%namespace%' => $this->translator->trans($this->getNamespace()),
+                                ]
+                            );
+                            $this->logTrail->publishConfirmMessage($request, $msg, $item);
                         }
-                        $msg = $this->translator->trans(
-                            $confirmMessageTemplate,
-                            [
-                                '%item%' => $this->getEntityName($item),
-                                '%namespace%' => $this->translator->trans($this->getNamespace()),
-                            ]
-                        );
-                        $this->logTrail->publishConfirmMessage($request, $msg, $item);
                     }
-                }
-                $this->em()->flush();
+                    $this->em()->flush();
+                });
 
                 return $this->redirect($this->urlGenerator->generate(
                     $this->getDefaultRouteName(),

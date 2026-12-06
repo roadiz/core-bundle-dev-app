@@ -6,7 +6,6 @@ namespace RZ\Roadiz\RozierBundle\Controller;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Contracts\NodeType\NodeTypeClassLocatorInterface;
-use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
@@ -50,7 +49,6 @@ use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Component\Validator\Constraints\GreaterThan;
-use Symfony\Component\Workflow\Registry;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
@@ -64,9 +62,7 @@ final class SearchController extends AbstractController
         private readonly FormFactoryInterface $formFactory,
         private readonly SerializerInterface $serializer,
         private readonly LogTrail $logTrail,
-        private readonly HandlerFactoryInterface $handlerFactory,
         private readonly TranslatorInterface $translator,
-        private readonly Registry $workflowRegistry,
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
         private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
         private readonly NodeTypeClassLocatorInterface $nodeTypeClassLocator,

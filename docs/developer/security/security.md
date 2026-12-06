@@ -148,10 +148,26 @@ $this->denyAccessUnlessGranted(NodeVoter::EDIT_CONTENT, $node);
 
 ### Node workflow transitions for an explicit actor
 
-The node workflow guards (`NodeStatusGuardListener`) vote on the current security token. To apply a transition on
-behalf of another actor (a message handler, an API service), use `NodeTransitionApplier` with an `Actor`: it votes the
-transition attribute with the actor token on the node (and on each descendant with `applyRecursively()`), then applies
-the transition without voting again on the current token. `Actor::system()` (console, imports) is not voted; a
+To change node statuses, use `NodeStatusTransitioner`: it votes the actor on every node it touches (descendants
+included with `$recursive`), runs the transitions in one transaction, then dispatches `NodeDeletedEvent` or
+`NodeUndeletedEvent` for each given node after the flush. `check()` does the same votes and lists the planned status
+changes without writing anything; `applyMany()` and `checkMany()` skip nodes where the transition is not enabled.
+
+```php
+use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+
+$result = $nodeStatusTransitioner->check($actor, $node, 'publish', recursive: true);
+if ($result->isValid()) {
+    $nodeStatusTransitioner->apply($actor, $node, 'publish', recursive: true);
+}
+$nodeStatusTransitioner->applyMany(Actor::system(), $nodes, 'delete', recursive: true);
+```
+
+At a lower level, the node workflow guards (`NodeStatusGuardListener`) vote on the current security token. To apply a
+transition on behalf of another actor (a message handler, an API service) without transaction nor events, use
+`NodeTransitionApplier` with an `Actor`: it votes the transition attribute with the actor token on the node (and on
+each descendant with `applyRecursively()`), then applies the transition without voting again on the current token. `Actor::system()` (console, imports) is not voted; a
 read-only actor is refused with a `ReadOnlyActorException`. A locked node is still refused. It does not flush.
 
 ```php

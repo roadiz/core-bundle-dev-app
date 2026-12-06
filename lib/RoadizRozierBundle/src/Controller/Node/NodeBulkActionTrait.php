@@ -6,8 +6,9 @@ namespace RZ\Roadiz\RozierBundle\Controller\Node;
 
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
-use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 use RZ\Roadiz\RozierBundle\Security\LocalPath;
@@ -57,7 +58,7 @@ trait NodeBulkActionTrait
     /**
      * @throws RuntimeError
      */
-    public function bulkDeleteAction(Request $request): Response
+    public function bulkDeleteAction(Request $request, NodeStatusTransitioner $nodeStatusTransitioner, Actor $actor): Response
     {
         if (empty($request->get('deleteForm')['nodesIds'])) {
             throw new ResourceNotFoundException();
@@ -88,8 +89,8 @@ trait NodeBulkActionTrait
         );
         $form->handleRequest($request);
         if ($request->get('confirm') && $form->isSubmitted() && $form->isValid()) {
-            $msg = $this->bulkDeleteNodes($form->getData());
-            $this->logTrail->publishConfirmMessage($request, $msg);
+            $msg = $this->bulkDeleteNodes($form->getData(), $nodeStatusTransitioner, $actor);
+            $this->addFlash('confirm', $msg);
 
             if (!empty($form->getData()['referer'])) {
                 return $this->redirect($form->getData()['referer']);
@@ -111,7 +112,7 @@ trait NodeBulkActionTrait
     /**
      * @throws RuntimeError
      */
-    public function bulkStatusAction(Request $request): Response
+    public function bulkStatusAction(Request $request, NodeStatusTransitioner $nodeStatusTransitioner, Actor $actor): Response
     {
         if (empty($request->get('statusForm')['nodesIds'])) {
             throw new ResourceNotFoundException();
@@ -145,8 +146,8 @@ trait NodeBulkActionTrait
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $msg = $this->bulkStatusNodes($form->getData());
-            $this->logTrail->publishConfirmMessage($request, $msg);
+            $msg = $this->bulkStatusNodes($form->getData(), $nodeStatusTransitioner, $actor);
+            $this->addFlash('confirm', $msg);
 
             if (!empty($form->getData()['referer'])) {
                 return $this->redirect($form->getData()['referer']);
@@ -190,26 +191,20 @@ trait NodeBulkActionTrait
         return $builder->getForm();
     }
 
-    private function bulkDeleteNodes(array $data): string
+    private function bulkDeleteNodes(array $data, NodeStatusTransitioner $nodeStatusTransitioner, Actor $actor): string
     {
         if (!empty($data['nodesIds'])) {
             $nodesIds = trim((string) $data['nodesIds']);
             $nodesIds = \json_decode($nodesIds, true, flags: JSON_THROW_ON_ERROR);
             $nodesIds = array_filter($nodesIds);
 
+            /** @var Node[] $nodes */
             $nodes = $this->allStatusesNodeRepository
                 ->findBy([
                     'id' => $nodesIds,
                 ]);
 
-            /** @var Node $node */
-            foreach ($nodes as $node) {
-                /** @var NodeHandler $handler */
-                $handler = $this->handlerFactory->getHandler($node);
-                $handler->softRemoveWithChildren();
-            }
-
-            $this->managerRegistry->getManager()->flush();
+            $nodeStatusTransitioner->applyMany($actor, $nodes, 'delete', true);
 
             return $this->translator->trans('nodes.bulk.deleted');
         }
@@ -217,7 +212,7 @@ trait NodeBulkActionTrait
         return $this->translator->trans('wrong.request');
     }
 
-    private function bulkStatusNodes(array $data): string
+    private function bulkStatusNodes(array $data, NodeStatusTransitioner $nodeStatusTransitioner, Actor $actor): string
     {
         if (!empty($data['nodesIds'])) {
             $nodesIds = \json_decode((string) $data['nodesIds'], true, flags: JSON_THROW_ON_ERROR);
@@ -230,13 +225,7 @@ trait NodeBulkActionTrait
                 ])
             ;
 
-            foreach ($nodes as $node) {
-                $workflow = $this->workflowRegistry->get($node);
-                if ($workflow->can($node, $data['status'])) {
-                    $workflow->apply($node, $data['status']);
-                }
-            }
-            $this->managerRegistry->getManager()->flush();
+            $nodeStatusTransitioner->applyMany($actor, $nodes, (string) $data['status']);
 
             return $this->translator->trans('nodes.bulk.status.changed');
         }

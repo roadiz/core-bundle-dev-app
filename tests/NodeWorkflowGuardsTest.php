@@ -68,9 +68,9 @@ final class NodeWorkflowGuardsTest extends WebTestCase
         $node = $this->createNode('trash');
         $this->login(self::STATUS_ROLES);
 
-        // Refused by a workflow transition blocker.
+        // Refused: delete needs the delete right.
         $this->postStatus($node, 'delete');
-        self::assertResponseStatusCodeSame(400);
+        self::assertResponseStatusCodeSame(403);
         self::assertFalse($this->reload($node)->getStatus()->isDeleted());
     }
 
@@ -82,7 +82,7 @@ final class NodeWorkflowGuardsTest extends WebTestCase
         $this->login(self::STATUS_ROLES);
 
         $this->postStatus($node, 'undelete');
-        self::assertResponseStatusCodeSame(400);
+        self::assertResponseStatusCodeSame(403);
         self::assertTrue($this->reload($node)->getStatus()->isDeleted());
     }
 

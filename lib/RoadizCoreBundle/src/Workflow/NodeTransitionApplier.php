@@ -12,6 +12,7 @@ use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Workflow\Exception\NotEnabledTransitionException;
 use Symfony\Component\Workflow\Registry;
+use Symfony\Component\Workflow\TransitionBlockerList;
 
 /**
  * Applies a node workflow transition on behalf of an explicit actor, whatever the current security token.
@@ -62,6 +63,23 @@ final readonly class NodeTransitionApplier
     }
 
     /**
+     * Votes the actor as apply() does, then lists what would block the transition (current status,
+     * locked node), without applying it. A read-only actor may check.
+     *
+     * @throws AccessDeniedException when the actor may not apply the transition on the node
+     */
+    public function check(Actor $actor, Node $node, string $transition): TransitionBlockerList
+    {
+        $this->denyAccessUnlessGranted($actor, $node, $transition);
+
+        return $this->preAuthorizedTransitions->run(
+            $node,
+            $transition,
+            fn () => $this->registry->get($node)->buildTransitionBlockerList($node, $transition)
+        );
+    }
+
+    /**
      * Applies the transition on the node and its descendants, skipping each node where it is not enabled
      * (current status, locked node), as NodeHandler does. The actor must be granted on every node,
      * otherwise nothing is applied.
@@ -72,7 +90,7 @@ final readonly class NodeTransitionApplier
     public function applyRecursively(Actor $actor, Node $node, string $transition): void
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
-        $nodes = $this->collect($node);
+        $nodes = self::collect($node);
         foreach ($nodes as $item) {
             $this->denyAccessUnlessGranted($actor, $item, $transition);
         }
@@ -106,11 +124,11 @@ final readonly class NodeTransitionApplier
     /**
      * @return list<Node> the node, then its descendants, parents before children
      */
-    private function collect(Node $node): array
+    public static function collect(Node $node): array
     {
         $nodes = [$node];
         foreach ($node->getChildren() as $child) {
-            $nodes = [...$nodes, ...$this->collect($child)];
+            $nodes = [...$nodes, ...self::collect($child)];
         }
 
         return $nodes;

@@ -18,7 +18,9 @@ use RZ\Roadiz\CoreBundle\Node\Exception\SameNodeUrlException;
 use RZ\Roadiz\CoreBundle\Node\NodeDuplicator;
 use RZ\Roadiz\CoreBundle\Node\NodeMover;
 use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
+use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
@@ -33,7 +35,6 @@ use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Serializer\SerializerInterface;
-use Symfony\Component\Workflow\Registry;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -46,7 +47,6 @@ final class AjaxNodesController extends AbstractAjaxController
         private readonly LoggerInterface $logger,
         private readonly NodeMover $nodeMover,
         private readonly NodeChrootResolver $nodeChrootResolver,
-        private readonly Registry $workflowRegistry,
         private readonly NodeTypes $nodeTypesBag,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
@@ -297,6 +297,8 @@ final class AjaxNodesController extends AbstractAjaxController
         Request $request,
         #[MapRequestPayload]
         NodeStatusDto $nodeStatusDto,
+        NodeStatusTransitioner $nodeStatusTransitioner,
+        Actor $actor,
     ): JsonResponse {
         $this->validateCsrfToken($nodeStatusDto->csrfToken);
 
@@ -315,7 +317,7 @@ final class AjaxNodesController extends AbstractAjaxController
         ];
 
         if ('status' === $nodeStatusDto->statusName && is_string($nodeStatusDto->statusValue)) {
-            return $this->changeNodeStatus($request, $node, $nodeStatusDto->statusValue);
+            return $this->changeNodeStatus($request, $node, $nodeStatusDto->statusValue, $nodeStatusTransitioner, $actor);
         }
 
         /*
@@ -370,27 +372,29 @@ final class AjaxNodesController extends AbstractAjaxController
         );
     }
 
-    private function changeNodeStatus(Request $request, Node $node, string $transition): JsonResponse
-    {
-        $workflow = $this->workflowRegistry->get($node);
-
-        if (!$workflow->can($node, $transition)) {
-            $blockers = $workflow->buildTransitionBlockerList($node, $transition);
+    private function changeNodeStatus(
+        Request $request,
+        Node $node,
+        string $transition,
+        NodeStatusTransitioner $nodeStatusTransitioner,
+        Actor $actor,
+    ): JsonResponse {
+        $check = $nodeStatusTransitioner->check($actor, $node, $transition);
+        if (!$check->isValid()) {
             $reasons = [];
-            foreach ($blockers as $blocker) {
-                $reasons[] = $blocker->getMessage();
+            foreach ($check->violations as $violation) {
+                $reasons[] = (string) $violation->getMessage();
             }
 
             throw new BadRequestHttpException(implode(' ', $reasons));
         }
 
-        $workflow->apply($node, $transition);
-        $this->managerRegistry->getManager()->flush();
+        $nodeStatusTransitioner->apply($actor, $node, $transition);
         $msg = $this->translator->trans('node.%name%.status_changed_to.%status%', [
             '%name%' => $node->getNodeName(),
             '%status%' => $node->getStatus()->trans($this->translator),
         ]);
-        $this->logTrail->publishConfirmMessage($request, $msg, $node->getNodeSources()->first() ?: $node);
+        $this->addFlash('confirm', $msg);
 
         return new JsonResponse(
             [

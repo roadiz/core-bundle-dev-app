@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Node;
 
 use Doctrine\Persistence\ManagerRegistry;
-use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
@@ -22,7 +21,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Workflow\Registry;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
@@ -35,8 +33,6 @@ final class NodeTreeController extends AbstractController
         private readonly NodeChrootResolver $nodeChrootResolver,
         private readonly TreeWidgetFactory $treeWidgetFactory,
         private readonly FormFactoryInterface $formFactory,
-        private readonly HandlerFactoryInterface $handlerFactory,
-        private readonly Registry $workflowRegistry,
         private readonly LogTrail $logTrail,
         private readonly TranslatorInterface $translator,
         private readonly AllStatusesNodeRepository $allStatusesNodeRepository,

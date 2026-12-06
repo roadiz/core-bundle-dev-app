@@ -13,10 +13,8 @@ use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
-use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesDeletedEvent;
@@ -24,10 +22,12 @@ use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeDuplicator;
 use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
+use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\CoreBundle\Workflow\NodeWorkflow;
@@ -252,15 +252,22 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
             $dateTime = \DateTime::createFromInterface($dateTime);
         }
 
+        $node = $item->getNode();
+        $transition = match (true) {
+            // Unpublishing a draft node only clears its publication date.
+            null === $dateTime => $node->getStatus()->isDraft() ? null : 'reject',
+            $dateTime <= new \DateTime() => 'publish',
+            default => null,
+        };
+        /*
+         * Applied before the date changes: a transition refused or not enabled (locked node, current status)
+         * throws, and nothing of the item is written.
+         */
+        if (null !== $transition) {
+            $this->getNodeStatusTransitioner()->apply($this->getActor(), $node, $transition);
+        }
+
         $item->setPublishedAt($dateTime);
-
-        if (null === $dateTime) {
-            $this->workflow->apply($item->getNode(), 'reject');
-        }
-
-        if (null !== $dateTime && $dateTime <= new \DateTime()) {
-            $this->workflow->apply($item->getNode(), 'publish');
-        }
     }
 
     #[\Override]
@@ -426,11 +433,8 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
         $node = $data->getNode();
 
         if (1 === $node->getNodeSources()->count()) {
-            $this->eventDispatcher->dispatch(new NodeDeletedEvent($node));
-
-            /** @var NodeHandler $nodeHandler */
-            $nodeHandler = $this->handlerFactory->getHandler($node);
-            $nodeHandler->softRemoveWithChildren();
+            // Dispatches NodeDeletedEvent once the node is deleted.
+            $this->getNodeStatusTransitioner()->applyMany($this->getActor(), [$node], 'delete', true);
         } else {
             $this->eventDispatcher->dispatch(new NodesSourcesDeletedEvent($data));
             $this->removeItem($data);
@@ -441,6 +445,31 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
     public function deleteAction(Request $request, int|string $id): ?Response
     {
         throw new \LogicException('Use default node CRUD routes');
+    }
+
+    #[\Override]
+    public static function getSubscribedServices(): array
+    {
+        return [
+            ...parent::getSubscribedServices(),
+            NodeStatusTransitioner::class => NodeStatusTransitioner::class,
+        ];
+    }
+
+    private function getNodeStatusTransitioner(): NodeStatusTransitioner
+    {
+        return $this->container->get(NodeStatusTransitioner::class);
+    }
+
+    /**
+     * The actor of the current request.
+     */
+    private function getActor(): Actor
+    {
+        $token = $this->container->get('security.token_storage')->getToken()
+            ?? throw $this->createAccessDeniedException('An authenticated user is required.');
+
+        return Actor::fromToken($token);
     }
 
     abstract protected function getShadowRootNodeName(): string;

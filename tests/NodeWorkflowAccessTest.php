@@ -65,8 +65,8 @@ final class NodeWorkflowAccessTest extends WebTestCase
     }
 
     /**
-     * Status code of the status endpoint for each role set:
-     * 403 without the status role, 400 when a workflow guard blocks the transition.
+     * Status code of the status endpoint for each role set: 403 unless the actor is granted
+     * every attribute of the transition (the content, status or delete rights the workflow guards vote).
      *
      * @return iterable<string, array{string, NodeStatus, NodeStatus, array<string, int>}>
      */
@@ -75,7 +75,7 @@ final class NodeWorkflowAccessTest extends WebTestCase
         $statusTransition = [
             'backend user only' => 403,
             'nodes' => 403,
-            'status only' => 400,
+            'status only' => 403,
             'delete only' => 403,
             'nodes + status' => 206,
             'nodes + delete' => 403,
@@ -84,7 +84,7 @@ final class NodeWorkflowAccessTest extends WebTestCase
         ];
         $deleteTransition = [
             ...$statusTransition,
-            'nodes + status' => 400,
+            'nodes + status' => 403,
         ];
 
         yield 'publish' => ['publish', NodeStatus::DRAFT, NodeStatus::PUBLISHED, $statusTransition];
@@ -150,8 +150,8 @@ final class NodeWorkflowAccessTest extends WebTestCase
     }
 
     /**
-     * Status code of the GET page for each role set: 403 without the page role,
-     * a redirection when a workflow guard blocks the transition, else the confirmation form.
+     * Status code of the GET page for each role set: 403 unless the actor is granted the page role
+     * and every attribute of the transition, else the confirmation form.
      *
      * @return iterable<string, array{string, NodeStatus, array<string, int>}>
      */
@@ -161,7 +161,7 @@ final class NodeWorkflowAccessTest extends WebTestCase
             'backend user only' => 403,
             'nodes' => 403,
             'status only' => 403,
-            'delete only' => 302,
+            'delete only' => 403,
             'nodes + status' => 403,
             'nodes + delete' => 200,
             'nodes + status + delete' => 200,
@@ -171,7 +171,7 @@ final class NodeWorkflowAccessTest extends WebTestCase
             'backend user only' => 403,
             'nodes' => 403,
             'status only' => 403,
-            'delete only' => 302,
+            'delete only' => 403,
             'nodes + status' => 403,
             'nodes + delete' => 200,
             'nodes + status + delete' => 200,
@@ -180,7 +180,7 @@ final class NodeWorkflowAccessTest extends WebTestCase
         yield 'publish all' => ['/rz-admin/nodes/publish-all/{node}', NodeStatus::DRAFT, [
             'backend user only' => 403,
             'nodes' => 403,
-            'status only' => 302,
+            'status only' => 403,
             'delete only' => 403,
             'nodes + status' => 200,
             'nodes + delete' => 403,

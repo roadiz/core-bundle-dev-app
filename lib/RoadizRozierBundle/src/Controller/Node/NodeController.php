@@ -16,9 +16,7 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodePathChangedEvent;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeUndeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
@@ -28,9 +26,11 @@ use RZ\Roadiz\CoreBundle\Node\Exception\SameNodeUrlException;
 use RZ\Roadiz\CoreBundle\Node\NodeFactory;
 use RZ\Roadiz\CoreBundle\Node\NodeMover;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
@@ -55,7 +55,6 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Component\Workflow\Registry;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -72,7 +71,6 @@ final class NodeController extends AbstractController
     public function __construct(
         private readonly NodeChrootResolver $nodeChrootResolver,
         private readonly NodeMover $nodeMover,
-        private readonly Registry $workflowRegistry,
         private readonly HandlerFactoryInterface $handlerFactory,
         private readonly UniqueNodeGenerator $uniqueNodeGenerator,
         private readonly NodeFactory $nodeFactory,
@@ -552,11 +550,12 @@ final class NodeController extends AbstractController
             message: 'Node does not exist'
         )]
         Node $node,
+        NodeStatusTransitioner $nodeStatusTransitioner,
+        Actor $actor,
     ): Response {
         $this->denyAccessUnlessGranted(NodeVoter::DELETE, $node);
 
-        $workflow = $this->workflowRegistry->get($node);
-        if (!$workflow->can($node, 'delete')) {
+        if (!$nodeStatusTransitioner->check($actor, $node, 'delete', true)->isValid()) {
             $this->logTrail->publishErrorMessage($request, sprintf('Node #%s cannot be deleted.', $node->getId()), $node);
 
             return $this->redirectToRoute(
@@ -579,18 +578,12 @@ final class NodeController extends AbstractController
             /** @var Node|null $parent */
             $parent = $node->getParent();
 
-            $this->eventDispatcher->dispatch(new NodeDeletedEvent($node));
+            $nodeStatusTransitioner->apply($actor, $node, 'delete', true);
 
-            /** @var NodeHandler $nodeHandler */
-            $nodeHandler = $this->handlerFactory->getHandler($node);
-            $nodeHandler->softRemoveWithChildren();
-            $this->managerRegistry->getManager()->flush();
-
-            $msg = $this->translator->trans(
+            $this->addFlash('confirm', $this->translator->trans(
                 'node.%name%.deleted',
                 ['%name%' => $node->getNodeName()]
-            );
-            $this->logTrail->publishConfirmMessage($request, $msg, $node->getNodeSources()->first() ?: $node);
+            ));
 
             $referrer = $request->query->get('referer');
             // Only local paths: "//host" and "/\host" are external URLs for browsers.
@@ -677,11 +670,12 @@ final class NodeController extends AbstractController
             message: 'Node does not exist'
         )]
         Node $node,
+        NodeStatusTransitioner $nodeStatusTransitioner,
+        Actor $actor,
     ): Response {
         $this->denyAccessUnlessGranted(NodeVoter::DELETE, $node);
 
-        $workflow = $this->workflowRegistry->get($node);
-        if (!$workflow->can($node, 'undelete')) {
+        if (!$nodeStatusTransitioner->check($actor, $node, 'undelete', true)->isValid()) {
             $this->logTrail->publishErrorMessage($request, sprintf('Node #%s cannot be undeleted.', $node->getId()), $node);
 
             return $this->redirectToRoute(
@@ -696,18 +690,12 @@ final class NodeController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $this->eventDispatcher->dispatch(new NodeUndeletedEvent($node));
+            $nodeStatusTransitioner->apply($actor, $node, 'undelete', true);
 
-            /** @var NodeHandler $nodeHandler */
-            $nodeHandler = $this->handlerFactory->getHandler($node);
-            $nodeHandler->softUnremoveWithChildren();
-            $this->managerRegistry->getManager()->flush();
-
-            $msg = $this->translator->trans(
+            $this->addFlash('confirm', $this->translator->trans(
                 'node.%name%.undeleted',
                 ['%name%' => $node->getNodeName()]
-            );
-            $this->logTrail->publishConfirmMessage($request, $msg, $node->getNodeSources()->first() ?: $node);
+            ));
 
             return $this->redirectToRoute('nodesEditPage', [
                 'nodeId' => $node->getId(),
@@ -776,11 +764,12 @@ final class NodeController extends AbstractController
             message: 'Node does not exist'
         )]
         Node $node,
+        NodeStatusTransitioner $nodeStatusTransitioner,
+        Actor $actor,
     ): Response {
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_STATUS, $node);
 
-        $workflow = $this->workflowRegistry->get($node);
-        if (!$workflow->can($node, 'publish')) {
+        if (!$nodeStatusTransitioner->check($actor, $node, 'publish', true)->isValid()) {
             $this->logTrail->publishErrorMessage($request, sprintf('Node #%s cannot be published.', $node->getId()), $node);
 
             return $this->redirectToRoute(
@@ -795,13 +784,9 @@ final class NodeController extends AbstractController
         $form = $this->createForm(FormType::class);
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
-            /** @var NodeHandler $nodeHandler */
-            $nodeHandler = $this->handlerFactory->getHandler($node);
-            $nodeHandler->publishWithChildren();
-            $this->managerRegistry->getManager()->flush();
+            $nodeStatusTransitioner->apply($actor, $node, 'publish', true);
 
-            $msg = $this->translator->trans('node.offspring.published');
-            $this->logTrail->publishConfirmMessage($request, $msg, $node);
+            $this->addFlash('confirm', $this->translator->trans('node.offspring.published'));
 
             return $this->redirectToRoute('nodesEditSourcePage', [
                 'nodeId' => $node->getId(),
