@@ -12,8 +12,9 @@
 # Upgrade to 2.8
 
 Roadiz 2.8 is built from 2.7. It ships **Doctrine ORM 3**, **PHP 8.5** support, a built-in **`unpublishedAt`** field
-on node-sources, entity voters for back-office actions, deferred external effects, stateless services and the optional
-**`roadiz/api-bundle`**. The back-office interface is the same as in 2.7.
+on node-sources, entity voters for back-office actions, node application services acting for an explicit actor,
+deferred external effects, stateless services and the optional **`roadiz/api-bundle`**. The back-office interface is
+the same as in 2.7.
 
 - [Done by the bundles](#done-by-the-bundles)
 - [To do in your project](#to-do-in-your-project)
@@ -26,8 +27,9 @@ on node-sources, entity voters for back-office actions, deferred external effect
 Nothing to change in your project for these, once the packages are updated:
 
 - **Migrations**: `RoadizCoreBundle` registers its own migrations directory, so `bin/console doctrine:migrations:migrate`
-  runs the ORM 3 migrations (`user_log_entries.data` converted from PHP-serialized to JSON, column types) and the
-  `unpublishedAt` one (`nodes_sources.unpublished_at` column and indexes).
+  runs the ORM 3 migrations (`user_log_entries.data` converted from PHP-serialized to JSON, column types), the
+  `unpublishedAt` one (`nodes_sources.unpublished_at` column and indexes) and the `users.chroot_id` foreign key one (see
+  [A node that is a user chroot cannot be deleted](#a-node-that-is-a-user-chroot-cannot-be-deleted)).
 - **Expired content is hidden**: on the public side, a node-source whose `unpublishedAt` is reached is filtered out by
   the node-source repository, the API Platform query extensions, the Solr default filter and `NodesSources::isPublished()`.
   Preview mode bypasses it, as for `publishedAt`.
@@ -232,6 +234,83 @@ generated `NS*` class would map `unpublishedAt` a second time. Migrate together 
 A legacy field declared `universal: true` was shared across translations. The built-in field is set per translation:
 existing values are kept, but editors now set the date in each language.
 
+### ⚠ Node forms, controllers and events
+
+The back-office now creates, duplicates, moves, updates, deletes and publishes nodes through the
+[node application services](#node-application-services). Check the following if your project extends these pages,
+listens to node events or deletes nodes from its own code.
+
+#### Custom `node_form` bound to `NodeSettingsInput`
+
+The node settings form (`roadiz_rozier.node_form`, default `RZ\Roadiz\RozierBundle\Form\NodeType`) is now bound to
+`RZ\Roadiz\CoreBundle\Node\NodeSettingsInput` instead of the `Node` entity, and receives the edited node in a required
+`node` option. `NodeController::editAction()` saves it through `NodeUpdater`.
+
+- **Who**: projects that set `roadiz_rozier.node_form` to their own form type.
+- **What to do**: bind the form to `NodeSettingsInput` (or extend `NodeType`) and read the node from `$options['node']`.
+  Fields that are not `NodeSettingsInput` properties are no longer saved: move them to another form.
+
+```diff
+ public function buildForm(FormBuilderInterface $builder, array $options): void
+ {
+-    $node = $builder->getData();
++    $node = $options['node'];
+ }
+
+ public function configureOptions(OptionsResolver $resolver): void
+ {
+-    $resolver->setDefaults(['data_class' => Node::class]);
++    $resolver->setDefaults(['data_class' => NodeSettingsInput::class]);
++    $resolver->setRequired('node');
++    $resolver->setAllowedTypes('node', Node::class);
+ }
+```
+
+#### New votes in `AbstractSingleNodeTypeController`
+
+Node-type admin controllers extending `AbstractSingleNodeTypeController` now vote for the current user:
+
+- `addAction()` requires `NodeVoter::CREATE` on the shadow container, also when displaying the form: the user needs
+  `ROLE_ACCESS_NODES` and the shadow container inside their chroot, besides `getRequiredCreationRole()`.
+- `createFromDuplication()` goes through `NodeDuplicatorService`: it requires `DUPLICATE` on the template node and
+  `CREATE` on its parent, refuses a locked template (`ValidationFailedException`), and now dispatches `NodeCreatedEvent`
+  and `NodeDuplicatedEvent`. It still keeps the positions of the copy siblings untouched.
+- Bulk publish, unpublish and delete go through `NodeStatusTransitioner`: every node they touch, descendants included,
+  is voted before anything is written.
+
+An `AccessDeniedException` is thrown otherwise (403). **Who**: node-type admin users without `ROLE_ACCESS_NODES`, or
+whose chroot does not contain the shadow container. **What to do**: grant `ROLE_ACCESS_NODES` to these users, or keep
+your own checks by overriding the actions.
+
+#### Node events dispatched after the flush
+
+The events below are now dispatched **after** the flush, inside the operation's database transaction:
+
+- `NodeDeletedEvent` and `NodeUndeletedEvent` (delete and restore pages, status endpoint, bulk delete, node-type admin
+  bulk delete): they were dispatched before the status change. The node already has its new status.
+- The events returned by `AbstractSingleNodeTypeController::createCreateEvent()`: they were dispatched before the flush.
+  Listeners now get a node with an id.
+- The creation, duplication, move and settings events (`NodeCreatedEvent`, `NodesSourcesCreatedEvent`,
+  `NodeDuplicatedEvent`, `NodePathChangedEvent`, `NodeUpdatedEvent`, `NodesSourcesUpdatedEvent`,
+  `NodeVisibilityChangedEvent`), which already followed a flush, are now dispatched inside the transaction too.
+
+**Who**: listeners that read the previous status of a deleted or restored node, or that throw to cancel an operation.
+**What to do**: read the previous state elsewhere (workflow events still run during the transition). A listener that
+throws still cancels the operation, as the transaction is rolled back, but the entity manager is then closed for the
+rest of the request. External effects (webhooks, purges, Solr, emails) are sent after the commit (see
+[Deferred external effects](#deferred-external-effects)).
+
+#### A node that is a user chroot cannot be deleted
+
+A Core migration recreates the `users.chroot_id` foreign key with `ON DELETE RESTRICT` instead of `SET NULL`
+(`User::$chroot` is mapped with `onDelete: 'RESTRICT'`): deleting a chroot node now fails instead of lifting the user
+restriction, whether the node is removed directly or with its parent.
+
+- **Who**: projects that remove nodes from their own code (scripts, imports,
+  `NodeHandler::removeWithChildrenAndAssociations()`).
+- **What to do**: run `bin/console doctrine:migrations:migrate`, and change or clear the user's chroot before removing
+  such a node. Emptying the trash keeps these nodes (see [Back-office node pages](#back-office-node-pages)).
+
 ### Voters and services in your PHP code
 
 - A `NodeVoter` subclass overriding `voteOnAttribute()` must handle the new attributes (see
@@ -245,6 +324,21 @@ existing values are kept, but editors now set the date in each language.
   an access they grant: switch to the `unanimous` strategy or decorate the voter if you relied on it.
 - New back-office voters decide entity actions (see [Back-office entity voters](#back-office-entity-voters)). A project
   that overrides the listed controllers or templates keeps its own role checks until it votes these attributes.
+- An authenticator whose credentials only allow reading must set the `rz_read_only` token attribute
+  (`Actor::READ_ONLY_ATTRIBUTE`) to `true`: a token without it is writable for the
+  [node application services](#node-application-services).
+- Constructor changes, for projects that redefine these services with explicit arguments:
+  - `NodesEmptyTrashCommand` takes `TrashManager` instead of `HandlerFactory`, and its `createNodeQueryBuilder()`
+    method is removed;
+  - `NodeController` no longer takes `NodeMover`, `Registry`, `HandlerFactoryInterface`, `UniqueNodeGenerator`,
+    `NodeOffspringResolverInterface` nor `EventDispatcherInterface`;
+  - `AjaxNodesController` no longer takes `NodeNamePolicyInterface`, `LoggerInterface`, `NodeMover`, `Registry`,
+    `NodeTypes`, `EventDispatcherInterface` nor `LogTrail`;
+  - `NodeDuplicateController` no longer takes `NodeNamePolicyInterface`, `ManagerRegistry` nor
+    `EventDispatcherInterface`;
+  - `NodeTreeController` and `SearchController` no longer take `HandlerFactoryInterface` nor `Registry`.
+- `NodeBulkActionTrait::bulkDeleteAction()` and `bulkStatusAction()` take two more arguments, `NodeStatusTransitioner`
+  and `Actor`, resolved by the controller argument resolvers.
 
 ## Behaviour changes in 2.8
 
@@ -332,12 +426,95 @@ role checks until it votes these attributes.
   | `TRANSTYPE` | `EDIT_SETTING` |
   | `EDIT_HOME` | `EDIT_SETTING`, refused to chrooted users |
 
-- The new `NodeTransitionApplier` service applies a node workflow transition for an explicit actor token (`apply()`, or
-  `applyRecursively()` on a node and its descendants). On each node, it votes with that token the attributes the
-  workflow guards vote (`EDIT_CONTENT` and `EDIT_STATUS`, or `DELETE`; `EDIT_STATUS` and `DELETE` stay denied on the
-  user chroot) plus the transition attribute. It then marks the transition as pre-authorized in the new
+- The new `NodeTransitionApplier` service applies a node workflow transition for an `Actor` (see
+  [Node application services](#node-application-services)): `apply(Actor $actor, Node $node, string $transition)`, or
+  `applyRecursively()` with the same arguments on a node and its descendants; `check()` votes the same way and returns
+  the transition blockers without applying anything. On each node, it votes for the actor the attributes the workflow
+  guards vote (`EDIT_CONTENT` and `EDIT_STATUS`, or `DELETE`; `EDIT_STATUS` and `DELETE` stay denied on the user chroot)
+  plus the transition attribute. It then marks the transition as pre-authorized in the new
   `PreAuthorizedNodeTransitions` service (reset between requests), so that `NodeStatusGuardListener` does not vote again
-  on the current token. Locked nodes are still refused.
+  on the current token. `apply()` refuses a read-only actor, `Actor::system()` is not voted on, and locked nodes are
+  still refused. Prefer `NodeStatusTransitioner`, which also flushes and dispatches the node events.
+
+### Node application services
+
+New Core services in `RZ\Roadiz\CoreBundle\Node` change nodes on behalf of an explicit actor, whatever the current
+security token. The back-office and the `nodes:empty-trash` command use them; use them in your own controllers,
+commands and message handlers instead of `NodeHandler` or hand-written workflow calls.
+
+- **`RZ\Roadiz\CoreBundle\Security\Actor`** is who performs the operation: `Actor::fromToken($token)` for a security
+  token, `Actor::system()` for console commands and imports (never voted on, never read-only). An `Actor` controller
+  argument is resolved from the request token; an anonymous request is denied, never run as the system. Build it per
+  request or message, never keep it in a service property.
+- **Read-only actors**: an actor is read-only when its token carries the `rz_read_only` attribute
+  (`Actor::READ_ONLY_ATTRIBUTE`) with a value other than `false`. It may call `check()`, and every writing method throws
+  `ReadOnlyActorException` (403). Back-office sessions do not carry it and are writable.
+- **`check()` then apply**: every service has a side-effect-free `check()` that votes the actor first
+  (`AccessDeniedException`), then returns a `RZ\Roadiz\CoreBundle\Effect\CheckResult`: validation `violations`, planned
+  `changes` by property path (`nodes/{id}/status`…) and non-blocking `warnings`. The writing method refuses read-only
+  actors, runs the same checks (`ValidationFailedException` on violations), then writes in one
+  `TransactionRunner::run()`: it flushes, dispatches the node events after the flush inside the transaction, and writes
+  a history entry. External effects are sent after the commit.
+- `ActorAuthorizationChecker` votes for an actor (`isGranted()`, `denyAccessUnlessGranted()`, `denyUnlessWritable()`)
+  on its own token, never on the token storage.
+
+| Service | Methods | Votes | Events after the flush |
+| --- | --- | --- | --- |
+| `NodeStatusTransitioner` | `check()`, `checkMany()`, `apply()`, `applyMany()` (`$actor`, node or nodes, transition, `$recursive = false`) | The transition attributes on every node touched, descendants included, before any write | `NodeDeletedEvent`, `NodeUndeletedEvent` for each given node |
+| `TrashManager` | `check(Actor)`, `emptyTrash(Actor, ?int $limit = null): int` | `EMPTY_TRASH` | None |
+| `NodeMoverService` | `check()`, `move()` (`Actor`, `Node`, `NodeMoveInput`) | `MOVE` on the node, `CREATE` on the new parent (`CREATE_AT_ROOT` without parent) | `NodePathChangedEvent`, `NodeUpdatedEvent`, `NodesSourcesUpdatedEvent` |
+| `NodeDuplicatorService` | `check()`, `duplicate()` (`Actor`, source `Node`, `?NodeMoveInput $placement = null`; `duplicate()` also `bool $cleanPositions = true`) | `DUPLICATE` on the source, `CREATE` on the copy parent | `NodeCreatedEvent`, `NodeDuplicatedEvent` |
+| `NodeCreator` | `check()`, `create()` (`Actor`, `NodeCreationInput`; `create()` also optional `$build` and `$events` closures) | `CREATE` on the parent (`CREATE_AT_ROOT` without parent); the status role when status or display flags differ from the defaults; `ROLE_ACCESS_TAGS` and `TagVoter::ATTACH` for a tag | `NodeCreatedEvent`, `NodesSourcesCreatedEvent` |
+| `NodeUpdater` | `check()`, `update()` (`Actor`, `Node`, `NodeSettingsInput`); `addStackType()`, `removeStackType()` (`Actor`, `Node`, `NodeType`) | Changed fields only: `EDIT_STATUS` (`visible`, `hideChildren`, `locked`, `shadow`), `EDIT_HOME` (`home`), `EDIT_SETTING` (the others, stack types) | `NodePathChangedEvent`, `NodeVisibilityChangedEvent`, `NodeUpdatedEvent` |
+
+- `NodeStatusTransitioner::apply()` is strict (a transition that is not enabled is a violation); `applyMany()` skips
+  the nodes where it is not enabled. Publishing a node whose node-source has a past `unpublishedAt` gives a translated
+  warning, shown by the back-office status pages.
+- `TrashManager::emptyTrash()` removes up to `$limit` deleted root nodes (all when `null`) with their children and
+  node-sources, and returns how many roots it removed. A deleted root whose subtree holds a user chroot stays in the
+  trash: `check()` reports in `nodes/trash/count` how many deleted nodes there are and how many will stay, with one
+  warning per kept root.
+- `NodeMoveInput` takes the new parent and either a `position` or an `after` / `before` sibling, which must be another
+  child of the new parent. A locked node and a move under the node itself or one of its descendants are violations.
+- `NodeDuplicatorService` creates a draft copy, with its children, keeping the realms of its source, next to the source
+  or at the given placement; a locked source is a violation. `NodeDuplicatedEvent` gains a `$cleanPositions` flag
+  (default `true`): `NodeDuplicationSubscriber` only renumbers the copy siblings when it is true.
+- `NodeCreationInput` takes the node type, translation, parent, title, tag, `pushToTop`, and optionally a new `Node`
+  prepared by the caller (status and display flags).
+- `NodeSettingsInput::fromNode()` builds the settings of a node: name, dynamic name, home, display and lock flags,
+  children order and TTL. A node name already used by another node or URL alias is a violation on `nodeName`.
+- Repositories and helpers: `AllStatusesNodeRepository::countDeleted(?array $ids = null)` and
+  `findDeletedRoots(?int $limit = null, array $excludedIds = [])`, `UserRepository::findChrooted()`,
+  `NodeMover::createsCycle()`.
+
+### Back-office node pages
+
+The back-office node pages use the services above. Apart from node-type admin controllers (see
+[New votes in `AbstractSingleNodeTypeController`](#new-votes-in-abstractsinglenodetypecontroller)), they refuse the
+same users as before; some answers and events change.
+
+- Users granted the status or delete role but not `EDIT_CONTENT` on the node get a **403** on the status endpoint and
+  on the delete, restore and publish-all pages (a 400 or a redirection with an error message before).
+- Bulk deletion from node lists (node tree, search, nodes list) dispatches `NodeDeletedEvent` for each selected node;
+  it dispatched none.
+- `AbstractAdminWithBulkController::bulkAction()` alters all the selected items in one transaction: nothing is
+  committed when one item fails, and the events dispatched by its callables are dispatched inside it. This applies to
+  your own admin controllers extending it.
+- Node-type admin bulk unpublish no longer fails on a draft node: it only clears its publication date.
+- The node tree position endpoint refuses (422) a `prevId` / `nextId` that is not another child of the new parent.
+- The duplicate page votes on display (403) and duplicates on submit. Node paste and duplicate answer 400 on a locked
+  source (a 500 before).
+- Node add, add-child and quick creation also dispatch `NodesSourcesCreatedEvent`.
+- The settings form also dispatches `NodeVisibilityChangedEvent`, and shows the `check()` violations on its fields
+  (node name already used…). Stack type changes dispatch `NodeUpdatedEvent`. The `visible`, `locked` and
+  `hideChildren` toggles only dispatch events when the value changes.
+- Emptying the trash (back-office page and `nodes:empty-trash`) keeps the deleted roots that hold a user chroot and
+  shows a warning for each. `nodes:empty-trash` runs as `Actor::system()` in batches of 100 root nodes, one transaction
+  per batch.
+- `warning` flash messages are now shown as toasts, as `confirm` and `error` ones already were.
+- Node pickers (node explorer drawer, node-source reference fields, user chroot, webhook root node) list deleted nodes
+  with a *Deleted* label. Saving such a form no longer drops values pointing at a node in the trash, a user chroot
+  included.
 
 ### Deferred external effects
 
@@ -381,7 +558,8 @@ More services keep no state between two requests or Messenger messages of the sa
   - Embed and podcast finders (`createDocumentFromFeed()`) no longer use a folder set with `setFolder()`: attach the
     folder to the returned document.
 - `NodeDuplicator` is a service: inject it and call `duplicate(Node $node)`. Constructing it with a node then calling
-  `duplicate()` still works.
+  `duplicate()` still works. It neither votes nor dispatches events: use `NodeDuplicatorService` (see
+  [Node application services](#node-application-services)) to duplicate for a user.
 - New `NodeFieldRelationWriter` service replaces the documents, nodes or custom forms of a node-type field
   (`replaceDocuments()`, `replaceNodes()`, `replaceCustomForms()`): prefer it to `setNodeSource()` / `setNode()` then
   `clean…` / `add…ForField()` on a shared handler.
@@ -528,6 +706,13 @@ versions return both in `data`.
 | Voting with a `Group` object as attribute (`is_granted(group)`) | `GROUP_EDIT` (group pages) or `GROUP_ASSIGN` (group choices), with the group as subject |
 | `SolariumSubscriber::postFlush()`, `send()` and `reset()` | `DeferredEffects` (they delegate to it) |
 | `AbstractDocumentFactory::setFile()`, `setFolder()`, `getFile()`, `getFolder()`, `getDocument()`, `updateDocument()` | `createFromFile($file, $folder, $allowDuplicates)`, `createEmpty()`, `replaceFile($document, $file)` |
+| `NodeHandler::softRemoveWithChildren()`, `softUnremoveWithChildren()`, `publishWithChildren()`, `archiveWithChildren()` | `NodeStatusTransitioner::apply($actor, $node, $transition, recursive: true)` with `delete`, `undelete`, `publish` or `archive` |
+| `NodeHandler::duplicate()` | `NodeDuplicatorService::duplicate($actor, $node)` |
+| `UniqueNodeGenerator::generateFromDto()`, `generateFromRequest()`, `NodeControllerTrait::createNode()` | `NodeCreator::create($actor, new NodeCreationInput(…))` |
+| `NodeControllerTrait::addStackType()` | `NodeUpdater::addStackType($actor, $node, $nodeType)` |
+
+The `NodeHandler`, `UniqueNodeGenerator` and `NodeControllerTrait` methods above trigger a deprecation notice and will
+be removed in 3.0: they vote on the current security token through the workflow guards, or not at all.
 
 # Upgrade to 2.7
 
