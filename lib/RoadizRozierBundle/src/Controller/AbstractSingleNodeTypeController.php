@@ -20,6 +20,8 @@ use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Node\NodeCreationInput;
+use RZ\Roadiz\CoreBundle\Node\NodeCreator;
 use RZ\Roadiz\CoreBundle\Node\NodeDuplicatorService;
 use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
@@ -338,35 +340,39 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
         $this->denyAccessUnlessGranted($this->getRequiredCreationRole());
         $this->additionalAssignation($request);
 
+        $nodeCreator = $this->container->get(NodeCreator::class);
+        $creationInput = new NodeCreationInput(
+            nodeType: $this->nodeTypes->get($this->getNodeTypeName()) ?? throw new \RuntimeException(sprintf('Node type %s is not defined.', $this->getNodeTypeName())),
+            translation: $this->translationRepository->findDefault() ?? throw new \RuntimeException('No default translation found.'),
+            parent: $this->getShadowContainer(),
+        );
+        // Items are created under the shadow container.
+        $nodeCreator->check($this->getActor(), $creationInput);
+
         $input = $this->createInputDto();
         $form = $this->createForm($this->getFormType(), $input);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
             /*
-             * Creates and populates item from input DTO and request.
+             * Creates and populates item from input DTO and request, then dispatches the creation events
+             * once the item is flushed.
              */
-            $item = $this->populateItem($input, $request);
+            $item = $nodeCreator->create(
+                $this->getActor(),
+                $creationInput,
+                build: fn (): NodesSources => $this->populateItem($input, $request),
+                // @phpstan-ignore-next-line argument.type (the item built by populateItem() is a TEntity)
+                events: fn (NodesSources $item): mixed => $this->dispatchSingleOrMultipleEvent($this->createCreateEvent($item)),
+            );
 
-            $entityManager = $this->managerRegistry
-                ->getManagerForClass($this->getEntityClass()) ?? throw new \RuntimeException('No entity manager found for '.$this->getEntityClass().' class.');
-            /*
-             * Events are dispatched before entity manager is flushed
-             * to be able to throw exceptions before it is persisted.
-             */
-            $event = $this->createCreateEvent($item);
-            $this->dispatchSingleOrMultipleEvent($event);
-
-            $entityManager->flush();
-
-            $msg = $this->translator->trans(
+            $this->addFlash('confirm', $this->translator->trans(
                 '%namespace%.%item%.was_created',
                 [
                     '%item%' => $this->getEntityName($item),
                     '%namespace%' => $this->translator->trans($this->getNamespace()),
                 ]
-            );
-            $this->logTrail->publishConfirmMessage($request, $msg, $item);
+            ));
 
             return $this->redirectToEditPage($item);
         }
@@ -452,6 +458,7 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
             ...parent::getSubscribedServices(),
             NodeStatusTransitioner::class => NodeStatusTransitioner::class,
             NodeDuplicatorService::class => NodeDuplicatorService::class,
+            NodeCreator::class => NodeCreator::class,
         ];
     }
 

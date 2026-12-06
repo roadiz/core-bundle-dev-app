@@ -94,10 +94,12 @@ final readonly class UniqueNodeGenerator
     /**
      * Try to generate a unique node from request variables.
      *
-     * @deprecated Use generateFromDto() method instead
+     * @deprecated since 2.8, use NodeCreator::create(): it votes for an explicit actor
      */
     public function generateFromRequest(Request $request): NodesSources
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8.0', 'Method "%s()" is deprecated, use "%s::create()" instead.', __METHOD__, NodeCreator::class);
+
         $nodeCreationDto = new NodeCreationDto(
             csrfToken: $request->get('csrfToken', ''),
             nodeTypeName: (string) $request->get('nodeTypeName', ''),
@@ -110,8 +112,13 @@ final readonly class UniqueNodeGenerator
         return $this->generateFromDto($nodeCreationDto);
     }
 
+    /**
+     * @deprecated since 2.8, use NodeCreator::create(): it votes for an explicit actor and dispatches the creation events
+     */
     public function generateFromDto(NodeCreationDto $nodeCreationDto): NodesSources
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8.0', 'Method "%s()" is deprecated, use "%s::create()" instead.', __METHOD__, NodeCreator::class);
+
         if ($nodeCreationDto->tagId > 0) {
             if (!$this->security->isGranted('ROLE_ACCESS_TAGS')) {
                 throw new AccessDeniedException('You are not allowed to tag nodes.');

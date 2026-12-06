@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Form\NodeTypesType;
+use RZ\Roadiz\CoreBundle\Node\NodeCreator;
 use RZ\Roadiz\CoreBundle\Node\NodeFactory;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -30,12 +31,17 @@ trait NodeControllerTrait
         array $options = [],
     ): FormBuilderInterface;
 
+    /**
+     * @deprecated since 2.8, use NodeCreator::create(): it votes for an explicit actor and dispatches the creation events
+     */
     protected function createNode(
         string $title,
         TranslationInterface $translation,
         ?Node $node = null,
         ?NodeTypeInterface $type = null,
     ): Node {
+        trigger_deprecation('roadiz/rozier-bundle', '2.8.0', 'Method "%s()" is deprecated, use "%s::create()" instead.', __METHOD__, NodeCreator::class);
+
         $factory = $this->getNodeFactory();
         $node = $factory->create($title, $type, $translation, $node);
 

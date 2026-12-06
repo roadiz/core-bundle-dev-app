@@ -146,6 +146,25 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 $this->denyAccessUnlessGranted(NodeVoter::EDIT_CONTENT, $node);
 ```
 
+### Creating nodes for an explicit actor
+
+`NodeCreator` creates a node with its first node-source for an actor granted `NodeVoter::CREATE` on the parent
+(`CREATE_AT_ROOT` without parent). Setting a status or display flags other than the defaults on the new node needs
+the status role on the parent, and tagging it needs `ROLE_ACCESS_TAGS` and `TagVoter::ATTACH`. `NodeCreatedEvent`
+and `NodesSourcesCreatedEvent` are dispatched after the flush, inside the transaction. A unique title is generated
+when none is given.
+
+```php
+use RZ\Roadiz\CoreBundle\Node\NodeCreationInput;
+
+$source = $nodeCreator->create($actor, new NodeCreationInput(
+    nodeType: $nodeType,
+    translation: $translation,
+    parent: $parent,
+    title: 'About us',
+));
+```
+
 ### Moving nodes for an explicit actor
 
 `NodeMoverService` moves a node for an actor granted `NodeVoter::MOVE` on the node and `CREATE` on the new parent

@@ -9,11 +9,9 @@ use Doctrine\Persistence\ObjectManager;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
-use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodePathChangedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
@@ -21,12 +19,14 @@ use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\ListManager\SessionListFilters;
 use RZ\Roadiz\CoreBundle\Model\NodeCreationDto;
 use RZ\Roadiz\CoreBundle\Node\Exception\SameNodeUrlException;
+use RZ\Roadiz\CoreBundle\Node\NodeCreationInput;
+use RZ\Roadiz\CoreBundle\Node\NodeCreator;
 use RZ\Roadiz\CoreBundle\Node\NodeFactory;
 use RZ\Roadiz\CoreBundle\Node\NodeMover;
 use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
 use RZ\Roadiz\CoreBundle\Node\TrashManager;
-use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
+use RZ\Roadiz\CoreBundle\Repository\TagRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
@@ -69,7 +69,6 @@ final class NodeController extends AbstractController
     public function __construct(
         private readonly NodeChrootResolver $nodeChrootResolver,
         private readonly NodeMover $nodeMover,
-        private readonly UniqueNodeGenerator $uniqueNodeGenerator,
         private readonly NodeFactory $nodeFactory,
         private readonly DecoratedNodeTypes $nodeTypesBag,
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
@@ -384,6 +383,8 @@ final class NodeController extends AbstractController
             message: 'Translation does not exist'
         )]
         Translation $translation,
+        NodeCreator $nodeCreator,
+        Actor $actor,
     ): Response {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_NODES');
 
@@ -403,23 +404,11 @@ final class NodeController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
-                $node = $this->createNode($form->get('title')->getData(), $translation, $node);
-                $this->managerRegistry->getManager()->refresh($node);
-                $this->eventDispatcher->dispatch(new NodeCreatedEvent($node));
-
-                /** @var NodeType $nodeType */
-                $nodeType = $form->get('nodeTypeName')->getData();
-                if (null === $nodeType) {
-                    throw new ResourceNotFoundException(sprintf('Node-type #%s does not exist.', $nodeType->getName()));
-                }
-                $node->setNodeTypeName($nodeType->getName());
-                $node->setTtl($nodeType->getDefaultTtl());
-
-                $msg = $this->translator->trans(
+                $node = $this->createFromForm($nodeCreator, $actor, $form, $translation, $node);
+                $this->addFlash('confirm', $this->translator->trans(
                     'node.%name%.created',
                     ['%name%' => $node->getNodeName()]
-                );
-                $this->logTrail->publishConfirmMessage($request, $msg, $node->getNodeSources()->first() ?: null);
+                ));
 
                 return $this->redirectToRoute(
                     'nodesEditSourcePage',
@@ -452,15 +441,12 @@ final class NodeController extends AbstractController
             expr: 'repository.find(nodeId)',
             message: 'Parent node does not exist'
         )]
-        ?Node $parentNode = null,
+        ?Node $parentNode,
+        NodeCreator $nodeCreator,
+        Actor $actor,
     ): Response {
-        /** @var TranslationInterface $translation */
         $translation = $this->getDefaultTranslation();
         $nodeTypesCount = $this->nodeTypesBag->count();
-
-        if (null === $translation) {
-            throw new ResourceNotFoundException('Translation does not exist');
-        }
 
         if (null === $parentNode) {
             $this->denyAccessUnlessGranted(NodeVoter::CREATE_AT_ROOT);
@@ -481,16 +467,11 @@ final class NodeController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
-                $node = $this->createNode($form->get('title')->getData(), $translation, $node);
-                $this->managerRegistry->getManager()->refresh($node);
-
-                $this->eventDispatcher->dispatch(new NodeCreatedEvent($node));
-
-                $msg = $this->translator->trans(
+                $node = $this->createFromForm($nodeCreator, $actor, $form, $translation, $node);
+                $this->addFlash('confirm', $this->translator->trans(
                     'child_node.%name%.created',
                     ['%name%' => $node->getNodeName()]
-                );
-                $this->logTrail->publishConfirmMessage($request, $msg, $node->getNodeSources()->first() ?: null);
+                ));
 
                 return $this->redirectToRoute(
                     'nodesEditSourcePage',
@@ -510,6 +491,23 @@ final class NodeController extends AbstractController
             'parentNode' => $parentNode,
             'nodeTypesCount' => $nodeTypesCount,
         ]);
+    }
+
+    /**
+     * Creates the node bound to an add form: its flags and status set by the form are kept.
+     */
+    private function createFromForm(NodeCreator $nodeCreator, Actor $actor, FormInterface $form, TranslationInterface $translation, Node $node): Node
+    {
+        $nodeType = $this->nodeTypesBag->get($node->getNodeTypeName())
+            ?? throw new ResourceNotFoundException(sprintf('Node-type "%s" does not exist.', $node->getNodeTypeName()));
+
+        return $nodeCreator->create($actor, new NodeCreationInput(
+            nodeType: $nodeType,
+            translation: $translation,
+            parent: $node->getParent(),
+            title: (string) $form->get('title')->getData(),
+            node: $node,
+        ))->getNode();
     }
 
     /*
@@ -699,16 +697,34 @@ final class NodeController extends AbstractController
         Request $request,
         #[MapRequestPayload]
         NodeCreationDto $nodeCreationDto,
+        NodeCreator $nodeCreator,
+        Actor $actor,
+        TagRepository $tagRepository,
     ): Response {
-        // Authorization is checked within UniqueNodeGenerator::generateFromDto, so no need to check here.
         if (!$this->isCsrfTokenValid(AbstractAjaxController::AJAX_TOKEN_INTENTION, $nodeCreationDto->csrfToken)) {
             throw new BadRequestHttpException('Bad CSRF token');
         }
 
         try {
-            $source = $this->uniqueNodeGenerator->generateFromDto($nodeCreationDto);
+            $parent = null;
+            if ($nodeCreationDto->parentNodeId > 0) {
+                $parent = $this->allStatusesNodeRepository->find($nodeCreationDto->parentNodeId)
+                    ?? throw new BadRequestHttpException('Parent node does not exist.');
+            }
+            $nodeType = $this->nodeTypesBag->get($nodeCreationDto->nodeTypeName)
+                ?? throw new BadRequestHttpException('Node-type does not exist.');
+            // Without translation, use the parent first translation, else the default one.
+            $translation = $nodeCreationDto->translationId > 0
+                ? $this->translationRepository->find($nodeCreationDto->translationId)
+                : (($parent?->getNodeSources()->first() ?: null)?->getTranslation() ?? $this->translationRepository->findDefault());
 
-            $this->eventDispatcher->dispatch(new NodeCreatedEvent($source->getNode()));
+            $source = $nodeCreator->create($actor, new NodeCreationInput(
+                nodeType: $nodeType,
+                translation: $translation ?? throw new BadRequestHttpException('Translation does not exist.'),
+                parent: $parent,
+                tag: $nodeCreationDto->tagId > 0 ? $tagRepository->find($nodeCreationDto->tagId) : null,
+                pushToTop: $nodeCreationDto->pushTop,
+            ));
 
             $msg = $this->translator->trans(
                 'added.node.%name%',
@@ -716,7 +732,7 @@ final class NodeController extends AbstractController
                     '%name%' => $source->getTitle(),
                 ]
             );
-            $this->logTrail->publishConfirmMessage($request, $msg, $source);
+            $this->addFlash('confirm', $msg);
 
             return new JsonResponse(
                 [
