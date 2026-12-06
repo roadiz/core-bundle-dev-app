@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Workflow;
 
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
-use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
+use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Workflow\Exception\NotEnabledTransitionException;
 use Symfony\Component\Workflow\Registry;
@@ -15,9 +16,10 @@ use Symfony\Component\Workflow\Registry;
 /**
  * Applies a node workflow transition on behalf of an explicit actor, whatever the current security token.
  *
- * The actor token is voted on the transition attribute(s) of each node first, then the transition is
- * applied while marked as pre-authorized: NodeStatusGuardListener does not vote again on the current
- * token, but still refuses locked nodes. This service does not flush.
+ * The actor is voted on the transition attribute(s) of each node first (the system actor is not voted on),
+ * then the transition is applied while marked as pre-authorized: NodeStatusGuardListener does not vote
+ * again on the current token, but still refuses locked nodes. A read-only actor is refused.
+ * This service does not flush.
  */
 final readonly class NodeTransitionApplier
 {
@@ -38,18 +40,20 @@ final readonly class NodeTransitionApplier
 
     public function __construct(
         private Registry $registry,
-        private AccessDecisionManagerInterface $accessDecisionManager,
+        private ActorAuthorizationChecker $authorizationChecker,
         private PreAuthorizedNodeTransitions $preAuthorizedTransitions,
     ) {
     }
 
     /**
+     * @throws ReadOnlyActorException        when the actor is read-only
      * @throws AccessDeniedException         when the actor may not apply the transition on the node
      * @throws NotEnabledTransitionException when the transition is not enabled (current status, locked node)
      */
-    public function apply(Node $node, string $transition, TokenInterface $actor): void
+    public function apply(Actor $actor, Node $node, string $transition): void
     {
-        $this->denyAccessUnlessGranted($node, $transition, $actor);
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->denyAccessUnlessGranted($actor, $node, $transition);
         $this->preAuthorizedTransitions->run(
             $node,
             $transition,
@@ -62,13 +66,15 @@ final readonly class NodeTransitionApplier
      * (current status, locked node), as NodeHandler does. The actor must be granted on every node,
      * otherwise nothing is applied.
      *
-     * @throws AccessDeniedException when the actor may not apply the transition on one of the nodes
+     * @throws ReadOnlyActorException when the actor is read-only
+     * @throws AccessDeniedException  when the actor may not apply the transition on one of the nodes
      */
-    public function applyRecursively(Node $node, string $transition, TokenInterface $actor): void
+    public function applyRecursively(Actor $actor, Node $node, string $transition): void
     {
+        $this->authorizationChecker->denyUnlessWritable($actor);
         $nodes = $this->collect($node);
         foreach ($nodes as $item) {
-            $this->denyAccessUnlessGranted($item, $transition, $actor);
+            $this->denyAccessUnlessGranted($actor, $item, $transition);
         }
 
         foreach ($nodes as $item) {
@@ -81,13 +87,13 @@ final readonly class NodeTransitionApplier
         }
     }
 
-    private function denyAccessUnlessGranted(Node $node, string $transition, TokenInterface $actor): void
+    private function denyAccessUnlessGranted(Actor $actor, Node $node, string $transition): void
     {
         $attributes = self::TRANSITION_ATTRIBUTES[$transition]
             ?? throw new \InvalidArgumentException(sprintf('Node transition "%s" has no authorization attribute.', $transition));
 
         foreach ($attributes as $attribute) {
-            if (!$this->accessDecisionManager->decide($actor, [$attribute], $node)) {
+            if (!$this->authorizationChecker->isGranted($actor, $attribute, $node)) {
                 $exception = new AccessDeniedException(sprintf('Actor is not allowed to %s node #%s.', $transition, $node->getId()));
                 $exception->setAttributes([$attribute]);
                 $exception->setSubject($node);

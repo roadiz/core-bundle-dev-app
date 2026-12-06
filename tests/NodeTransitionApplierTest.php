@@ -11,7 +11,10 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use RZ\Roadiz\CoreBundle\Workflow\NodeTransitionApplier;
 use RZ\Roadiz\CoreBundle\Workflow\PreAuthorizedNodeTransitions;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -86,7 +89,7 @@ final class NodeTransitionApplierTest extends KernelTestCase
         $node = $this->createNode($transition, $from);
         self::assertFalse($this->registry()->get($node)->can($node, $transition));
 
-        $this->applier()->apply($node, $transition, $this->actor($roles));
+        $this->applier()->apply($this->actor($roles), $node, $transition);
 
         self::assertSame($to, $node->getStatus());
         $this->assertNoMarkLeft($node, $transition);
@@ -103,12 +106,12 @@ final class NodeTransitionApplierTest extends KernelTestCase
     public function testActorWithoutRoleIsDeniedWhateverCurrentToken(string $transition, NodeStatus $from, NodeStatus $to, array $roles): void
     {
         $node = $this->createNode('denied-'.$transition, $from);
-        $this->setCurrentToken($this->actor(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']));
+        $this->setCurrentToken($this->userToken(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']));
         $weaker = \in_array('ROLE_ACCESS_NODES_DELETE', $roles, true) ? self::STATUS_ROLES : self::DELETE_ROLES;
 
         foreach ([['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES'], $weaker] as $actorRoles) {
             try {
-                $this->applier()->apply($node, $transition, $this->actor($actorRoles));
+                $this->applier()->apply($this->actor($actorRoles), $node, $transition);
                 self::fail(implode(', ', $actorRoles).' must be denied.');
             } catch (AccessDeniedException) {
             }
@@ -123,11 +126,11 @@ final class NodeTransitionApplierTest extends KernelTestCase
         $actor = $this->actor(self::STATUS_ROLES, $chroot);
 
         try {
-            $this->applier()->apply($chroot, 'publish', $actor);
+            $this->applier()->apply($actor, $chroot, 'publish');
             self::fail('A chrooted actor must not publish its chroot.');
         } catch (AccessDeniedException) {
         }
-        $this->applier()->apply($child, 'publish', $actor);
+        $this->applier()->apply($actor, $child, 'publish');
 
         self::assertTrue($chroot->getStatus()->isDraft());
         self::assertTrue($child->getStatus()->isPublished());
@@ -138,7 +141,7 @@ final class NodeTransitionApplierTest extends KernelTestCase
         $node = $this->createNode('locked', NodeStatus::DRAFT, locked: true);
 
         try {
-            $this->applier()->apply($node, 'publish', $this->actor(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']));
+            $this->applier()->apply($this->actor(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']), $node, 'publish');
             self::fail('A locked node must not change its status.');
         } catch (NotEnabledTransitionException $exception) {
             self::assertSame('A locked node cannot change its status.', $exception->getTransitionBlockerList()->getIterator()->current()->getMessage());
@@ -155,7 +158,7 @@ final class NodeTransitionApplierTest extends KernelTestCase
         $lockedGrandChild = $this->createNode('locked-grandchild', NodeStatus::PUBLISHED, $locked);
         $sibling = $this->createNode('sibling', NodeStatus::DRAFT, $parent);
 
-        $this->applier()->applyRecursively($this->reload($parent), 'delete', $this->actor(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']));
+        $this->applier()->applyRecursively($this->actor(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']), $this->reload($parent), 'delete');
         $this->em()->flush();
 
         self::assertTrue($this->reload($parent)->getStatus()->isDeleted());
@@ -189,7 +192,7 @@ final class NodeTransitionApplierTest extends KernelTestCase
         });
 
         try {
-            $applier->applyRecursively($this->reload($parent), 'publish', $this->actor(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']));
+            $applier->applyRecursively($this->actor(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']), $this->reload($parent), 'publish');
             self::fail('A denied descendant must deny the recursive transition.');
         } catch (AccessDeniedException $exception) {
             $subject = $exception->getSubject();
@@ -229,11 +232,56 @@ final class NodeTransitionApplierTest extends KernelTestCase
         });
 
         try {
-            $applier->apply($node, $transition, $this->actor($roles));
+            $applier->apply($this->actor($roles), $node, $transition);
             self::fail($refused.' refused must deny '.$transition.'.');
         } catch (AccessDeniedException) {
         }
         self::assertSame($from, $node->getStatus());
+    }
+
+    /**
+     * The system actor is not voted on: no role, no current token. Locked nodes are still refused.
+     */
+    public function testSystemActorAppliesWithoutVote(): void
+    {
+        $node = $this->createNode('system', NodeStatus::DRAFT);
+        $locked = $this->createNode('system-locked', NodeStatus::DRAFT, locked: true);
+
+        $this->applier()->apply(Actor::system(), $node, 'publish');
+        self::assertTrue($node->getStatus()->isPublished());
+        $this->assertNoMarkLeft($node, 'publish');
+
+        try {
+            $this->applier()->apply(Actor::system(), $locked, 'publish');
+            self::fail('A locked node must not change its status, even for the system.');
+        } catch (NotEnabledTransitionException) {
+        }
+        self::assertTrue($locked->getStatus()->isDraft());
+    }
+
+    /**
+     * A read-only actor (e.g. read-only API token) is refused before any vote, even as superadmin.
+     */
+    public function testReadOnlyActorIsRefused(): void
+    {
+        $parent = $this->createNode('read-only', NodeStatus::DRAFT);
+        $child = $this->createNode('read-only-child', NodeStatus::DRAFT, $parent);
+        $token = $this->userToken(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']);
+        $token->setAttribute(Actor::READ_ONLY_ATTRIBUTE, true);
+        $actor = Actor::fromToken($token);
+
+        foreach ([
+            fn () => $this->applier()->apply($actor, $parent, 'publish'),
+            fn () => $this->applier()->applyRecursively($actor, $parent, 'publish'),
+        ] as $call) {
+            try {
+                $call();
+                self::fail('A read-only actor must be refused.');
+            } catch (ReadOnlyActorException) {
+            }
+        }
+        self::assertTrue($parent->getStatus()->isDraft());
+        self::assertTrue($child->getStatus()->isDraft());
     }
 
     public function testUnknownTransitionIsRefused(): void
@@ -241,7 +289,7 @@ final class NodeTransitionApplierTest extends KernelTestCase
         $node = $this->createNode('unknown', NodeStatus::DRAFT);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->applier()->apply($node, 'unknown', $this->actor(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']));
+        $this->applier()->apply($this->actor(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']), $node, 'unknown');
     }
 
     /**
@@ -273,7 +321,15 @@ final class NodeTransitionApplierTest extends KernelTestCase
     /**
      * @param list<string> $roles
      */
-    private function actor(array $roles, ?Node $chroot = null): UsernamePasswordToken
+    private function actor(array $roles, ?Node $chroot = null): Actor
+    {
+        return Actor::fromToken($this->userToken($roles, $chroot));
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    private function userToken(array $roles, ?Node $chroot = null): UsernamePasswordToken
     {
         $user = new User();
         $user->setUsername('node-transition-'.uniqid().'@test.test');
@@ -329,7 +385,7 @@ final class NodeTransitionApplierTest extends KernelTestCase
 
         return new NodeTransitionApplier(
             $this->registry(),
-            $accessDecisionManager ?? $container->get('security.access.decision_manager'),
+            new ActorAuthorizationChecker($accessDecisionManager ?? $container->get('security.access.decision_manager')),
             $container->get(PreAuthorizedNodeTransitions::class),
         );
     }

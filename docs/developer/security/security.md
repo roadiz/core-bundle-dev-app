@@ -149,14 +149,19 @@ $this->denyAccessUnlessGranted(NodeVoter::EDIT_CONTENT, $node);
 ### Node workflow transitions for an explicit actor
 
 The node workflow guards (`NodeStatusGuardListener`) vote on the current security token. To apply a transition on
-behalf of another actor (a message handler, an API service), use `NodeTransitionApplier`: it votes the transition
-attribute with the actor token on the node (and on each descendant with `applyRecursively()`), then applies the
-transition without voting again on the current token. A locked node is still refused. It does not flush.
+behalf of another actor (a message handler, an API service), use `NodeTransitionApplier` with an `Actor`: it votes the
+transition attribute with the actor token on the node (and on each descendant with `applyRecursively()`), then applies
+the transition without voting again on the current token. `Actor::system()` (console, imports) is not voted; a
+read-only actor is refused with a `ReadOnlyActorException`. A locked node is still refused. It does not flush.
 
 ```php
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Workflow\NodeTransitionApplier;
 
-$nodeTransitionApplier->apply($node, 'publish', $actorToken);
-$nodeTransitionApplier->applyRecursively($node, 'delete', $actorToken);
+$nodeTransitionApplier->apply(Actor::fromToken($token), $node, 'publish');
+$nodeTransitionApplier->applyRecursively(Actor::system(), $node, 'delete');
 $entityManager->flush();
 ```
+
+An authenticator whose credentials only allow reading must always set the `Actor::READ_ONLY_ATTRIBUTE` token
+attribute: a token without it is writable.

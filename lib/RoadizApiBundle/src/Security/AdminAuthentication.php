@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Security;
 
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
@@ -25,7 +26,7 @@ final readonly class AdminAuthentication
     public const string FIREWALL = 'api_admin';
     public const string TOKEN_ID = 'rz_api_token_id';
     public const string TOKEN_NAME = 'rz_api_token_name';
-    public const string READ_ONLY = 'rz_read_only';
+    public const string READ_ONLY = Actor::READ_ONLY_ATTRIBUTE;
 
     public function __construct(
         private TokenStorageInterface $tokenStorage,

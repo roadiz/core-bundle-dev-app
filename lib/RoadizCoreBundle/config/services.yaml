@@ -75,6 +75,7 @@ services:
         resource: '../src/'
         exclude:
             - '../src/DependencyInjection/'
+            - '../src/Effect/CheckResult.php'
             - '../src/Entity/'
             - '../src/Event/'
             - '../src/Importer/'
@@ -82,6 +83,7 @@ services:
             - '../src/ListManager/'
             - '../src/Mailer/'
             - '../src/Model/'
+            - '../src/Security/Actor.php'
             - '../src/Serializer/Normalizer/'
             - '../src/Tests/'
             - '../src/Traits/'
