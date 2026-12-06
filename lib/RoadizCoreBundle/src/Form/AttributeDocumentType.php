@@ -9,12 +9,15 @@ use RZ\Roadiz\CoreBundle\Form\DataTransformer\AttributeDocumentsTransformer;
 use RZ\Roadiz\CoreBundle\Model\AttributeInterface;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
 use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 class AttributeDocumentType extends AbstractType
 {
@@ -23,8 +26,10 @@ class AttributeDocumentType extends AbstractType
     /**
      * @param EntityManagerInterface $entityManager
      */
-    public function __construct(EntityManagerInterface $entityManager)
-    {
+    public function __construct(
+        EntityManagerInterface $entityManager,
+        private readonly AuthorizationCheckerInterface $authorizationChecker
+    ) {
         $this->entityManager = $entityManager;
     }
 
@@ -83,6 +88,18 @@ class AttributeDocumentType extends AbstractType
      */
     public function onPostSubmit(FormEvent $event): void
     {
+        /** @var AttributeInterface $attribute */
+        $attribute = $event->getForm()->getConfig()->getOption('attribute');
+        // New documents must be attachable by the user, existing ones are kept as is.
+        $existingDocuments = $attribute->getDocuments();
+        /** @var AttributeDocuments $attributeDocument */
+        foreach ($event->getForm()->getData() ?? [] as $attributeDocument) {
+            $document = $attributeDocument->getDocument();
+            if (!$existingDocuments->contains($document) && !$this->authorizationChecker->isGranted(DocumentVoter::ATTACH, $document)) {
+                throw new AccessDeniedException('Document #' . $document->getId() . ' cannot be attached.');
+            }
+        }
+
         if ($event->getForm()->getConfig()->getOption('attribute') instanceof AttributeInterface) {
             /** @var AttributeInterface $attribute */
             $attribute = $event->getForm()->getConfig()->getOption('attribute');
