@@ -322,6 +322,10 @@
                 <source>Apple_podcast</source>
                 <target />
             </trans-unit>
+            <trans-unit id="node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%" xml:space="preserve">
+                <source>node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>

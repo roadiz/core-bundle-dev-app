@@ -137,7 +137,7 @@ class User extends AbstractHuman implements UserInterface, AdvancedUserInterface
     private ?\DateTime $expiresAt = null;
 
     #[ORM\ManyToOne(targetEntity: Node::class)]
-    #[ORM\JoinColumn(name: 'chroot_id', referencedColumnName: 'id', onDelete: 'SET NULL')]
+    #[ORM\JoinColumn(name: 'chroot_id', referencedColumnName: 'id', onDelete: 'RESTRICT')]
     #[Serializer\Groups(['user_chroot'])]
     private ?Node $chroot = null;
 

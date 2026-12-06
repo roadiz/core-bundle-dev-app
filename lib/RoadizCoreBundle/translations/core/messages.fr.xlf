@@ -309,6 +309,10 @@
                 <source>Apple_podcast</source>
                 <target state="final">Apple Podcast</target>
             </trans-unit>
+      <trans-unit id="node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%" xml:space="preserve" approved="yes">
+                <source>node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%</source>
+                <target state="final">Le nœud supprimé « %name% » (#%id%) reste dans la corbeille : il contient le nœud chroot des utilisateurs %users%.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

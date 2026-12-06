@@ -181,3 +181,24 @@ $entityManager->flush();
 
 An authenticator whose credentials only allow reading must always set the `Actor::READ_ONLY_ATTRIBUTE` token
 attribute: a token without it is writable.
+
+### Emptying the node trash
+
+`TrashManager` permanently removes deleted nodes, with their children and node-sources, for an actor granted
+`NodeVoter::EMPTY_TRASH` (never a chrooted user). `check()` only reports how many deleted nodes the trash holds and
+how many would stay; `emptyTrash()` removes the deleted root nodes in one transaction and returns how many it removed.
+Pass a limit to work in batches, as the `nodes:empty-trash` command does with `Actor::system()`.
+
+A deleted root whose subtree holds a user chroot is never removed: it stays in the trash, and `check()` returns a
+warning naming it and the user ids it restricts. The `users.chroot_id` foreign key restricts deletion too, so any
+other path that deletes a chroot node fails instead of lifting the user's restriction.
+
+```php
+use RZ\Roadiz\CoreBundle\Node\TrashManager;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+
+$trashManager->check($actor)->changes; // ['nodes/trash/count' => ['from' => 12, 'to' => 2]]
+while (0 < $trashManager->emptyTrash(Actor::system(), 100)) {
+    $entityManager->clear();
+}
+```

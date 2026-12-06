@@ -98,4 +98,18 @@ final class UserRepository extends EntityRepository
 
         return $qb->getQuery()->getOneOrNullResult();
     }
+
+    /**
+     * Users restricted to a node subtree, with their chroot node.
+     *
+     * @return list<User>
+     */
+    public function findChrooted(): array
+    {
+        return $this->createQueryBuilder('u')
+            ->addSelect('c')
+            ->innerJoin('u.chroot', 'c')
+            ->getQuery()
+            ->getResult();
+    }
 }

@@ -7,13 +7,11 @@ namespace RZ\Roadiz\RozierBundle\Controller\Node;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
-use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
-use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodePathChangedEvent;
@@ -25,8 +23,8 @@ use RZ\Roadiz\CoreBundle\Model\NodeCreationDto;
 use RZ\Roadiz\CoreBundle\Node\Exception\SameNodeUrlException;
 use RZ\Roadiz\CoreBundle\Node\NodeFactory;
 use RZ\Roadiz\CoreBundle\Node\NodeMover;
-use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
+use RZ\Roadiz\CoreBundle\Node\TrashManager;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
@@ -71,10 +69,8 @@ final class NodeController extends AbstractController
     public function __construct(
         private readonly NodeChrootResolver $nodeChrootResolver,
         private readonly NodeMover $nodeMover,
-        private readonly HandlerFactoryInterface $handlerFactory,
         private readonly UniqueNodeGenerator $uniqueNodeGenerator,
         private readonly NodeFactory $nodeFactory,
-        private readonly NodeOffspringResolverInterface $nodeOffspringResolver,
         private readonly DecoratedNodeTypes $nodeTypesBag,
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
         private readonly ManagerRegistry $managerRegistry,
@@ -620,7 +616,7 @@ final class NodeController extends AbstractController
         path: '/rz-admin/nodes/empty-trash',
         name: 'nodesEmptyTrashPage',
     )]
-    public function emptyTrashAction(Request $request): Response
+    public function emptyTrashAction(Request $request, TrashManager $trashManager, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted(NodeVoter::EMPTY_TRASH);
 
@@ -628,26 +624,11 @@ final class NodeController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $criteria = ['status' => NodeStatus::DELETED];
-            /** @var Node|null $chroot */
-            $chroot = $this->nodeChrootResolver->getChroot($this->getUser());
-            if (null !== $chroot) {
-                $criteria['parent'] = $this->nodeOffspringResolver->getAllOffspringIds($chroot);
+            $trashManager->emptyTrash($actor);
+            $this->addFlash('confirm', $this->translator->trans('node.trash.emptied'));
+            foreach ($trashManager->check($actor)->warnings as $warning) {
+                $this->addFlash('warning', $warning);
             }
-
-            $nodes = $this->allStatusesNodeRepository->findBy($criteria);
-
-            /** @var Node $node */
-            foreach ($nodes as $node) {
-                /** @var NodeHandler $nodeHandler */
-                $nodeHandler = $this->handlerFactory->getHandler($node);
-                $nodeHandler->removeWithChildrenAndAssociations();
-            }
-
-            $this->managerRegistry->getManager()->flush();
-
-            $msg = $this->translator->trans('node.trash.emptied');
-            $this->logTrail->publishConfirmMessage($request, $msg);
 
             return $this->redirectToRoute('nodesHomeDeletedPage');
         }
