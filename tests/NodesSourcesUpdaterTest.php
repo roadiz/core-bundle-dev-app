@@ -18,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Entity\UserLogEntry;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesPreUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Model\DocumentDto;
@@ -397,6 +398,111 @@ final class NodesSourcesUpdaterTest extends KernelTestCase
         self::assertContains('folder_references', $this->paths($check->violations), 'Folders require ROLE_ACCESS_DOCUMENTS.');
         $check = $this->updater()->check($documentsActor, $page, new NodesSourcesInput(['folder_references' => [$folder->getId()]]));
         self::assertNotContains('folder_references', $this->paths($check->violations));
+    }
+
+    public function testLastNodeSourceCannotBeRemoved(): void
+    {
+        $source = $this->createSource('Article');
+
+        $check = $this->updater()->checkRemoval(Actor::system(), $source);
+        self::assertCount(1, $check->violations);
+        try {
+            $this->updater()->remove(Actor::system(), $source);
+            self::fail('The last node-source must not be removed.');
+        } catch (ValidationFailedException) {
+        }
+        self::assertNotNull($this->em()->find(NodesSources::class, $source->getId()));
+    }
+
+    public function testRemovalIsVotedAndReadOnlyActorCanOnlyCheck(): void
+    {
+        $translated = $this->createTranslatedSource();
+        $messages = \count(self::sentMessages());
+
+        try {
+            $this->updater()->checkRemoval($this->actor(self::ROLES), $translated);
+            self::fail('NodeVoter::DELETE is required.');
+        } catch (AccessDeniedException) {
+        }
+        $readOnly = $this->actor([...self::ROLES, 'ROLE_ACCESS_NODES_DELETE'], readOnly: true);
+        $check = $this->updater()->checkRemoval($readOnly, $translated);
+        self::assertTrue($check->isValid());
+        self::assertSame([
+            sprintf('nodes/%s/sources/%s', $translated->getNode()->getId(), $translated->getTranslation()->getLocale()) => ['from' => $translated->getId(), 'to' => null],
+        ], $check->changes);
+        try {
+            $this->updater()->remove($readOnly, $translated);
+            self::fail('A read-only actor must not remove a node-source.');
+        } catch (ReadOnlyActorException) {
+        }
+
+        self::assertCount($messages, self::sentMessages());
+        self::assertNotNull($this->reload($translated));
+    }
+
+    /**
+     * NodesSourcesDeletedEvent is dispatched inside the transaction, before the removal is flushed.
+     */
+    public function testRemoveDispatchesEventBeforeFlushInsideTransaction(): void
+    {
+        $translated = $this->createTranslatedSource();
+        $id = $translated->getId();
+        $node = $translated->getNode();
+        $connection = $this->em()->getConnection();
+        $seen = [];
+        static::getContainer()->get('event_dispatcher')->addListener(
+            NodesSourcesDeletedEvent::class,
+            function (NodesSourcesDeletedEvent $event) use ($connection, $id, &$seen): void {
+                $seen[] = [
+                    $event->getNodeSource()->getId(),
+                    $connection->isTransactionActive(),
+                    (int) $connection->fetchOne('SELECT COUNT(*) FROM nodes_sources WHERE id = ?', [$id]),
+                ];
+            },
+        );
+
+        $this->updater()->remove($this->actor([...self::ROLES, 'ROLE_ACCESS_NODES_DELETE']), $translated);
+
+        self::assertSame([[$id, true, 1]], $seen);
+        self::assertCount(1, $node->getNodeSources(), 'The node no longer holds the removed node-source.');
+        $this->em()->clear();
+        self::assertNull($this->em()->find(NodesSources::class, $id));
+        $handler = static::getContainer()->get('monolog.handler.test');
+        self::assertInstanceOf(TestHandler::class, $handler);
+        self::assertTrue($handler->hasInfoThatContains($node->getNodeName()));
+    }
+
+    public function testFailingRemovalListenerRollsBack(): void
+    {
+        $translated = $this->createTranslatedSource();
+        $messages = \count(self::sentMessages());
+        static::getContainer()->get('event_dispatcher')->addListener(
+            NodesSourcesDeletedEvent::class,
+            fn () => throw new \RuntimeException('Listener failure.'),
+        );
+
+        try {
+            $this->updater()->remove(Actor::system(), $translated);
+            self::fail('The listener failure must be thrown.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Listener failure.', $exception->getMessage());
+        }
+
+        self::assertCount($messages, self::sentMessages());
+        static::getContainer()->get('doctrine')->resetManager();
+        self::assertNotNull($this->em()->find(NodesSources::class, $translated->getId()));
+    }
+
+    private function createTranslatedSource(): NodesSources
+    {
+        $other = $this->createTranslation();
+        $default = $this->createSource('Article');
+        static::getContainer()->get(NodeTranslator::class)->translateNode(null, $other, $default->getNode());
+        $this->em()->flush();
+        $translated = $default->getNode()->getNodeSourcesByTranslation($other)->first();
+        self::assertInstanceOf(NodesSources::class, $translated);
+
+        return $translated;
     }
 
     /**

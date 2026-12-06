@@ -11,7 +11,6 @@ use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesPreUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializer;
@@ -253,22 +252,13 @@ final class NodesSourcesController extends AbstractController implements ResetIn
         Request $request,
         #[MapEntity(expr: 'repository.find(nodeSourceId)', message: 'Node source does not exist')]
         NodesSources $ns,
+        NodesSourcesUpdater $nodesSourcesUpdater,
+        Actor $actor,
     ): Response {
-        $this->denyAccessUnlessGranted(NodeVoter::DELETE, $ns);
         $node = $ns->getNode();
-        $manager = $this->managerRegistry->getManager();
-        $manager->refresh($ns->getNode());
-
-        /*
-         * Prevent deleting last node-source available in node.
-         */
-        if ($node->getNodeSources()->count() <= 1) {
-            $msg = $this->translator->trans('node_source.%node_source%.%translation%.cant.deleted', [
-                '%node_source%' => $node->getNodeName(),
-                '%translation%' => $ns->getTranslation()->getName(),
-            ]);
-
-            throw new BadRequestHttpException($msg);
+        $check = $nodesSourcesUpdater->checkRemoval($actor, $ns);
+        if (!$check->isValid()) {
+            throw new BadRequestHttpException((string) $check->violations->get(0)->getMessage());
         }
 
         $builder = $this->createFormBuilder()
@@ -284,25 +274,18 @@ final class NodesSourcesController extends AbstractController implements ResetIn
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $node = $ns->getNode();
-
-            $this->eventDispatcher->dispatch(new NodesSourcesDeletedEvent($ns));
-
-            $manager->remove($ns);
-            $manager->flush();
+            $translationName = $ns->getTranslation()->getName();
+            $nodesSourcesUpdater->remove($actor, $ns);
 
             $ns = $node->getNodeSources()->first() ?: null;
-
             if (null === $ns) {
                 throw new ResourceNotFoundException('No more node-source available for this node.');
             }
 
-            $msg = $this->translator->trans('node_source.%node_source%.deleted.%translation%', [
+            $this->addFlash('confirm', $this->translator->trans('node_source.%node_source%.deleted.%translation%', [
                 '%node_source%' => $node->getNodeName(),
-                '%translation%' => $ns->getTranslation()->getName(),
-            ]);
-
-            $this->logTrail->publishConfirmMessage($request, $msg, $node);
+                '%translation%' => $translationName,
+            ]));
 
             return $this->redirectToRoute(
                 'nodesEditSourcePage',

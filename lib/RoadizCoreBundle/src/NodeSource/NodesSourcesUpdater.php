@@ -14,6 +14,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesPreUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderInterface;
@@ -21,6 +22,7 @@ use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderLocator;
 use RZ\Roadiz\CoreBundle\Explorer\RoleAwareExplorerProviderInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeFieldRelationWriter;
 use RZ\Roadiz\CoreBundle\NodeSource\Exception\InvalidFieldValueException;
+use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
@@ -53,6 +55,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * Changes are saved in one transaction: NodesSourcesPreUpdatedEvent is dispatched before the flush and
  * NodesSourcesUpdatedEvent after it, both inside the transaction; external effects are sent after the commit.
+ * checkRemoval() and remove() remove one translation of a node.
  */
 final readonly class NodesSourcesUpdater
 {
@@ -79,6 +82,7 @@ final readonly class NodesSourcesUpdater
         private EventDispatcherInterface $eventDispatcher,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
+        private AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
     ) {
     }
 
@@ -122,6 +126,73 @@ final readonly class NodesSourcesUpdater
             ]), $context);
 
             return $source;
+        });
+    }
+
+    /**
+     * Checks the removal of a node-source (one translation of its node): the actor must be granted
+     * NodeVoter::DELETE on it, and the last node-source of a node cannot be removed (a violation).
+     *
+     * @throws AccessDeniedException when the actor may not remove the node-source
+     */
+    public function checkRemoval(Actor $actor, NodesSources $source): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::DELETE, $source);
+        $violations = new ConstraintViolationList();
+        if ($this->allStatusesNodesSourcesRepository->countByNode($source->getNode()) <= 1) {
+            $parameters = [
+                '%node_source%' => $source->getNode()->getNodeName(),
+                '%translation%' => $source->getTranslation()->getName(),
+            ];
+            $violations->add(new ConstraintViolation(
+                $this->translator->trans('node_source.%node_source%.%translation%.cant.deleted', $parameters),
+                'node_source.%node_source%.%translation%.cant.deleted',
+                $parameters,
+                $source,
+                '',
+                $source->getTranslation()->getLocale(),
+            ));
+        }
+
+        return new CheckResult($violations, [
+            sprintf('nodes/%s/sources/%s', $source->getNode()->getId(), $source->getTranslation()->getLocale()) => [
+                'from' => $source->getId(),
+                'to' => null,
+            ],
+        ]);
+    }
+
+    /**
+     * Removes a node-source in one transaction. NodesSourcesDeletedEvent is dispatched before the removal is
+     * flushed, while the node-source still has its id; external effects are sent after the commit.
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not remove the node-source
+     * @throws ValidationFailedException when it is the last node-source of its node
+     */
+    public function remove(Actor $actor, NodesSources $source): void
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkRemoval($actor, $source)->throwIfInvalid($source);
+
+        $this->transactionRunner->run(function () use ($actor, $source): void {
+            $node = $source->getNode();
+            $translationName = $source->getTranslation()->getName();
+            $this->eventDispatcher->dispatch(new NodesSourcesDeletedEvent($source));
+            $node->removeNodeSources($source);
+            $manager = $this->managerRegistry->getManagerForClass(NodesSources::class)
+                ?? throw new \LogicException('No entity manager for node-sources.');
+            $manager->remove($source);
+            $manager->flush();
+
+            $context = ['entity' => $node];
+            if ($actor->isSystem()) {
+                $context['username'] = 'system';
+            }
+            $this->logger->info($this->translator->trans('node_source.%node_source%.deleted.%translation%', [
+                '%node_source%' => $node->getNodeName(),
+                '%translation%' => $translationName,
+            ]), $context);
         });
     }
 

@@ -35,4 +35,17 @@ final class AllStatusesNodesSourcesRepository extends NodesSourcesRepository
 
         return (int) $qb->getQuery()->getSingleScalarResult() > 0;
     }
+
+    /**
+     * Number of node-sources of the node, in any translation.
+     */
+    public function countByNode(Node $node): int
+    {
+        $qb = $this->createQueryBuilder(self::NODESSOURCES_ALIAS);
+        $qb->select($qb->expr()->count(self::NODESSOURCES_ALIAS.'.id'))
+            ->andWhere($qb->expr()->eq(self::NODESSOURCES_ALIAS.'.node', ':node'))
+            ->setParameter('node', $node);
+
+        return (int) $qb->getQuery()->getSingleScalarResult();
+    }
 }

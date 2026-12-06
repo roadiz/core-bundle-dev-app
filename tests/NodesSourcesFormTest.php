@@ -10,10 +10,13 @@ use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesPreUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Node\NodeFieldRelationWriter;
+use RZ\Roadiz\CoreBundle\Node\NodeTranslator;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -236,6 +239,41 @@ final class NodesSourcesFormTest extends WebTestCase
         self::assertSame('SEO title', $this->reload($source)->getMetaTitle());
         self::assertCount(1, $preUpdated);
         self::assertCount(1, $updated);
+    }
+
+    public function testTranslationRemovalGoesThroughUpdater(): void
+    {
+        $source = $this->createSource('Article');
+        $translation = (new Translation())->setName('ns-form-'.uniqid())->setLocale($this->unusedLocale())->setAvailable(true);
+        $this->em()->persist($translation);
+        $this->em()->flush();
+        $this->created[] = [Translation::class, (int) $translation->getId()];
+        static::getContainer()->get(NodeTranslator::class)->translateNode(null, $translation, $source->getNode());
+        $this->em()->flush();
+        $translated = $source->getNode()->getNodeSourcesByTranslation($translation)->first();
+        self::assertInstanceOf(NodesSources::class, $translated);
+        $deleted = self::collectEvents(NodesSourcesDeletedEvent::class);
+        $this->login([...self::ROLES, 'ROLE_ACCESS_NODES_DELETE']);
+
+        $crawler = $this->client->request('GET', '/rz-admin/nodes/source/delete/'.$translated->getId());
+        self::assertResponseIsSuccessful();
+        $this->client->submit($crawler->filter('article.content-delete form')->form());
+        self::assertResponseRedirects($this->editUrl($source));
+        self::assertCount(1, $deleted);
+        $this->em()->clear();
+        self::assertNull($this->em()->find(NodesSources::class, $translated->getId()));
+
+        $this->client->request('GET', '/rz-admin/nodes/source/delete/'.$source->getId());
+        self::assertResponseStatusCodeSame(400, 'The last node-source cannot be removed.');
+    }
+
+    private function unusedLocale(): string
+    {
+        $used = array_map(fn (Translation $translation) => $translation->getLocale(), $this->em()->getRepository(Translation::class)->findAll());
+        $locale = array_values(array_diff(array_keys(Translation::$availableLocales), $used))[0] ?? null;
+        self::assertNotNull($locale);
+
+        return $locale;
     }
 
     private function createDocument(): Document
