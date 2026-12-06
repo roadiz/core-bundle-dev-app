@@ -37,7 +37,7 @@ final class DocumentVoterTest extends TestCase
         DocumentVoter::DELETE,
     ];
 
-    private const array ATTACHMENT_READ = [DocumentVoter::READ, DocumentVoter::READ_PRIVATE, DocumentVoter::DOWNLOAD];
+    private const array ATTACHMENT_READ = [DocumentVoter::READ, DocumentVoter::READ_PRIVATE, DocumentVoter::DOWNLOAD, DocumentVoter::ATTACH];
 
     /**
      * @return array<string, list<string>>
@@ -138,13 +138,13 @@ final class DocumentVoterTest extends TestCase
     }
 
     /**
-     * Reading an answer attachment is delegated to CustomFormAnswerVoter, on top of the documents role.
+     * Reading or attaching an answer attachment is delegated to CustomFormAnswerVoter, on top of the documents role.
      *
      * @return iterable<string, array{list<string>, list<string>}>
      */
     public static function attachmentMatrixProvider(): iterable
     {
-        $write = [DocumentVoter::ATTACH, DocumentVoter::EDIT, DocumentVoter::RENAME];
+        $write = [DocumentVoter::EDIT, DocumentVoter::RENAME];
 
         yield 'documents' => [['ROLE_ACCESS_DOCUMENTS'], $write];
         yield 'custom forms only' => [['ROLE_ACCESS_CUSTOMFORMS'], []];
@@ -160,7 +160,7 @@ final class DocumentVoterTest extends TestCase
      */
     public function testAttachmentMatrix(array $roles, array $granted): void
     {
-        foreach ([DocumentVoter::ATTACH, DocumentVoter::EDIT, DocumentVoter::RENAME, ...self::ATTACHMENT_READ] as $attribute) {
+        foreach ([DocumentVoter::EDIT, DocumentVoter::RENAME, ...self::ATTACHMENT_READ] as $attribute) {
             self::assertSame(
                 \in_array($attribute, $granted, true) ? VoterInterface::ACCESS_GRANTED : VoterInterface::ACCESS_DENIED,
                 $this->vote($roles, $attribute, self::createAttachment()),

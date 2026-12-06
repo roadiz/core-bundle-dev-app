@@ -14,7 +14,8 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 /**
  * Make access decisions on each document action, from the documents roles.
  *
- * Reading a custom form answer attachment is also delegated to CustomFormAnswerVoter.
+ * Reading or attaching a custom form answer attachment (derived documents included) is also delegated
+ * to CustomFormAnswerVoter.
  *
  * This is overridable from project by inheriting this class and overriding service.
  *
@@ -84,7 +85,7 @@ class DocumentVoter extends Voter
             return false;
         }
 
-        if (\in_array($attribute, [self::READ, self::READ_PRIVATE, self::DOWNLOAD], true)) {
+        if (\in_array($attribute, [self::READ, self::READ_PRIVATE, self::DOWNLOAD, self::ATTACH], true)) {
             foreach ($subject->getCustomFormAttachmentAnswers() as $answer) {
                 if (!$this->accessDecisionManager->decide($token, [CustomFormAnswerVoter::READ], $answer)) {
                     $vote?->addReason('Document is attached to a custom form answer you cannot read.');
