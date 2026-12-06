@@ -12,9 +12,9 @@
 # Upgrade to 2.8
 
 Roadiz 2.8 is built from 2.7. It ships **Doctrine ORM 3**, **PHP 8.5** support, a built-in **`unpublishedAt`** field
-on node-sources, entity voters for back-office actions, node application services acting for an explicit actor,
-deferred external effects, stateless services and the optional **`roadiz/api-bundle`**. The back-office interface is
-the same as in 2.7.
+on node-sources, entity voters for back-office actions, node and node-source application services acting for an
+explicit actor, deferred external effects, stateless services and the optional **`roadiz/api-bundle`**. The
+back-office interface is the same as in 2.7.
 
 - [Done by the bundles](#done-by-the-bundles)
 - [To do in your project](#to-do-in-your-project)
@@ -311,6 +311,78 @@ restriction, whether the node is removed directly or with its parent.
 - **What to do**: run `bin/console doctrine:migrations:migrate`, and change or clear the user's chroot before removing
   such a node. Emptying the trash keeps these nodes (see [Back-office node pages](#back-office-node-pages)).
 
+### ⚠ Node-source forms
+
+The back-office node-source and SEO forms now save through the
+[node-source application service](#node-source-application-service). Check the following if your project builds these
+forms, extends them or lets editors attach documents.
+
+#### `NodeSourceType` and `NodeSourceSeoType` bound to `NodesSourcesInput`
+
+`NodeSourceType` (`RZ\Roadiz\RozierBundle\Form\NodeSource`) is now bound to
+`RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesInput` instead of the node-source entity: each field maps to
+`values[field_name]`, and the edited node-source is passed in a new required `nodeSource` option. `NodeSourceSeoType` is
+bound to a `NodesSourcesInput` too. Both forms carry no validation constraint and write nothing anymore: the values are
+checked by `NodesSourcesUpdater::check()` and saved by `NodesSourcesUpdater::update()`.
+
+- **Who**: projects that build either form in their own controllers, or that add a form type extension or a form
+  listener reading their data as a `NodesSources`.
+- **What to do**: bind the form to a `NodesSourcesInput`, pass `nodeSource`, then check and update for an `Actor`, as
+  `NodesSourcesController::editSourceAction()` does. A form bound to the entity and then flushed no longer saves
+  anything, and `isValid()` alone no longer checks the field rules.
+
+```diff
+-$form = $this->createForm(NodeSourceType::class, $source, [
++$input = NodesSourcesInput::fromNodeSource($source, $nodeType);
++$form = $this->createForm(NodeSourceType::class, $input, [
+     'class' => $nodeSourceClass,
+     'nodeType' => $nodeType,
++    'nodeSource' => $source,
+ ]);
++$input->values = []; // the form has read the current values: only save the fields it submits
+ $form->handleRequest($request);
+ if ($form->isSubmitted() && $form->isValid()) {
+-    $entityManager->flush();
++    $check = $nodesSourcesUpdater->check($actor, $source, $input);
++    // add $check->violations to the form fields, show $check->warnings
++    if ($check->isValid()) {
++        $nodesSourcesUpdater->update($actor, $source, $input);
++    }
+ }
+```
+
+The documents, nodes and custom forms field types (`NodeSourceDocumentType`, `NodeSourceNodeType`,
+`NodeSourceCustomFormType`) no longer write relations on `POST_SUBMIT`: the service writes them, only when they change.
+An invalid submission writes nothing anymore. These types, `NodeSourceType` and `UniversalDataDuplicator` have new
+constructors (see [Voters and services in your PHP code](#voters-and-services-in-your-php-code)).
+
+#### Field votes and refused references
+
+Saving a node-source, from the back-office form or the service, now votes on what is sent:
+
+- `NodeTypeFieldVoter::VIEW` on each node-type field sent, even unchanged. Fields the user cannot view are not part of
+  the form and are kept; sending one to the service anyway is a 403.
+- An item the user may not reference (unpublished node they cannot read, document, custom form, user…) is a field error
+  (`This value is not valid.`, 422 for JSON requests), the same as an unknown item, instead of a 403.
+- A new `User` reference in a many-to-many or many-to-one field requires `UserVoter::VIEW` (`USER_VIEW`).
+- A new document requires `DocumentVoter::ATTACH` and `READ`, both requiring `ROLE_ACCESS_DOCUMENTS`, as the document
+  explorer already did.
+
+Documents already referenced are kept without vote. **Who**: editors referencing users they cannot view, or project
+code saving node-sources for users without these rights. **What to do**: grant the missing roles.
+
+#### Attaching custom form answer attachments
+
+Since 2.7.63, `DocumentVoter::ATTACH` on a custom form answer attachment, or on a document derived from it, is
+delegated to `CustomFormAnswerVoter::READ` on the answer, as `READ` already was: attaching such a document to a
+node-source, an attribute or a tag translation requires `ROLE_ACCESS_CUSTOMFORMS`. The attribute and tag translation
+document forms now vote `ATTACH` on newly attached documents (403 when refused) and keep the documents already attached.
+In 2.8, `ATTACH` requires `ROLE_ACCESS_DOCUMENTS` on every document, public ones included (2.7.63 only required it for
+private documents).
+
+- **Who**: editors without `ROLE_ACCESS_CUSTOMFORMS` or `ROLE_ACCESS_DOCUMENTS` who attach documents.
+- **What to do**: grant them these roles if they need to attach such documents.
+
 ### Voters and services in your PHP code
 
 - A `NodeVoter` subclass overriding `voteOnAttribute()` must handle the new attributes (see
@@ -336,7 +408,15 @@ restriction, whether the node is removed directly or with its parent.
     `NodeTypes`, `EventDispatcherInterface` nor `LogTrail`;
   - `NodeDuplicateController` no longer takes `NodeNamePolicyInterface`, `ManagerRegistry` nor
     `EventDispatcherInterface`;
-  - `NodeTreeController` and `SearchController` no longer take `HandlerFactoryInterface` nor `Registry`.
+  - `NodeTreeController` and `SearchController` no longer take `HandlerFactoryInterface` nor `Registry`;
+  - `NodeSourceType` takes `Security` and `NodeSourceEditableFields`, no longer `ManagerRegistry` nor
+    `AllStatusesNodesSourcesRepository`;
+  - `NodeSourceDocumentType` no longer takes `NodeFieldRelationWriter`, `DocumentRepository` nor
+    `AuthorizationCheckerInterface`, `NodeSourceNodeType` no longer takes `NodeFieldRelationWriter` nor
+    `AuthorizationCheckerInterface`, and `NodeSourceCustomFormType` no longer takes `NodeFieldRelationWriter`;
+  - `UniversalDataDuplicator` takes a new `NodeSourceEditableFields` argument;
+  - `AttributeDocumentType` and `TagTranslationDocumentType` take a new `AuthorizationCheckerInterface` argument (since
+    2.7.63).
 - `NodeBulkActionTrait::bulkDeleteAction()` and `bulkStatusAction()` take two more arguments, `NodeStatusTransitioner`
   and `Actor`, resolved by the controller argument resolvers.
 
@@ -487,6 +567,53 @@ commands and message handlers instead of `NodeHandler` or hand-written workflow 
   `findDeletedRoots(?int $limit = null, array $excludedIds = [])`, `UserRepository::findChrooted()`,
   `NodeMover::createsCycle()`.
 
+### Node-source application service
+
+New Core service `RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesUpdater` changes the fields of a node-source, or removes
+one translation of a node, for an `Actor`. It follows the contract of the
+[node application services](#node-application-services) (votes first, `check()` then write, read-only actors refused,
+one transaction, one history entry, external effects after the commit). The back-office node-source, SEO and
+translation removal pages use it.
+
+| Methods | Votes | Events |
+| --- | --- | --- |
+| `check()`, `update()` (`Actor`, `NodesSources`, `NodesSourcesInput`) | `EDIT_CONTENT` on the node-source; `NodeTypeFieldVoter::VIEW` on each node-type field sent; on changed values only, `EDIT_BASE_CONTENT` for base fields and the new references below | `NodesSourcesPreUpdatedEvent` before the flush, `NodesSourcesUpdatedEvent` after it |
+| `checkRemoval()`, `remove()` (`Actor`, `NodesSources`) | `NodeVoter::DELETE` on the node-source | `NodesSourcesDeletedEvent` before the removal is flushed |
+
+- **Input**: `NodesSourcesInput` is a merge-patch by field name, the base fields (`NodesSourcesInput::BASE_FIELDS`:
+  `title`, `publishedAt`, `unpublishedAt`, `metaTitle`, `metaDescription`, `noIndex`) then node-type field names. A
+  missing key keeps its value, `null` clears it; values are JSON values or their PHP form.
+  `NodesSourcesInput::fromNodeSource()` reads the current values, documents, nodes and custom forms relations left out.
+  An unknown field, `publishedAt` on a node-type that is not publishable (`unpublishedAt`: not unpublishable), or a
+  universal field changed on a translation where universal fields are not edited is a violation. Hidden and
+  children-nodes fields sent are ignored with a warning.
+- **References**: only items newly referenced are voted: `READ` on unpublished nodes, `DocumentVoter::ATTACH` and
+  `READ` on documents, `CustomFormVoter::READ` on custom forms, `UserVoter::VIEW` on users, `READ` on other
+  many-to-many and many-to-one entities when a voter supports them (new
+  `ActorAuthorizationChecker::denyAccessUnlessGrantedWhenVoted()`), the role of a role-aware explorer provider. A refused
+  reference is the same violation as an unknown one.
+- **Rules**: the new `NodeSourceFieldRules` checks `required` on the final state of every field the actor may view, or
+  only on the fields sent when `NodesSourcesInput::$requiredOnSentFieldsOnly` is `true` (as the SEO form does). The
+  other rules (item counts, text lengths, node-types allowed in a nodes field, choices, email, country, colour, JSON,
+  YAML, hotspots) are only checked on changed values, so that existing contents can still be saved. Violation paths
+  start with the field name.
+- **Values**: the new `NodeSourceFieldDenormalizer` stores values as their setters do. Decimals are rounded half up to
+  3 decimals, with at most 15 integer digits; date-time values are converted to the PHP default time zone, dates keep
+  their day; impossible or relative dates (`2024-02-30`, `now`) are refused; `title` is trimmed, `metaTitle` and
+  `metaDescription` are trimmed and `null` is saved as `''`.
+- **Saving**: `update()` writes nothing, dispatches no event and logs nothing when no value changes. Otherwise both
+  events are dispatched inside the transaction, and the history entry is
+  `node_source.%node_source%.updated.%translation%`. Changing a nodes or custom forms field of a node with several
+  translations gives a warning: these relations are shared by all translations.
+- `CheckResult::$changes` holds JSON-compatible values by property path (`nodes/{id}/sources/{locale}/{field}`), lists
+  of ids included, not only scalars.
+- **Removal**: the last node-source of a node cannot be removed (violation). `NodesSourcesDeletedEvent` is still
+  dispatched before the removal is flushed, while the node-source has its id, now inside the transaction.
+  `AbstractSingleNodeTypeController` still dispatches it itself.
+- `NodeSourceEditableFields` lists the node-type fields edited on a node-source: visible ones, universal fields only on
+  the default translation or when the node has no default translation node-source. New
+  `AllStatusesNodesSourcesRepository::hasDefaultTranslationSource(Node)` and `countByNode(Node)`.
+
 ### Back-office node pages
 
 The back-office node pages use the services above. Apart from node-type admin controllers (see
@@ -512,6 +639,15 @@ same users as before; some answers and events change.
   shows a warning for each. `nodes:empty-trash` runs as `Actor::system()` in batches of 100 root nodes, one transaction
   per batch.
 - `warning` flash messages are now shown as toasts, as `confirm` and `error` ones already were.
+- The node-source and SEO forms save through `NodesSourcesUpdater` (see
+  [⚠ Node-source forms](#-node-source-forms)): rule violations are shown on their fields and service warnings as warning
+  flashes. Base fields posted without `EDIT_BASE_CONTENT` are ignored. Saving without any change dispatches no
+  node-source event and writes no history entry.
+- Both forms are logged once, by the service (`node_source.%node_source%.updated.%translation%`): the SEO form no longer
+  logs `node.seo.updated` (it remains its confirmation message), and now dispatches `NodesSourcesPreUpdatedEvent` before
+  `NodesSourcesUpdatedEvent`.
+- Removing a translation goes through the service: its confirmation message and history entry now name the removed
+  translation instead of the remaining one. Removing the last translation still answers 400.
 - Node pickers (node explorer drawer, node-source reference fields, user chroot, webhook root node) list deleted nodes
   with a *Deleted* label. Saving such a form no longer drops values pointing at a node in the trash, a user chroot
   included.
