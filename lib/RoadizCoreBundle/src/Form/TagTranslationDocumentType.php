@@ -8,17 +8,22 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
 use RZ\Roadiz\CoreBundle\Form\DataTransformer\TagTranslationDocumentsTransformer;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 final class TagTranslationDocumentType extends AbstractType
 {
-    public function __construct(private readonly ManagerRegistry $managerRegistry)
-    {
+    public function __construct(
+        private readonly ManagerRegistry $managerRegistry,
+        private readonly AuthorizationCheckerInterface $authorizationChecker,
+    ) {
     }
 
     #[\Override]
@@ -65,6 +70,18 @@ final class TagTranslationDocumentType extends AbstractType
      */
     public function onPostSubmit(FormEvent $event): void
     {
+        /** @var TagTranslation $tagTranslation */
+        $tagTranslation = $event->getForm()->getConfig()->getOption('tagTranslation');
+        // New documents must be attachable by the user, existing ones are kept as is.
+        $existingDocuments = $tagTranslation->getDocuments();
+        /** @var TagTranslationDocuments $tagTranslationDocument */
+        foreach ($event->getForm()->getData() ?? [] as $tagTranslationDocument) {
+            $document = $tagTranslationDocument->getDocument();
+            if (!\in_array($document, $existingDocuments, true) && !$this->authorizationChecker->isGranted(DocumentVoter::ATTACH, $document)) {
+                throw new AccessDeniedException('Document #'.$document->getId().' cannot be attached.');
+            }
+        }
+
         if ($event->getForm()->getConfig()->getOption('tagTranslation') instanceof TagTranslation) {
             $qb = $this->managerRegistry
                 ->getRepository(TagTranslationDocuments::class)
