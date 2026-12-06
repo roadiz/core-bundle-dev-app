@@ -11,12 +11,15 @@ use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\EntityHandler\NodesSourcesHandler;
 use RZ\Roadiz\CoreBundle\Repository\DocumentRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodesSourcesDocumentsRepository;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormView;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 final class NodeSourceDocumentType extends AbstractNodeSourceFieldType
 {
@@ -25,6 +28,7 @@ final class NodeSourceDocumentType extends AbstractNodeSourceFieldType
         private readonly NodesSourcesHandler $nodesSourcesHandler,
         private readonly NodesSourcesDocumentsRepository $nodesSourcesDocumentsRepository,
         private readonly DocumentRepository $documentRepository,
+        private readonly AuthorizationCheckerInterface $authorizationChecker,
     ) {
         parent::__construct($managerRegistry);
     }
@@ -98,6 +102,7 @@ final class NodeSourceDocumentType extends AbstractNodeSourceFieldType
         /** @var NodeTypeField $nodeTypeField */
         $nodeTypeField = $event->getForm()->getConfig()->getOption('nodeTypeField');
 
+        $existingDocuments = $nodeSource->getDocumentsByFieldsWithName($nodeTypeField->getName());
         $this->nodesSourcesHandler->setNodeSource($nodeSource);
         $this->nodesSourcesHandler->cleanDocumentsFromField($nodeTypeField, false);
 
@@ -114,6 +119,10 @@ final class NodeSourceDocumentType extends AbstractNodeSourceFieldType
             $tempDoc = $this->documentRepository->find((int) $documentDto['document']);
 
             if (null !== $tempDoc) {
+                // New documents must be attachable by the user, existing ones are kept as is.
+                if (!\in_array($tempDoc, $existingDocuments, true) && !$this->authorizationChecker->isGranted(DocumentVoter::ATTACH, $tempDoc)) {
+                    throw new AccessDeniedException('Document #'.$tempDoc->getId().' cannot be attached.');
+                }
                 $hotspot = (isset($documentDto['hotspot'])) ? \json_decode((string) $documentDto['hotspot'], true, flags: JSON_THROW_ON_ERROR) : null;
                 $imageCropAlignment = $documentDto['imageCropAlignment'] ?? null;
                 $this->nodesSourcesHandler->addDocumentForField(
