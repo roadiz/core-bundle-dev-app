@@ -22,9 +22,14 @@ final class NodesSourcesInput
 
     /**
      * @param array<string, mixed> $values
+     * @param bool                 $requiredOnSentFieldsOnly check `required` on the fields sent in $values only, not
+     *                                                       on every field of the node-source (e.g. a form
+     *                                                       editing a few base fields)
      */
-    public function __construct(public array $values = [])
-    {
+    public function __construct(
+        public array $values = [],
+        public bool $requiredOnSentFieldsOnly = false,
+    ) {
     }
 
     /**

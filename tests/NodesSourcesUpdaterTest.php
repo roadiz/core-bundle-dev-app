@@ -7,9 +7,7 @@ namespace App\Tests;
 use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Handler\TestHandler;
-use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
-use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
@@ -22,32 +20,20 @@ use RZ\Roadiz\CoreBundle\Entity\UserLogEntry;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesPreUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderLocator;
 use RZ\Roadiz\CoreBundle\Model\DocumentDto;
 use RZ\Roadiz\CoreBundle\Node\NodeFieldRelationWriter;
 use RZ\Roadiz\CoreBundle\Node\NodeTranslator;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
-use RZ\Roadiz\CoreBundle\NodeSource\NodeSourceEditableFields;
-use RZ\Roadiz\CoreBundle\NodeSource\NodeSourceFieldDenormalizer;
-use RZ\Roadiz\CoreBundle\NodeSource\NodeSourceFieldRules;
 use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesInput;
 use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesUpdater;
-use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
-use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
-use RZ\Roadiz\CoreBundle\Repository\CustomFormRepository;
-use RZ\Roadiz\CoreBundle\Repository\DocumentRepository;
-use RZ\Roadiz\CoreBundle\Repository\NodesSourcesDocumentsRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
-use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
-use Symfony\Component\Validator\Validator\ValidatorInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * NodesSourcesUpdater votes and validates each changed value for an explicit actor, checks `required` on the
@@ -258,6 +244,11 @@ final class NodesSourcesUpdaterTest extends KernelTestCase
             $this->paths($check->violations),
             'Images are not reported to an actor who cannot view documents fields; custom forms are unchanged.',
         );
+
+        $check = $this->updater()->check(Actor::system(), $page, new NodesSourcesInput(['over_title' => 'Over'], requiredOnSentFieldsOnly: true));
+        self::assertTrue($check->isValid(), 'Only the fields sent can be required.');
+        $check = $this->updater()->check(Actor::system(), $page, new NodesSourcesInput(['sub_title' => ''], requiredOnSentFieldsOnly: true));
+        self::assertSame(['sub_title'], $this->paths($check->violations));
 
         $check = $this->updater()->check(Actor::system(), $page, new NodesSourcesInput(['custom_form' => [$formB->getId(), $formA->getId()]]));
         self::assertContains('custom_form', $this->paths($check->violations), 'A changed relation is counted.');
@@ -541,34 +532,9 @@ final class NodesSourcesUpdaterTest extends KernelTestCase
         return $reloaded;
     }
 
-    /**
-     * Built by hand: the service has no caller yet, so it is removed from the compiled container.
-     */
     private function updater(): NodesSourcesUpdater
     {
-        $container = static::getContainer();
-
-        return new NodesSourcesUpdater(
-            $container->get(DecoratedNodeTypes::class),
-            new NodeSourceEditableFields($container->get(AllStatusesNodesSourcesRepository::class)),
-            new NodeSourceFieldDenormalizer(
-                $container->get('doctrine'),
-                $container->get(AllStatusesNodeRepository::class),
-                $container->get(DocumentRepository::class),
-                $container->get(CustomFormRepository::class),
-                $container->get(NodesSourcesDocumentsRepository::class),
-                $container->get(ExplorerProviderLocator::class),
-            ),
-            new NodeSourceFieldRules($container->get(ValidatorInterface::class)),
-            $container->get(NodeFieldRelationWriter::class),
-            $container->get(ExplorerProviderLocator::class),
-            $container->get('doctrine'),
-            $container->get(ActorAuthorizationChecker::class),
-            $container->get(TransactionRunner::class),
-            $container->get('event_dispatcher'),
-            $container->get(TranslatorInterface::class),
-            $container->get(LoggerInterface::class),
-        );
+        return static::getContainer()->get(NodesSourcesUpdater::class);
     }
 
     private function em(): EntityManagerInterface

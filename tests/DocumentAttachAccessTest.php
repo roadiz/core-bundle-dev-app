@@ -75,7 +75,10 @@ final class DocumentAttachAccessTest extends WebTestCase
 
         $this->submitNodeSourceDocuments($source, [$attachment->getId()]);
 
-        self::assertResponseStatusCodeSame(403);
+        // A refused reference is reported on its field, as an unknown one.
+        self::assertResponseStatusCodeSame(422);
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertArrayHasKey('image', $response['errors']);
         self::assertSame([], $this->nodeSourceDocumentIds($source));
     }
 

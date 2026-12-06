@@ -38,7 +38,7 @@ use RZ\Roadiz\CoreBundle\Repository\NodesSourcesDocumentsRepository;
 final readonly class NodeSourceFieldDenormalizer
 {
     /** Field types without a value of their own (children are nodes) or that are never generated. */
-    private const array UNSTORED_TYPES = [
+    public const array UNSTORED_TYPES = [
         FieldType::CHILDREN_T,
         FieldType::PASSWORD_T,
         FieldType::USER_T,

@@ -16,6 +16,7 @@ use RZ\Roadiz\CoreBundle\Form\MarkdownType;
 use RZ\Roadiz\CoreBundle\Form\MultipleEnumerationType;
 use RZ\Roadiz\CoreBundle\Form\YamlType;
 use RZ\Roadiz\CoreBundle\NodeSource\NodeSourceEditableFields;
+use RZ\Roadiz\CoreBundle\NodeSource\NodeSourceFieldDenormalizer;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeFieldVoter;
 use RZ\Roadiz\RozierBundle\Form\GeoJsonType;
 use RZ\Roadiz\RozierBundle\Form\NodeTreeType;
@@ -34,12 +35,6 @@ use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
-use Symfony\Component\Validator\Constraints\Count;
-use Symfony\Component\Validator\Constraints\Email;
-use Symfony\Component\Validator\Constraints\Length;
-use Symfony\Component\Validator\Constraints\NotBlank;
-use Symfony\Component\Validator\Constraints\NotNull;
-use Symfony\Component\Validator\Constraints\Type;
 
 final class NodeSourceType extends AbstractType
 {
@@ -52,16 +47,22 @@ final class NodeSourceType extends AbstractType
     /**
      * @throws \ReflectionException
      */
+    /**
+     * Fields are bound to the NodesSourcesInput values (`values[field_name]`); the node-source itself is never
+     * written by the form: save the input with NodesSourcesUpdater, which also validates it.
+     */
     #[\Override]
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $fields = $this->editableFields->fields($builder->getData(), $options['nodeType']);
+        /** @var NodesSources $nodeSource */
+        $nodeSource = $options['nodeSource'];
+        $fields = $this->editableFields->fields($nodeSource, $options['nodeType']);
 
         if (true === $options['withTitle']) {
             $builder->add('base', NodeSourceBaseType::class, [
                 'publishable' => $options['nodeType']->isPublishable(),
                 'unpublishable' => $options['nodeType']->isUnpublishable(),
-                'translation' => $builder->getData()->getTranslation(),
+                'translation' => $nodeSource->getTranslation(),
                 'disabled' => $options['lockBase'],
             ]);
         }
@@ -74,7 +75,7 @@ final class NodeSourceType extends AbstractType
                 $builder->add(
                     $field->getVarName(),
                     self::getFormTypeFromFieldType($field),
-                    $this->getFormOptionsFromFieldType($builder->getData(), $field, $options)
+                    $this->getFormOptionsFromFieldType($nodeSource, $field, $options)
                 );
             }
         }
@@ -92,7 +93,9 @@ final class NodeSourceType extends AbstractType
         $resolver->setRequired([
             'class',
             'nodeType',
+            'nodeSource',
         ]);
+        $resolver->setAllowedTypes('nodeSource', NodesSources::class);
         $resolver->setAllowedTypes('withTitle', 'boolean');
         $resolver->setAllowedTypes('withVirtual', 'boolean');
         $resolver->setAllowedTypes('lockBase', 'boolean');
@@ -203,33 +206,6 @@ final class NodeSourceType extends AbstractType
                         'class' => 'rz-date-field',
                     ],
                     'placeholder' => '',
-                ]);
-                break;
-            case FieldType::DECIMAL_T:
-            case FieldType::INTEGER_T:
-                $options = array_merge_recursive($options, [
-                    'constraints' => [
-                        new Type('numeric'),
-                    ],
-                ]);
-                break;
-            case FieldType::EMAIL_T:
-                $options = array_merge_recursive($options, [
-                    'constraints' => [
-                        new Email(),
-                        new Length([
-                            'max' => 255,
-                        ]),
-                    ],
-                ]);
-                break;
-            case FieldType::STRING_T:
-                $options = array_merge_recursive($options, [
-                    'constraints' => [
-                        new Length([
-                            'max' => 255,
-                        ]),
-                    ],
                 ]);
                 break;
             case FieldType::GEOTAG_T:
@@ -354,32 +330,14 @@ final class NodeSourceType extends AbstractType
         if ($field->getMaxLength() > 0) {
             $options['attr']['data-max-length'] = $field->getMaxLength();
         }
-        if (
-            $field->isVirtual()
-            && FieldType::MANY_TO_ONE_T !== $field->getType()
-            && FieldType::MANY_TO_MANY_T !== $field->getType()
-        ) {
+        // Values are checked by NodesSourcesUpdater (see NodeSourceFieldRules), not by form constraints.
+        if (\in_array($field->getType(), NodeSourceFieldDenormalizer::UNSTORED_TYPES, true)) {
             $options['mapped'] = false;
-        }
-
-        if ($field->isRequired()) {
-            if (in_array($field->getType(), [
-                FieldType::DOCUMENTS_T,
-                FieldType::NODES_T,
-                FieldType::CUSTOM_FORMS_T,
-                FieldType::MANY_TO_MANY_T,
-            ])) {
-                $options['constraints'] = [
-                    new Count(min: 1),
-                    new NotNull(),
-                ];
-            }
-
-            if (FieldType::MANY_TO_ONE_T === $field->getType()) {
-                $options['constraints'] = [
-                    new NotBlank(),
-                ];
-            }
+        } else {
+            $options['mapped'] = true;
+            $options['property_path'] = 'values['.$field->getName().']';
+            // Always written when submitted: a cleared field (null) must reach the input, which starts empty.
+            $options['by_reference'] = false;
         }
 
         if (

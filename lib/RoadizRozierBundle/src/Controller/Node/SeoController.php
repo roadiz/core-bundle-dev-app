@@ -10,7 +10,6 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\UrlAlias;
-use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostCreatedRedirectionEvent;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostUpdatedRedirectionEvent;
 use RZ\Roadiz\CoreBundle\Event\UrlAlias\UrlAliasCreatedEvent;
@@ -19,7 +18,10 @@ use RZ\Roadiz\CoreBundle\Event\UrlAlias\UrlAliasUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
 use RZ\Roadiz\CoreBundle\Exception\NoTranslationAvailableException;
 use RZ\Roadiz\CoreBundle\Form\UrlAliasType;
+use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesInput;
+use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesUpdater;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Form\NodeSource\NodeSourceSeoType;
@@ -73,6 +75,8 @@ final class SeoController extends AbstractController
             message: 'Translation does not exist'
         )]
         Translation $translation,
+        NodesSourcesUpdater $nodesSourcesUpdater,
+        Actor $actor,
     ): Response {
         /** @var NodesSources|false $source */
         $source = $node->getNodeSourcesByTranslation($translation)->first();
@@ -108,21 +112,32 @@ final class SeoController extends AbstractController
         /*
          * SEO Form
          */
-        $seoForm = $this->createForm(NodeSourceSeoType::class, $source);
+        // Only the SEO fields are sent: `required` is not checked on the other fields of the node-source.
+        $seoInput = new NodesSourcesInput([
+            'metaTitle' => $source->getMetaTitle(),
+            'metaDescription' => $source->getMetaDescription(),
+            'noIndex' => $source->isNoIndex(),
+        ], requiredOnSentFieldsOnly: true);
+        $seoForm = $this->createForm(NodeSourceSeoType::class, $seoInput);
         $seoForm->handleRequest($request);
         if ($seoForm->isSubmitted() && $seoForm->isValid()) {
-            $this->managerRegistry->getManagerForClass(NodesSources::class)?->flush();
-            $msg = $this->translator->trans('node.seo.updated');
-            $this->logTrail->publishConfirmMessage($request, $msg, $source);
-            /*
-             * Dispatch event
-             */
-            $this->eventDispatcher->dispatch(new NodesSourcesUpdatedEvent($source));
+            $check = $nodesSourcesUpdater->check($actor, $source, $seoInput);
+            foreach ($check->violations as $violation) {
+                $field = $violation->getPropertyPath();
+                ($seoForm->has($field) ? $seoForm->get($field) : $seoForm)->addError(new FormError((string) $violation->getMessage()));
+            }
+            if ($check->isValid()) {
+                $nodesSourcesUpdater->update($actor, $source, $seoInput);
+                $this->addFlash('confirm', $this->translator->trans('node.seo.updated'));
+                foreach ($check->warnings as $warning) {
+                    $this->addFlash('warning', $warning);
+                }
 
-            return $this->redirectToRoute(
-                'nodesEditSEOPage',
-                ['nodeId' => $node->getId(), 'translationId' => $translation->getId()]
-            );
+                return $this->redirectToRoute(
+                    'nodesEditSEOPage',
+                    ['nodeId' => $node->getId(), 'translationId' => $translation->getId()]
+                );
+            }
         }
 
         if (null !== $response = $this->handleAddRedirection($source, $request, $assignation)) {

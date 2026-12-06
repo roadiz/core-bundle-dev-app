@@ -9,12 +9,17 @@ use RZ\Roadiz\Contracts\NodeType\NodeTypeClassLocatorInterface;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesPreUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializer;
+use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesInput;
+use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesUpdater;
+use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Controller\VersionedControllerTrait;
@@ -26,6 +31,7 @@ use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -35,6 +41,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
+use Symfony\Component\Validator\ConstraintViolationListInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -101,15 +108,14 @@ final class NodesSourcesController extends AbstractController implements ResetIn
     )]
     public function editSourceAction(
         Request $request,
-        #[MapEntity(
-            // Need to disable status filtering to get node sources in any status because we
-            // use repository findOneBy method which is affected by status filtering.
-            expr: 'repository.setDisplayingAllNodesStatuses(true).findOneBy({"translation": translationId, "node": nodeId})',
-            evictCache: true,
-            message: 'Node source does not exist',
-        )]
-        NodesSources $source,
+        int $nodeId,
+        int $translationId,
+        AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
+        NodesSourcesUpdater $nodesSourcesUpdater,
+        Actor $actor,
     ): Response {
+        $source = $allStatusesNodesSourcesRepository->findOneBy(['node' => $nodeId, 'translation' => $translationId])
+            ?? throw $this->createNotFoundException('Node source does not exist');
         $node = $source->getNode();
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_CONTENT, $source->getNode());
         $canEditBaseContent = $this->isGranted(NodeVoter::EDIT_BASE_CONTENT, $node);
@@ -128,18 +134,23 @@ final class NodesSourcesController extends AbstractController implements ResetIn
             throw new ResourceNotFoundException('Node type does not exist');
         }
 
+        $input = NodesSourcesInput::fromNodeSource($source, $nodeType);
         $form = $this->createForm(
             NodeSourceType::class,
-            $source,
+            $input,
             [
                 'class' => $this->nodeTypeClassLocator->getSourceEntityFullQualifiedClassName($nodeType),
                 'nodeType' => $nodeType,
+                'nodeSource' => $source,
                 'withVirtual' => true,
                 'withTitle' => true,
                 'lockBase' => !$canEditBaseContent,
                 'disabled' => $this->isReadOnly,
             ]
         );
+        // The form has read the current values: only the fields it submits are saved, the fields it does not
+        // show (not viewable, locked) are left out.
+        $input->values = [];
         $form->handleRequest($request);
         $isJsonRequest =
             $request->isXmlHttpRequest()
@@ -148,16 +159,27 @@ final class NodesSourcesController extends AbstractController implements ResetIn
 
         if ($form->isSubmitted()) {
             if ($form->isValid() && !$this->isReadOnly) {
-                $this->onPostUpdate($source, $request);
+                $check = $nodesSourcesUpdater->check($actor, $source, $input);
+                $this->addViolations($form, $nodeType, $check->violations);
+                if ($check->isValid()) {
+                    $nodesSourcesUpdater->update($actor, $source, $input);
+                    $this->addFlash('confirm', $this->translator->trans('node_source.%node_source%.updated.%translation%', [
+                        '%node_source%' => $node->getNodeName(),
+                        '%translation%' => $source->getTranslation()->getName(),
+                    ]));
+                    foreach ($check->warnings as $warning) {
+                        $this->addFlash('warning', $warning);
+                    }
 
-                if (!$isJsonRequest) {
-                    return $this->getPostUpdateRedirection($source);
+                    if (!$isJsonRequest) {
+                        return $this->getPostUpdateRedirection($source);
+                    }
+
+                    return new JsonResponse([
+                        'status' => 'success',
+                        'errors' => [],
+                    ], Response::HTTP_OK);
                 }
-
-                return new JsonResponse([
-                    'status' => 'success',
-                    'errors' => [],
-                ], Response::HTTP_OK);
             }
 
             if ($this->isReadOnly) {
@@ -189,6 +211,30 @@ final class NodesSourcesController extends AbstractController implements ResetIn
             'readOnly' => $this->isReadOnly,
             'available_translations' => $availableTranslations,
         ]);
+    }
+
+    /**
+     * Reports violations of NodesSourcesUpdater on the node-source form fields: the base fields are in its
+     * "base" child, node-type fields are named after their variable name.
+     */
+    private function addViolations(FormInterface $form, NodeType $nodeType, ConstraintViolationListInterface $violations): void
+    {
+        foreach ($violations as $violation) {
+            $name = preg_split('#[.\[]#', $violation->getPropertyPath())[0] ?? '';
+            $child = $nodeType->getFieldByName($name)?->getVarName() ?? $name;
+            $target = match (true) {
+                $form->has($child) => $form->get($child),
+                $form->has('base') && $form->get('base')->has($child) => $form->get('base')->get($child),
+                default => $form,
+            };
+            $target->addError(new FormError(
+                (string) $violation->getMessage(),
+                $violation->getMessageTemplate(),
+                $violation->getParameters(),
+                $violation->getPlural(),
+                $violation,
+            ));
+        }
     }
 
     /**

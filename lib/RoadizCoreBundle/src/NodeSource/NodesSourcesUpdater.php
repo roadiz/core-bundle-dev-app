@@ -46,7 +46,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * CustomFormVoter::READ on custom forms, UserVoter::VIEW on users, READ on other many-to-many and many-to-one
  * entities when a voter supports them, the role of a role-aware explorer provider; a refused reference is the
  * same violation as an unknown one. Values are checked by
- * NodeSourceFieldRules: `required` on the final state of the fields the actor may view, the other rules on
+ * NodeSourceFieldRules: `required` on the final state of the fields the actor may view (or of the fields sent
+ * only, see NodesSourcesInput::$requiredOnSentFieldsOnly), the other rules on
  * changed values. Hidden and children-nodes fields sent are ignored with a warning; a universal field changed where
  * universal fields are not edited (see NodeSourceEditableFields) is a violation.
  *
@@ -207,6 +208,9 @@ final readonly class NodesSourcesUpdater
 
         // `required` on the final state of the unchanged fields the actor may view.
         foreach ($this->editableFields->fields($source, $nodeType) as $field) {
+            if ($input->requiredOnSentFieldsOnly && !\array_key_exists($field->getName(), $input->values)) {
+                continue;
+            }
             if (!isset($writes[$field->getName()]) && $this->authorizationChecker->isGranted($actor, NodeTypeFieldVoter::VIEW, $field)) {
                 $violations->addAll($this->rules->validate($field, $this->denormalizer->current($source, $field), false));
             }

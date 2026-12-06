@@ -160,7 +160,13 @@ final class NodeExplorerChrootTest extends WebTestCase
         $this->loginChrooted();
 
         $this->submitReferences([$this->outside->getNode()->getId()]);
-        self::assertResponseStatusCodeSame(403);
+        // The same field error as an unknown node: whether the node exists is not disclosed.
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('This value is not valid.', (string) $this->client->getResponse()->getContent());
+        self::assertSame(0, $this->em()->getRepository(NodesToNodes::class)->count([
+            'nodeA' => $this->inside->getNode()->getId(),
+            'fieldName' => $this->referenceField()->getName(),
+        ]));
     }
 
     /**
