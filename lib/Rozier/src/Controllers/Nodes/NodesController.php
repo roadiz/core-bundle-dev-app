@@ -537,9 +537,18 @@ final class NodesController extends AbstractController
             }
 
             $nodes = $this->allStatusesNodeRepository->findBy($criteria);
+            // Removing a user chroot or one of its ancestors would remove the chroot node: they stay in the trash.
+            $keptIds = $this->allStatusesNodeRepository->findUserChrootAndAncestorIds();
 
             /** @var Node $node */
             foreach ($nodes as $node) {
+                if (\in_array($node->getId(), $keptIds, true)) {
+                    $this->logTrail->publishErrorMessage($request, $this->translator->trans(
+                        'node.%name%.stays.in.trash.as.it.holds.a.user.chroot',
+                        ['%name%' => $node->getNodeName()]
+                    ), $node);
+                    continue;
+                }
                 /** @var NodeHandler $nodeHandler */
                 $nodeHandler = $this->handlerFactory->getHandler($node);
                 $nodeHandler->removeWithChildrenAndAssociations();

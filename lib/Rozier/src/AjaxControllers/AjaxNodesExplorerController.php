@@ -15,7 +15,7 @@ use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemFactoryInterface;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
-use RZ\Roadiz\CoreBundle\Repository\NotPublishedNodeRepository;
+use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\SearchEngine\ClientRegistry;
 use RZ\Roadiz\CoreBundle\SearchEngine\NodeSourceSearchHandlerInterface;
 use RZ\Roadiz\CoreBundle\SearchEngine\SolrSearchResultItem;
@@ -34,7 +34,7 @@ final class AjaxNodesExplorerController extends AbstractAjaxExplorerController
         private readonly ClientRegistry $clientRegistry,
         private readonly NodeSourceSearchHandlerInterface $nodeSourceSearchHandler,
         private readonly NodeTypes $nodeTypesBag,
-        private readonly NotPublishedNodeRepository $notPublishedNodeRepository,
+        private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
         private readonly NodeChrootResolver $nodeChrootResolver,
         private readonly NodeOffspringResolverInterface $nodeOffspringResolver,
         ExplorerItemFactoryInterface $explorerItemFactory,
@@ -236,7 +236,8 @@ final class AjaxNodesExplorerController extends AbstractAjaxExplorerController
         $nodesArray = [];
 
         if (count($cleanNodeIds) > 0) {
-            $nodes = $this->notPublishedNodeRepository
+            // Nodes in the trash are listed too: saving a form must not drop the values that reference them.
+            $nodes = $this->allStatusesNodeRepository
                 ->findBy([
                     'id' => $cleanNodeIds,
                 ]);
@@ -245,8 +246,14 @@ final class AjaxNodesExplorerController extends AbstractAjaxExplorerController
             $nodes = $this->sortIsh($nodes, $cleanNodeIds);
             $nodesArray = $this->normalizeNodes($nodes);
 
+            $deletedIds = array_map(fn (Node $node) => $node->getId(), array_filter($nodes, fn (Node $node) => $node->isDeleted()));
+            $nodesArray = array_map(fn (array $item) => \in_array($item['id'], $deletedIds, true) ? [
+                ...$item,
+                'displayable' => sprintf('%s (%s)', $item['displayable'], $this->translator->trans('node.deleted')),
+            ] : $item, $nodesArray);
+
             /*
-             * Unpublished nodes outside the user chroot are kept as anonymous references (id only),
+             * Unpublished nodes outside the user chroot (deleted ones included) are kept as anonymous references (id only),
              * so that saving a node does not drop references the user cannot see.
              */
             $chrootOffspringIds = $this->getChrootOffspringIds();
