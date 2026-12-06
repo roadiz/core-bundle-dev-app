@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Security;
 
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
+use Symfony\Component\Security\Core\Authorization\AccessDecision;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
+use Symfony\Component\Security\Core\Authorization\Voter\Vote;
+use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
@@ -32,11 +35,30 @@ final readonly class ActorAuthorizationChecker
             return;
         }
 
-        $exception = new AccessDeniedException(sprintf('Actor is not granted %s.', $attribute));
-        $exception->setAttributes([$attribute]);
-        $exception->setSubject($subject);
+        throw self::accessDenied($attribute, $subject);
+    }
 
-        throw $exception;
+    /**
+     * Like denyAccessUnlessGranted(), but only when a voter votes on the attribute and subject: a subject no
+     * voter supports (e.g. an entity of a project without voter) is granted.
+     *
+     * @throws AccessDeniedException
+     */
+    public function denyAccessUnlessGrantedWhenVoted(Actor $actor, string $attribute, object $subject): void
+    {
+        if ($actor->isSystem()) {
+            return;
+        }
+        $decision = new AccessDecision();
+        // @phpstan-ignore arguments.count (the interface declares $accessDecision as a commented-out argument)
+        if ($this->accessDecisionManager->decide($actor->token, [$attribute], $subject, $decision)) {
+            return;
+        }
+        if ([] === array_filter($decision->votes, fn (Vote $vote) => VoterInterface::ACCESS_ABSTAIN !== $vote->result)) {
+            return;
+        }
+
+        throw self::accessDenied($attribute, $subject);
     }
 
     /**
@@ -49,5 +71,14 @@ final readonly class ActorAuthorizationChecker
         if ($actor->readOnly) {
             throw new ReadOnlyActorException();
         }
+    }
+
+    private static function accessDenied(string $attribute, mixed $subject): AccessDeniedException
+    {
+        $exception = new AccessDeniedException(sprintf('Actor is not granted %s.', $attribute));
+        $exception->setAttributes([$attribute]);
+        $exception->setSubject($subject);
+
+        return $exception;
     }
 }

@@ -30,7 +30,8 @@ use RZ\Roadiz\CoreBundle\Repository\NodesSourcesDocumentsRepository;
  *   `{document: Document, hotspot: ?array, imageCropAlignment: ?string}`; nodes, custom forms and many-to-many
  *   entities as ordered lists; a many-to-one entity or null; provider item ids. Unknown references are refused.
  * - current() reads the stored value of a node-source in the same form (nodes in the trash included).
- * - normalize() turns such a value into JSON-compatible data (ids for references, ATOM dates).
+ * - normalize() turns such a value into JSON-compatible data to compare (ids for references, ATOM dates in the
+ *   default time zone, provider ids as strings).
  *
  * Only value types and references are checked here; the field rules are NodeSourceFieldRules.
  */
@@ -68,7 +69,8 @@ final readonly class NodeSourceFieldDenormalizer
             FieldType::BOOLEAN_T => $this->boolean($value),
             FieldType::INTEGER_T => $this->integer($value),
             FieldType::DECIMAL_T => $this->decimal($value),
-            FieldType::DATETIME_T, FieldType::DATE_T => $this->dateTime($value),
+            FieldType::DATETIME_T => $this->dateTime($value, false),
+            FieldType::DATE_T => $this->dateTime($value, true),
             FieldType::MULTIPLE_T => null === $value ? null : array_map(
                 fn (mixed $item): string => \is_string($item) ? $item : throw self::wrongType('string'),
                 $this->list($value),
@@ -137,7 +139,15 @@ final readonly class NodeSourceFieldDenormalizer
             ),
             FieldType::NODES_T, FieldType::CUSTOM_FORMS_T, FieldType::MANY_TO_MANY_T => array_map(self::id(...), $this->list($value)),
             FieldType::MANY_TO_ONE_T => null === $value ? null : self::id($value),
-            FieldType::DATETIME_T, FieldType::DATE_T => $value instanceof \DateTimeInterface ? $value->format(\DateTimeInterface::ATOM) : null,
+            // In the default time zone, as stored: a same instant given in another time zone is the same value.
+            FieldType::DATETIME_T, FieldType::DATE_T => $value instanceof \DateTimeInterface
+                ? \DateTimeImmutable::createFromInterface($value)
+                    ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+                    ->format(\DateTimeInterface::ATOM)
+                : null,
+            // Provider ids are stored as given: "12" and 12 are the same item.
+            FieldType::SINGLE_PROVIDER_T => \is_scalar($value) && '' !== $value ? (string) $value : null,
+            FieldType::MULTI_PROVIDER_T => array_map(fn (mixed $id) => \is_scalar($id) ? (string) $id : $id, $this->list($value)),
             FieldType::GEOTAG_T, FieldType::MULTI_GEOTAG_T => $this->geoJson($value),
             default => $value,
         };
@@ -163,41 +173,74 @@ final readonly class NodeSourceFieldDenormalizer
     }
 
     /**
-     * Decimals are stored as numeric strings: canonical form without trailing zeros, so that a stored "12.500"
-     * equals a submitted 12.5.
+     * Decimals are stored as DECIMAL(18,3): canonical numeric string rounded to 3 decimals, without trailing
+     * zeros, so that a stored "12.500" equals a submitted 12.5. More than 15 integer digits do not fit.
      */
     private function decimal(mixed $value): ?string
     {
         if (null === $value || '' === $value) {
             return null;
         }
-        if (\is_int($value) || (\is_string($value) && 1 === preg_match('#^-?\d+$#', $value))) {
-            return (string) (int) $value;
-        }
         $string = match (true) {
+            \is_int($value) => (string) $value,
             \is_float($value) && is_finite($value) => sprintf('%.3F', $value),
-            \is_string($value) && 1 === preg_match('#^-?\d*\.\d+$#', $value) => $value,
+            \is_string($value) => $value,
             default => throw self::wrongType('numeric'),
         };
-        $string = rtrim(rtrim($string, '0'), '.');
+        if (1 !== preg_match('#^(-?)(\d*)(?:\.(\d*))?$#', $string, $matches) || '' === $matches[2].($matches[3] ?? '')) {
+            throw self::wrongType('numeric');
+        }
+        $integer = ltrim($matches[2], '0');
+        $fraction = $matches[3] ?? '';
+        if (\strlen($integer) > 15) {
+            throw new InvalidFieldValueException('This value is not valid.');
+        }
+        // Rounded half up in thousandths: at most 18 digits, which an int holds.
+        $thousandths = (int) ($integer.str_pad(substr($fraction, 0, 3), 3, '0'));
+        if ((int) ($fraction[3] ?? '0') >= 5) {
+            ++$thousandths;
+        }
+        if ($thousandths >= 10 ** 18) {
+            throw new InvalidFieldValueException('This value is not valid.');
+        }
+        $string = rtrim(rtrim(sprintf('%d.%03d', intdiv($thousandths, 1000), $thousandths % 1000), '0'), '.');
 
-        return \in_array($string, ['', '-', '-0'], true) ? '0' : $string;
+        return '0' === $string ? '0' : $matches[1].$string;
     }
 
-    private function dateTime(mixed $value): ?\DateTime
+    /**
+     * Date-times are converted to the default time zone, as their column stores no time zone; dates keep their
+     * calendar day, at midnight in the default time zone.
+     */
+    private function dateTime(mixed $value, bool $dateOnly): ?\DateTime
     {
         if (null === $value || '' === $value) {
             return null;
         }
-        if ($value instanceof \DateTimeInterface) {
-            return \DateTime::createFromInterface($value);
-        }
-        if (!\is_string($value)) {
-            throw self::wrongType('string');
-        }
-        // An absolute date, optionally with time and time zone: no relative format such as "now" or "+1 day".
+        $dateTime = match (true) {
+            $value instanceof \DateTimeInterface => \DateTime::createFromInterface($value),
+            \is_string($value) => $this->parseDateTime($value),
+            default => throw self::wrongType('string'),
+        };
+        $timeZone = new \DateTimeZone(date_default_timezone_get());
+
+        return $dateOnly
+            ? new \DateTime($dateTime->format('Y-m-d'), $timeZone)
+            : $dateTime->setTimezone($timeZone);
+    }
+
+    private function parseDateTime(string $value): \DateTime
+    {
+        // An existing absolute date, optionally with time and time zone: no relative format such as "now" or
+        // "+1 day", no date such as "2024-02-30" that would roll over.
         $parsed = date_parse($value);
-        if (0 !== $parsed['error_count'] || false === $parsed['year'] || false === $parsed['month'] || false === $parsed['day'] || isset($parsed['relative'])) {
+        if (
+            0 !== $parsed['error_count']
+            || 0 !== $parsed['warning_count']
+            || false === $parsed['year'] || false === $parsed['month'] || false === $parsed['day']
+            || isset($parsed['relative'])
+            || !checkdate($parsed['month'], $parsed['day'], $parsed['year'])
+        ) {
             throw new InvalidFieldValueException('This value is not a valid datetime.');
         }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\NodeSource;
 
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
@@ -13,6 +14,8 @@ use RZ\Roadiz\CoreBundle\Form\Constraint\ValidHotspotJson;
 use RZ\Roadiz\CoreBundle\Form\Constraint\ValidJson;
 use RZ\Roadiz\CoreBundle\Form\Constraint\ValidYaml;
 use Symfony\Component\Validator\Constraint;
+use Symfony\Component\Validator\Constraints\AtLeastOneOf;
+use Symfony\Component\Validator\Constraints\Blank;
 use Symfony\Component\Validator\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\Count;
 use Symfony\Component\Validator\Constraints\Country;
@@ -84,6 +87,30 @@ final readonly class NodeSourceFieldRules
                 }
             }
         }
+
+        return $context->getViolations();
+    }
+
+    /**
+     * Rules of a changed node-source base field (NodesSourcesInput::BASE_FIELDS): column lengths, and the SEO
+     * rules of the back-office.
+     */
+    public function validateBase(string $name, mixed $value): ConstraintViolationListInterface
+    {
+        $context = $this->validator->startContext()->atPath($name);
+
+        $context = match ($name) {
+            'title' => $context->validatePropertyValue(NodesSources::class, 'title', $value),
+            'metaTitle' => $context->validate($value, new Length(max: 80)),
+            // NodesSourcesHead discards a meta-description of 20 characters or fewer: refuse it instead of
+            // silently dropping it.
+            'metaDescription' => $context->validate($value, new AtLeastOneOf(
+                constraints: [new Blank(), new Length(min: 21)],
+                message: 'A meta-description should either be left empty or be longer than 20 characters to stay relevant for SEO.',
+                includeInternalMessages: false,
+            )),
+            default => $context,
+        };
 
         return $context->getViolations();
     }

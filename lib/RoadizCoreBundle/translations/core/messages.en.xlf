@@ -317,6 +317,14 @@
                 <source>node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past</source>
                 <target state="final">Node #%id% stays hidden in “%locale%”: its unpublication date (%date%) is past.</target>
             </trans-unit>
+      <trans-unit id="node_source.field.%field%.is.shared.by.all.translations" xml:space="preserve" approved="yes">
+                <source>node_source.field.%field%.is.shared.by.all.translations</source>
+                <target state="final">Field “%field%” is shared by all the translations of this node: changing it changes every translation.</target>
+            </trans-unit>
+      <trans-unit id="node_source.field.%field%.is.not.edited.and.ignored" xml:space="preserve" approved="yes">
+                <source>node_source.field.%field%.is.not.edited.and.ignored</source>
+                <target state="final">Field “%field%” is not edited on node-sources and was ignored.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

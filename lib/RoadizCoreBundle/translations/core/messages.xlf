@@ -330,6 +330,14 @@
                 <source>node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past</source>
                 <target />
             </trans-unit>
+            <trans-unit id="node_source.field.%field%.is.shared.by.all.translations" xml:space="preserve">
+                <source>node_source.field.%field%.is.shared.by.all.translations</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node_source.field.%field%.is.not.edited.and.ignored" xml:space="preserve">
+                <source>node_source.field.%field%.is.not.edited.and.ignored</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>

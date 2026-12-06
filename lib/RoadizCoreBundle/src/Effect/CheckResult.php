@@ -15,8 +15,10 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 final readonly class CheckResult
 {
     /**
-     * @param array<string, array{from: scalar|null, to: scalar|null}> $changes  planned changes by property path
-     * @param list<string>                                             $warnings
+     * Planned changes are JSON-compatible values (scalars, lists of ids…), by property path.
+     *
+     * @param array<string, array{from: mixed, to: mixed}> $changes
+     * @param list<string>                                 $warnings
      */
     public function __construct(
         public ConstraintViolationListInterface $violations = new ConstraintViolationList(),

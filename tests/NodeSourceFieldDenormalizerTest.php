@@ -73,6 +73,10 @@ final class NodeSourceFieldDenormalizerTest extends KernelTestCase
         yield 'stored decimal' => [FieldType::DECIMAL_T, '12.500', '12.5'];
         yield 'decimal integer' => [FieldType::DECIMAL_T, 3, '3'];
         yield 'decimal zero' => [FieldType::DECIMAL_T, '0.000', '0'];
+        yield 'decimal rounded as stored' => [FieldType::DECIMAL_T, '12.3456', '12.346'];
+        yield 'negative decimal rounded' => [FieldType::DECIMAL_T, '-12.3455', '-12.346'];
+        yield 'decimal rounded to zero' => [FieldType::DECIMAL_T, -0.0004, '0'];
+        yield 'largest decimal' => [FieldType::DECIMAL_T, '999999999999999.999', '999999999999999.999'];
         yield 'date' => [FieldType::DATE_T, '2024-05-01', new \DateTime('2024-05-01')];
         yield 'date-time' => [FieldType::DATETIME_T, '2024-05-01T10:30:00+02:00', new \DateTime('2024-05-01T10:30:00+02:00')];
         yield 'date-time object' => [FieldType::DATETIME_T, new \DateTimeImmutable('2024-05-01 10:30'), new \DateTime('2024-05-01 10:30')];
@@ -102,9 +106,14 @@ final class NodeSourceFieldDenormalizerTest extends KernelTestCase
         yield 'float as integer' => [FieldType::INTEGER_T, 1.5];
         yield 'decimal string as integer' => [FieldType::INTEGER_T, '1.5'];
         yield 'word as decimal' => [FieldType::DECIMAL_T, 'abc'];
+        yield 'decimal with too many integer digits' => [FieldType::DECIMAL_T, '99999999999999999999'];
+        yield 'float decimal out of range' => [FieldType::DECIMAL_T, 1e20];
+        yield 'decimal rounded out of range' => [FieldType::DECIMAL_T, '999999999999999.9995'];
         yield 'relative date' => [FieldType::DATE_T, 'now'];
         yield 'relative date-time' => [FieldType::DATETIME_T, '+1 day'];
         yield 'invalid date' => [FieldType::DATE_T, 'not a date'];
+        yield 'non-existing day' => [FieldType::DATE_T, '2024-02-30'];
+        yield 'non-existing month' => [FieldType::DATETIME_T, '2024-13-01T10:00:00+00:00'];
         yield 'multiple scalar' => [FieldType::MULTIPLE_T, 'dark'];
         yield 'multiple numbers' => [FieldType::MULTIPLE_T, [1]];
         yield 'collection scalar' => [FieldType::COLLECTION_T, 'x'];
@@ -115,6 +124,28 @@ final class NodeSourceFieldDenormalizerTest extends KernelTestCase
         yield 'unknown node' => [FieldType::NODES_T, [0]];
         yield 'unknown custom form' => [FieldType::CUSTOM_FORMS_T, ['0']];
         yield 'node as object' => [FieldType::NODES_T, [new \stdClass()]];
+    }
+
+    /**
+     * Date-time columns store no time zone: values are converted to the default one. Dates keep their day.
+     */
+    public function testDatesAreInDefaultTimeZone(): void
+    {
+        $timeZone = date_default_timezone_get();
+        date_default_timezone_set('Europe/Paris');
+        try {
+            $denormalizer = $this->denormalizer();
+            foreach (['2024-06-01T11:00:00+00:00', new \DateTimeImmutable('2024-06-01T11:00:00+00:00')] as $value) {
+                $dateTime = $denormalizer->denormalize($this->field(FieldType::DATETIME_T), $value);
+                self::assertInstanceOf(\DateTime::class, $dateTime);
+                self::assertSame('2024-06-01 13:00:00 Europe/Paris', $dateTime->format('Y-m-d H:i:s e'));
+            }
+            $date = $denormalizer->denormalize($this->field(FieldType::DATE_T), '2024-06-01T23:30:00-05:00');
+            self::assertInstanceOf(\DateTime::class, $date);
+            self::assertSame('2024-06-01 00:00:00 Europe/Paris', $date->format('Y-m-d H:i:s e'));
+        } finally {
+            date_default_timezone_set($timeZone);
+        }
     }
 
     public function testDocumentsKeepOrderHotspotAndCropAlignment(): void
@@ -203,9 +234,11 @@ final class NodeSourceFieldDenormalizerTest extends KernelTestCase
         self::assertSame([], $denormalizer->current($source, $this->pageField('custom_form')));
         self::assertNull($denormalizer->current($source, $this->pageField('children')));
         self::assertSame(
-            '2024-05-01T10:30:00+02:00',
+            (new \DateTime('2024-05-01T10:30:00+02:00'))->setTimezone(new \DateTimeZone(date_default_timezone_get()))->format(\DateTimeInterface::ATOM),
             $denormalizer->normalize($this->field(FieldType::DATETIME_T), new \DateTime('2024-05-01T10:30:00+02:00')),
+            'Dates are compared in the default time zone.',
         );
+        self::assertSame(['12', '13'], $denormalizer->normalize($this->field(FieldType::MULTI_PROVIDER_T), [12, '13']));
     }
 
     private function denormalizer(): NodeSourceFieldDenormalizer
