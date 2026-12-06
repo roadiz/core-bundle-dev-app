@@ -2,6 +2,14 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.3.58](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.57...v2.3.58) - 2026-12-06
+
+### Bug Fixes
+
+- check access to newly attached documents - ([0b41594](https://github.com/roadiz/core-bundle-dev-app/commit/0b41594cfde2a1e48454d0462ea13b57ad654910))
+- keep trashed node references and chroots - ([e155ca5](https://github.com/roadiz/core-bundle-dev-app/commit/e155ca57c60c957a32adadd78c8e6e2355e54713))
+
+
 ## [2.3.57](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.56...v2.3.57) - 2026-12-05
 
 ### Bug Fixes
