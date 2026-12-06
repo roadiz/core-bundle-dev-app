@@ -5171,6 +5171,10 @@
         <source>node.outside_of_chroot</source>
         <target state="final">Nœud hors de votre périmètre d’accès</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="node.%name%.stays.in.trash.as.it.holds.a.user.chroot" approved="yes">
+        <source>node.%name%.stays.in.trash.as.it.holds.a.user.chroot</source>
+        <target state="final">Le nœud supprimé « %name% » reste dans la corbeille : il contient le nœud racine d’un utilisateur.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
