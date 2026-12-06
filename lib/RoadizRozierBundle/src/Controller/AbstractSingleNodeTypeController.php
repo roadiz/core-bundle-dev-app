@@ -264,7 +264,11 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
          * throws, and nothing of the item is written.
          */
         if (null !== $transition) {
+            $warnings = $this->getNodeStatusTransitioner()->check($this->getActor(), $node, $transition)->warnings;
             $this->getNodeStatusTransitioner()->apply($this->getActor(), $node, $transition);
+            foreach ($warnings as $warning) {
+                $this->addFlash('warning', $warning);
+            }
         }
 
         $item->setPublishedAt($dateTime);

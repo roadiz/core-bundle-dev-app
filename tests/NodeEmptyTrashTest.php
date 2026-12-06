@@ -264,6 +264,24 @@ final class NodeEmptyTrashTest extends WebTestCase
         self::assertSame(0, $this->repository()->countDeleted());
     }
 
+    public function testBackofficeWarnsAboutRootsHoldingAChroot(): void
+    {
+        $chrootRoot = $this->createNode('backoffice-kept', NodeStatus::DELETED);
+        $this->createUser(self::DELETE_ROLES, $chrootRoot);
+        $this->login(self::DELETE_ROLES);
+
+        $crawler = $this->client->request('GET', '/rz-admin/nodes/empty-trash');
+        self::assertResponseIsSuccessful();
+        $this->client->submit($crawler->filter('form.uk-form-stacked')->form());
+
+        self::assertResponseRedirects();
+        $warnings = $this->client->getRequest()->getSession()->getFlashBag()->get('warning');
+        self::assertCount(1, $warnings);
+        self::assertStringContainsString($chrootRoot->getNodeName(), $warnings[0]);
+        $this->em()->clear();
+        self::assertNotNull($this->em()->find(Node::class, $chrootRoot->getId()));
+    }
+
     public function testBackofficeDeniesChrootedUser(): void
     {
         $chroot = $this->createNode('backoffice-chroot', NodeStatus::PUBLISHED);

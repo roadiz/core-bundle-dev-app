@@ -197,12 +197,11 @@ final readonly class NodeStatusTransitioner
         foreach ($node->getNodeSources() as $source) {
             $unpublishedAt = $source->getUnpublishedAt();
             if (null !== $unpublishedAt && $unpublishedAt <= $now) {
-                $warnings[] = sprintf(
-                    'Node #%s stays hidden in "%s": its unpublication date (%s) is past.',
-                    $node->getId(),
-                    $source->getTranslation()->getLocale(),
-                    $unpublishedAt->format(\DateTimeInterface::ATOM),
-                );
+                $warnings[] = $this->translator->trans('node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past', [
+                    '%id%' => $node->getId(),
+                    '%locale%' => $source->getTranslation()->getLocale(),
+                    '%date%' => $unpublishedAt->format('Y-m-d H:i'),
+                ]);
             }
         }
 

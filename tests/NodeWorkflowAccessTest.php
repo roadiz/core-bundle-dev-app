@@ -228,6 +228,60 @@ final class NodeWorkflowAccessTest extends WebTestCase
         self::assertTrue($this->reload($locked)->getStatus()->isPublished());
     }
 
+    /**
+     * Publishing a node whose source unpublication date is past leaves a warning flash,
+     * from the status endpoint, the bulk status page and the publish-all page.
+     */
+    public function testPublishingNodeWithPastUnpublicationDateWarns(): void
+    {
+        $this->login(['ROLE_SUPERADMIN']);
+
+        $node = $this->createExpiredNode('warn-ajax');
+        $this->postStatus($node, 'publish');
+        self::assertResponseStatusCodeSame(206);
+        $this->assertUnpublicationWarning($node);
+
+        $node = $this->createExpiredNode('warn-bulk');
+        $crawler = $this->client->request('GET', '/rz-admin/nodes/bulk-status', ['statusForm' => [
+            'nodesIds' => json_encode([$node->getId()]),
+            'status' => 'publish',
+            'referer' => '/rz-admin/nodes',
+        ]]);
+        self::assertResponseIsSuccessful();
+        $this->client->submit($crawler->filter('form[name="statusForm"]')->form());
+        self::assertResponseRedirects();
+        $this->assertUnpublicationWarning($node);
+
+        $node = $this->createExpiredNode('warn-all');
+        $crawler = $this->client->request('GET', '/rz-admin/nodes/publish-all/'.$node->getId());
+        self::assertResponseIsSuccessful();
+        $this->client->submit($crawler->filter('form.uk-form-stacked')->form());
+        self::assertResponseRedirects();
+        $this->assertUnpublicationWarning($node);
+    }
+
+    private function createExpiredNode(string $suffix): Node
+    {
+        $node = $this->createNode($suffix);
+        $source = $node->getNodeSources()->first() ?: throw new \LogicException('No source.');
+        $source->setUnpublishedAt(new \DateTime('-1 day'));
+        $this->em()->flush();
+
+        return $node;
+    }
+
+    private function assertUnpublicationWarning(Node $node): void
+    {
+        self::assertTrue($this->reload($node)->getStatus()->isPublished());
+        // Flashes are not read between requests here: earlier warnings stay in the bag.
+        $warnings = array_values(array_filter(
+            $this->client->getRequest()->getSession()->getFlashBag()->peek('warning'),
+            fn (string $warning) => str_contains($warning, '#'.$node->getId().' '),
+        ));
+        self::assertCount(1, $warnings);
+        self::assertStringContainsString('unpublication date', $warnings[0]);
+    }
+
     private function postStatus(Node $node, string $transition): void
     {
         $this->client->jsonRequest('POST', '/rz-admin/ajax/nodes/statuses', [

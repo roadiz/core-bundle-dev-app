@@ -754,7 +754,8 @@ final class NodeController extends AbstractController
     ): Response {
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_STATUS, $node);
 
-        if (!$nodeStatusTransitioner->check($actor, $node, 'publish', true)->isValid()) {
+        $check = $nodeStatusTransitioner->check($actor, $node, 'publish', true);
+        if (!$check->isValid()) {
             $this->logTrail->publishErrorMessage($request, sprintf('Node #%s cannot be published.', $node->getId()), $node);
 
             return $this->redirectToRoute(
@@ -772,6 +773,9 @@ final class NodeController extends AbstractController
             $nodeStatusTransitioner->apply($actor, $node, 'publish', true);
 
             $this->addFlash('confirm', $this->translator->trans('node.offspring.published'));
+            foreach ($check->warnings as $warning) {
+                $this->addFlash('warning', $warning);
+            }
 
             return $this->redirectToRoute('nodesEditSourcePage', [
                 'nodeId' => $node->getId(),

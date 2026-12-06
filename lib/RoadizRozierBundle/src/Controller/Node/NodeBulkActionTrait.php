@@ -225,7 +225,11 @@ trait NodeBulkActionTrait
                 ])
             ;
 
+            $warnings = $nodeStatusTransitioner->checkMany($actor, $nodes, (string) $data['status'])->warnings;
             $nodeStatusTransitioner->applyMany($actor, $nodes, (string) $data['status']);
+            foreach ($warnings as $warning) {
+                $this->addFlash('warning', $warning);
+            }
 
             return $this->translator->trans('nodes.bulk.status.changed');
         }

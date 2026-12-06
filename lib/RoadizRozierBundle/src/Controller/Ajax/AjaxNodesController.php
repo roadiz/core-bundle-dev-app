@@ -308,6 +308,9 @@ final class AjaxNodesController extends AbstractAjaxController
             '%status%' => $node->getStatus()->trans($this->translator),
         ]);
         $this->addFlash('confirm', $msg);
+        foreach ($check->warnings as $warning) {
+            $this->addFlash('warning', $warning);
+        }
 
         return new JsonResponse(
             [
