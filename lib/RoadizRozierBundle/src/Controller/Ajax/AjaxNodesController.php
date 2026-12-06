@@ -7,17 +7,16 @@ namespace RZ\Roadiz\RozierBundle\Controller\Ajax;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Node;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeVisibilityChangedEvent;
 use RZ\Roadiz\CoreBundle\Node\NodeDuplicatorService;
 use RZ\Roadiz\CoreBundle\Node\NodeMoveInput;
 use RZ\Roadiz\CoreBundle\Node\NodeMoverService;
+use RZ\Roadiz\CoreBundle\Node\NodeSettingsInput;
 use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
+use RZ\Roadiz\CoreBundle\Node\NodeUpdater;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Model\NodeDuplicateDto;
 use RZ\Roadiz\RozierBundle\Model\NodePasteDto;
 use RZ\Roadiz\RozierBundle\Model\NodeStatusDto;
@@ -30,7 +29,6 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Serializer\SerializerInterface;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class AjaxNodesController extends AbstractAjaxController
@@ -39,9 +37,7 @@ final class AjaxNodesController extends AbstractAjaxController
 
     public function __construct(
         private readonly NodeChrootResolver $nodeChrootResolver,
-        private readonly EventDispatcherInterface $eventDispatcher,
         private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
-        private readonly LogTrail $logTrail,
         ManagerRegistry $managerRegistry,
         SerializerInterface $serializer,
         TranslatorInterface $translator,
@@ -232,6 +228,7 @@ final class AjaxNodesController extends AbstractAjaxController
         #[MapRequestPayload]
         NodeStatusDto $nodeStatusDto,
         NodeStatusTransitioner $nodeStatusTransitioner,
+        NodeUpdater $nodeUpdater,
         Actor $actor,
     ): JsonResponse {
         $this->validateCsrfToken($nodeStatusDto->csrfToken);
@@ -244,12 +241,6 @@ final class AjaxNodesController extends AbstractAjaxController
 
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_STATUS, $node);
 
-        $availableStatuses = [
-            'visible' => 'setVisible',
-            'locked' => 'setLocked',
-            'hideChildren' => 'setHidingChildren',
-        ];
-
         if ('status' === $nodeStatusDto->statusName && is_string($nodeStatusDto->statusValue)) {
             return $this->changeNodeStatus($request, $node, $nodeStatusDto->statusValue, $nodeStatusTransitioner, $actor);
         }
@@ -257,40 +248,28 @@ final class AjaxNodesController extends AbstractAjaxController
         /*
          * Check if status name is a valid boolean node field.
          */
-        if (!in_array($nodeStatusDto->statusName, array_keys($availableStatuses))) {
+        if (!in_array($nodeStatusDto->statusName, ['visible', 'locked', 'hideChildren'], true)) {
             throw new BadRequestHttpException($this->translator->trans('node.has_no.field.%field%', ['%field%' => $nodeStatusDto->statusName]));
         }
 
-        $setter = $availableStatuses[$nodeStatusDto->statusName];
         $value = (bool) $nodeStatusDto->statusValue;
-        $node->$setter($value);
-
-        /*
-         * If set locked to true,
-         * need to disable dynamic nodeName
-         */
-        if ('locked' === $nodeStatusDto->statusName && true === $value) {
-            $node->setDynamicNodeName(false);
-        }
-
-        $this->managerRegistry->getManager()->flush();
+        $input = NodeSettingsInput::fromNode($node);
+        $input->{$nodeStatusDto->statusName} = $value;
+        $this->throwIfInvalid($nodeUpdater->check($actor, $node, $input));
+        $nodeUpdater->update($actor, $node, $input);
 
         if ('visible' === $nodeStatusDto->statusName) {
             $msg = $this->translator->trans('node.%name%.visibility_changed_to.%visible%', [
                 '%name%' => $node->getNodeName(),
                 '%visible%' => $node->isVisible() ? $this->translator->trans('visible') : $this->translator->trans('invisible'),
             ]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $node->getNodeSources()->first() ?: $node);
-            $this->eventDispatcher->dispatch(new NodeVisibilityChangedEvent($node));
         } else {
             $msg = $this->translator->trans('node.%name%.%field%.updated', [
                 '%name%' => $node->getNodeName(),
                 '%field%' => $nodeStatusDto->statusName,
             ]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $node->getNodeSources()->first() ?: $node);
         }
-        $this->eventDispatcher->dispatch(new NodeUpdatedEvent($node));
-        $this->managerRegistry->getManager()->flush();
+        $this->addFlash('confirm', $msg);
 
         $responseArray = [
             'statusCode' => Response::HTTP_PARTIAL_CONTENT,

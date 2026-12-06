@@ -194,6 +194,22 @@ $copy = $nodeDuplicatorService->duplicate($actor, $node);
 $pasted = $nodeDuplicatorService->duplicate($actor, $node, new NodeMoveInput(parent: $target, position: 0));
 ```
 
+### Updating node settings for an explicit actor
+
+`NodeUpdater` changes the settings of a node (name, display and lock flags, home, children order, TTL) from a
+`NodeSettingsInput`. Only changed fields are voted: `EDIT_STATUS` for `visible`, `hideChildren`, `locked` and `shadow`,
+`EDIT_HOME` for `home`, `EDIT_SETTING` for the others. A node name already used by another node or URL alias is a
+violation on `nodeName`. `check()` reports violations and changes without any effect. `NodePathChangedEvent` (when the
+node URLs changed), `NodeVisibilityChangedEvent` (when visibility changed) and `NodeUpdatedEvent` are dispatched after
+the flush, inside the transaction. `addStackType()` and `removeStackType()` require `EDIT_SETTING` and dispatch
+`NodeUpdatedEvent`.
+
+```php
+$input = NodeSettingsInput::fromNode($node);
+$input->visible = false;
+$nodeUpdater->update($actor, $node, $input);
+```
+
 ### Node workflow transitions for an explicit actor
 
 To change node statuses, use `NodeStatusTransitioner`: it votes the actor on every node it touches (descendants

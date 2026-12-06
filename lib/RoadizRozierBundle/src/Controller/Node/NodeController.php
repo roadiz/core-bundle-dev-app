@@ -12,18 +12,16 @@ use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
-use RZ\Roadiz\CoreBundle\Event\Node\NodePathChangedEvent;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\ListManager\SessionListFilters;
 use RZ\Roadiz\CoreBundle\Model\NodeCreationDto;
-use RZ\Roadiz\CoreBundle\Node\Exception\SameNodeUrlException;
 use RZ\Roadiz\CoreBundle\Node\NodeCreationInput;
 use RZ\Roadiz\CoreBundle\Node\NodeCreator;
 use RZ\Roadiz\CoreBundle\Node\NodeFactory;
-use RZ\Roadiz\CoreBundle\Node\NodeMover;
+use RZ\Roadiz\CoreBundle\Node\NodeSettingsInput;
 use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
+use RZ\Roadiz\CoreBundle\Node\NodeUpdater;
 use RZ\Roadiz\CoreBundle\Node\TrashManager;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\TagRepository;
@@ -53,7 +51,6 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
@@ -68,14 +65,12 @@ final class NodeController extends AbstractController
      */
     public function __construct(
         private readonly NodeChrootResolver $nodeChrootResolver,
-        private readonly NodeMover $nodeMover,
         private readonly NodeFactory $nodeFactory,
         private readonly DecoratedNodeTypes $nodeTypesBag,
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
         private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
         private readonly LogTrail $logTrail,
-        private readonly EventDispatcherInterface $eventDispatcher,
         private readonly FormFactoryInterface $formFactory,
         private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
         private readonly TranslationRepository $translationRepository,
@@ -243,6 +238,8 @@ final class NodeController extends AbstractController
             message: 'Node does not exist'
         )]
         Node $node,
+        NodeUpdater $nodeUpdater,
+        Actor $actor,
     ): Response {
         $assignation = [];
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_SETTING, $node);
@@ -252,64 +249,55 @@ final class NodeController extends AbstractController
         if (null !== $stackTypesForm) {
             $stackTypesForm->handleRequest($request);
             if ($stackTypesForm->isSubmitted() && $stackTypesForm->isValid()) {
-                try {
-                    $type = $this->addStackType($stackTypesForm->getData(), $node, $this->nodeTypesBag);
-                    $msg = $this->translator->trans(
+                $type = $this->nodeTypesBag->get((string) $stackTypesForm->get('nodeTypeName')->getData());
+                if (null === $type) {
+                    $stackTypesForm->addError(new FormError('Node type does not exist.'));
+                } else {
+                    $nodeUpdater->addStackType($actor, $node, $type);
+                    $this->addFlash('confirm', $this->translator->trans(
                         'stack_node.%name%.has_new_type.%type%',
                         [
                             '%name%' => $node->getNodeName(),
                             '%type%' => $type->getDisplayName(),
                         ]
-                    );
-                    $this->logTrail->publishConfirmMessage($request, $msg, $node);
+                    ));
 
                     return $this->redirectToRoute(
                         'nodesEditPage',
                         ['nodeId' => $node->getId()]
                     );
-                } catch (EntityAlreadyExistsException $e) {
-                    $stackTypesForm->addError(new FormError($e->getMessage()));
                 }
             }
             $assignation['stackTypesForm'] = $stackTypesForm->createView();
         }
 
-        $form = $this->createForm($this->nodeFormTypeClass, $node, [
+        $input = NodeSettingsInput::fromNode($node);
+        $form = $this->createForm($this->nodeFormTypeClass, $input, [
+            'node' => $node,
             'nodeName' => $node->getNodeName(),
         ]);
         // The home page is a site-wide setting, out of reach of chrooted users.
-        if ($form->has('home') && null !== $this->nodeChrootResolver->getChroot($this->getUser())) {
+        if ($form->has('home') && !$this->isGranted(NodeVoter::EDIT_HOME, $node)) {
             $form->remove('home');
-        }
-        try {
-            if ($this->nodeTypesBag->get($node->getNodeTypeName())?->isReachable() && !$node->isHome()) {
-                $oldPaths = $this->nodeMover->getNodeSourcesUrls($node);
-            }
-        } catch (SameNodeUrlException $e) {
-            $oldPaths = [];
         }
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            try {
-                $this->managerRegistry->getManager()->flush();
-
-                if (isset($oldPaths) && count($oldPaths) > 0 && !$node->isHome()) {
-                    $this->eventDispatcher->dispatch(new NodePathChangedEvent($node, $oldPaths));
-                }
-                $this->eventDispatcher->dispatch(new NodeUpdatedEvent($node));
-                $this->managerRegistry->getManager()->flush();
-                $msg = $this->translator->trans('node.%name%.updated', [
+            $violations = $nodeUpdater->check($actor, $node, $input)->violations;
+            foreach ($violations as $violation) {
+                $field = $violation->getPropertyPath();
+                ($form->has($field) ? $form->get($field) : $form)->addError(new FormError((string) $violation->getMessage()));
+            }
+            if (0 === \count($violations)) {
+                $nodeUpdater->update($actor, $node, $input);
+                $this->addFlash('confirm', $this->translator->trans('node.%name%.updated', [
                     '%name%' => $node->getNodeName(),
-                ]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $node->getNodeSources()->first() ?: $node);
+                ]));
 
                 return $this->redirectToRoute(
                     'nodesEditPage',
                     ['nodeId' => $node->getId()]
                 );
-            } catch (EntityAlreadyExistsException $e) {
-                $form->addError(new FormError($e->getMessage()));
             }
         }
 
@@ -345,6 +333,8 @@ final class NodeController extends AbstractController
         )]
         Node $node,
         string $typeName,
+        NodeUpdater $nodeUpdater,
+        Actor $actor,
     ): Response {
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_SETTING, $node);
         if (!$this->isCsrfTokenValid('remove_stack_type', $request->request->getString('_token'))) {
@@ -356,17 +346,15 @@ final class NodeController extends AbstractController
             throw new ResourceNotFoundException(sprintf('NodeType #%s does not exist.', $typeName));
         }
 
-        $node->removeStackType($type);
-        $this->managerRegistry->getManager()->flush();
+        $nodeUpdater->removeStackType($actor, $node, $type);
 
-        $msg = $this->translator->trans(
+        $this->addFlash('confirm', $this->translator->trans(
             'stack_type.%type%.has_been_removed.%name%',
             [
                 '%name%' => $node->getNodeName(),
                 '%type%' => $type->getDisplayName(),
             ]
-        );
-        $this->logTrail->publishConfirmMessage($request, $msg, $node->getNodeSources()->first() ?: null);
+        ));
 
         return $this->redirectToRoute('nodesEditPage', ['nodeId' => $node->getId()]);
     }

@@ -6,6 +6,7 @@ namespace RZ\Roadiz\RozierBundle\Form;
 
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Node\NodeSettingsInput;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\AbstractType;
@@ -16,6 +17,9 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
+/**
+ * Edits the settings of the node given in the `node` option, through a NodeSettingsInput.
+ */
 class NodeType extends AbstractType
 {
     public function __construct(
@@ -27,10 +31,10 @@ class NodeType extends AbstractType
     #[\Override]
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        /** @var Node|null $node */
-        $node = $builder->getData();
-        $isReachable = null !== $node && $this->nodeTypesBag->get($node->getNodeTypeName())?->isReachable();
-        $isShadow = null !== $node && $node->isShadow();
+        /** @var Node $node */
+        $node = $options['node'];
+        $isReachable = (bool) $this->nodeTypesBag->get($node->getNodeTypeName())?->isReachable();
+        $isShadow = $node->isShadow();
 
         $builder->add('nodeName', TextType::class, [
             'label' => 'nodeName',
@@ -112,11 +116,13 @@ class NodeType extends AbstractType
             'compound' => true,
             'label' => false,
             'nodeName' => null,
-            'data_class' => Node::class,
+            'data_class' => NodeSettingsInput::class,
             'attr' => [
                 'class' => 'uk-form node-form',
             ],
         ]);
+        $resolver->setRequired('node');
+        $resolver->setAllowedTypes('node', Node::class);
         $resolver->setAllowedTypes('nodeName', ['string', 'null']);
     }
 }

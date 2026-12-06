@@ -13,6 +13,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Form\NodeTypesType;
 use RZ\Roadiz\CoreBundle\Node\NodeCreator;
 use RZ\Roadiz\CoreBundle\Node\NodeFactory;
+use RZ\Roadiz\CoreBundle\Node\NodeUpdater;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormInterface;
@@ -51,8 +52,13 @@ trait NodeControllerTrait
         return $node;
     }
 
+    /**
+     * @deprecated since 2.8, use NodeUpdater::addStackType(): it votes for an explicit actor and dispatches NodeUpdatedEvent
+     */
     public function addStackType(array $data, Node $node, DecoratedNodeTypes $nodeTypesBag): NodeType
     {
+        trigger_deprecation('roadiz/rozier-bundle', '2.8.0', 'Method "%s()" is deprecated, use "%s::addStackType()" instead.', __METHOD__, NodeUpdater::class);
+
         if (empty($data['nodeTypeName'])) {
             throw new \InvalidArgumentException('Node type name is required.');
         }

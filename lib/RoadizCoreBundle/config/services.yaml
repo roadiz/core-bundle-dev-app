@@ -84,6 +84,7 @@ services:
             - '../src/Mailer/'
             - '../src/Node/NodeCreationInput.php'
             - '../src/Node/NodeMoveInput.php'
+            - '../src/Node/NodeSettingsInput.php'
             - '../src/Model/'
             - '../src/Security/Actor.php'
             - '../src/Serializer/Normalizer/'
