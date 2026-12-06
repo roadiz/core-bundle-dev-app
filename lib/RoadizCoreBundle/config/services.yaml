@@ -82,6 +82,7 @@ services:
             - '../src/Kernel.php'
             - '../src/ListManager/'
             - '../src/Mailer/'
+            - '../src/Node/NodeMoveInput.php'
             - '../src/Model/'
             - '../src/Security/Actor.php'
             - '../src/Serializer/Normalizer/'

@@ -61,13 +61,8 @@ final readonly class NodeMover
             throw new BadRequestHttpException('Locked node cannot be moved.');
         }
 
-        // Remember visited ancestors: a cycle already stored in database must not loop forever.
-        $visited = [];
-        for ($ancestor = $parentNode; null !== $ancestor; $ancestor = $ancestor->getParent()) {
-            if ($ancestor === $node || isset($visited[spl_object_id($ancestor)])) {
-                throw new UnprocessableEntityHttpException('A node cannot be moved under itself or one of its descendants.');
-            }
-            $visited[spl_object_id($ancestor)] = true;
+        if ($this->createsCycle($node, $parentNode)) {
+            throw new UnprocessableEntityHttpException('A node cannot be moved under itself or one of its descendants.');
         }
 
         if ($node->getParent() !== $parentNode) {
@@ -89,6 +84,24 @@ final readonly class NodeMover
         }
 
         return $node;
+    }
+
+    /**
+     * Whether moving $node under $parentNode would put it under itself, one of its descendants,
+     * or a cycle already stored in database.
+     */
+    public function createsCycle(Node $node, ?Node $parentNode): bool
+    {
+        // Remember visited ancestors: a cycle already stored in database must not loop forever.
+        $visited = [];
+        for ($ancestor = $parentNode; null !== $ancestor; $ancestor = $ancestor->getParent()) {
+            if ($ancestor === $node || isset($visited[spl_object_id($ancestor)])) {
+                return true;
+            }
+            $visited[spl_object_id($ancestor)] = true;
+        }
+
+        return false;
     }
 
     public function getNodeSourcesUrls(Node $node): array

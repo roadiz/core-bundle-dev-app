@@ -146,6 +146,23 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 $this->denyAccessUnlessGranted(NodeVoter::EDIT_CONTENT, $node);
 ```
 
+### Moving nodes for an explicit actor
+
+`NodeMoverService` moves a node for an actor granted `NodeVoter::MOVE` on the node and `CREATE` on the new parent
+(`CREATE_AT_ROOT` without parent). It refuses locked nodes, moves under the node itself or one of its descendants,
+and `after`/`before` references that are not children of the new parent. `NodePathChangedEvent`, `NodeUpdatedEvent`
+and `NodesSourcesUpdatedEvent` are dispatched after the flush, inside the transaction. `check()` does the same votes
+and lists the parent and position changes without writing anything.
+
+```php
+use RZ\Roadiz\CoreBundle\Node\NodeMoveInput;
+
+$input = new NodeMoveInput(parent: $newParent, after: $previousSibling);
+if ($nodeMoverService->check($actor, $node, $input)->isValid()) {
+    $nodeMoverService->move($actor, $node, $input);
+}
+```
+
 ### Node workflow transitions for an explicit actor
 
 To change node statuses, use `NodeStatusTransitioner`: it votes the actor on every node it touches (descendants

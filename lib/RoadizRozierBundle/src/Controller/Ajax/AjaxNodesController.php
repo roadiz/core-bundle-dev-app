@@ -5,18 +5,15 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Ajax;
 
 use Doctrine\Persistence\ManagerRegistry;
-use Psr\Log\LoggerInterface;
-use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeDuplicatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Node\NodePathChangedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeVisibilityChangedEvent;
-use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Node\Exception\SameNodeUrlException;
 use RZ\Roadiz\CoreBundle\Node\NodeDuplicator;
+use RZ\Roadiz\CoreBundle\Node\NodeMoveInput;
 use RZ\Roadiz\CoreBundle\Node\NodeMover;
+use RZ\Roadiz\CoreBundle\Node\NodeMoverService;
 use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
@@ -33,6 +30,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -44,10 +42,8 @@ final class AjaxNodesController extends AbstractAjaxController
 
     public function __construct(
         private readonly NodeNamePolicyInterface $nodeNamePolicy,
-        private readonly LoggerInterface $logger,
         private readonly NodeMover $nodeMover,
         private readonly NodeChrootResolver $nodeChrootResolver,
-        private readonly NodeTypes $nodeTypesBag,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
         private readonly LogTrail $logTrail,
@@ -199,6 +195,8 @@ final class AjaxNodesController extends AbstractAjaxController
     public function updatePositionAction(
         #[MapRequestPayload]
         PositionDto $nodePositionDto,
+        NodeMoverService $nodeMoverService,
+        Actor $actor,
     ): JsonResponse {
         $this->validateCsrfToken($nodePositionDto->csrfToken);
 
@@ -208,9 +206,24 @@ final class AjaxNodesController extends AbstractAjaxController
             throw $this->createNotFoundException($this->translator->trans('node.%nodeId%.not_exists', ['%nodeId%' => $nodePositionDto->id]));
         }
 
-        $this->denyAccessUnlessGranted(NodeVoter::EDIT_SETTING, $node);
+        $parent = $this->parseParentNode($nodePositionDto);
+        $input = $nodePositionDto->firstPosition || $nodePositionDto->lastPosition
+            ? new NodeMoveInput($parent, $this->parsePosition($nodePositionDto, $this->allStatusesNodeRepository))
+            : new NodeMoveInput(
+                $parent,
+                after: null !== $nodePositionDto->prevId ? $this->allStatusesNodeRepository->find($nodePositionDto->prevId) : null,
+                before: null !== $nodePositionDto->nextId ? $this->allStatusesNodeRepository->find($nodePositionDto->nextId) : null,
+            );
 
-        $this->updateNodePositionAndParent($nodePositionDto, $node);
+        $check = $nodeMoverService->check($actor, $node, $input);
+        if (!$check->isValid()) {
+            $reasons = [];
+            foreach ($check->violations as $violation) {
+                $reasons[] = (string) $violation->getMessage();
+            }
+            throw $node->isLocked() ? new BadRequestHttpException(implode(' ', $reasons)) : new UnprocessableEntityHttpException(implode(' ', $reasons));
+        }
+        $nodeMoverService->move($actor, $node, $input);
 
         return new JsonResponse(
             [
@@ -222,57 +235,6 @@ final class AjaxNodesController extends AbstractAjaxController
             ],
             Response::HTTP_PARTIAL_CONTENT
         );
-    }
-
-    private function updateNodePositionAndParent(PositionDto $nodePositionDto, Node $node): void
-    {
-        if ($node->isLocked()) {
-            throw new BadRequestHttpException('Locked node cannot be moved.');
-        }
-        /*
-         * First, we set the new parent
-         */
-        $parent = $this->parseParentNode($nodePositionDto);
-        // Destination must be authorized too, otherwise a chrooted user could move nodes out of their jail.
-        if (null === $parent) {
-            $this->denyAccessUnlessGranted(NodeVoter::CREATE_AT_ROOT);
-        } else {
-            $this->denyAccessUnlessGranted(NodeVoter::CREATE, $parent);
-        }
-        /*
-         * Then compute new position
-         */
-        $position = $this->parsePosition($nodePositionDto, $this->allStatusesNodeRepository) ?? $node->getPosition();
-
-        try {
-            if ($this->nodeTypesBag->get($node->getNodeTypeName())?->isReachable()) {
-                $oldPaths = $this->nodeMover->getNodeSourcesUrls($node);
-            }
-        } catch (SameNodeUrlException) {
-            $oldPaths = [];
-        }
-
-        $this->nodeMover->move($node, $parent, $position);
-        $this->managerRegistry->getManager()->flush();
-
-        if (isset($oldPaths) && count($oldPaths) > 0 && !$node->isHome()) {
-            $this->logger->debug('NodesSources paths changed', ['paths' => $oldPaths]);
-            $this->eventDispatcher->dispatch(new NodePathChangedEvent($node, $oldPaths));
-        } else {
-            $this->logger->debug('NodesSources paths did not change');
-        }
-        $this->eventDispatcher->dispatch(new NodeUpdatedEvent($node));
-
-        foreach ($node->getNodeSources() as $nodeSource) {
-            $this->eventDispatcher->dispatch(new NodesSourcesUpdatedEvent($nodeSource));
-        }
-
-        $msg = $this->translator->trans('node.%name%.was_moved', [
-            '%name%' => $node->getNodeName(),
-        ]);
-        $this->logger->info($msg, ['entity' => $node->getNodeSources()->first() ?: $node]);
-
-        $this->managerRegistry->getManager()->flush();
     }
 
     private function parseParentNode(PositionDto $nodePositionDto): ?Node
