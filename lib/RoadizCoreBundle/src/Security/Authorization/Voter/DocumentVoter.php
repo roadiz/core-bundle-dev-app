@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Security\Authorization\Voter;
 
 use RZ\Roadiz\CoreBundle\Entity\Document;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
@@ -47,13 +46,8 @@ class DocumentVoter extends Voter
         self::DELETE,
     ];
 
-    /**
-     * @param array<string, array<string>> $rolesHierarchy
-     */
     public function __construct(
         private readonly AccessDecisionManagerInterface $accessDecisionManager,
-        #[Autowire(param: 'security.role_hierarchy.roles')]
-        private readonly array $rolesHierarchy = [],
     ) {
     }
 
@@ -107,11 +101,8 @@ class DocumentVoter extends Voter
             self::DELETE => ['ROLE_ACCESS_DOCUMENTS_DELETE'],
             self::EDIT_LIMITATIONS => ['ROLE_ACCESS_DOCUMENTS_LIMITATIONS'],
             self::EDIT_CREATION_DATE => ['ROLE_ACCESS_DOCUMENTS', 'ROLE_ACCESS_DOCUMENTS_CREATION_DATE'],
-            // Changing privacy moves the stored file between private and public storages: it requires
-            // ROLE_ACCESS_DOCUMENTS_PRIVACY, unless the role hierarchy does not declare this role yet.
-            self::TOGGLE_PRIVATE => $this->isRoleDeclared('ROLE_ACCESS_DOCUMENTS_PRIVACY')
-                ? ['ROLE_ACCESS_DOCUMENTS', 'ROLE_ACCESS_DOCUMENTS_PRIVACY']
-                : ['ROLE_ACCESS_DOCUMENTS'],
+            // Changing privacy moves the stored file between private and public storages.
+            self::TOGGLE_PRIVATE => ['ROLE_ACCESS_DOCUMENTS', 'ROLE_ACCESS_DOCUMENTS_PRIVACY'],
             default => ['ROLE_ACCESS_DOCUMENTS'],
         };
     }
@@ -130,11 +121,5 @@ class DocumentVoter extends Voter
         }
 
         return true;
-    }
-
-    private function isRoleDeclared(string $role): bool
-    {
-        return \array_key_exists($role, $this->rolesHierarchy)
-            || \in_array($role, array_merge(...array_values($this->rolesHierarchy)), true);
     }
 }

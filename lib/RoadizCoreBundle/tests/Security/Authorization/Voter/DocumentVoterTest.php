@@ -59,7 +59,6 @@ final class DocumentVoterTest extends TestCase
                 new RoleHierarchyVoter(new RoleHierarchy($hierarchy)),
                 new CustomFormAnswerVoter($accessDecisionManager),
             ]),
-            $hierarchy,
         );
         $roles = ['ROLE_BACKEND_USER', ...$roles];
 
@@ -114,17 +113,17 @@ final class DocumentVoterTest extends TestCase
         }
     }
 
-    public function testTogglePrivateOnlyNeedsDocumentsRoleWhenPrivacyRoleIsNotDeclared(): void
+    public function testTogglePrivateNeedsPrivacyRoleEvenWhenHierarchyDoesNotDeclareIt(): void
     {
         $hierarchy = ['ROLE_SUPERADMIN' => ['ROLE_ACCESS_DOCUMENTS']];
 
         self::assertSame(
-            VoterInterface::ACCESS_GRANTED,
-            $this->vote(['ROLE_ACCESS_DOCUMENTS'], DocumentVoter::TOGGLE_PRIVATE, new Document(), $hierarchy)
+            VoterInterface::ACCESS_DENIED,
+            $this->vote(['ROLE_SUPERADMIN'], DocumentVoter::TOGGLE_PRIVATE, new Document(), $hierarchy)
         );
         self::assertSame(
-            VoterInterface::ACCESS_DENIED,
-            $this->vote([], DocumentVoter::TOGGLE_PRIVATE, new Document(), $hierarchy)
+            VoterInterface::ACCESS_GRANTED,
+            $this->vote(['ROLE_ACCESS_DOCUMENTS', 'ROLE_ACCESS_DOCUMENTS_PRIVACY'], DocumentVoter::TOGGLE_PRIVATE, new Document(), $hierarchy)
         );
     }
 

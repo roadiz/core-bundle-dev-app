@@ -417,6 +417,46 @@
                 <source>node_type.%type%.is.not.proposed.under.parent</source>
                 <target state="final">Le type de nœud %type% n’est pas proposé sous le nœud parent.</target>
             </trans-unit>
+      <trans-unit id="document.%name%.uploaded" xml:space="preserve" approved="yes">
+                <source>document.%name%.uploaded</source>
+                <target state="final">Le document « %name% » a été téléversé.</target>
+            </trans-unit>
+      <trans-unit id="document.%name%.updated" xml:space="preserve" approved="yes">
+                <source>document.%name%.updated</source>
+                <target state="final">Le document « %name% » a été mis à jour.</target>
+            </trans-unit>
+      <trans-unit id="document.file.%name%.updated" xml:space="preserve" approved="yes">
+                <source>document.file.%name%.updated</source>
+                <target state="final">Le fichier « %name% » a été mis à jour.</target>
+            </trans-unit>
+      <trans-unit id="document.%name%.made_private" xml:space="preserve" approved="yes">
+                <source>document.%name%.made_private</source>
+                <target state="final">Le document « %name% » est désormais privé.</target>
+            </trans-unit>
+      <trans-unit id="document.%name%.made_public" xml:space="preserve" approved="yes">
+                <source>document.%name%.made_public</source>
+                <target state="final">Le document « %name% » est désormais public.</target>
+            </trans-unit>
+      <trans-unit id="document.%name%.deleted" xml:space="preserve" approved="yes">
+                <source>document.%name%.deleted</source>
+                <target state="final">Le document « %name% » a été supprimé.</target>
+            </trans-unit>
+      <trans-unit id="document.translation.%name%.updated" xml:space="preserve" approved="yes">
+                <source>document.translation.%name%.updated</source>
+                <target state="final">Les méta-données du document « %name% » ont été mises à jour.</target>
+            </trans-unit>
+      <trans-unit id="folder.%name%.created" xml:space="preserve" approved="yes">
+                <source>folder.%name%.created</source>
+                <target state="final">Le dossier « %name% » a été créé.</target>
+            </trans-unit>
+      <trans-unit id="folder.%name%.updated" xml:space="preserve" approved="yes">
+                <source>folder.%name%.updated</source>
+                <target state="final">Le dossier « %name% » a été mis à jour.</target>
+            </trans-unit>
+      <trans-unit id="folder.%name%.deleted" xml:space="preserve" approved="yes">
+                <source>folder.%name%.deleted</source>
+                <target state="final">Le dossier « %name% » a été supprimé.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

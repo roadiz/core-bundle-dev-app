@@ -430,6 +430,46 @@
                 <source>node_type.%type%.is.not.proposed.under.parent</source>
                 <target />
             </trans-unit>
+            <trans-unit id="document.%name%.uploaded" xml:space="preserve">
+                <source>document.%name%.uploaded</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="document.%name%.updated" xml:space="preserve">
+                <source>document.%name%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="document.file.%name%.updated" xml:space="preserve">
+                <source>document.file.%name%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="document.%name%.made_private" xml:space="preserve">
+                <source>document.%name%.made_private</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="document.%name%.made_public" xml:space="preserve">
+                <source>document.%name%.made_public</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="document.%name%.deleted" xml:space="preserve">
+                <source>document.%name%.deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="document.translation.%name%.updated" xml:space="preserve">
+                <source>document.translation.%name%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="folder.%name%.created" xml:space="preserve">
+                <source>folder.%name%.created</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="folder.%name%.updated" xml:space="preserve">
+                <source>folder.%name%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="folder.%name%.deleted" xml:space="preserve">
+                <source>folder.%name%.deleted</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>
