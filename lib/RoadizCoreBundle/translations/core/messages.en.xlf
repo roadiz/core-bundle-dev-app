@@ -393,6 +393,22 @@
                 <source>node.%node%.tags.updated</source>
                 <target state="final">Tags of node %node% have been updated.</target>
             </trans-unit>
+      <trans-unit id="%node%.transtyped_to.%type%" xml:space="preserve" approved="yes">
+                <source>%node%.transtyped_to.%type%</source>
+                <target state="final">“%node%” has been transtyped to %type%.</target>
+            </trans-unit>
+      <trans-unit id="node_source.field.%field%.in.%locale%.will.be.lost" xml:space="preserve" approved="yes">
+                <source>node_source.field.%field%.in.%locale%.will.be.lost</source>
+                <target state="final">The value of field “%field%” in %locale% will be lost: the new node type has no such field.</target>
+            </trans-unit>
+      <trans-unit id="node_source.unpublished_at.in.%locale%.will.be.lost" xml:space="preserve" approved="yes">
+                <source>node_source.unpublished_at.in.%locale%.will.be.lost</source>
+                <target state="final">The unpublication date in %locale% will be lost: the new node type does not manage it.</target>
+            </trans-unit>
+      <trans-unit id="node_type.%type%.is.not.proposed.under.parent" xml:space="preserve" approved="yes">
+                <source>node_type.%type%.is.not.proposed.under.parent</source>
+                <target state="final">Node type %type% is not proposed under the parent node.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

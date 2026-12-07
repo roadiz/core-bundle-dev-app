@@ -393,6 +393,22 @@
                 <source>node.%node%.tags.updated</source>
                 <target state="final">Les étiquettes du nœud «%node%» ont été mises à jour.</target>
             </trans-unit>
+      <trans-unit id="%node%.transtyped_to.%type%" xml:space="preserve" approved="yes">
+                <source>%node%.transtyped_to.%type%</source>
+                <target state="final">Le nœud « %node% » a été transtypé en %type%.</target>
+            </trans-unit>
+      <trans-unit id="node_source.field.%field%.in.%locale%.will.be.lost" xml:space="preserve" approved="yes">
+                <source>node_source.field.%field%.in.%locale%.will.be.lost</source>
+                <target state="final">La valeur du champ « %field% » en %locale% sera perdue : le nouveau type de nœud n’a pas ce champ.</target>
+            </trans-unit>
+      <trans-unit id="node_source.unpublished_at.in.%locale%.will.be.lost" xml:space="preserve" approved="yes">
+                <source>node_source.unpublished_at.in.%locale%.will.be.lost</source>
+                <target state="final">La date de dépublication en %locale% sera perdue : le nouveau type de nœud ne la gère pas.</target>
+            </trans-unit>
+      <trans-unit id="node_type.%type%.is.not.proposed.under.parent" xml:space="preserve" approved="yes">
+                <source>node_type.%type%.is.not.proposed.under.parent</source>
+                <target state="final">Le type de nœud %type% n’est pas proposé sous le nœud parent.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

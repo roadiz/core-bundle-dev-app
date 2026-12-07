@@ -648,6 +648,7 @@ class NodesSources implements PersistableInterface, Loggable, \Stringable
     {
         $this->setTitle($nodesSources->getTitle());
         $this->setPublishedAt($nodesSources->getPublishedAt());
+        $this->setUnpublishedAt($nodesSources->getUnpublishedAt());
         $this->setMetaTitle($nodesSources->getMetaTitle());
         $this->setMetaDescription($nodesSources->getMetaDescription());
         $this->setNoIndex($nodesSources->isNoIndex());

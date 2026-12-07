@@ -194,6 +194,23 @@ $copy = $nodeDuplicatorService->duplicate($actor, $node);
 $pasted = $nodeDuplicatorService->duplicate($actor, $node, new NodeMoveInput(parent: $target, position: 0));
 ```
 
+### Transtyping nodes for an explicit actor
+
+`NodeTranstyperService` changes the node type of a node for an actor granted `NodeVoter::TRANSTYPE`. Each node-source
+is replaced by a node-source of the new type, which keeps the values of the fields of the same name and type, its
+documents (position, hotspot and crop alignment included), URL aliases and redirections. The same node type and a node
+type without generated node-source class are violations. `check()` writes nothing and warns, per translation, about
+each non-empty value that will be lost, about an unpublication date the new type does not manage, and when the new
+type is not proposed under the parent node. `NodesSourcesDeletedEvent` is dispatched for each old node-source before
+its removal, `NodeUpdatedEvent` and `NodesSourcesUpdatedEvent` after the flush, inside the transaction.
+
+```php
+$result = $nodeTranstyperService->check($actor, $node, $nodeType);
+if ($result->isValid()) {
+    $nodeTranstyperService->transtype($actor, $node, $nodeType);
+}
+```
+
 ### Updating node settings for an explicit actor
 
 `NodeUpdater` changes the settings of a node (name, display and lock flags, home, children order, TTL) from a

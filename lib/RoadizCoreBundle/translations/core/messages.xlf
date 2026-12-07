@@ -406,6 +406,22 @@
                 <source>node.%node%.tags.updated</source>
                 <target />
             </trans-unit>
+            <trans-unit id="%node%.transtyped_to.%type%" xml:space="preserve">
+                <source>%node%.transtyped_to.%type%</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node_source.field.%field%.in.%locale%.will.be.lost" xml:space="preserve">
+                <source>node_source.field.%field%.in.%locale%.will.be.lost</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node_source.unpublished_at.in.%locale%.will.be.lost" xml:space="preserve">
+                <source>node_source.unpublished_at.in.%locale%.will.be.lost</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node_type.%type%.is.not.proposed.under.parent" xml:space="preserve">
+                <source>node_type.%type%.is.not.proposed.under.parent</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>
