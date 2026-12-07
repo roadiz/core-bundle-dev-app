@@ -322,6 +322,30 @@
                 <source>Apple_podcast</source>
                 <target />
             </trans-unit>
+            <trans-unit id="url_alias.%alias%.created.%translation%" xml:space="preserve">
+                <source>url_alias.%alias%.created.%translation%</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="url_alias.%alias%.updated" xml:space="preserve">
+                <source>url_alias.%alias%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="url_alias.%alias%.deleted" xml:space="preserve">
+                <source>url_alias.%alias%.deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="redirection.%query%.created" xml:space="preserve">
+                <source>redirection.%query%.created</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="redirection.%query%.updated" xml:space="preserve">
+                <source>redirection.%query%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="redirection.%query%.deleted" xml:space="preserve">
+                <source>redirection.%query%.deleted</source>
+                <target />
+            </trans-unit>
             <trans-unit id="node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%" xml:space="preserve">
                 <source>node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%</source>
                 <target />

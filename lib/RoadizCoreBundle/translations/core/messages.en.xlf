@@ -309,6 +309,30 @@
                 <source>Apple_podcast</source>
                 <target state="final">Apple Podcast</target>
             </trans-unit>
+      <trans-unit id="url_alias.%alias%.created.%translation%" xml:space="preserve" approved="yes">
+                <source>url_alias.%alias%.created.%translation%</source>
+                <target state="final">Url alias "%alias%" has been created for "%translation%" translation.</target>
+            </trans-unit>
+      <trans-unit id="url_alias.%alias%.updated" xml:space="preserve" approved="yes">
+                <source>url_alias.%alias%.updated</source>
+                <target state="final">Url alias "%alias%" has been updated.</target>
+            </trans-unit>
+      <trans-unit id="url_alias.%alias%.deleted" xml:space="preserve" approved="yes">
+                <source>url_alias.%alias%.deleted</source>
+                <target state="final">Url alias "%alias%" has been deleted.</target>
+            </trans-unit>
+      <trans-unit id="redirection.%query%.created" xml:space="preserve" approved="yes">
+                <source>redirection.%query%.created</source>
+                <target state="final">Redirection “%query%” has been created.</target>
+            </trans-unit>
+      <trans-unit id="redirection.%query%.updated" xml:space="preserve" approved="yes">
+                <source>redirection.%query%.updated</source>
+                <target state="final">Redirection “%query%” has been updated.</target>
+            </trans-unit>
+      <trans-unit id="redirection.%query%.deleted" xml:space="preserve" approved="yes">
+                <source>redirection.%query%.deleted</source>
+                <target state="final">Redirection “%query%” has been deleted.</target>
+            </trans-unit>
       <trans-unit id="node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%" xml:space="preserve" approved="yes">
                 <source>node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%</source>
                 <target state="final">Deleted node “%name%” (#%id%) stays in the trash: it holds the chroot node of users %users%.</target>

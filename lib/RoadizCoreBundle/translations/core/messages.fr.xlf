@@ -309,6 +309,30 @@
                 <source>Apple_podcast</source>
                 <target state="final">Apple Podcast</target>
             </trans-unit>
+      <trans-unit id="url_alias.%alias%.created.%translation%" xml:space="preserve" approved="yes">
+                <source>url_alias.%alias%.created.%translation%</source>
+                <target state="final">L’alias d’URL «%alias%» a été créé pour la traduction %translation%.</target>
+            </trans-unit>
+      <trans-unit id="url_alias.%alias%.updated" xml:space="preserve" approved="yes">
+                <source>url_alias.%alias%.updated</source>
+                <target state="final">L’alias d’URL «%alias%» a été mis à jour.</target>
+            </trans-unit>
+      <trans-unit id="url_alias.%alias%.deleted" xml:space="preserve" approved="yes">
+                <source>url_alias.%alias%.deleted</source>
+                <target state="final">L’alias d’URL «%alias%» a été supprimé.</target>
+            </trans-unit>
+      <trans-unit id="redirection.%query%.created" xml:space="preserve" approved="yes">
+                <source>redirection.%query%.created</source>
+                <target state="final">La redirection «%query%» a été créée.</target>
+            </trans-unit>
+      <trans-unit id="redirection.%query%.updated" xml:space="preserve" approved="yes">
+                <source>redirection.%query%.updated</source>
+                <target state="final">La redirection «%query%» a été mise à jour.</target>
+            </trans-unit>
+      <trans-unit id="redirection.%query%.deleted" xml:space="preserve" approved="yes">
+                <source>redirection.%query%.deleted</source>
+                <target state="final">La redirection «%query%» a été supprimée.</target>
+            </trans-unit>
       <trans-unit id="node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%" xml:space="preserve" approved="yes">
                 <source>node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%</source>
                 <target state="final">Le nœud supprimé « %name% » (#%id%) reste dans la corbeille : il contient le nœud chroot des utilisateurs %users%.</target>
