@@ -5157,6 +5157,10 @@
         <source>translate_assistant.estimate.exceeds_quota</source>
         <target state="final">This translation would exceed your remaining quota. Reduce the scope or top up your provider plan.</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="translate_assistant.error.requires_local_user" approved="yes">
+        <source>translate_assistant.error.requires_local_user</source>
+        <target state="final">The translation assistant needs a back-office user account. Translate without the assistant instead.</target>
+      </trans-unit>
       <trans-unit xml:space="preserve" id="translate_assistant.estimate.nothing_to_translate" approved="yes">
         <source>translate_assistant.estimate.nothing_to_translate</source>
         <target state="final">Nothing to translate: every node-source already exists in the destination language.</target>

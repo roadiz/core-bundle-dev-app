@@ -227,6 +227,25 @@ $input->visible = false;
 $nodeUpdater->update($actor, $node, $input);
 ```
 
+### Translating nodes for an explicit actor
+
+`NodeTranslatorService` translates a node, and its descendants with `offspring`, for an actor granted
+`NodeVoter::TRANSLATE` on each translated node. Each new node-source is a copy of the node-source in the `from`
+translation, else of the default translation one, else of the first one: `check()` warns about this fallback and
+writes nothing. A node already translated is a violation, unless descendants are translated too: existing node-sources
+are then skipped, so that an interrupted translation can be resumed. `NodesSourcesCreatedEvent` then
+`NodesSourcesUpdatedEvent` are dispatched for each new node-source after the flush, inside the transaction. An optional
+closure fills each new node-source before the flush, as the back-office translate assistant does.
+
+```php
+use RZ\Roadiz\CoreBundle\Node\NodeTranslationInput;
+
+$input = new NodeTranslationInput(from: $defaultTranslation, to: $translation, offspring: true);
+if ($nodeTranslatorService->check($actor, $node, $input)->isValid()) {
+    $created = $nodeTranslatorService->translate($actor, $node, $input);
+}
+```
+
 ### Node workflow transitions for an explicit actor
 
 To change node statuses, use `NodeStatusTransitioner`: it votes the actor on every node it touches (descendants

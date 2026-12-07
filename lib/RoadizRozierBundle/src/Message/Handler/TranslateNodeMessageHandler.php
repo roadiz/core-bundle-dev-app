@@ -10,9 +10,12 @@ use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Node\NodeTranslator;
+use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Node\NodeTranslationInput;
+use RZ\Roadiz\CoreBundle\Node\NodeTranslatorService;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
+use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Message\TranslateNodeMessage;
 use RZ\Roadiz\RozierBundle\TranslateAssistant\Exception\TranslateAssistantException;
@@ -24,21 +27,30 @@ use RZ\Roadiz\RozierBundle\TranslateAssistant\TranslateAssistantInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+/**
+ * Translates one node with the translate assistant for the user who asked for it, then sends one message per child.
+ *
+ * The user is reloaded and voted again through NodeTranslatorService: a message whose user no longer exists, is
+ * disabled or may no longer translate the node is refused without retry. So is a message without user (queued
+ * before 2.8): nobody can be voted for it, and the system actor would bypass every vote.
+ */
 #[AsMessageHandler]
 final readonly class TranslateNodeMessageHandler
 {
     public function __construct(
-        private NodeTranslator $nodeTranslator,
+        private NodeTranslatorService $nodeTranslatorService,
         private NodesSourcesTranslator $nodesSourcesTranslator,
         private TranslateAssistantInterface $translateAssistant,
         private AllStatusesNodeRepository $allStatusesNodeRepository,
+        private AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
         private ManagerRegistry $managerRegistry,
         private NodeTypes $nodeTypesBag,
         private MessageBusInterface $bus,
-        private EventDispatcherInterface $dispatcher,
         private LogTrail $logTrail,
         private TranslatorInterface $translator,
     ) {
@@ -67,24 +79,29 @@ final readonly class TranslateNodeMessageHandler
             throw new UnrecoverableMessageHandlingException('Translation does not exist');
         }
 
-        // Never recurse inside NodeTranslator: children get their own message, so a failing
-        // child cannot roll back its siblings.
-        $this->nodeTranslator->translateNode($sourceTranslation, $destinationTranslation, $node, false);
+        $actor = $this->actor($entityManager, $message);
 
-        // ponytail: assumes nothing else persists NodesSources during this handler. Only
-        // NodesSourcesUrlsCacheEventSubscriber listens to NodesSourcesCreatedEvent, and it
-        // only purges a cache.
-        $created = array_filter(
-            $entityManager->getUnitOfWork()->getScheduledEntityInsertions(),
-            fn (object $entity) => $entity instanceof NodesSources
-        );
-
-        // Already translated: nothing was scheduled, do not flush.
-        if ([] !== $created) {
+        // Already translated (resumed subtree): skip the node, still translate its children.
+        if (null === $this->allStatusesNodesSourcesRepository->findOneByNodeAndTranslation($node, $destinationTranslation)) {
             try {
-                $this->translateCreatedSources($created, $entityManager, $sourceTranslation, $destinationTranslation);
+                // Never translate offspring here: children get their own message, so a failing child cannot roll
+                // back its siblings.
+                $this->nodeTranslatorService->translate(
+                    $actor,
+                    $node,
+                    new NodeTranslationInput($sourceTranslation, $destinationTranslation),
+                    fn (NodesSources $source) => $this->nodesSourcesTranslator->translate(
+                        $source,
+                        $this->nodeTypesBag->get($source->getNodeTypeName())?->getFields()
+                            ?? throw new UnrecoverableMessageHandlingException(sprintf('Node-type "%s" does not exist', $source->getNodeTypeName())),
+                        $sourceTranslation->getLocale(),
+                        $destinationTranslation->getLocale(),
+                    ),
+                );
+            } catch (AccessDeniedException|ValidationFailedException $exception) {
+                throw new UnrecoverableMessageHandlingException($exception->getMessage(), previous: $exception);
             } catch (TranslateAssistantException $exception) {
-                // Nothing was flushed for this node, so there is no partial source to clean up.
+                // Rolled back: there is no partial source to clean up.
                 throw $this->asMessengerFailure($exception, $node);
             }
         }
@@ -97,42 +114,23 @@ final readonly class TranslateNodeMessageHandler
                     $sourceTranslation->getId(),
                     $destinationTranslation->getId(),
                     true,
+                    $message->getUserId(),
                 ));
             }
         }
     }
 
-    /**
-     * @param array<NodesSources> $created
-     */
-    private function translateCreatedSources(
-        array $created,
-        EntityManagerInterface $entityManager,
-        Translation $sourceTranslation,
-        Translation $destinationTranslation,
-    ): void {
-        foreach ($created as $source) {
-            $fields = $this->nodeTypesBag->get($source->getNodeTypeName())?->getFields();
-            if (null === $fields) {
-                throw new UnrecoverableMessageHandlingException(sprintf('Node-type "%s" does not exist', $source->getNodeTypeName()));
-            }
-            $this->nodesSourcesTranslator->translate(
-                $source,
-                $fields,
-                $sourceTranslation->getLocale(),
-                $destinationTranslation->getLocale(),
-            );
+    private function actor(EntityManagerInterface $entityManager, TranslateNodeMessage $message): Actor
+    {
+        if (null === $message->getUserId()) {
+            throw new UnrecoverableMessageHandlingException('Translation message has no user to vote for');
+        }
+        $user = $entityManager->find(User::class, $message->getUserId());
+        if (!$user instanceof User || !$user->isEnabled() || !$user->isAccountNonLocked() || !$user->isAccountNonExpired()) {
+            throw new UnrecoverableMessageHandlingException('Translation user does not exist or is disabled');
         }
 
-        $entityManager->flush();
-
-        /*
-         * SolariumSubscriber listens to NodesSourcesUpdatedEvent, not NodesSourcesCreatedEvent:
-         * without this dispatch the freshly translated source is never indexed.
-         */
-        foreach ($created as $source) {
-            $this->dispatcher->dispatch(new NodesSourcesUpdatedEvent($source));
-        }
+        return Actor::fromToken(new UsernamePasswordToken($user, 'main', $user->getRoles()));
     }
 
     /**
@@ -144,6 +142,11 @@ final readonly class TranslateNodeMessageHandler
      */
     private function asMessengerFailure(TranslateAssistantException $exception, Node $node): \Throwable
     {
+        // The failed transaction closed the entity manager: the log table needs an open one.
+        $manager = $this->managerRegistry->getManager();
+        if ($manager instanceof EntityManagerInterface && !$manager->isOpen()) {
+            $this->managerRegistry->resetManager();
+        }
         $retryable = $exception instanceof TranslateAssistantTransportException;
 
         $this->logTrail->publishErrorMessage(

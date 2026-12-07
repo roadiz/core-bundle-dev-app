@@ -5157,6 +5157,10 @@
         <source>translate_assistant.estimate.exceeds_quota</source>
         <target state="final">Cette traduction dépasserait votre quota restant. Réduisez le périmètre ou augmentez votre offre chez le prestataire.</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="translate_assistant.error.requires_local_user" approved="yes">
+        <source>translate_assistant.error.requires_local_user</source>
+        <target state="final">L’assistant de traduction nécessite un compte utilisateur du back-office. Traduisez sans l’assistant.</target>
+      </trans-unit>
       <trans-unit xml:space="preserve" id="translate_assistant.estimate.nothing_to_translate" approved="yes">
         <source>translate_assistant.estimate.nothing_to_translate</source>
         <target state="final">Rien à traduire : toutes les sources existent déjà dans la langue de destination.</target>

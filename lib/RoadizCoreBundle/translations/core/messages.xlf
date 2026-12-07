@@ -370,6 +370,14 @@
                 <source>node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%</source>
                 <target />
             </trans-unit>
+            <trans-unit id="node.%name%.translated" xml:space="preserve">
+                <source>node.%name%.translated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node.%name%.translated.from.%locale%.instead.of.%from%" xml:space="preserve">
+                <source>node.%name%.translated.from.%locale%.instead.of.%from%</source>
+                <target />
+            </trans-unit>
             <trans-unit id="node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past" xml:space="preserve">
                 <source>node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past</source>
                 <target />

@@ -357,6 +357,14 @@
                 <source>node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%</source>
                 <target state="final">Deleted node “%name%” (#%id%) stays in the trash: it holds the chroot node of users %users%.</target>
             </trans-unit>
+      <trans-unit id="node.%name%.translated" xml:space="preserve" approved="yes">
+                <source>node.%name%.translated</source>
+                <target state="final">Node %name% has been translated.</target>
+            </trans-unit>
+      <trans-unit id="node.%name%.translated.from.%locale%.instead.of.%from%" xml:space="preserve" approved="yes">
+                <source>node.%name%.translated.from.%locale%.instead.of.%from%</source>
+                <target state="final">“%name%” has no %from% node-source: it is translated from %locale%.</target>
+            </trans-unit>
       <trans-unit id="node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past" xml:space="preserve" approved="yes">
                 <source>node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past</source>
                 <target state="final">Node #%id% stays hidden in “%locale%”: its unpublication date (%date%) is past.</target>

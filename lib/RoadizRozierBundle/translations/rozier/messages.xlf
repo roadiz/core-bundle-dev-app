@@ -1346,6 +1346,7 @@
             <trans-unit xml:space="preserve" id="translate_assistant.estimate.%characters%_characters_for_%sources%_sources"><source>translate_assistant.estimate.%characters%_characters_for_%sources%_sources</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.estimate.%remaining%_characters_remaining"><source>translate_assistant.estimate.%remaining%_characters_remaining</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.estimate.exceeds_quota"><source>translate_assistant.estimate.exceeds_quota</source></trans-unit>
+            <trans-unit xml:space="preserve" id="translate_assistant.error.requires_local_user"><source>translate_assistant.error.requires_local_user</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.estimate.nothing_to_translate"><source>translate_assistant.estimate.nothing_to_translate</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.error.quota_exceeded"><source>translate_assistant.error.quota_exceeded</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.error.provider_unreachable"><source>translate_assistant.error.provider_unreachable</source></trans-unit>

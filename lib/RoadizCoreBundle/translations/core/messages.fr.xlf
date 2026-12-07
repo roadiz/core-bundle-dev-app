@@ -357,6 +357,14 @@
                 <source>node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%</source>
                 <target state="final">Le nœud supprimé « %name% » (#%id%) reste dans la corbeille : il contient le nœud chroot des utilisateurs %users%.</target>
             </trans-unit>
+      <trans-unit id="node.%name%.translated" xml:space="preserve" approved="yes">
+                <source>node.%name%.translated</source>
+                <target state="final">Le nœud «%name%» a été traduit.</target>
+            </trans-unit>
+      <trans-unit id="node.%name%.translated.from.%locale%.instead.of.%from%" xml:space="preserve" approved="yes">
+                <source>node.%name%.translated.from.%locale%.instead.of.%from%</source>
+                <target state="final">« %name% » n'a pas de source en %from% : il est traduit depuis %locale%.</target>
+            </trans-unit>
       <trans-unit id="node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past" xml:space="preserve" approved="yes">
                 <source>node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past</source>
                 <target state="final">Le nœud #%id% reste masqué en « %locale% » : sa date de dépublication (%date%) est passée.</target>
