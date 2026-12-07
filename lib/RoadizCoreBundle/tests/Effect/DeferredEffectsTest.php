@@ -199,14 +199,102 @@ final class DeferredEffectsTest extends TestCase
         self::assertSame(['b'], $this->ran);
     }
 
+    public function testCompensationRunsOnlyWhenItsRunRollsBack(): void
+    {
+        $effects = new DeferredEffects();
+        $effects->begin();
+        $effects->onRollback($this->effect('first'));
+        $effects->onRollback($this->effect('second'));
+        $effects->rollback();
+        self::assertSame(['second', 'first'], $this->ran, 'Compensations run in the reverse order.');
+
+        $effects->begin();
+        $effects->onRollback($this->effect('committed'));
+        $effects->commit();
+        $effects->drain();
+        self::assertSame(['second', 'first'], $this->ran, 'The outermost commit drops compensations.');
+    }
+
+    public function testInnerCommitKeepsCompensationsForTheOuterRollback(): void
+    {
+        $effects = new DeferredEffects();
+        $effects->begin();
+        $effects->onRollback($this->effect('outer'));
+        $effects->begin();
+        $effects->onRollback($this->effect('inner'), 'file:a');
+        $effects->onRollback($this->effect('inner-again'), 'file:a');
+        $effects->commit();
+        self::assertSame([], $this->ran);
+
+        $effects->rollback();
+        self::assertSame(['inner-again', 'outer'], $this->ran);
+    }
+
+    public function testCompensationOutsideARunIsDroppedOnceAFlushSucceeds(): void
+    {
+        $effects = new DeferredEffects();
+        $effects->onRollback($this->effect('a'));
+        $effects->postFlush($this->postFlushArgs(inTransaction: true));
+        $effects->drain();
+
+        self::assertSame([], $this->ran, 'A flush inside a transaction opened elsewhere may be committed: keep the file.');
+    }
+
+    public function testCompensationOutsideARunRunsOnlyWhenTheFlushFailed(): void
+    {
+        $closed = $this->createStub(EntityManagerInterface::class);
+        $closed->method('isOpen')->willReturn(false);
+        $registry = $this->createStub(ManagerRegistry::class);
+        $registry->method('getManagers')->willReturn(['default' => $closed]);
+        $effects = new DeferredEffects(managerRegistry: $registry);
+        $effects->onRollback($this->effect('a'));
+        $effects->drain();
+        self::assertSame(['a'], $this->ran);
+
+        $open = $this->createStub(EntityManagerInterface::class);
+        $open->method('isOpen')->willReturn(true);
+        $registry = $this->createStub(ManagerRegistry::class);
+        $registry->method('getManagers')->willReturn(['default' => $open]);
+        $effects = new DeferredEffects(managerRegistry: $registry);
+        $effects->onRollback($this->effect('b'));
+        $effects->drain();
+        $effects->drain();
+        self::assertSame(['a'], $this->ran, 'Without a failed flush, nothing is proven rolled back.');
+    }
+
+    public function testFailingCompensationIsLoggedAndOthersStillRun(): void
+    {
+        $logger = new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $levels = [];
+
+            #[\Override]
+            public function log($level, \Stringable|string $message, array $context = []): void
+            {
+                $this->levels[] = (string) $level;
+            }
+        };
+        $effects = new DeferredEffects($logger);
+        $effects->begin();
+        $effects->onRollback($this->effect('b'));
+        $effects->onRollback(fn () => throw new \RuntimeException('Storage is down'));
+        $effects->rollback();
+
+        self::assertSame(['b'], $this->ran);
+        self::assertSame(['error'], $logger->levels);
+    }
+
     public function testResetDropsEverything(): void
     {
         $effects = new DeferredEffects();
         $effects->defer($this->effect('pending'));
+        $effects->onRollback($this->effect('compensation'));
         $effects->begin();
         $effects->defer($this->effect('open'));
+        $effects->onRollback($this->effect('open compensation'));
         $effects->reset();
         $effects->drain();
+        $effects->rollback();
 
         self::assertSame([], $this->ran);
     }

@@ -321,6 +321,8 @@ abstract class AbstractDocumentFactory
     /**
      * Replaces the file of an existing document. Be careful, this method does not flush.
      *
+     * The new file is stored in a new folder; the previous file is left in place until the change is flushed.
+     *
      * @throws FilesystemException
      * @throws DocumentTypeNotAllowedException
      */
@@ -336,29 +338,9 @@ abstract class AbstractDocumentFactory
         $fileName = $this->getFileNameOf($file);
         $this->assertFileTypeIsAllowed($fileName);
 
-        if ($document->isLocal() && null !== $mountPath = $document->getMountPath()) {
-            /*
-             * In case file already exists
-             */
-            if ($this->documentsStorage->fileExists($mountPath)) {
-                $this->documentsStorage->delete($mountPath);
-            }
-        }
-
-        if (DownloadedFile::sanitizeFilename($fileName) == $document->getFilename()) {
-            $previousFolder = $document->getMountFolderPath();
-
-            if (null !== $previousFolder && $this->documentsStorage->directoryExists($previousFolder)) {
-                $hasFiles = \count($this->documentsStorage->listContents($previousFolder)->toArray()) > 0;
-                // Remove previous folder if it's empty
-                if (!$hasFiles) {
-                    $this->documentsStorage->deleteDirectory($previousFolder);
-                }
-            }
-
-            $document->setFolder(DocumentFolderGenerator::generateFolderName());
-        }
-
+        // Never delete the previous file here: it is deleted once the change is committed, when
+        // the stored document listener sees the folder change. A new folder also busts caches.
+        $document->setFolder(DocumentFolderGenerator::generateFolderName());
         $document->setFilename($fileName);
         if ($file instanceof UploadedFile) {
             $document->setMimeType($file->getClientMimeType());

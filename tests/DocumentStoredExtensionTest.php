@@ -61,7 +61,7 @@ final class DocumentStoredExtensionTest extends WebTestCase
                 $em->flush();
             }
         }
-        // Removing a document deletes its file and empty folder (DocumentLifeCycleSubscriber).
+        // Removing a document deletes its file and empty folder (DocumentStorageSubscriber).
         foreach ($em->getRepository(Document::class)->findBy(['filename' => $this->storedNames]) as $document) {
             $em->remove($document);
         }

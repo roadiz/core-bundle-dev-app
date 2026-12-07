@@ -72,7 +72,7 @@ final class DocumentPrivateDerivativesCommand extends Command
             foreach ($documents as $document) {
                 $rows[] = [$document->getId(), $document->getRelativePath(), 'make private'];
                 if (!$dryRun) {
-                    // Moves the file to private storage (DocumentLifeCycleSubscriber).
+                    // Moves the file to private storage (DocumentStorageSubscriber).
                     $document->setPrivate(true);
                 }
             }

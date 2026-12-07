@@ -36,7 +36,7 @@ final class DocumentDownloadResponseTest extends WebTestCase
     {
         static::getContainer()->get('doctrine')->resetManager();
         $em = $this->em();
-        // Removing a document deletes its file and empty folder (DocumentLifeCycleSubscriber).
+        // Removing a document deletes its file and empty folder (DocumentStorageSubscriber).
         foreach (array_reverse($this->created) as [$class, $id]) {
             $entity = $em->find($class, $id);
             if (null !== $entity) {

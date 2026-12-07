@@ -116,8 +116,11 @@ final class DocumentRenameTest extends WebTestCase
         $factory->replaceFile($document, new File($path));
         $this->em()->flush();
 
+        $this->folders[] = $document->getFolder();
         self::assertSame(basename($path), $document->getFilename());
-        self::assertTrue($this->storage()->fileExists('public://'.$folder.'/'.basename($path)));
+        self::assertNotSame($folder, $document->getFolder(), 'A replaced file is stored in a new folder.');
+        self::assertTrue($this->storage()->fileExists('public://'.$document->getFolder().'/'.basename($path)));
+        self::assertFalse($this->storage()->fileExists('public://'.$folder.'/original.txt'));
     }
 
     public function testEditFormRefusesExtensionChange(): void

@@ -31,6 +31,11 @@ use Symfony\Contracts\Service\ResetInterface;
  *
  * Effects are not stored across requests: a worker runtime resets this service,
  * dropping anything no drain claimed.
+ *
+ * onRollback() registers the opposite: a compensation (deleting a file written
+ * for the transaction…) that runs only when the changes are proven rolled back,
+ * and is dropped otherwise. Leaving an unreferenced file behind is preferred to
+ * deleting one the database still references.
  */
 // Runs after the other postFlush listeners, which may still defer effects.
 #[AsDoctrineListener(event: Events::postFlush, priority: -1024)]
@@ -49,6 +54,20 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
      * @var list<array<string, \Closure(): mixed>>
      */
     private array $frames = [];
+
+    /**
+     * Compensations of each open TransactionRunner::run(), innermost last.
+     *
+     * @var list<array<string, \Closure(): mixed>>
+     */
+    private array $compensationFrames = [];
+
+    /**
+     * Compensations registered by the current flush outside any run.
+     *
+     * @var array<string, \Closure(): mixed>
+     */
+    private array $pendingCompensations = [];
 
     public function __construct(
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -100,6 +119,28 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     }
 
     /**
+     * Runs $compensation if the current changes are rolled back, and drops it once they are committed.
+     *
+     * Inside TransactionRunner::run(), it runs when the run (or an outer run) rolls back. Outside a run, it is
+     * tied to the current flush: it runs when that flush fails, and is dropped once a flush succeeds, even
+     * inside a database transaction opened elsewhere, whose outcome is unknown. Compensations sharing the same
+     * $key are deduplicated; they run in the reverse order of registration, and one that throws is logged.
+     */
+    public function onRollback(\Closure $compensation, ?string $key = null): void
+    {
+        $key ??= '#'.spl_object_id($compensation);
+        $top = array_key_last($this->compensationFrames);
+        if (null === $top) {
+            unset($this->pendingCompensations[$key]);
+            $this->pendingCompensations[$key] = $compensation;
+
+            return;
+        }
+        unset($this->compensationFrames[$top][$key]);
+        $this->compensationFrames[$top][$key] = $compensation;
+    }
+
+    /**
      * @internal tells TransactionRunner whether one of its runs is open
      */
     public function isInTransaction(): bool
@@ -113,6 +154,7 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     public function begin(): void
     {
         $this->frames[] = [];
+        $this->compensationFrames[] = [];
     }
 
     /**
@@ -125,16 +167,23 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     public function commit(): void
     {
         $this->push(array_pop($this->frames) ?? []);
+        // Committed for good at the outermost level, still revertible by an outer run otherwise.
+        $compensations = array_pop($this->compensationFrames) ?? [];
+        $top = array_key_last($this->compensationFrames);
+        if (null !== $top) {
+            $this->compensationFrames[$top] = array_merge($this->compensationFrames[$top], $compensations);
+        }
     }
 
     /**
-     * Drops the effects deferred since the matching begin().
+     * Drops the effects deferred since the matching begin() and runs its compensations.
      *
      * @internal called by TransactionRunner on rollback
      */
     public function rollback(): void
     {
         array_pop($this->frames);
+        $this->compensate(array_pop($this->compensationFrames) ?? []);
     }
 
     /**
@@ -142,6 +191,8 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
      */
     public function postFlush(PostFlushEventArgs $args): void
     {
+        // This flush succeeded: what it would have to undo is now kept.
+        $this->pendingCompensations = [];
         if ([] !== $this->frames || $args->getObjectManager()->getConnection()->isTransactionActive()) {
             return;
         }
@@ -150,21 +201,28 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
 
     /**
      * Runs pending effects, unless a TransactionRunner transaction is still open.
-     * Drops them when an entity manager is closed.
+     * Drops them, and runs the compensations of the failed flush, when an entity manager is closed.
      */
     public function drain(): void
     {
         if ([] !== $this->frames) {
             return;
         }
-        if ([] !== $this->pending && $this->hasClosedEntityManager()) {
-            $this->logger->warning('Deferred effects dropped: an entity manager was closed by a failed flush.', [
-                'keys' => array_keys($this->pending),
-            ]);
+        if (([] !== $this->pending || [] !== $this->pendingCompensations) && $this->hasClosedEntityManager()) {
+            if ([] !== $this->pending) {
+                $this->logger->warning('Deferred effects dropped: an entity manager was closed by a failed flush.', [
+                    'keys' => array_keys($this->pending),
+                ]);
+            }
             $this->pending = [];
+            $compensations = $this->pendingCompensations;
+            $this->pendingCompensations = [];
+            $this->compensate($compensations);
 
             return;
         }
+        // No failed flush: nothing is proven rolled back.
+        $this->pendingCompensations = [];
         // Effects may defer new effects: run them too.
         while ([] !== $this->pending) {
             $effects = $this->pending;
@@ -179,6 +237,24 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
                         'exception' => $exception,
                     ]);
                 }
+            }
+        }
+    }
+
+    /**
+     * @param array<string, \Closure(): mixed> $compensations
+     */
+    private function compensate(array $compensations): void
+    {
+        foreach (array_reverse($compensations, true) as $key => $compensation) {
+            try {
+                $compensation();
+            } catch (\Throwable $exception) {
+                $this->logger->error('Rollback compensation failed: {message}', [
+                    'message' => $exception->getMessage(),
+                    'key' => $key,
+                    'exception' => $exception,
+                ]);
             }
         }
     }
@@ -221,5 +297,7 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     {
         $this->pending = [];
         $this->frames = [];
+        $this->compensationFrames = [];
+        $this->pendingCompensations = [];
     }
 }
