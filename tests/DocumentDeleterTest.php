@@ -1,0 +1,249 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests;
+
+use App\Tests\Helper\EffectsCollectorTrait;
+use Doctrine\ORM\EntityManagerInterface;
+use League\Flysystem\FilesystemOperator;
+use RZ\Roadiz\CoreBundle\Document\DocumentDeleter;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
+use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Entity\Setting;
+use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
+use RZ\Roadiz\Documents\DocumentFolderGenerator;
+use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+
+/**
+ * DocumentDeleter votes DELETE on each document and its raw document for an explicit actor, warns about documents
+ * still used, dispatches DocumentDeletedEvent for each document before the flush, bulk included, and deletes files
+ * only once the deletion is committed.
+ */
+final class DocumentDeleterTest extends WebTestCase
+{
+    use EffectsCollectorTrait;
+
+    private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_DOCUMENTS', 'ROLE_ACCESS_DOCUMENTS_DELETE'];
+
+    private KernelBrowser $client;
+    private string $prefix;
+
+    /** @var list<array{class-string, int}> */
+    private array $created = [];
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        $this->client = self::createClient();
+        $this->client->disableReboot();
+        $this->prefix = 'dd-'.substr(md5(uniqid('', true)), 0, 10);
+    }
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        if (!$this->em()->isOpen()) {
+            static::getContainer()->get('doctrine')->resetManager();
+        }
+        $em = $this->em();
+        $em->clear();
+        foreach (array_reverse($this->created) as [$class, $id]) {
+            $entity = $em->find($class, $id);
+            if ($entity instanceof Document) {
+                $entity->setRawDocument(null);
+            }
+            if (null !== $entity) {
+                $em->remove($entity);
+                $em->flush();
+            }
+        }
+
+        parent::tearDown();
+    }
+
+    public function testDeleteRemovesTheRawDocumentAndDispatchesBeforeFlush(): void
+    {
+        $raw = $this->createDocument('raw');
+        $document = $this->createDocument();
+        $document->setRawDocument($raw);
+        $this->em()->flush();
+        $paths = [(string) $document->getMountPath(), (string) $raw->getMountPath()];
+        $ids = [$document->getId(), $raw->getId()];
+        $connection = $this->em()->getConnection();
+        $seen = [];
+        static::getContainer()->get('event_dispatcher')->addListener(
+            DocumentDeletedEvent::class,
+            function (DocumentDeletedEvent $event) use ($connection, &$seen): void {
+                $seen[] = [$connection->isTransactionActive(), $event->getDocument()->getId()];
+            }
+        );
+
+        $this->deleter()->delete($this->actor(self::ROLES), $document);
+
+        self::assertSame([[true, $ids[0]], [true, $ids[1]]], $seen);
+        $this->em()->clear();
+        foreach ($ids as $id) {
+            self::assertNull($this->em()->find(Document::class, $id));
+        }
+        foreach ($paths as $path) {
+            self::assertFalse($this->storage()->fileExists($path));
+        }
+    }
+
+    public function testCheckHasNoEffectAndWarnsAboutUsedDocuments(): void
+    {
+        $document = $this->createDocument();
+        $setting = new Setting();
+        $setting->setName($this->prefix);
+        $setting->setType(FieldType::DOCUMENTS_T);
+        $setting->setValue((string) $document->getId());
+        $this->em()->persist($setting);
+        $this->em()->flush();
+        $this->created[] = [Setting::class, (int) $setting->getId()];
+        $deleted = self::collectEvents(DocumentDeletedEvent::class);
+
+        $result = $this->deleter()->check($this->actor(self::ROLES, readOnly: true), $document);
+
+        self::assertCount(1, $result->warnings);
+        self::assertSame([sprintf('documents/%s', $document->getId()) => ['from' => $document->getId(), 'to' => null]], $result->changes);
+        self::assertCount(0, $deleted);
+        self::assertNotNull($this->em()->find(Document::class, $document->getId()));
+    }
+
+    public function testReadOnlyAndUngrantedActorsAreRefused(): void
+    {
+        $document = $this->createDocument();
+        try {
+            $this->deleter()->delete($this->actor(self::ROLES, readOnly: true), $document);
+            self::fail('A read-only actor must not delete a document.');
+        } catch (ReadOnlyActorException) {
+            $this->addToAssertionCount(1);
+        }
+        try {
+            $this->deleter()->check($this->actor(['ROLE_BACKEND_USER', 'ROLE_ACCESS_DOCUMENTS']), $document);
+            self::fail('The deletion must be denied.');
+        } catch (AccessDeniedException) {
+            $this->addToAssertionCount(1);
+        }
+    }
+
+    public function testBulkDeletionDispatchesOneEventPerDocument(): void
+    {
+        $documents = [$this->createDocument('a'), $this->createDocument('b')];
+        $deleted = self::collectEvents(DocumentDeletedEvent::class);
+
+        $this->deleter()->deleteMany(Actor::system(), $documents);
+
+        self::assertCount(2, $deleted);
+    }
+
+    public function testRolledBackDeletionKeepsDocumentsAndFiles(): void
+    {
+        $document = $this->createDocument();
+        $path = (string) $document->getMountPath();
+        try {
+            $this->runner()->run(function () use ($document): void {
+                $this->deleter()->delete(Actor::system(), $document);
+                throw new \RuntimeException('Operation failed after the deletion');
+            });
+            self::fail('The run must fail.');
+        } catch (\RuntimeException) {
+        }
+        static::getContainer()->get('doctrine')->resetManager();
+
+        self::assertTrue($this->storage()->fileExists($path));
+        self::assertNotNull($this->em()->find(Document::class, $this->created[0][1]));
+    }
+
+    public function testBackofficeBulkDeletion(): void
+    {
+        $documents = [$this->createDocument('bo-a'), $this->createDocument('bo-b')];
+        $ids = array_map(fn (Document $document) => (int) $document->getId(), $documents);
+        $this->login(self::ROLES);
+
+        $crawler = $this->client->request('GET', '/rz-admin/documents/bulk-delete?'.http_build_query(['documents' => json_encode($ids)]));
+        self::assertResponseIsSuccessful();
+        $this->client->submit($crawler->filter('form[name="form"]')->form());
+
+        self::assertResponseRedirects();
+        $this->em()->clear();
+        foreach ($ids as $id) {
+            self::assertNull($this->em()->find(Document::class, $id));
+        }
+    }
+
+    private function createDocument(string $suffix = ''): Document
+    {
+        $document = new Document();
+        $document->setFolder(DocumentFolderGenerator::generateFolderName());
+        $document->setFilename($this->prefix.$suffix.'.txt');
+        $document->setMimeType('text/plain');
+        $this->storage()->write((string) $document->getMountPath(), 'content');
+        $this->em()->persist($document);
+        $this->em()->flush();
+        $this->created[] = [Document::class, (int) $document->getId()];
+
+        return $document;
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    private function actor(array $roles, bool $readOnly = false): Actor
+    {
+        $user = new User();
+        $user->setUsername($this->prefix.'-'.uniqid().'@test.test');
+        $user->setUserRoles($roles);
+        $token = new UsernamePasswordToken($user, 'main', $user->getRoles());
+        if ($readOnly) {
+            $token->setAttribute(Actor::READ_ONLY_ATTRIBUTE, true);
+        }
+
+        return Actor::fromToken($token);
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    private function login(array $roles): void
+    {
+        $user = new User();
+        $user->setUsername($this->prefix.'-'.uniqid().'@test.test');
+        $user->setEmail($user->getUsername());
+        $user->setPassword('not-used');
+        $user->setUserRoles($roles);
+        $user->setEnabled(true);
+        $this->em()->persist($user);
+        $this->em()->flush();
+        $this->created[] = [User::class, (int) $user->getId()];
+        $this->client->loginUser($user, 'main');
+    }
+
+    private function deleter(): DocumentDeleter
+    {
+        return static::getContainer()->get(DocumentDeleter::class);
+    }
+
+    private function runner(): TransactionRunner
+    {
+        return static::getContainer()->get(TransactionRunner::class);
+    }
+
+    private function storage(): FilesystemOperator
+    {
+        return static::getContainer()->get('documents.storage');
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return static::getContainer()->get(EntityManagerInterface::class);
+    }
+}

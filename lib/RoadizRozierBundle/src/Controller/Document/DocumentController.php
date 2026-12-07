@@ -8,17 +8,17 @@ use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemException;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Document\DocumentDeleter;
 use RZ\Roadiz\CoreBundle\Document\DocumentUploader;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\EntityHandler\DocumentHandler;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemFactoryInterface;
+use RZ\Roadiz\CoreBundle\Repository\DocumentRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
-use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
 use RZ\Roadiz\RozierBundle\Controller\Ajax\AbstractAjaxController;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
@@ -32,11 +32,11 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\String\UnicodeString;
 use Symfony\Component\Validator\Constraints\File;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
@@ -48,12 +48,10 @@ final class DocumentController extends AbstractController
         private readonly LoggerInterface $logger,
         private readonly TranslatorInterface $translator,
         private readonly ManagerRegistry $managerRegistry,
-        private readonly EventDispatcherInterface $eventDispatcher,
-        private readonly LogTrail $logTrail,
     ) {
     }
 
-    public function deleteAction(Request $request, int $documentId): Response
+    public function deleteAction(Request $request, DocumentDeleter $documentDeleter, Actor $actor, int $documentId): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS_DELETE');
 
@@ -73,22 +71,15 @@ final class DocumentController extends AbstractController
             && $form->isValid()
             && $form->getData()['documentId'] == $document->getId()
         ) {
+            $name = (string) $document;
             try {
-                $this->eventDispatcher->dispatch(
-                    new DocumentDeletedEvent($document)
-                );
-                $this->managerRegistry->getManager()->remove($document);
-                $this->managerRegistry->getManager()->flush();
-                $msg = $this->translator->trans('document.%name%.deleted', [
-                    '%name%' => (string) $document,
-                ]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $document);
+                $documentDeleter->delete($actor, $document);
+                $this->addFlash('confirm', $this->translator->trans('document.%name%.deleted', ['%name%' => $name]));
+            } catch (AccessDeniedException $e) {
+                throw $e;
             } catch (\Exception $e) {
-                $msg = $this->translator->trans('document.%name%.cannot_delete', [
-                    '%name%' => (string) $document,
-                ]);
                 $this->logger->error($e->getMessage());
-                $this->logTrail->publishErrorMessage($request, $msg, $document);
+                $this->addFlash('error', $this->translator->trans('document.%name%.cannot_delete', ['%name%' => $name]));
             }
 
             return $this->redirectToRoute('documentsHomePage');
@@ -100,8 +91,12 @@ final class DocumentController extends AbstractController
         ]);
     }
 
-    public function bulkDeleteAction(Request $request): Response
-    {
+    public function bulkDeleteAction(
+        Request $request,
+        DocumentDeleter $documentDeleter,
+        DocumentRepository $documentRepository,
+        Actor $actor,
+    ): Response {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS_DELETE');
 
         $documentsIds = $request->get('documents', []);
@@ -114,12 +109,11 @@ final class DocumentController extends AbstractController
             throw new ResourceNotFoundException('No selected documents to delete.');
         }
 
-        /** @var array<Document> $documents */
-        $documents = $this->managerRegistry
-            ->getRepository(Document::class)
-            ->findBy([
-                'id' => $documentsIds,
-            ]);
+        // Raw documents are deleted with their document only.
+        $documents = array_values(array_filter(
+            $documentRepository->findByIdsIncludingRaw(array_map(intval(...), array_filter($documentsIds, is_numeric(...)))),
+            fn (Document $document) => !$document->isRaw(),
+        ));
 
         if (0 === count($documents)) {
             throw new ResourceNotFoundException();
@@ -132,15 +126,11 @@ final class DocumentController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            foreach ($documents as $document) {
-                $this->managerRegistry->getManager()->remove($document);
-                $msg = $this->translator->trans(
-                    'document.%name%.deleted',
-                    ['%name%' => (string) $document]
-                );
-                $this->logTrail->publishConfirmMessage($request, $msg, $document);
+            $names = array_map(fn (Document $document) => (string) $document, $documents);
+            $documentDeleter->deleteMany($actor, $documents);
+            foreach ($names as $name) {
+                $this->addFlash('confirm', $this->translator->trans('document.%name%.deleted', ['%name%' => $name]));
             }
-            $this->managerRegistry->getManager()->flush();
 
             return $this->redirectToRoute('documentsHomePage');
         }
