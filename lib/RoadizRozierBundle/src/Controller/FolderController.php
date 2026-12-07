@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller;
 
 use Doctrine\Persistence\ManagerRegistry;
-use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
@@ -23,8 +22,6 @@ use RZ\Roadiz\RozierBundle\Form\FolderTranslationType;
 use RZ\Roadiz\RozierBundle\Form\FolderType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
-use Symfony\Component\Form\FormError;
-use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
@@ -35,6 +32,8 @@ use Twig\Error\RuntimeError;
 #[AsController]
 final class FolderController extends AbstractController
 {
+    use FormViolationsTrait;
+
     public function __construct(
         private readonly DocumentArchiver $documentArchiver,
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
@@ -232,22 +231,6 @@ final class FolderController extends AbstractController
             'available_translations' => $translationRepository->findAll(),
             'translations' => $translationRepository->findAvailableTranslationsForFolder($folder),
         ]);
-    }
-
-    /**
-     * Reports the violations of a check on the form.
-     *
-     * @return bool whether the check is valid
-     */
-    private function addViolations(FormInterface $form, CheckResult $check): bool
-    {
-        foreach ($check->violations as $violation) {
-            $field = $violation->getPropertyPath();
-            $target = '' !== $field && $form->has($field) ? $form->get($field) : $form;
-            $target->addError(new FormError((string) $violation->getMessage()));
-        }
-
-        return $check->isValid();
     }
 
     /**

@@ -5,60 +5,53 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Document;
 
 use Doctrine\Persistence\ManagerRegistry;
-use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
-use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
+use RZ\Roadiz\CoreBundle\Document\DocumentTranslationInput;
+use RZ\Roadiz\CoreBundle\Document\DocumentTranslationVersionReverter;
+use RZ\Roadiz\CoreBundle\Document\DocumentUpdater;
 use RZ\Roadiz\CoreBundle\Entity\Document;
-use RZ\Roadiz\CoreBundle\Entity\DocumentTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\Event\Document\DocumentTranslationUpdatedEvent;
+use RZ\Roadiz\CoreBundle\Repository\DocumentTranslationRepository;
+use RZ\Roadiz\CoreBundle\Repository\UserLogEntryRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
-use RZ\Roadiz\RozierBundle\Controller\VersionedControllerTrait;
+use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
 use RZ\Roadiz\RozierBundle\Form\DocumentTranslationType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\Form\Extension\Core\Type\FormType;
-use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\Extension\Core\Type\HiddenType;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
-use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Error\RuntimeError;
 
 #[AsController]
-final class DocumentTranslationController extends AbstractController implements ResetInterface
+final class DocumentTranslationController extends AbstractController
 {
-    use VersionedControllerTrait;
+    use FormViolationsTrait;
 
     public function __construct(
         private readonly TranslatorInterface $translator,
         private readonly ManagerRegistry $managerRegistry,
-        private readonly EventDispatcherInterface $eventDispatcher,
         private readonly FormFactoryInterface $formFactory,
-        private readonly LogTrail $logTrail,
     ) {
-    }
-
-    #[\Override]
-    protected function getDoctrine(): ManagerRegistry
-    {
-        return $this->managerRegistry;
-    }
-
-    #[\Override]
-    protected function createNamedFormBuilder(string $name = 'form', mixed $data = null, array $options = []): FormBuilderInterface
-    {
-        return $this->formFactory->createNamedBuilder($name, FormType::class, $data, $options);
     }
 
     /**
      * @throws RuntimeError
      */
-    public function editAction(Request $request, int $documentId, ?int $translationId = null): Response
-    {
+    public function editAction(
+        Request $request,
+        DocumentUpdater $documentUpdater,
+        DocumentTranslationVersionReverter $versionReverter,
+        DocumentTranslationRepository $documentTranslationRepository,
+        UserLogEntryRepository $userLogEntryRepository,
+        Actor $actor,
+        int $documentId,
+        ?int $translationId = null,
+    ): Response {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
 
         /** @var Document|null $document */
@@ -71,58 +64,77 @@ final class DocumentTranslationController extends AbstractController implements 
         }
         $this->denyAccessUnlessGranted(DocumentVoter::EDIT, $document);
 
-        if (null === $translationId) {
-            $translation = $this->managerRegistry->getRepository(Translation::class)->findDefault();
-            if ($translation instanceof PersistableInterface) {
-                $translationId = $translation->getId();
-            }
-        } else {
-            $translation = $this->managerRegistry->getRepository(Translation::class)->find($translationId);
-        }
-
-        $documentTr = $this->managerRegistry
-                           ->getRepository(DocumentTranslation::class)
-                           ->findOneBy(['document' => $documentId, 'translation' => $translationId]);
-
-        if (null === $documentTr && null !== $translation) {
-            $documentTr = $this->createDocumentTranslation($document, $translation);
-        }
-        if (null === $documentTr) {
+        $translationRepository = $this->managerRegistry->getRepository(Translation::class);
+        $translation = null === $translationId ? $translationRepository->findDefault() : $translationRepository->find($translationId);
+        if (!$translation instanceof Translation) {
             throw new ResourceNotFoundException();
         }
+        $routeParams = ['documentId' => $document->getId(), 'translationId' => $translation->getId()];
 
+        // A missing translation is created by DocumentUpdater on save only.
+        $documentTr = $documentTranslationRepository->findOneByDocumentAndTranslation($document, $translation);
+        $input = DocumentTranslationInput::fromTranslation($documentTr);
         $assignation = [];
+        $readOnly = false;
 
-        if ($this->isGranted('ROLE_ACCESS_VERSIONS')) {
-            if (null !== $response = $this->handleVersions($request, $documentTr, $assignation)) {
-                return $response;
+        if (null !== $documentTr && $this->isGranted('ROLE_ACCESS_VERSIONS')) {
+            $assignation['versions'] = $userLogEntryRepository->getLogEntries($documentTr);
+            $versionNumber = $request->query->get('version');
+            if (\is_numeric($versionNumber) && (int) $versionNumber > 0) {
+                $versionNumber = (int) $versionNumber;
+                // Previewed from the versioned values: the translation itself is left untouched.
+                $input = $versionReverter->versionInput($actor, $documentTr, $versionNumber)
+                    ?? throw new ResourceNotFoundException();
+                $readOnly = true;
+                $assignation['currentVersionNumber'] = $versionNumber;
+                foreach ($assignation['versions'] as $log) {
+                    if ($log->getVersion() === $versionNumber) {
+                        $assignation['currentVersion'] = $log;
+                    }
+                }
+                $revertForm = $this->formFactory->createNamedBuilder('revertVersion')
+                    ->add('version', HiddenType::class, ['data' => $versionNumber])
+                    ->getForm();
+                $revertForm->handleRequest($request);
+                if ($revertForm->isSubmitted() && $revertForm->isValid()) {
+                    $check = $versionReverter->check($actor, $documentTr, $versionNumber);
+                    foreach ($check->violations as $violation) {
+                        $revertForm->addError(new FormError((string) $violation->getMessage()));
+                    }
+                    if ($check->isValid()) {
+                        $versionReverter->revert($actor, $documentTr, $versionNumber);
+                        $this->addFlash('confirm', $this->translator->trans('document.translation.%name%.updated', [
+                            '%name%' => (string) $document,
+                        ]));
+
+                        return $this->redirectToRoute('documentsMetaPage', $routeParams);
+                    }
+                }
+                $assignation['revertForm'] = $revertForm->createView();
             }
         }
 
-        $form = $this->createForm(DocumentTranslationType::class, $documentTr, [
+        $form = $this->createForm(DocumentTranslationType::class, $input, [
+            'data_class' => DocumentTranslationInput::class,
             'referer' => $request->get('referer'),
-            'disabled' => $this->isReadOnly,
+            'disabled' => $readOnly,
         ]);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $this->onPostUpdate($documentTr, $request);
-
-            $routeParams = [
-                'documentId' => $document->getId(),
-                'translationId' => $translationId,
-            ];
-
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $documentUpdater->checkTranslation($actor, $document, $translation, $input))
+        ) {
+            $documentUpdater->updateTranslation($actor, $document, $translation, $input);
+            $this->addFlash('confirm', $this->translator->trans('document.translation.%name%.updated', [
+                '%name%' => (string) $document,
+            ]));
             if ($form->get('referer')->getData()) {
-                $routeParams = array_merge($routeParams, [
-                    'referer' => $form->get('referer')->getData(),
-                ]);
+                $routeParams['referer'] = $form->get('referer')->getData();
             }
 
-            return $this->redirectToRoute(
-                'documentsMetaPage',
-                $routeParams
-            );
+            return $this->redirectToRoute('documentsMetaPage', $routeParams);
         }
 
         return $this->render('@RoadizRozier/document-translations/edit.html.twig', [
@@ -130,64 +142,9 @@ final class DocumentTranslationController extends AbstractController implements 
             'document' => $document,
             'translation' => $translation,
             'documentTr' => $documentTr,
-            'available_translations' => $this->managerRegistry->getRepository(Translation::class)->findAll(),
-            'readOnly' => $this->isReadOnly,
+            'available_translations' => $translationRepository->findAll(),
+            'readOnly' => $readOnly,
             'form' => $form->createView(),
         ]);
-    }
-
-    protected function createDocumentTranslation(
-        Document $document,
-        TranslationInterface $translation,
-    ): DocumentTranslation {
-        $dt = new DocumentTranslation();
-        $dt->setDocument($document);
-        $dt->setTranslation($translation);
-
-        $this->managerRegistry->getManagerForClass(DocumentTranslation::class)?->persist($dt);
-
-        return $dt;
-    }
-
-    #[\Override]
-    protected function onPostUpdate(PersistableInterface $entity, Request $request): void
-    {
-        if (!$entity instanceof DocumentTranslation) {
-            return;
-        }
-
-        $this->eventDispatcher->dispatch(
-            new DocumentTranslationUpdatedEvent($entity->getDocument(), $entity)
-        );
-        $this->managerRegistry->getManagerForClass(DocumentTranslation::class)?->flush();
-        $msg = $this->translator->trans('document.translation.%name%.updated', [
-            '%name%' => (string) $entity->getDocument(),
-        ]);
-        $this->logTrail->publishConfirmMessage($request, $msg, $entity);
-    }
-
-    #[\Override]
-    protected function getPostUpdateRedirection(PersistableInterface $entity): Response
-    {
-        if (
-            $entity instanceof DocumentTranslation
-            && $entity->getDocument() instanceof Document
-            && $entity->getTranslation() instanceof Translation
-        ) {
-            $routeParams = [
-                'documentId' => $entity->getDocument()->getId(),
-                'translationId' => $entity->getTranslation()->getId(),
-            ];
-
-            /*
-             * Force redirect to avoid resending form when refreshing page
-             */
-            return $this->redirectToRoute(
-                'documentsMetaPage',
-                $routeParams
-            );
-        }
-
-        throw new \RuntimeException('Could not determine redirection route.');
     }
 }
