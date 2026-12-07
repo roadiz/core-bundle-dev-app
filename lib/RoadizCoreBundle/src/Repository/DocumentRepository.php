@@ -1106,6 +1106,14 @@ class DocumentRepository extends EntityRepository implements DocumentRepositoryI
     }
 
     /**
+     * The document already imported from an embed platform media.
+     */
+    public function findOneByEmbed(string $embedId, string $embedPlatform): ?Document
+    {
+        return $this->findOneBy(['embedId' => $embedId, 'embedPlatform' => $embedPlatform]);
+    }
+
+    /**
      * Documents by ids, raw documents included (unlike findBy()).
      *
      * @param array<int> $ids

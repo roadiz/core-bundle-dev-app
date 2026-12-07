@@ -8,18 +8,17 @@ use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemException;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
-use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
+use RZ\Roadiz\CoreBundle\Document\DocumentUploader;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\EntityHandler\DocumentHandler;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemFactoryInterface;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
-use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
-use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
-use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\RozierBundle\Controller\Ajax\AbstractAjaxController;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
@@ -47,7 +46,6 @@ final class DocumentController extends AbstractController
         private readonly ExplorerItemFactoryInterface $explorerItemFactory,
         private readonly HandlerFactoryInterface $handlerFactory,
         private readonly LoggerInterface $logger,
-        private readonly DocumentFactory $documentFactory,
         private readonly TranslatorInterface $translator,
         private readonly ManagerRegistry $managerRegistry,
         private readonly EventDispatcherInterface $eventDispatcher,
@@ -204,8 +202,13 @@ final class DocumentController extends AbstractController
         throw new ResourceNotFoundException();
     }
 
-    public function uploadAction(Request $request, ?int $folderId = null, string $_format = 'html'): Response
-    {
+    public function uploadAction(
+        Request $request,
+        DocumentUploader $documentUploader,
+        Actor $actor,
+        ?int $folderId = null,
+        string $_format = 'html',
+    ): Response {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
 
         $folder = null;
@@ -247,14 +250,11 @@ final class DocumentController extends AbstractController
 
         if ($form->isSubmitted()) {
             if ($form->isValid()) {
-                try {
-                    $document = $this->uploadDocument($form, $folderId);
-                } catch (DocumentTypeNotAllowedException $exception) {
-                    $msg = $this->translator->trans('document.type_not_allowed', [
-                        '%extension%' => $exception->getExtension(),
-                    ]);
-                    $this->logTrail->publishErrorMessage($request, $msg);
-
+                $file = $form->get('attachment')->getData();
+                $check = $file instanceof UploadedFile ? $documentUploader->check($actor, $file, $folder) : null;
+                if (null === $check || !$check->isValid()) {
+                    $msg = null === $check ? $this->translator->trans('document.cannot_persist') : $this->violationMessage($check);
+                    $this->addFlash('error', $msg);
                     if ($isXhr) {
                         return new JsonResponse([
                             'errors' => ['attachment' => [$msg]],
@@ -264,35 +264,16 @@ final class DocumentController extends AbstractController
                     return $this->redirectToRoute('documentsHomePage', ['folderId' => $folderId]);
                 }
 
-                if (null !== $document) {
-                    $msg = $this->translator->trans('document.%name%.uploaded', [
-                        '%name%' => (new UnicodeString((string) $document))->truncate(50, '...')->toString(),
-                    ]);
-                    $this->logTrail->publishConfirmMessage($request, $msg, $document);
-
-                    // Event must be dispatched AFTER flush for async concurrency matters
-                    $this->eventDispatcher->dispatch(
-                        new DocumentCreatedEvent($document)
-                    );
-
-                    if ($isXhr) {
-                        $documentModel = $this->explorerItemFactory->createForEntity(
-                            $document
-                        );
-
-                        return new JsonResponse([
-                            'success' => true,
-                            'document' => $documentModel->toArray(),
-                        ], Response::HTTP_CREATED);
-                    }
-
-                    return $this->redirectToRoute('documentsHomePage', ['folderId' => $folderId]);
-                }
-                $msg = $this->translator->trans('document.cannot_persist');
-                $this->logTrail->publishErrorMessage($request, $msg, $document);
+                $document = $documentUploader->upload($actor, $file, $folder);
+                $this->addFlash('confirm', $this->translator->trans('document.%name%.uploaded', [
+                    '%name%' => (new UnicodeString((string) $document))->truncate(50, '...')->toString(),
+                ]));
 
                 if ($isXhr) {
-                    throw $this->createNotFoundException($msg);
+                    return new JsonResponse([
+                        'success' => true,
+                        'document' => $this->explorerItemFactory->createForEntity($document)->toArray(),
+                    ], Response::HTTP_CREATED);
                 }
 
                 return $this->redirectToRoute('documentsHomePage', ['folderId' => $folderId]);
@@ -392,32 +373,12 @@ final class DocumentController extends AbstractController
         return $builder->getForm();
     }
 
-    /**
-     * Handle upload form data to create a Document.
-     *
-     * @throws FilesystemException
-     * @throws DocumentTypeNotAllowedException
-     */
-    private function uploadDocument(FormInterface $data, ?int $folderId = null): ?DocumentInterface
+    private function violationMessage(CheckResult $check): string
     {
-        $folder = null;
-        if (null !== $folderId && $folderId > 0) {
-            /** @var Folder $folder */
-            $folder = $this->managerRegistry->getRepository(Folder::class)->find($folderId);
-        }
+        $violation = $check->violations->get(0);
 
-        if (empty($data['attachment'])) {
-            return null;
-        }
-
-        $uploadedFile = $data['attachment']->getData();
-
-        if (null === $document = $this->documentFactory->createFromFile($uploadedFile, $folder)) {
-            return null;
-        }
-
-        $this->managerRegistry->getManager()->flush();
-
-        return $document;
+        return '' !== $violation->getMessageTemplate()
+            ? $this->translator->trans($violation->getMessageTemplate(), $violation->getParameters())
+            : (string) $violation->getMessage();
     }
 }

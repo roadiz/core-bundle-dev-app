@@ -11,8 +11,6 @@ services:
             $customPreviewScheme: '%roadiz_core.custom_preview_scheme%'
             $nodeFormTypeClass: '%roadiz_rozier.node_form.class%'
             $addNodeFormTypeClass: '%roadiz_rozier.add_node_form.class%'
-            $googleServerId: '%roadiz_core.medias.google_server_id%'
-            $soundcloudClientId: '%roadiz_core.medias.soundcloud_client_id%'
             $forceSslOnRedirectUri: '%roadiz_rozier.open_id.force_ssl_on_redirect_uri%'
             $useGravatar: '%roadiz_core.use_gravatar%'
             $csvEncoderOptions: '%roadiz_rozier.csv_encoder_options%'
