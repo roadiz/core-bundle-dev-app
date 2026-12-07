@@ -39,7 +39,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * EDIT, moving MOVE on the folder and CREATE on the new parent, deleting DELETE on the folder and each of its
  * descendants. Changes are saved in one transaction. FolderCreatedEvent and FolderUpdatedEvent are dispatched after
  * the flush; FolderDeletedEvent before the removal is flushed, while the folder still has its id; all inside the
- * transaction.
+ * transaction. findOrCreateByPath() creates the missing folders of a path the same way.
  */
 final readonly class FolderManager
 {
@@ -286,6 +286,76 @@ final readonly class FolderManager
             $manager->remove($folder);
             $manager->flush();
         });
+    }
+
+    /**
+     * Resolves a "parent/child" path as findOrCreateByPath() does, listing the folders it would create.
+     *
+     * @throws AccessDeniedException when folders must be created and the actor may not create them
+     */
+    public function checkFindOrCreateByPath(Actor $actor, string $path): CheckResult
+    {
+        [$parent, $missing] = $this->resolvePath($path);
+        if ([] === $missing) {
+            return new CheckResult();
+        }
+        $this->denyUnlessCanCreateUnder($actor, $parent);
+        $violations = new ConstraintViolationList();
+        $changes = [];
+        foreach ($missing as $name) {
+            $slug = StringHandler::slugify($name);
+            $input = new FolderInput($name);
+            $violations->addAll($this->validate($input));
+            // Two missing segments with the same slug ("photos/Photos") would collide on creation.
+            if (isset($changes['folders/new/'.$slug])) {
+                $violations->add(new ConstraintViolation('This value is already used.', null, [], $input, 'folderName', $name));
+            }
+            $changes['folders/new/'.$slug] = ['from' => null, 'to' => $slug];
+        }
+
+        return new CheckResult($violations, $changes);
+    }
+
+    /**
+     * Finds the folder named after the last segment of a "parent/child" path, creating it and its missing
+     * ancestors (each found by its own name) when needed.
+     *
+     * @throws ReadOnlyActorException    when folders must be created and the actor is read-only
+     * @throws AccessDeniedException     when folders must be created and the actor may not create them
+     * @throws ValidationFailedException when a folder name is invalid
+     */
+    public function findOrCreateByPath(Actor $actor, string $path): ?Folder
+    {
+        [$parent, $missing] = $this->resolvePath($path);
+        if ([] === $missing) {
+            return $parent;
+        }
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkFindOrCreateByPath($actor, $path)->throwIfInvalid($path);
+
+        return $this->transactionRunner->run(function () use ($actor, $parent, $missing): Folder {
+            foreach ($missing as $name) {
+                $parent = $this->create($actor, new FolderInput($name), $parent);
+            }
+
+            return $parent;
+        });
+    }
+
+    /**
+     * @return array{?Folder, list<string>} the deepest existing folder of the path, and the names to create under it
+     */
+    private function resolvePath(string $path): array
+    {
+        $names = array_values(array_filter(explode('/', trim($path)), fn (string $name) => '' !== trim($name)));
+        for ($i = \count($names) - 1; $i >= 0; --$i) {
+            $folder = $this->folderRepository->findOneByFolderName($names[$i]);
+            if (null !== $folder) {
+                return [$folder, \array_slice($names, $i + 1)];
+            }
+        }
+
+        return [null, $names];
     }
 
     /**

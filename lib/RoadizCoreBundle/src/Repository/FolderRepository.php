@@ -38,6 +38,9 @@ final class FolderRepository extends EntityRepository
 
     /**
      * Find a folder according to the given path or create it.
+     *
+     * @deprecated since 2.8, will be removed in 3.0, use FolderManager::findOrCreateByPath() instead: this method
+     *             creates folders without any access check
      */
     public function findOrCreateByPath(string $folderPath, ?TranslationInterface $translation = null): ?Folder
     {

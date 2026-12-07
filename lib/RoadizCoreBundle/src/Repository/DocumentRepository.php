@@ -1090,6 +1090,22 @@ class DocumentRepository extends EntityRepository implements DocumentRepositoryI
     }
 
     /**
+     * Documents by ids, raw documents excluded as with findBy().
+     *
+     * @param array<int> $ids
+     *
+     * @return list<Document>
+     */
+    public function findByIds(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        return $this->findBy(['id' => $ids]);
+    }
+
+    /**
      * Documents by ids, raw documents included (unlike findBy()).
      *
      * @param array<int> $ids
