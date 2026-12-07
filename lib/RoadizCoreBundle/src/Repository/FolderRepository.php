@@ -29,6 +29,14 @@ final class FolderRepository extends EntityRepository
     }
 
     /**
+     * @return list<Folder>
+     */
+    public function findRootFoldersOrderedByPosition(): array
+    {
+        return $this->findBy(['parent' => null], ['position' => 'ASC']);
+    }
+
+    /**
      * Find a folder according to the given path or create it.
      */
     public function findOrCreateByPath(string $folderPath, ?TranslationInterface $translation = null): ?Folder

@@ -5,16 +5,17 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Ajax;
 
 use Doctrine\Persistence\ManagerRegistry;
-use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
-use RZ\Roadiz\CoreBundle\EntityHandler\FolderHandler;
+use RZ\Roadiz\CoreBundle\Folder\FolderManager;
+use RZ\Roadiz\CoreBundle\Folder\FolderMoveInput;
 use RZ\Roadiz\CoreBundle\Repository\FolderRepository;
-use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\RozierBundle\Model\PositionDto;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -25,7 +26,6 @@ final class AjaxFoldersController extends AbstractAjaxController
 
     public function __construct(
         private readonly FolderRepository $folderRepository,
-        private readonly HandlerFactoryInterface $handlerFactory,
         ManagerRegistry $managerRegistry,
         SerializerInterface $serializer,
         TranslatorInterface $translator,
@@ -46,33 +46,35 @@ final class AjaxFoldersController extends AbstractAjaxController
     public function editPositionAction(
         #[MapRequestPayload]
         PositionDto $positionDto,
+        FolderManager $folderManager,
+        Actor $actor,
     ): JsonResponse {
         $this->validateCsrfToken($positionDto->csrfToken);
-        $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
 
-        $folder = $this->folderRepository->find($positionDto->id);
-
-        if (null === $folder) {
-            throw $this->createNotFoundException('Folder '.$positionDto->id.' does not exists');
+        $folder = $this->folderRepository->find($positionDto->id)
+            ?? throw $this->createNotFoundException('Folder '.$positionDto->id.' does not exists');
+        $parent = null;
+        if (null !== $positionDto->newParentId && $positionDto->newParentId > 0) {
+            $parent = $this->folderRepository->find($positionDto->newParentId)
+                ?? throw $this->createNotFoundException('Folder '.$positionDto->newParentId.' does not exists');
         }
-        $this->denyAccessUnlessGranted(FolderVoter::MOVE, $folder);
-        $newParent = null !== $positionDto->newParentId && $positionDto->newParentId > 0
-            ? $this->folderRepository->find($positionDto->newParentId)
-            : null;
-        if (null !== $newParent) {
-            $this->denyAccessUnlessGranted(FolderVoter::CREATE, $newParent);
+        $input = $positionDto->firstPosition || $positionDto->lastPosition
+            ? new FolderMoveInput($parent, $this->parsePosition($positionDto, $this->folderRepository))
+            : new FolderMoveInput(
+                $parent,
+                after: null !== $positionDto->prevId && $positionDto->prevId > 0 ? $this->folderRepository->find($positionDto->prevId) : null,
+                before: null !== $positionDto->nextId && $positionDto->nextId > 0 ? $this->folderRepository->find($positionDto->nextId) : null,
+            );
+
+        $check = $folderManager->checkMove($actor, $folder, $input);
+        if (!$check->isValid()) {
+            $reasons = [];
+            foreach ($check->violations as $violation) {
+                $reasons[] = (string) $violation->getMessage();
+            }
+            throw new UnprocessableEntityHttpException(implode(' ', $reasons));
         }
-
-        $this->updatePositionAndParent($positionDto, $folder, $this->folderRepository);
-
-        // Apply position update before cleaning
-        $this->managerRegistry->getManager()->flush();
-
-        /** @var FolderHandler $handler */
-        $handler = $this->handlerFactory->getHandler($folder);
-        $handler->cleanPositions();
-
-        $this->managerRegistry->getManager()->flush();
+        $folderManager->move($actor, $folder, $input);
 
         return new JsonResponse(
             [

@@ -1,0 +1,385 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\CoreBundle\Folder;
+
+use Doctrine\Persistence\ManagerRegistry;
+use Doctrine\Persistence\ObjectManager;
+use Psr\Log\LoggerInterface;
+use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
+use RZ\Roadiz\CoreBundle\Entity\Folder;
+use RZ\Roadiz\CoreBundle\Entity\FolderTranslation;
+use RZ\Roadiz\CoreBundle\EntityHandler\FolderHandler;
+use RZ\Roadiz\CoreBundle\Event\Folder\FolderCreatedEvent;
+use RZ\Roadiz\CoreBundle\Event\Folder\FolderDeletedEvent;
+use RZ\Roadiz\CoreBundle\Event\Folder\FolderUpdatedEvent;
+use RZ\Roadiz\CoreBundle\Repository\FolderRepository;
+use RZ\Roadiz\CoreBundle\Repository\FolderTranslationRepository;
+use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
+use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
+use RZ\Roadiz\Utils\StringHandler;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
+
+/**
+ * Creates, edits, translates, moves and deletes document folders on behalf of an actor.
+ *
+ * Creating votes FolderVoter::CREATE on the parent (ROLE_ACCESS_DOCUMENTS at the root), editing and translating
+ * EDIT, moving MOVE on the folder and CREATE on the new parent, deleting DELETE on the folder and each of its
+ * descendants. Changes are saved in one transaction. FolderCreatedEvent and FolderUpdatedEvent are dispatched after
+ * the flush; FolderDeletedEvent before the removal is flushed, while the folder still has its id; all inside the
+ * transaction.
+ */
+final readonly class FolderManager
+{
+    public function __construct(
+        private ValidatorInterface $validator,
+        private ManagerRegistry $managerRegistry,
+        private FolderRepository $folderRepository,
+        private FolderTranslationRepository $folderTranslationRepository,
+        private TranslationRepository $translationRepository,
+        private ActorAuthorizationChecker $authorizationChecker,
+        private TransactionRunner $transactionRunner,
+        private EventDispatcherInterface $eventDispatcher,
+        private TranslatorInterface $translator,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    /**
+     * @throws AccessDeniedException when the actor may not create a folder under $parent
+     */
+    public function checkCreate(Actor $actor, FolderInput $input, ?Folder $parent = null): CheckResult
+    {
+        $this->denyUnlessCanCreateUnder($actor, $parent);
+
+        return new CheckResult($this->validate($input), [
+            'folders/new' => ['from' => null, 'to' => StringHandler::slugify($input->folderName)],
+        ]);
+    }
+
+    /**
+     * Creates the folder with its label in the default translation.
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not create a folder under $parent
+     * @throws ValidationFailedException when the input is invalid or the folder name is already used
+     */
+    public function create(Actor $actor, FolderInput $input, ?Folder $parent = null): Folder
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkCreate($actor, $input, $parent)->throwIfInvalid($input);
+
+        return $this->transactionRunner->run(function () use ($actor, $input, $parent): Folder {
+            $folder = new Folder();
+            $folder->setParent($parent);
+            $this->apply($folder, $input);
+            $translation = $this->translationRepository->findDefault()
+                ?? throw new \LogicException('No default translation found.');
+            $manager = $this->manager();
+            $manager->persist($folder);
+            $manager->persist(new FolderTranslation($folder, $translation));
+            $manager->flush();
+            $this->eventDispatcher->dispatch(new FolderCreatedEvent($folder));
+            $this->log($actor, 'folder.%name%.created', $folder);
+
+            return $folder;
+        });
+    }
+
+    /**
+     * @throws AccessDeniedException when the actor may not edit the folder
+     */
+    public function checkUpdate(Actor $actor, Folder $folder, FolderInput $input): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, FolderVoter::EDIT, $folder);
+        $changes = [];
+        $id = $folder->getId();
+        foreach ([
+            'folderName' => [$folder->getFolderName(), StringHandler::slugify($input->folderName)],
+            'visible' => [$folder->isVisible(), $input->visible],
+            'locked' => [$folder->isLocked(), $input->locked],
+            'color' => [$folder->getColor(), $input->color ?? '#000000'],
+        ] as $field => [$from, $to]) {
+            if ($from !== $to) {
+                $changes[sprintf('folders/%s/%s', $id, $field)] = ['from' => $from, 'to' => $to];
+            }
+        }
+
+        return new CheckResult($this->validate($input, $folder), $changes);
+    }
+
+    /**
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not edit the folder
+     * @throws ValidationFailedException when the input is invalid or the folder name is already used
+     */
+    public function update(Actor $actor, Folder $folder, FolderInput $input): Folder
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkUpdate($actor, $folder, $input)->throwIfInvalid($input);
+
+        return $this->transactionRunner->run(function () use ($actor, $folder, $input): Folder {
+            $this->apply($folder, $input);
+            $this->manager()->flush();
+            $this->eventDispatcher->dispatch(new FolderUpdatedEvent($folder));
+            $this->log($actor, 'folder.%name%.updated', $folder);
+
+            return $folder;
+        });
+    }
+
+    /**
+     * In the default translation, the folder name follows the label unless the folder is locked or the name is
+     * already used.
+     *
+     * @throws AccessDeniedException when the actor may not edit the folder
+     */
+    public function checkTranslation(Actor $actor, Folder $folder, TranslationInterface $translation, FolderTranslationInput $input): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, FolderVoter::EDIT, $folder);
+        $folderTranslation = $this->folderTranslationRepository->findOneByFolderAndTranslation($folder, $translation);
+        $changes = [];
+        if ($folderTranslation?->getName() !== $input->name) {
+            $changes[sprintf('folders/%s/translations/%s/name', $folder->getId(), $translation->getLocale())] = [
+                'from' => $folderTranslation?->getName(),
+                'to' => $input->name,
+            ];
+        }
+        if (null !== $folderName = $this->followedFolderName($folder, $translation, $input)) {
+            $changes[sprintf('folders/%s/folderName', $folder->getId())] = ['from' => $folder->getFolderName(), 'to' => $folderName];
+        }
+
+        return new CheckResult($this->validator->validate($input), $changes);
+    }
+
+    /**
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not edit the folder
+     * @throws ValidationFailedException when the label is too long
+     */
+    public function updateTranslation(Actor $actor, Folder $folder, TranslationInterface $translation, FolderTranslationInput $input): FolderTranslation
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkTranslation($actor, $folder, $translation, $input)->throwIfInvalid($input);
+
+        return $this->transactionRunner->run(function () use ($actor, $folder, $translation, $input): FolderTranslation {
+            $folderTranslation = $this->folderTranslationRepository->findOneByFolderAndTranslation($folder, $translation);
+            if (null === $folderTranslation) {
+                $folderTranslation = new FolderTranslation($folder, $translation);
+                $this->manager()->persist($folderTranslation);
+            }
+            if (null !== $this->followedFolderName($folder, $translation, $input)) {
+                $folder->setFolderName($input->name);
+            }
+            $folderTranslation->setName($input->name);
+            $this->manager()->flush();
+            $this->eventDispatcher->dispatch(new FolderUpdatedEvent($folder));
+            $this->log($actor, 'folder.%name%.updated', $folder);
+
+            return $folderTranslation;
+        });
+    }
+
+    /**
+     * @throws AccessDeniedException when the actor may not move the folder or create under the new parent
+     */
+    public function checkMove(Actor $actor, Folder $folder, FolderMoveInput $input): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, FolderVoter::MOVE, $folder);
+        $this->denyUnlessCanCreateUnder($actor, $input->parent);
+
+        $violations = new ConstraintViolationList();
+        for ($ancestor = $input->parent; null !== $ancestor; $ancestor = $ancestor->getParent()) {
+            if ($ancestor === $folder) {
+                $violations->add($this->violation($folder, 'A folder cannot be moved under itself or one of its descendants.', 'parent'));
+                break;
+            }
+        }
+        foreach ($input->invalidSiblings($folder) as $field) {
+            $violations->add($this->violation($folder, sprintf('The "%s" folder must be another child of the new parent.', $field), $field));
+        }
+
+        $changes = [];
+        $id = $folder->getId();
+        if ($folder->getParent() !== $input->parent) {
+            $changes[sprintf('folders/%s/parent', $id)] = ['from' => $folder->getParent()?->getId(), 'to' => $input->parent?->getId()];
+        }
+        $position = $input->resolvePosition($folder->getPosition());
+        if ($position !== $folder->getPosition()) {
+            $changes[sprintf('folders/%s/position', $id)] = ['from' => $folder->getPosition(), 'to' => $position];
+        }
+
+        return new CheckResult($violations, $changes);
+    }
+
+    /**
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not move the folder or create under the new parent
+     * @throws ValidationFailedException when the move would create a cycle or a sibling is not under the new parent
+     */
+    public function move(Actor $actor, Folder $folder, FolderMoveInput $input): Folder
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkMove($actor, $folder, $input)->throwIfInvalid($folder);
+
+        return $this->transactionRunner->run(function () use ($actor, $folder, $input): Folder {
+            $folder->setPosition($input->resolvePosition($folder->getPosition()));
+            $folder->setParent($input->parent);
+            $manager = $this->manager();
+            // Positions are renumbered once the move is applied.
+            $manager->flush();
+            (new FolderHandler($manager))->setFolder($folder)->cleanPositions();
+            $this->log($actor, 'folder.%name%.updated', $folder);
+
+            return $folder;
+        });
+    }
+
+    /**
+     * A descendant the actor may not delete (a locked one) is a violation.
+     *
+     * @throws AccessDeniedException when the actor may not delete the folder
+     */
+    public function checkDelete(Actor $actor, Folder $folder): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, FolderVoter::DELETE, $folder);
+        $violations = new ConstraintViolationList();
+        $changes = [];
+        foreach ([$folder, ...self::descendants($folder)] as $deleted) {
+            if ($deleted !== $folder && !$this->authorizationChecker->isGranted($actor, FolderVoter::DELETE, $deleted)) {
+                $violations->add($this->violation($folder, sprintf('Folder "%s" cannot be deleted.', $deleted->getFolderName()), 'children'));
+            }
+            $changes[sprintf('folders/%s', $deleted->getId())] = ['from' => $deleted->getId(), 'to' => null];
+        }
+
+        return new CheckResult($violations, $changes);
+    }
+
+    /**
+     * Deletes the folder and its descendants. Their documents are kept.
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not delete the folder
+     * @throws ValidationFailedException when a descendant cannot be deleted
+     */
+    public function delete(Actor $actor, Folder $folder): void
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkDelete($actor, $folder)->throwIfInvalid($folder);
+
+        $this->transactionRunner->run(function () use ($actor, $folder): void {
+            $this->eventDispatcher->dispatch(new FolderDeletedEvent($folder));
+            $this->log($actor, 'folder.%name%.deleted', $folder);
+            $manager = $this->manager();
+            $manager->remove($folder);
+            $manager->flush();
+        });
+    }
+
+    /**
+     * @throws AccessDeniedException
+     */
+    private function denyUnlessCanCreateUnder(Actor $actor, ?Folder $parent): void
+    {
+        if (null === $parent) {
+            $this->authorizationChecker->denyAccessUnlessGranted($actor, 'ROLE_ACCESS_DOCUMENTS');
+        } else {
+            $this->authorizationChecker->denyAccessUnlessGranted($actor, FolderVoter::CREATE, $parent);
+        }
+    }
+
+    private function validate(FolderInput $input, ?Folder $folder = null): ConstraintViolationList
+    {
+        $violations = new ConstraintViolationList();
+        $violations->addAll($this->validator->validate($input));
+        // The stored name is the slug: validate it, not the raw input (" " or "!!!" slugify to "").
+        $slug = StringHandler::slugify($input->folderName);
+        if ('' === $slug) {
+            if ('' !== $input->folderName) {
+                $violations->add(new ConstraintViolation('This value should not be blank.', null, [], $input, 'folderName', $input->folderName));
+            }
+
+            return $violations;
+        }
+        if (mb_strlen($slug) > 250) {
+            $violations->add(new ConstraintViolation('This value is too long.', null, [], $input, 'folderName', $input->folderName));
+        }
+        $existing = $this->folderRepository->findOneByFolderName($slug);
+        if (null !== $existing && $existing !== $folder) {
+            $violations->add(new ConstraintViolation('This value is already used.', null, [], $input, 'folderName', $input->folderName));
+        }
+
+        return $violations;
+    }
+
+    private function apply(Folder $folder, FolderInput $input): void
+    {
+        if ($folder->getFolderName() !== StringHandler::slugify($input->folderName)) {
+            $folder->setFolderName($input->folderName);
+        }
+        $folder->setVisible($input->visible);
+        $folder->setLocked($input->locked);
+        $folder->setColor($input->color ?? '#000000');
+    }
+
+    private function followedFolderName(Folder $folder, TranslationInterface $translation, FolderTranslationInput $input): ?string
+    {
+        $folderName = StringHandler::slugify($input->name);
+        if (
+            '' === $folderName
+            || $folderName === $folder->getFolderName()
+            || $folder->isLocked()
+            || !$translation->isDefaultTranslation()
+            || null !== $this->folderRepository->findOneByFolderName($folderName)
+        ) {
+            return null;
+        }
+
+        return $folderName;
+    }
+
+    /**
+     * @return list<Folder>
+     */
+    private static function descendants(Folder $folder): array
+    {
+        $descendants = [];
+        foreach ($folder->getChildren() as $child) {
+            $descendants = [...$descendants, $child, ...self::descendants($child)];
+        }
+
+        return $descendants;
+    }
+
+    private function log(Actor $actor, string $message, Folder $folder): void
+    {
+        $context = ['entity' => $folder];
+        if ($actor->isSystem()) {
+            $context['username'] = 'system';
+        }
+        $this->logger->info($this->translator->trans($message, ['%name%' => $folder->getFolderName()]), $context);
+    }
+
+    private function violation(Folder $folder, string $message, string $path): ConstraintViolation
+    {
+        return new ConstraintViolation($message, null, [], $folder, $path, null);
+    }
+
+    private function manager(): ObjectManager
+    {
+        return $this->managerRegistry->getManagerForClass(Folder::class)
+            ?? throw new \LogicException('No entity manager for folders.');
+    }
+}

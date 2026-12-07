@@ -5,29 +5,30 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
-use RZ\Roadiz\CoreBundle\Entity\FolderTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\Event\Folder\FolderCreatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Folder\FolderDeletedEvent;
-use RZ\Roadiz\CoreBundle\Event\Folder\FolderUpdatedEvent;
+use RZ\Roadiz\CoreBundle\Folder\FolderInput;
+use RZ\Roadiz\CoreBundle\Folder\FolderManager;
+use RZ\Roadiz\CoreBundle\Folder\FolderTranslationInput;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Repository\FolderTranslationRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\Documents\DocumentArchiver;
 use RZ\Roadiz\RozierBundle\Form\FolderTranslationType;
 use RZ\Roadiz\RozierBundle\Form\FolderType;
-use RZ\Roadiz\Utils\StringHandler;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
+use Symfony\Component\Form\FormError;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Error\RuntimeError;
 
@@ -39,8 +40,6 @@ final class FolderController extends AbstractController
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
         private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
-        private readonly LogTrail $logTrail,
-        private readonly EventDispatcherInterface $dispatcher,
     ) {
     }
 
@@ -64,48 +63,28 @@ final class FolderController extends AbstractController
      *
      * @throws RuntimeError
      */
-    public function addAction(Request $request, ?int $parentFolderId = null): Response
+    public function addAction(Request $request, FolderManager $folderManager, Actor $actor, ?int $parentFolderId = null): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
 
-        $folder = new Folder();
-
+        $parentFolder = null;
         if (null !== $parentFolderId) {
             $parentFolder = $this->managerRegistry->getRepository(Folder::class)->find($parentFolderId);
             if (null !== $parentFolder) {
                 $this->denyAccessUnlessGranted(FolderVoter::CREATE, $parentFolder);
-                $folder->setParent($parentFolder);
             }
         }
-        $form = $this->createForm(FolderType::class, $folder);
+        $input = new FolderInput();
+        $form = $this->createForm(FolderType::class, $input, ['data_class' => FolderInput::class]);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            try {
-                /** @var Translation $translation */
-                $translation = $this->managerRegistry->getRepository(Translation::class)->findDefault();
-                $folderTranslation = new FolderTranslation($folder, $translation);
-                $manager = $this->managerRegistry->getManager();
-                $manager->persist($folder);
-                $manager->persist($folderTranslation);
-
-                $manager->flush();
-
-                $msg = $this->translator->trans(
-                    'folder.%name%.created',
-                    ['%name%' => $folder->getFolderName()]
-                );
-                $this->logTrail->publishConfirmMessage($request, $msg, $folder);
-
-                /*
-                 * Dispatch event
-                 */
-                $this->dispatcher->dispatch(
-                    new FolderCreatedEvent($folder)
-                );
-            } catch (\RuntimeException $e) {
-                $this->logTrail->publishErrorMessage($request, $e->getMessage(), $folder);
-            }
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $folderManager->checkCreate($actor, $input, $parentFolder))
+        ) {
+            $folder = $folderManager->create($actor, $input, $parentFolder);
+            $this->addFlash('confirm', $this->translator->trans('folder.%name%.created', ['%name%' => $folder->getFolderName()]));
 
             return $this->redirectToRoute('foldersHomePage');
         }
@@ -120,7 +99,7 @@ final class FolderController extends AbstractController
      *
      * @throws RuntimeError
      */
-    public function deleteAction(Request $request, int $folderId): Response
+    public function deleteAction(Request $request, FolderManager $folderManager, Actor $actor, int $folderId): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS_DELETE');
 
@@ -135,26 +114,14 @@ final class FolderController extends AbstractController
         $form = $this->createForm(FormType::class, $folder);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            try {
-                $manager = $this->managerRegistry->getManager();
-                $manager->remove($folder);
-                $manager->flush();
-                $msg = $this->translator->trans(
-                    'folder.%name%.deleted',
-                    ['%name%' => $folder->getFolderName()]
-                );
-                $this->logTrail->publishConfirmMessage($request, $msg, $folder);
-
-                /*
-                 * Dispatch event
-                 */
-                $this->dispatcher->dispatch(
-                    new FolderDeletedEvent($folder)
-                );
-            } catch (\RuntimeException $e) {
-                $this->logTrail->publishErrorMessage($request, $e->getMessage(), $folder);
-            }
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $folderManager->checkDelete($actor, $folder))
+        ) {
+            $name = $folder->getFolderName();
+            $folderManager->delete($actor, $folder);
+            $this->addFlash('confirm', $this->translator->trans('folder.%name%.deleted', ['%name%' => $name]));
 
             return $this->redirectToRoute('foldersHomePage');
         }
@@ -170,7 +137,7 @@ final class FolderController extends AbstractController
      *
      * @throws RuntimeError
      */
-    public function editAction(Request $request, int $folderId): Response
+    public function editAction(Request $request, FolderManager $folderManager, Actor $actor, int $folderId): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
 
@@ -187,26 +154,17 @@ final class FolderController extends AbstractController
             ->getRepository(Translation::class)
             ->findDefault();
 
-        $form = $this->createForm(FolderType::class, $folder);
+        $input = FolderInput::fromFolder($folder);
+        $form = $this->createForm(FolderType::class, $input, ['data_class' => FolderInput::class]);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            try {
-                $this->managerRegistry->getManager()->flush();
-                $msg = $this->translator->trans(
-                    'folder.%name%.updated',
-                    ['%name%' => $folder->getFolderName()]
-                );
-                $this->logTrail->publishConfirmMessage($request, $msg, $folder);
-                /*
-                 * Dispatch event
-                 */
-                $this->dispatcher->dispatch(
-                    new FolderUpdatedEvent($folder)
-                );
-            } catch (\RuntimeException $e) {
-                $this->logTrail->publishErrorMessage($request, $e->getMessage(), $folder);
-            }
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $folderManager->checkUpdate($actor, $folder, $input))
+        ) {
+            $folderManager->update($actor, $folder, $input);
+            $this->addFlash('confirm', $this->translator->trans('folder.%name%.updated', ['%name%' => $folder->getFolderName()]));
 
             return $this->redirectToRoute('foldersEditPage', ['folderId' => $folderId]);
         }
@@ -221,8 +179,14 @@ final class FolderController extends AbstractController
     /**
      * @throws RuntimeError
      */
-    public function editTranslationAction(Request $request, int $folderId, int $translationId): Response
-    {
+    public function editTranslationAction(
+        Request $request,
+        FolderManager $folderManager,
+        FolderTranslationRepository $folderTranslationRepository,
+        Actor $actor,
+        int $folderId,
+        int $translationId,
+    ): Response {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
 
         /** @var TranslationRepository $translationRepository */
@@ -239,56 +203,21 @@ final class FolderController extends AbstractController
         }
         $this->denyAccessUnlessGranted(FolderVoter::EDIT, $folder);
 
-        $manager = $this->managerRegistry->getManager();
-
-        /** @var FolderTranslation|null $folderTranslation */
-        $folderTranslation = $this->managerRegistry
-            ->getRepository(FolderTranslation::class)
-            ->findOneBy([
-                'folder' => $folder,
-                'translation' => $translation,
-            ]);
-
-        if (null === $folderTranslation) {
-            $folderTranslation = new FolderTranslation($folder, $translation);
-            $manager->persist($folderTranslation);
-        }
-
-        $form = $this->createForm(FolderTranslationType::class, $folderTranslation);
+        // A missing label is created by FolderManager on save only.
+        $existing = $folderTranslationRepository->findOneByFolderAndTranslation($folder, $translation);
+        $input = null !== $existing
+            ? FolderTranslationInput::fromTranslation($existing)
+            : new FolderTranslationInput('' !== $folder->getDirtyFolderName() ? $folder->getDirtyFolderName() : $folder->getFolderName());
+        $form = $this->createForm(FolderTranslationType::class, $input, ['data_class' => FolderTranslationInput::class]);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            try {
-                /*
-                 * Update folder slug if not locked
-                 * only from default translation.
-                 */
-                $newFolderName = StringHandler::slugify($folderTranslation->getName());
-                if ($folder->getFolderName() !== $newFolderName) {
-                    if (
-                        !$folder->isLocked()
-                        && $translation->isDefaultTranslation()
-                        && !$this->folderNameExists($newFolderName)
-                    ) {
-                        $folder->setFolderName($folderTranslation->getName());
-                    }
-                }
-
-                $manager->flush();
-                $msg = $this->translator->trans(
-                    'folder.%name%.updated',
-                    ['%name%' => $folder->getFolderName()]
-                );
-                $this->logTrail->publishConfirmMessage($request, $msg, $folder);
-                /*
-                 * Dispatch event
-                 */
-                $this->dispatcher->dispatch(
-                    new FolderUpdatedEvent($folder)
-                );
-            } catch (\RuntimeException $e) {
-                $this->logTrail->publishErrorMessage($request, $e->getMessage(), $folder);
-            }
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $folderManager->checkTranslation($actor, $folder, $translation, $input))
+        ) {
+            $folderManager->updateTranslation($actor, $folder, $translation, $input);
+            $this->addFlash('confirm', $this->translator->trans('folder.%name%.updated', ['%name%' => $folder->getFolderName()]));
 
             return $this->redirectToRoute('foldersEditTranslationPage', [
                 'folderId' => $folderId,
@@ -305,11 +234,20 @@ final class FolderController extends AbstractController
         ]);
     }
 
-    protected function folderNameExists(string $name): bool
+    /**
+     * Reports the violations of a check on the form.
+     *
+     * @return bool whether the check is valid
+     */
+    private function addViolations(FormInterface $form, CheckResult $check): bool
     {
-        $entity = $this->managerRegistry->getRepository(Folder::class)->findOneByFolderName($name);
+        foreach ($check->violations as $violation) {
+            $field = $violation->getPropertyPath();
+            $target = '' !== $field && $form->has($field) ? $form->get($field) : $form;
+            $target->addError(new FormError((string) $violation->getMessage()));
+        }
 
-        return null !== $entity;
+        return $check->isValid();
     }
 
     /**
