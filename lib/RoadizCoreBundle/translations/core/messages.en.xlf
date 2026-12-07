@@ -317,6 +317,14 @@
                 <source>node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past</source>
                 <target state="final">Node #%id% stays hidden in “%locale%”: its unpublication date (%date%) is past.</target>
             </trans-unit>
+      <trans-unit id="node.%node%.joined.%realm%" xml:space="preserve" approved="yes">
+                <source>node.%node%.joined.%realm%</source>
+                <target state="final">Node “%node%” joined “%realm%” realm.</target>
+            </trans-unit>
+      <trans-unit id="node.%node%.left.%realm%" xml:space="preserve" approved="yes">
+                <source>node.%node%.left.%realm%</source>
+                <target state="final">Node “%node%” left “%realm%” realm.</target>
+            </trans-unit>
       <trans-unit id="node_source.field.%field%.is.shared.by.all.translations" xml:space="preserve" approved="yes">
                 <source>node_source.field.%field%.is.shared.by.all.translations</source>
                 <target state="final">Field “%field%” is shared by all the translations of this node: changing it changes every translation.</target>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Repository;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -24,6 +25,21 @@ final class RealmNodeRepository extends EntityRepository
         EventDispatcherInterface $dispatcher,
     ) {
         parent::__construct($registry, RealmNode::class, $dispatcher);
+    }
+
+    /**
+     * @return list<RealmNode> the realms a node joined, inherited ones included
+     */
+    public function findByNode(Node $node): array
+    {
+        return $this->createQueryBuilder('rn')
+            ->innerJoin('rn.realm', 'r')
+            ->addSelect('r')
+            ->andWhere('rn.node = :node')
+            ->setParameter('node', $node)
+            ->addOrderBy('rn.id', 'ASC')
+            ->getQuery()
+            ->getResult();
     }
 
     public function findByNodeIdsAndRealmId(array $nodeIds, int|string $realmId): array

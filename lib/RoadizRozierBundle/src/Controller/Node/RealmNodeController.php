@@ -4,33 +4,29 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Controller\Node;
 
-use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
-use RZ\Roadiz\CoreBundle\Event\Realm\NodeJoinedRealmEvent;
-use RZ\Roadiz\CoreBundle\Event\Realm\NodeLeftRealmEvent;
 use RZ\Roadiz\CoreBundle\Form\RealmNodeType;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
+use RZ\Roadiz\CoreBundle\Node\NodeRealmManager;
+use RZ\Roadiz\CoreBundle\Repository\RealmNodeRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class RealmNodeController extends AbstractController
 {
     public function __construct(
-        private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
-        private readonly LogTrail $logTrail,
-        private readonly EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -48,6 +44,9 @@ final class RealmNodeController extends AbstractController
             message: 'Node does not exist'
         )]
         Node $node,
+        NodeRealmManager $nodeRealmManager,
+        RealmNodeRepository $realmNodeRepository,
+        Actor $actor,
     ): Response {
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_REALMS, $node);
 
@@ -63,25 +62,25 @@ final class RealmNodeController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $this->managerRegistry->getManager()->persist($realmNode);
+            // The form realm node is not saved: NodeRealmManager makes the node join the realm.
+            $check = $nodeRealmManager->checkJoin($actor, $node, $realmNode->getRealm(), $realmNode->getInheritanceType());
+            foreach ($check->violations as $violation) {
+                $form->addError(new FormError((string) $violation->getMessage()));
+            }
+            if ($check->isValid()) {
+                $nodeRealmManager->join($actor, $node, $realmNode->getRealm(), $realmNode->getInheritanceType());
+                $this->addFlash('confirm', $this->translator->trans(
+                    'node.%node%.joined.%realm%',
+                    [
+                        '%node%' => $nodeSource->getTitle(),
+                        '%realm%' => $realmNode->getRealm()->getName(),
+                    ]
+                ));
 
-            // Dispatch event before flush to apply any DB changes occurring in subscribers
-            $this->eventDispatcher->dispatch(new NodeJoinedRealmEvent($realmNode));
-
-            $this->managerRegistry->getManager()->flush();
-
-            $msg = $this->translator->trans(
-                'node.%node%.joined.%realm%',
-                [
-                    '%node%' => $nodeSource->getTitle(),
-                    '%realm%' => $realmNode->getRealm()->getName(),
-                ]
-            );
-            $this->logTrail->publishConfirmMessage($request, $msg);
-
-            return $this->redirectToRoute('nodesRealmsPage', [
-                'id' => $node->getId(),
-            ]);
+                return $this->redirectToRoute('nodesRealmsPage', [
+                    'id' => $node->getId(),
+                ]);
+            }
         }
 
         return $this->render('@RoadizRozier/nodes/realms.html.twig', [
@@ -89,9 +88,7 @@ final class RealmNodeController extends AbstractController
             'source' => $nodeSource,
             'form' => $form->createView(),
             'translation' => $nodeSource->getTranslation(),
-            'nodeRealms' => $this->managerRegistry
-                ->getRepository(RealmNode::class)
-                ->findByNode($node),
+            'nodeRealms' => $realmNodeRepository->findByNode($node),
         ]);
     }
 
@@ -115,6 +112,8 @@ final class RealmNodeController extends AbstractController
             message: 'Realm node does not exist'
         )]
         RealmNode $realmNode,
+        NodeRealmManager $nodeRealmManager,
+        Actor $actor,
     ): Response {
         if ($realmNode->getNode()->getId() !== $node->getId()) {
             throw $this->createNotFoundException('Realm node does not belong to this node');
@@ -130,21 +129,14 @@ final class RealmNodeController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $this->managerRegistry->getManager()->remove($realmNode);
-
-            // Dispatch event before flush to apply any DB changes occurring in subscribers
-            $this->eventDispatcher->dispatch(new NodeLeftRealmEvent($realmNode));
-
-            $this->managerRegistry->getManager()->flush();
-
-            $msg = $this->translator->trans(
+            $nodeRealmManager->leave($actor, $realmNode);
+            $this->addFlash('confirm', $this->translator->trans(
                 'node.%node%.left.%realm%',
                 [
                     '%node%' => $nodeSource->getTitle(),
                     '%realm%' => $realmNode->getRealm()->getName(),
                 ]
-            );
-            $this->logTrail->publishConfirmMessage($request, $msg);
+            ));
 
             return $this->redirectToRoute('nodesRealmsPage', [
                 'id' => $node->getId(),

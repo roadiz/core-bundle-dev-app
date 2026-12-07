@@ -52,6 +52,7 @@ class RealmNode implements PersistableInterface
     #[ORM\Column(name: 'inheritance_type', type: 'string', length: 10, nullable: false)]
     #[SymfonySerializer\Ignore]
     #[Assert\Length(max: 10)]
+    #[Assert\Choice(choices: [RealmInterface::INHERITANCE_ROOT, RealmInterface::INHERITANCE_AUTO, RealmInterface::INHERITANCE_NONE])]
     private string $inheritanceType = RealmInterface::INHERITANCE_AUTO;
 
     public function getNode(): Node

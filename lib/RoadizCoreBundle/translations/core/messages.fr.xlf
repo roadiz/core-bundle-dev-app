@@ -317,6 +317,14 @@
                 <source>node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past</source>
                 <target state="final">Le nœud #%id% reste masqué en « %locale% » : sa date de dépublication (%date%) est passée.</target>
             </trans-unit>
+      <trans-unit id="node.%node%.joined.%realm%" xml:space="preserve" approved="yes">
+                <source>node.%node%.joined.%realm%</source>
+                <target state="final">Le nœud “%node%” a rejoint le domaine “%realm%”</target>
+            </trans-unit>
+      <trans-unit id="node.%node%.left.%realm%" xml:space="preserve" approved="yes">
+                <source>node.%node%.left.%realm%</source>
+                <target state="final">Le nœud “%node%” a quitté le domaine “%realm%”</target>
+            </trans-unit>
       <trans-unit id="node_source.field.%field%.is.shared.by.all.translations" xml:space="preserve" approved="yes">
                 <source>node_source.field.%field%.is.shared.by.all.translations</source>
                 <target state="final">Le champ « %field% » est partagé par toutes les traductions de ce nœud : le modifier change toutes les traductions.</target>
