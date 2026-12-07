@@ -123,4 +123,60 @@ final class UserLogEntryRepository extends LogEntryRepository implements Service
 
         return $deleteCount;
     }
+
+    /**
+     * A version of an entity and the values of its versioned properties at that version, by
+     * property name: Gedmo only records changed values, so they are replayed from the latest entry
+     * down as LogEntryRepository::revert() does, without touching the entity (a flush would save
+     * it). Null when the version does not exist.
+     *
+     * ponytail: loads every entry up to the version; versions purges (`versions:purge`) bound
+     * them, stop at the first entry holding every versioned property if that is not enough.
+     *
+     * @return array{UserLogEntry, array<string, mixed>}|null
+     */
+    public function findVersionState(object $subject, string $id, int $version): ?array
+    {
+        /** @var list<UserLogEntry> $entries */
+        $entries = $this->createQueryBuilder('e')
+            ->andWhere('e.objectClass = :objectClass')
+            ->andWhere('e.objectId = :objectId')
+            // Gedmo stores the mapped class name (never a proxy: the concrete NS* class of a
+            // node-source) and the id as a string.
+            ->setParameter('objectClass', $this->getEntityManager()->getClassMetadata($subject::class)->getName())
+            ->setParameter('objectId', $id)
+            ->addOrderBy('e.version', 'DESC')
+            ->andWhere('e.version <= :version')
+            ->setParameter('version', $version)
+            ->getQuery()
+            ->getResult();
+        if ($version !== ($entries[0] ?? null)?->getVersion()) {
+            return null;
+        }
+
+        $state = [];
+        foreach ($entries as $entry) {
+            // The most recent value of each property wins, null values included.
+            $state += array_map(self::reviveDate(...), $entry->getData() ?? []);
+        }
+
+        return [$entries[0], $state];
+    }
+
+    /**
+     * Entry data is stored as JSON (DBAL 4 `array` type): dates come back as
+     * `{date, timezone_type, timezone}` arrays. Legacy PHP-serialized entries keep their objects.
+     */
+    private static function reviveDate(mixed $value): mixed
+    {
+        if (!\is_array($value) || 3 !== \count($value) || !\array_key_exists('timezone_type', $value)
+            || !\is_string($value['date'] ?? null) || !\is_string($value['timezone'] ?? null)) {
+            return $value;
+        }
+        try {
+            return new \DateTime($value['date'], new \DateTimeZone($value['timezone']));
+        } catch (\Exception) {
+            return $value;
+        }
+    }
 }

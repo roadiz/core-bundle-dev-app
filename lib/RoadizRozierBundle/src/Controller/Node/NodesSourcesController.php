@@ -4,30 +4,24 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Controller\Node;
 
-use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Contracts\NodeType\NodeTypeClassLocatorInterface;
-use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesPreUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializer;
 use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesInput;
 use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesUpdater;
+use RZ\Roadiz\CoreBundle\NodeSource\VersionReverter;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Repository\UserLogEntryRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
-use RZ\Roadiz\RozierBundle\Controller\VersionedControllerTrait;
 use RZ\Roadiz\RozierBundle\Form\NodeSource\NodeSourceType;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
-use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
@@ -41,39 +35,20 @@ use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
-use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Error\RuntimeError;
 
 #[AsController]
-final class NodesSourcesController extends AbstractController implements ResetInterface
+final class NodesSourcesController extends AbstractController
 {
-    use VersionedControllerTrait;
-
     public function __construct(
-        private readonly ManagerRegistry $managerRegistry,
         private readonly FormErrorSerializer $formErrorSerializer,
         private readonly DecoratedNodeTypes $nodeTypesBag,
         private readonly TranslatorInterface $translator,
-        private readonly EventDispatcherInterface $eventDispatcher,
         private readonly FormFactoryInterface $formFactory,
-        private readonly LogTrail $logTrail,
         private readonly TranslationRepository $translationRepository,
         private readonly NodeTypeClassLocatorInterface $nodeTypeClassLocator,
     ) {
-    }
-
-    #[\Override]
-    protected function getDoctrine(): ManagerRegistry
-    {
-        return $this->managerRegistry;
-    }
-
-    #[\Override]
-    protected function createNamedFormBuilder(string $name = 'form', mixed $data = null, array $options = []): FormBuilderInterface
-    {
-        return $this->formFactory->createNamedBuilder($name, FormType::class, $data, $options);
     }
 
     #[Route(
@@ -111,6 +86,8 @@ final class NodesSourcesController extends AbstractController implements ResetIn
         int $translationId,
         AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
         NodesSourcesUpdater $nodesSourcesUpdater,
+        VersionReverter $versionReverter,
+        UserLogEntryRepository $userLogEntryRepository,
         Actor $actor,
     ): Response {
         $source = $allStatusesNodesSourcesRepository->findOneBy(['node' => $nodeId, 'translation' => $translationId])
@@ -119,21 +96,59 @@ final class NodesSourcesController extends AbstractController implements ResetIn
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_CONTENT, $source->getNode());
         $canEditBaseContent = $this->isGranted(NodeVoter::EDIT_BASE_CONTENT, $node);
 
-        $assignation = [];
-        /*
-         * Versioning: reverting would restore base fields too.
-         */
-        if ($canEditBaseContent && $this->isGranted('ROLE_ACCESS_VERSIONS')) {
-            if (null !== $response = $this->handleVersions($request, $source, $assignation)) {
-                return $response;
-            }
-        }
         $nodeType = $this->nodeTypesBag->get($node->getNodeTypeName());
         if (null === $nodeType) {
             throw new ResourceNotFoundException('Node type does not exist');
         }
 
+        $assignation = [];
         $input = NodesSourcesInput::fromNodeSource($source, $nodeType);
+        $readOnly = false;
+        /*
+         * Versioning: reverting would restore base fields too.
+         */
+        if ($canEditBaseContent && $this->isGranted('ROLE_ACCESS_VERSIONS')) {
+            $assignation['versions'] = $userLogEntryRepository->getLogEntries($source);
+            $versionNumber = $request->query->get('version');
+            if (\is_numeric($versionNumber) && (int) $versionNumber > 0) {
+                $versionNumber = (int) $versionNumber;
+                // Previewed from the versioned values: the node-source itself is left untouched.
+                $versionInput = $versionReverter->versionInput($actor, $source, $versionNumber)
+                    ?? throw $this->createNotFoundException('Version does not exist');
+                $input->values = [...$input->values, ...$versionInput->values];
+                $readOnly = true;
+                $assignation['currentVersionNumber'] = $versionNumber;
+                foreach ($assignation['versions'] as $log) {
+                    if ($log->getVersion() === $versionNumber) {
+                        $assignation['currentVersion'] = $log;
+                    }
+                }
+                $revertForm = $this->formFactory->createNamedBuilder('revertVersion')
+                    ->add('version', HiddenType::class, ['data' => $versionNumber])
+                    ->getForm();
+                $revertForm->handleRequest($request);
+                if ($revertForm->isSubmitted() && $revertForm->isValid()) {
+                    $check = $versionReverter->check($actor, $source, $versionNumber);
+                    foreach ($check->violations as $violation) {
+                        $revertForm->addError(new FormError((string) $violation->getMessage()));
+                    }
+                    if ($check->isValid()) {
+                        $versionReverter->revert($actor, $source, $versionNumber);
+                        $this->addFlash('confirm', $this->translator->trans('node_source.%node_source%.updated.%translation%', [
+                            '%node_source%' => $node->getNodeName(),
+                            '%translation%' => $source->getTranslation()->getName(),
+                        ]));
+                        foreach ($check->warnings as $warning) {
+                            $this->addFlash('warning', $warning);
+                        }
+
+                        return $this->getPostUpdateRedirection($source);
+                    }
+                }
+                $assignation['revertForm'] = $revertForm->createView();
+            }
+        }
+
         $form = $this->createForm(
             NodeSourceType::class,
             $input,
@@ -144,7 +159,7 @@ final class NodesSourcesController extends AbstractController implements ResetIn
                 'withVirtual' => true,
                 'withTitle' => true,
                 'lockBase' => !$canEditBaseContent,
-                'disabled' => $this->isReadOnly,
+                'disabled' => $readOnly,
             ]
         );
         // The form has read the current values: only the fields it submits are saved, the fields it does not
@@ -157,7 +172,7 @@ final class NodesSourcesController extends AbstractController implements ResetIn
         ;
 
         if ($form->isSubmitted()) {
-            if ($form->isValid() && !$this->isReadOnly) {
+            if ($form->isValid() && !$readOnly) {
                 $check = $nodesSourcesUpdater->check($actor, $source, $input);
                 $this->addViolations($form, $nodeType, $check->violations);
                 if ($check->isValid()) {
@@ -181,7 +196,7 @@ final class NodesSourcesController extends AbstractController implements ResetIn
                 }
             }
 
-            if ($this->isReadOnly) {
+            if ($readOnly) {
                 $form->addError(new FormError('nodeSource.form.is_read_only'));
             }
 
@@ -207,7 +222,7 @@ final class NodesSourcesController extends AbstractController implements ResetIn
             'node' => $node,
             'source' => $source,
             'form' => $form->createView(),
-            'readOnly' => $this->isReadOnly,
+            'readOnly' => $readOnly,
             'available_translations' => $availableTranslations,
         ]);
     }
@@ -299,35 +314,8 @@ final class NodesSourcesController extends AbstractController implements ResetIn
         ]);
     }
 
-    #[\Override]
-    protected function onPostUpdate(PersistableInterface $entity, Request $request): void
+    private function getPostUpdateRedirection(NodesSources $entity): Response
     {
-        /*
-         * Dispatch pre-flush event
-         */
-        if (!$entity instanceof NodesSources) {
-            return;
-        }
-
-        $this->eventDispatcher->dispatch(new NodesSourcesPreUpdatedEvent($entity));
-        $this->managerRegistry->getManager()->flush();
-        $this->eventDispatcher->dispatch(new NodesSourcesUpdatedEvent($entity));
-
-        $msg = $this->translator->trans('node_source.%node_source%.updated.%translation%', [
-            '%node_source%' => $entity->getNode()->getNodeName(),
-            '%translation%' => $entity->getTranslation()->getName(),
-        ]);
-
-        $this->logTrail->publishConfirmMessage($request, $msg, $entity);
-    }
-
-    #[\Override]
-    protected function getPostUpdateRedirection(PersistableInterface $entity): Response
-    {
-        if (!$entity instanceof NodesSources) {
-            throw new \InvalidArgumentException('Entity must be an instance of NodesSources');
-        }
-
         /** @var Translation $translation */
         $translation = $entity->getTranslation();
 

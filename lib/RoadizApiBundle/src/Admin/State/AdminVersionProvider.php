@@ -12,6 +12,7 @@ use RZ\Roadiz\ApiBundle\Admin\Version\AdminVersionNormalizerInterface;
 use RZ\Roadiz\ApiBundle\Repository\AdminLogEntryRepository;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Entity\UserLogEntry;
+use RZ\Roadiz\CoreBundle\Repository\UserLogEntryRepository;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -43,6 +44,7 @@ final readonly class AdminVersionProvider implements AdminFilteredCollectionProv
         private AdminSubject $adminSubject,
         private AdminLogEntryRepository $logEntryRepository,
         private AdminPagination $pagination,
+        private UserLogEntryRepository $userLogEntryRepository,
         #[AutowireIterator(AdminVersionNormalizerInterface::class)]
         private iterable $normalizers,
     ) {
@@ -75,7 +77,7 @@ final readonly class AdminVersionProvider implements AdminFilteredCollectionProv
 
         $version = $uriVariables['version'] ?? null;
         $state = \is_int($version) || (\is_string($version) && ctype_digit($version))
-            ? $this->logEntryRepository->findVersionState($subject, $id, (int) $version)
+            ? $this->userLogEntryRepository->findVersionState($subject, $id, (int) $version)
             : null;
         if (null === $state) {
             return null;
