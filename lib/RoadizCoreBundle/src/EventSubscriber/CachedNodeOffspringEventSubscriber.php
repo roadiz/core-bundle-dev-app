@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\EventSubscriber;
 
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Event\FilterNodeEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeDuplicatedEvent;
@@ -13,8 +14,10 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 final readonly class CachedNodeOffspringEventSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private CachedNodeOffspringResolverInterface $cachedNodeOffspringResolver)
-    {
+    public function __construct(
+        private CachedNodeOffspringResolverInterface $cachedNodeOffspringResolver,
+        private ?DeferredEffects $deferredEffects = null,
+    ) {
     }
 
     #[\Override]
@@ -29,6 +32,14 @@ final readonly class CachedNodeOffspringEventSubscriber implements EventSubscrib
 
     public function invalidateNodeOffspringCache(FilterNodeEvent $event): void
     {
-        $this->cachedNodeOffspringResolver->purgeOffspringCache($event->getNode());
+        $node = $event->getNode();
+        $purge = fn () => $this->cachedNodeOffspringResolver->purgeOffspringCache($node);
+        if (null === $this->deferredEffects) {
+            $purge();
+
+            return;
+        }
+        // After the commit: a concurrent request would otherwise cache the offspring being replaced.
+        $this->deferredEffects->afterCommit($purge, self::class.':'.spl_object_id($node));
     }
 }

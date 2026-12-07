@@ -6,6 +6,7 @@ namespace RZ\Roadiz\CoreBundle\EventSubscriber;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationDeletedEvent;
@@ -20,8 +21,10 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  */
 final readonly class TranslationSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private ManagerRegistry $managerRegistry)
-    {
+    public function __construct(
+        private ManagerRegistry $managerRegistry,
+        private ?DeferredEffects $deferredEffects = null,
+    ) {
     }
 
     #[\Override]
@@ -38,6 +41,18 @@ final readonly class TranslationSubscriber implements EventSubscriberInterface
      * Empty nodeSources Url cache.
      */
     public function purgeCache(Event $event, string $eventName, EventDispatcherInterface $dispatcher): void
+    {
+        $purge = fn () => $this->purge($dispatcher);
+        if (null === $this->deferredEffects) {
+            $purge();
+
+            return;
+        }
+        // After the commit: a concurrent request would otherwise cache the translations being replaced.
+        $this->deferredEffects->afterCommit($purge, self::class);
+    }
+
+    private function purge(EventDispatcherInterface $dispatcher): void
     {
         $manager = $this->managerRegistry->getManager();
 

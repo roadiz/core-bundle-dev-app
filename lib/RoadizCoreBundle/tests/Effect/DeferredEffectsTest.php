@@ -117,6 +117,29 @@ final class DeferredEffectsTest extends TestCase
         self::assertSame(['before', 'outer'], $this->ran);
     }
 
+    public function testAfterCommitRunsNowOutsideARunAndAtTheOutermostCommitInside(): void
+    {
+        $effects = new DeferredEffects();
+        $effects->afterCommit($this->effect('now'));
+        self::assertSame(['now'], $this->ran);
+
+        $effects->begin();
+        $effects->afterCommit($this->effect('outer'), 'key');
+        $effects->begin();
+        $effects->afterCommit($this->effect('inner'), 'key');
+        $effects->commit();
+        self::assertSame(['now'], $this->ran);
+        $effects->commit();
+        $effects->drain();
+        self::assertSame(['now', 'inner'], $this->ran);
+
+        $effects->begin();
+        $effects->afterCommit($this->effect('rolled back'));
+        $effects->rollback();
+        $effects->drain();
+        self::assertSame(['now', 'inner'], $this->ran);
+    }
+
     public function testFailingEffectIsLoggedAndOthersStillRun(): void
     {
         $logger = new class extends AbstractLogger {

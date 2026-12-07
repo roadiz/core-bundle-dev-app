@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\EventSubscriber;
 
 use RZ\Roadiz\CoreBundle\Cache\Clearer\NodesSourcesUrlsCacheClearer;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUndeletedEvent;
@@ -20,8 +21,10 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 final readonly class NodesSourcesUrlsCacheEventSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private NodesSourcesUrlsCacheClearer $cacheClearer)
-    {
+    public function __construct(
+        private NodesSourcesUrlsCacheClearer $cacheClearer,
+        private ?DeferredEffects $deferredEffects = null,
+    ) {
     }
 
     #[\Override]
@@ -47,6 +50,18 @@ final readonly class NodesSourcesUrlsCacheEventSubscriber implements EventSubscr
      * @param CachePurgeRequestEvent|mixed $event
      */
     public function onPurgeRequest(mixed $event): void
+    {
+        $clear = fn () => $this->clear($event);
+        if (null === $this->deferredEffects) {
+            $clear();
+
+            return;
+        }
+        // After the commit: a concurrent request would otherwise cache the URLs being replaced.
+        $this->deferredEffects->afterCommit($clear, self::class);
+    }
+
+    private function clear(mixed $event): void
     {
         try {
             if (false !== $this->cacheClearer->clear()) {

@@ -83,6 +83,23 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     }
 
     /**
+     * Runs $effect once the current TransactionRunner::run() commits, or right away when none is open.
+     *
+     * For local cache invalidations: run before the commit, a concurrent request would cache the state the
+     * transaction is replacing again; run at the end of the request, the current request would read a stale cache.
+     * Effects sharing the same $key are deduplicated as with defer(). Dropped on rollback.
+     */
+    public function afterCommit(\Closure $effect, ?string $key = null): void
+    {
+        if ([] === $this->frames) {
+            $effect();
+
+            return;
+        }
+        $this->defer($effect, $key);
+    }
+
+    /**
      * @internal tells TransactionRunner whether one of its runs is open
      */
     public function isInTransaction(): bool
