@@ -6,12 +6,10 @@ namespace RZ\Roadiz\RozierBundle\Controller\Document;
 
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemOperator;
-use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
+use RZ\Roadiz\CoreBundle\Document\DocumentFileReplacer;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
-use RZ\Roadiz\Documents\Events\DocumentFileUpdatedEvent;
-use RZ\Roadiz\Documents\Events\DocumentUpdatedEvent;
-use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
 use Symfony\Component\Form\FormInterface;
@@ -22,7 +20,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\File;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
@@ -30,14 +27,12 @@ final class DocumentAdjustController extends AbstractController
 {
     public function __construct(
         private readonly ManagerRegistry $managerRegistry,
-        private readonly EventDispatcherInterface $eventDispatcher,
         private readonly FilesystemOperator $documentsStorage,
-        private readonly DocumentFactory $documentFactory,
         private readonly TranslatorInterface $translator,
     ) {
     }
 
-    public function adjustAction(Request $request, int $documentId): Response
+    public function adjustAction(Request $request, DocumentFileReplacer $documentFileReplacer, Actor $actor, int $documentId): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
 
@@ -58,54 +53,25 @@ final class DocumentAdjustController extends AbstractController
 
         // Check if form is valid
         if ($fileForm->isSubmitted() && $fileForm->isValid()) {
-            $em = $this->managerRegistry->getManager();
-
-            if (null !== $document->getRawDocument()) {
-                $cloneDocument = clone $document;
-
-                // need to remove raw document BEFORE
-                // setting it to cloned document
-                $rawDocument = $document->getRawDocument();
-                $document->setRawDocument(null);
-                $em->flush();
-
-                $cloneDocument->setRawDocument($rawDocument);
-                $oldPath = $cloneDocument->getMountPath() ?? throw new \RuntimeException('Document has no mount path.');
-
-                /*
-                 * Prefix document filename with unique id to avoid overriding original
-                 * if already existing.
-                 */
-                $cloneDocument->setFilename('original_'.uniqid().'_'.$cloneDocument);
-                $newPath = $cloneDocument->getMountPath() ?? throw new \RuntimeException('Cloned document has no mount path.');
-
-                $this->documentsStorage->move($oldPath, $newPath);
-
-                $em->persist($cloneDocument);
-                $em->flush();
-            }
-
-            /** @var UploadedFile $uploadedFile */
             $uploadedFile = $fileForm->get('editDocument')->getData();
-            try {
-                $this->documentFactory->replaceFile($document, $uploadedFile);
-            } catch (DocumentTypeNotAllowedException $exception) {
+            if (!$uploadedFile instanceof UploadedFile) {
                 return new JsonResponse([
-                    'errors' => ['attachment' => [$this->translator->trans('document.type_not_allowed', [
-                        '%extension%' => $exception->getExtension(),
-                    ])]],
+                    'errors' => ['attachment' => [$this->translator->trans('document.cannot_persist')]],
                 ], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
-            $em->flush();
+            // The adjusted image replaces the file; the original one is kept with its raw document.
+            $keepPrevious = null !== $document->getRawDocument();
+            $check = $documentFileReplacer->check($actor, $document, $uploadedFile, $keepPrevious);
+            if (!$check->isValid()) {
+                $violation = $check->violations->get(0);
 
-            // Event must be dispatched AFTER flush for async concurrency matters
-            $this->eventDispatcher->dispatch(
-                new DocumentFileUpdatedEvent($document)
-            );
-            // Event must be dispatched AFTER flush for async concurrency matters
-            $this->eventDispatcher->dispatch(
-                new DocumentUpdatedEvent($document)
-            );
+                return new JsonResponse([
+                    'errors' => ['attachment' => ['' !== $violation->getMessageTemplate()
+                        ? $this->translator->trans($violation->getMessageTemplate(), $violation->getParameters())
+                        : (string) $violation->getMessage()]],
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+            $documentFileReplacer->replace($actor, $document, $uploadedFile, $keepPrevious);
 
             $msg = $this->translator->trans('document.%name%.updated', [
                 '%name%' => (string) $document,

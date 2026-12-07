@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\CoreBundle\Document;
+
+use RZ\Roadiz\Documents\DownloadedFile;
+use Symfony\Component\HttpFoundation\File\File;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
+
+/**
+ * Rules shared by the services storing a new document file: which files are accepted, and their MIME type.
+ */
+final readonly class DocumentFileRules
+{
+    public function __construct(private DocumentFactory $documentFactory)
+    {
+    }
+
+    /**
+     * An upload that failed, or a file type that must never be stored, is a violation on "file".
+     */
+    public function validate(File $file): ConstraintViolationList
+    {
+        $violations = new ConstraintViolationList();
+        if ($file instanceof UploadedFile && !$file->isValid()) {
+            $violations->add(new ConstraintViolation($file->getErrorMessage(), null, [], $file, 'file', null));
+
+            return $violations;
+        }
+        $fileName = self::fileName($file);
+        if (!$this->documentFactory->isFilenameAllowed($fileName)) {
+            $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+            $violations->add(new ConstraintViolation(
+                sprintf('Files with the "%s" extension are not allowed.', $extension),
+                'document.type_not_allowed',
+                ['%extension%' => $extension],
+                $file,
+                'file',
+                $fileName,
+            ));
+        }
+
+        return $violations;
+    }
+
+    /**
+     * The name the file was uploaded or downloaded with.
+     */
+    public static function fileName(File $file): string
+    {
+        return match (true) {
+            $file instanceof UploadedFile => $file->getClientOriginalName(),
+            $file instanceof DownloadedFile && '' !== (string) $file->getOriginalFilename() => (string) $file->getOriginalFilename(),
+            default => $file->getFilename(),
+        };
+    }
+
+    /**
+     * The MIME type detected from the content (read it before the factory moves the file), the type set by the
+     * factory being a fallback when the detection says nothing or would turn a file into an SVG the factory did not
+     * sanitize.
+     */
+    public static function mimeType(?string $detected, string $declared): string
+    {
+        if ('image/svg+xml' === $declared || null === $detected || 'image/svg+xml' === $detected) {
+            return '' !== $declared ? $declared : ($detected ?? 'application/octet-stream');
+        }
+        if ('application/octet-stream' === $detected && '' !== $declared) {
+            return $declared;
+        }
+
+        return $detected;
+    }
+}

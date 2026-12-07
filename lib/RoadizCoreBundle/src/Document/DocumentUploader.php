@@ -19,16 +19,12 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
-use RZ\Roadiz\Documents\DownloadedFile;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentInFolderEvent;
 use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\File;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
-use Symfony\Component\Validator\ConstraintViolation;
-use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -49,6 +45,7 @@ final readonly class DocumentUploader
 
     public function __construct(
         private DocumentFactory $documentFactory,
+        private DocumentFileRules $documentFileRules,
         private DocumentRepository $documentRepository,
         private FilesystemOperator $documentsStorage,
         private ManagerRegistry $managerRegistry,
@@ -71,26 +68,11 @@ final readonly class DocumentUploader
             $this->authorizationChecker->denyAccessUnlessGranted($actor, FolderVoter::ATTACH, $folder);
         }
 
-        $violations = new ConstraintViolationList();
-        if ($file instanceof UploadedFile && !$file->isValid()) {
-            $violations->add(new ConstraintViolation($file->getErrorMessage(), null, [], $file, 'file', null));
-
+        $violations = $this->documentFileRules->validate($file);
+        if (\count($violations) > 0) {
             return new CheckResult($violations);
         }
-        $fileName = self::fileName($file);
-        if (!$this->documentFactory->isFilenameAllowed($fileName)) {
-            $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
-            $violations->add(new ConstraintViolation(
-                sprintf('Files with the "%s" extension are not allowed.', $extension),
-                'document.type_not_allowed',
-                ['%extension%' => $extension],
-                $file,
-                'file',
-                $fileName,
-            ));
-
-            return new CheckResult($violations);
-        }
+        $fileName = DocumentFileRules::fileName($file);
 
         $existing = $allowDuplicates ? null : $this->findReusable($actor, $file, $folder);
         if (null === $existing) {
@@ -135,7 +117,7 @@ final readonly class DocumentUploader
             if (!$document instanceof Document) {
                 throw new \RuntimeException('The uploaded file is not valid.');
             }
-            $document->setMimeType(self::mimeType($detectedMimeType, $document->getMimeType()));
+            $document->setMimeType(DocumentFileRules::mimeType($detectedMimeType, $document->getMimeType()));
             $path = $document->getMountPath();
             if (null !== $path) {
                 // A new document file is always stored in a new folder.
@@ -189,30 +171,6 @@ final readonly class DocumentUploader
         }
 
         return $existing;
-    }
-
-    /**
-     * The detected MIME type, unless it says nothing or would turn a file into an SVG the factory did not sanitize.
-     */
-    private static function mimeType(?string $detected, string $declared): string
-    {
-        if ('image/svg+xml' === $declared || null === $detected || 'image/svg+xml' === $detected) {
-            return '' !== $declared ? $declared : ($detected ?? 'application/octet-stream');
-        }
-        if ('application/octet-stream' === $detected && '' !== $declared) {
-            return $declared;
-        }
-
-        return $detected;
-    }
-
-    private static function fileName(File $file): string
-    {
-        return match (true) {
-            $file instanceof UploadedFile => $file->getClientOriginalName(),
-            $file instanceof DownloadedFile && '' !== (string) $file->getOriginalFilename() => (string) $file->getOriginalFilename(),
-            default => $file->getFilename(),
-        };
     }
 
     private function log(Actor $actor, string $message, Document $document): void

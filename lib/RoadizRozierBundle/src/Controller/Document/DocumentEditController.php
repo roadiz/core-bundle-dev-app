@@ -6,17 +6,17 @@ namespace RZ\Roadiz\RozierBundle\Controller\Document;
 
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemException;
-use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
+use RZ\Roadiz\CoreBundle\Document\DocumentFileReplacer;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
-use RZ\Roadiz\Documents\Events\DocumentFileUpdatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentUpdatedEvent;
-use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
 use RZ\Roadiz\RozierBundle\Form\DocumentEditType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
+use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
@@ -27,7 +27,6 @@ final class DocumentEditController extends AbstractController
 {
     public function __construct(
         private readonly array $documentPlatforms,
-        private readonly DocumentFactory $documentFactory,
         private readonly TranslatorInterface $translator,
         private readonly ManagerRegistry $managerRegistry,
         private readonly EventDispatcherInterface $eventDispatcher,
@@ -35,7 +34,7 @@ final class DocumentEditController extends AbstractController
     ) {
     }
 
-    public function editAction(Request $request, int $documentId): Response
+    public function editAction(Request $request, DocumentFileReplacer $documentFileReplacer, Actor $actor, int $documentId): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
 
@@ -57,6 +56,16 @@ final class DocumentEditController extends AbstractController
         $wasPrivate = $document->isPrivate();
         $form->handleRequest($request);
 
+        $newDocumentFile = $form->isSubmitted() ? $form->get('newDocument')->getData() : null;
+        if ($newDocumentFile instanceof File) {
+            // Checked before anything is saved.
+            foreach ($documentFileReplacer->check($actor, $document, $newDocumentFile)->violations as $violation) {
+                $form->get('newDocument')->addError(new FormError('' !== $violation->getMessageTemplate()
+                    ? $this->translator->trans($violation->getMessageTemplate(), $violation->getParameters())
+                    : (string) $violation->getMessage()));
+            }
+        }
+
         if ($form->isSubmitted() && $form->isValid()) {
             try {
                 $this->managerRegistry->getManager()->flush();
@@ -70,17 +79,11 @@ final class DocumentEditController extends AbstractController
                 * Update document file
                 * if present
                 */
-                if (null !== $newDocumentFile = $form->get('newDocument')->getData()) {
-                    $this->documentFactory->replaceFile($document, $newDocumentFile);
-                    $msg = $this->translator->trans('document.file.%name%.updated', [
+                if ($newDocumentFile instanceof File) {
+                    $documentFileReplacer->replace($actor, $document, $newDocumentFile);
+                    $this->addFlash('confirm', $this->translator->trans('document.file.%name%.updated', [
                         '%name%' => (string) $document,
-                    ]);
-                    $this->managerRegistry->getManager()->flush();
-                    // Event must be dispatched AFTER flush for async concurrency matters
-                    $this->eventDispatcher->dispatch(
-                        new DocumentFileUpdatedEvent($document)
-                    );
-                    $this->logTrail->publishConfirmMessage($request, $msg, $document);
+                    ]));
                 }
 
                 $msg = $this->translator->trans('document.%name%.updated', [
@@ -108,10 +111,6 @@ final class DocumentEditController extends AbstractController
                 );
             } catch (FilesystemException|FileException $exception) {
                 $form->get('filename')->addError(new FormError($exception->getMessage()));
-            } catch (DocumentTypeNotAllowedException $exception) {
-                $form->get('newDocument')->addError(new FormError($this->translator->trans('document.type_not_allowed', [
-                    '%extension%' => $exception->getExtension(),
-                ])));
             }
         }
 
