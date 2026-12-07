@@ -3514,7 +3514,7 @@
       </trans-unit>
       <trans-unit xml:space="preserve" id="node_source.%node_source%.deleted.%translation%" approved="yes">
         <source>node_source.%node_source%.deleted.%translation%</source>
-        <target state="final">La suppression de «%node_source%» en «%translation%» n'est pas possible</target>
+        <target state="final">La traduction «%translation%» de «%node_source%» a été supprimée</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="nodes.bulk.status.changed" approved="yes">
         <source>nodes.bulk.status.changed</source>

@@ -325,6 +325,22 @@
                 <source>node_source.field.%field%.is.not.edited.and.ignored</source>
                 <target state="final">Field “%field%” is not edited on node-sources and was ignored.</target>
             </trans-unit>
+      <trans-unit id="node_source.%node_source%.updated.%translation%" xml:space="preserve" approved="yes">
+                <source>node_source.%node_source%.updated.%translation%</source>
+                <target state="final">Node source %node_source% has been updated for %translation% translation.</target>
+            </trans-unit>
+      <trans-unit id="node_source.%node_source%.deleted.%translation%" xml:space="preserve" approved="yes">
+                <source>node_source.%node_source%.deleted.%translation%</source>
+                <target state="final">“%node_source%” %translation% translation has been deleted</target>
+            </trans-unit>
+      <trans-unit id="node_source.%node_source%.%translation%.cant.deleted" xml:space="preserve" approved="yes">
+                <source>node_source.%node_source%.%translation%.cant.deleted</source>
+                <target state="final">“%node_source%” %translation% translation can not be deleted</target>
+            </trans-unit>
+      <trans-unit id="node.%node%.tags.updated" xml:space="preserve" approved="yes">
+                <source>node.%node%.tags.updated</source>
+                <target state="final">Tags of node %node% have been updated.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

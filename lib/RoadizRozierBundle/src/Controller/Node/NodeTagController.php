@@ -8,12 +8,12 @@ use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeTaggedEvent;
+use RZ\Roadiz\CoreBundle\Entity\NodesTags;
 use RZ\Roadiz\CoreBundle\Node\NodeFactory;
+use RZ\Roadiz\CoreBundle\Node\NodeTagger;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Controller\NodeControllerTrait;
 use RZ\Roadiz\RozierBundle\Form\NodesTagsType;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
@@ -24,7 +24,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class NodeTagController extends AbstractController
@@ -35,8 +34,6 @@ final class NodeTagController extends AbstractController
         private readonly NodeFactory $nodeFactory,
         private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
-        private readonly EventDispatcherInterface $eventDispatcher,
-        private readonly LogTrail $logTrail,
         private readonly FormFactoryInterface $formFactory,
         private readonly AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
     ) {
@@ -59,6 +56,8 @@ final class NodeTagController extends AbstractController
             message: 'Node does not exist'
         )]
         Node $node,
+        NodeTagger $nodeTagger,
+        Actor $actor,
     ): Response {
         /**
          * Get all sources because if node does not have a default translation
@@ -76,22 +75,23 @@ final class NodeTagController extends AbstractController
 
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_TAGS, $source);
 
-        $previousTags = $node->getTags()->toArray();
-        $form = $this->createForm(NodesTagsType::class, $node);
+        // Bound to a copy of the node tags: the node is changed by NodeTagger only.
+        $form = $this->createForm(NodesTagsType::class, ['nodesTags' => $node->getNodesTags()->toArray()], [
+            'data_class' => null,
+        ]);
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
-            foreach ($node->getTags() as $tag) {
-                if (!\in_array($tag, $previousTags, true)) {
-                    $this->denyAccessUnlessGranted(TagVoter::ATTACH, $tag);
-                }
+            /** @var iterable<NodesTags> $nodesTags */
+            $nodesTags = $form->get('nodesTags')->getData() ?? [];
+            $tags = [];
+            foreach ($nodesTags as $nodesTag) {
+                $tags[] = $nodesTag->getTag();
             }
-            $this->eventDispatcher->dispatch(new NodeTaggedEvent($node));
-            $this->managerRegistry->getManagerForClass(Node::class)?->flush();
+            $nodeTagger->setTags($actor, $node, $tags);
 
-            $msg = $this->translator->trans('node.%node%.linked.tags', [
+            $this->addFlash('confirm', $this->translator->trans('node.%node%.linked.tags', [
                 '%node%' => $node->getNodeName(),
-            ]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $source);
+            ]));
 
             return $this->redirectToRoute(
                 'nodesEditTagsPage',

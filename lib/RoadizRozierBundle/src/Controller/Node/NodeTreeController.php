@@ -8,11 +8,12 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
+use RZ\Roadiz\CoreBundle\Node\NodeTagger;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Widget\TreeWidgetFactory;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -33,7 +34,6 @@ final class NodeTreeController extends AbstractController
         private readonly NodeChrootResolver $nodeChrootResolver,
         private readonly TreeWidgetFactory $treeWidgetFactory,
         private readonly FormFactoryInterface $formFactory,
-        private readonly LogTrail $logTrail,
         private readonly TranslatorInterface $translator,
         private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
         private readonly TranslationRepository $translationRepository,
@@ -77,6 +77,8 @@ final class NodeTreeController extends AbstractController
             message: 'Translation does not exist'
         )]
         Translation $translation,
+        NodeTagger $nodeTagger,
+        Actor $actor,
     ): Response {
         $assignation = [];
 
@@ -128,7 +130,7 @@ final class NodeTreeController extends AbstractController
          * Handle bulk tag form
          */
         $tagNodesForm = $this->buildBulkTagForm();
-        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm)) {
+        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $actor)) {
             return $response;
         }
         $assignation['tagNodesForm'] = $tagNodesForm->createView();

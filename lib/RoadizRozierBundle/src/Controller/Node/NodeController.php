@@ -21,6 +21,7 @@ use RZ\Roadiz\CoreBundle\Node\NodeCreator;
 use RZ\Roadiz\CoreBundle\Node\NodeFactory;
 use RZ\Roadiz\CoreBundle\Node\NodeSettingsInput;
 use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
+use RZ\Roadiz\CoreBundle\Node\NodeTagger;
 use RZ\Roadiz\CoreBundle\Node\NodeUpdater;
 use RZ\Roadiz\CoreBundle\Node\TrashManager;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
@@ -130,7 +131,7 @@ final class NodeController extends AbstractController
         name: 'nodesHomeShadowPage',
         defaults: ['filter' => 'shadow'],
     )]
-    public function indexAction(Request $request, ?string $filter = null): Response
+    public function indexAction(Request $request, NodeTagger $nodeTagger, Actor $actor, ?string $filter = null): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_NODES');
         $translation = $this->getDefaultTranslation();
@@ -195,7 +196,7 @@ final class NodeController extends AbstractController
          * Handle bulk tag form
          */
         $tagNodesForm = $this->buildBulkTagForm();
-        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm)) {
+        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $actor)) {
             return $response;
         }
         $assignation['tagNodesForm'] = $tagNodesForm->createView();

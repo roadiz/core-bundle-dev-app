@@ -325,6 +325,22 @@
                 <source>node_source.field.%field%.is.not.edited.and.ignored</source>
                 <target state="final">Le champ « %field% » ne se modifie pas sur les contenus et a été ignoré.</target>
             </trans-unit>
+      <trans-unit id="node_source.%node_source%.updated.%translation%" xml:space="preserve" approved="yes">
+                <source>node_source.%node_source%.updated.%translation%</source>
+                <target state="final">La source de nœud «%node_source%» a été mise à jour pour la traduction «%translation%».</target>
+            </trans-unit>
+      <trans-unit id="node_source.%node_source%.deleted.%translation%" xml:space="preserve" approved="yes">
+                <source>node_source.%node_source%.deleted.%translation%</source>
+                <target state="final">La traduction «%translation%» de «%node_source%» a été supprimée</target>
+            </trans-unit>
+      <trans-unit id="node_source.%node_source%.%translation%.cant.deleted" xml:space="preserve" approved="yes">
+                <source>node_source.%node_source%.%translation%.cant.deleted</source>
+                <target state="final">La suppression de «%node_source%» en «%translation%» n'est pas possible</target>
+            </trans-unit>
+      <trans-unit id="node.%node%.tags.updated" xml:space="preserve" approved="yes">
+                <source>node.%node%.tags.updated</source>
+                <target state="final">Les étiquettes du nœud «%node%» ont été mises à jour.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

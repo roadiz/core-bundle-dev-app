@@ -22,6 +22,24 @@ final class AllStatusesNodeRepository extends NodeRepository
     }
 
     /**
+     * @param array<int|string> $ids
+     *
+     * @return list<Node> the nodes with these ids, whatever their status
+     */
+    public function findByIds(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        return $this->createQueryBuilder('n')
+            ->andWhere('n.id IN (:ids)')
+            ->setParameter('ids', array_values($ids))
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
      * @param list<int|string>|null $ids only count deleted nodes among these ids
      */
     public function countDeleted(?array $ids = null): int

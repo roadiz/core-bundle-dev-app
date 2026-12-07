@@ -21,10 +21,11 @@ use RZ\Roadiz\CoreBundle\Form\NodeTypesType;
 use RZ\Roadiz\CoreBundle\Form\SeparatorType;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Node\NodeTagger;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Controller\Node\NodeBulkActionTrait;
 use RZ\Roadiz\RozierBundle\Form\NodeSource\NodeSourceType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -61,7 +62,6 @@ final class SearchController extends AbstractController
         private readonly ManagerRegistry $managerRegistry,
         private readonly FormFactoryInterface $formFactory,
         private readonly SerializerInterface $serializer,
-        private readonly LogTrail $logTrail,
         private readonly TranslatorInterface $translator,
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
         private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
@@ -77,7 +77,7 @@ final class SearchController extends AbstractController
         name: 'searchNodePage',
         methods: ['GET', 'POST'],
     )]
-    public function searchNodeAction(Request $request): Response
+    public function searchNodeAction(Request $request, NodeTagger $nodeTagger, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted(NodeVoter::SEARCH);
 
@@ -126,7 +126,7 @@ final class SearchController extends AbstractController
          * Handle bulk tag form
          */
         $tagNodesForm = $this->buildBulkTagForm();
-        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm)) {
+        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $actor)) {
             return $response;
         }
         $assignation['tagNodesForm'] = $tagNodesForm->createView();
@@ -160,7 +160,7 @@ final class SearchController extends AbstractController
         requirements: ['nodeTypeName' => '[a-zA-Z]+'],
         methods: ['GET', 'POST'],
     )]
-    public function searchNodeSourceAction(Request $request, string $nodeTypeName): Response
+    public function searchNodeSourceAction(Request $request, string $nodeTypeName, NodeTagger $nodeTagger, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted(NodeVoter::SEARCH);
 
@@ -196,7 +196,7 @@ final class SearchController extends AbstractController
          * Handle bulk tag form
          */
         $tagNodesForm = $this->buildBulkTagForm();
-        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm)) {
+        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $actor)) {
             return $response;
         }
         $assignation['tagNodesForm'] = $tagNodesForm->createView();
