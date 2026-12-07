@@ -293,6 +293,14 @@ The events below are now dispatched **after** the flush, inside the operation's 
 - The creation, duplication, move and settings events (`NodeCreatedEvent`, `NodesSourcesCreatedEvent`,
   `NodeDuplicatedEvent`, `NodePathChangedEvent`, `NodeUpdatedEvent`, `NodesSourcesUpdatedEvent`,
   `NodeVisibilityChangedEvent`), which already followed a flush, are now dispatched inside the transaction too.
+- The events of the node tags, realms, SEO, attributes, node type and translate pages (see
+  [⚠ Other node pages](#-other-node-pages)):
+  - `NodesSourcesCreatedEvent` when translating a node (page and translation assistant), `NodeTaggedEvent` on the
+    node tags page and `NodeJoinedRealmEvent` were dispatched before the flush: a new node-source now has its id;
+  - `NodeUpdatedEvent` and `NodesSourcesUpdatedEvent` after a node type change were dispatched after the commit;
+  - `UrlAlias*Event`, `Post*RedirectionEvent` and the `NodesSourcesUpdatedEvent` of an attribute value already
+    followed a flush;
+  - `NodeLeftRealmEvent` stays before the removal is flushed.
 
 **Who**: listeners that read the previous status of a deleted or restored node, or that throw to cancel an operation.
 **What to do**: read the previous state elsewhere (workflow events still run during the transition). A listener that
@@ -383,6 +391,75 @@ private documents).
 - **Who**: editors without `ROLE_ACCESS_CUSTOMFORMS` or `ROLE_ACCESS_DOCUMENTS` who attach documents.
 - **What to do**: grant them these roles if they need to attach such documents.
 
+### ⚠ Other node pages
+
+The back-office node tags, realms, SEO, attributes, node type and translate pages, the bulk tag actions of node lists,
+version restore and the translation assistant now go through the
+[node tags, realms, SEO, attributes, versions, node type and translation services](#node-tags-realms-seo-attributes-versions-node-type-and-translation-services).
+Their events move after the flush (see [Node events dispatched after the flush](#node-events-dispatched-after-the-flush)).
+
+#### Copied controllers, `NodeBulkActionTrait` and template overrides
+
+The controllers of these pages no longer write, dispatch events nor log by themselves: they call the services with an
+`Actor` action argument. Their constructors changed (see
+[Voters and services in your PHP code](#voters-and-services-in-your-php-code)), and:
+
+- `NodesSourcesController` no longer uses `VersionedControllerTrait` nor implements `ResetInterface`: `isReadOnly()`,
+  `setIsReadOnly()`, `reset()`, `getDoctrine()`, `onPostUpdate()` and `createNamedFormBuilder()` are removed. A version
+  is previewed and restored by `VersionReverter`.
+- `NodeTagController` binds `NodesTagsType` to an array (`['nodesTags' => …]`, `data_class: null`) instead of the node.
+- `AjaxAttributeValuesController` no longer uses `UpdatePositionTrait`.
+- `nodes/attributes/edit.html.twig` gets a new `attribute_values` variable: the value forms are bound to detached
+  copies, so `attribute_value_translation_form.vars.data.attributeValue` has no id. Use
+  `attribute_values[loop.index0]`.
+- `NodeBulkActionTrait::handleTagNodesForm()` takes `NodeTagger` and `Actor` (see below).
+
+**Who**: projects that copied these controllers, use `NodeBulkActionTrait` in their own controllers, or override
+`nodes/attributes/edit.html.twig`. **What to do**: inject the services and an `Actor`, call `check()` then the writing
+method, as the bundled controllers do, and read the attribute value from `attribute_values`.
+
+#### New validation constraints
+
+- `RealmNode::$inheritanceType` must be `root`, `auto` or `none` (`RealmInterface::INHERITANCE_*`).
+- `Redirection::$type` must be `301` or `302`, the two choices of the back-office form.
+
+**Who**: projects that create realm nodes or redirections with other values (imports, scripts, API). **What to do**:
+fix these rows before editing them, or map other redirection codes to `301` or `302`. The services refuse them as
+violations.
+
+#### Translation assistant messages
+
+`TranslateNodeMessage` carries the id of the user who asked for the translation (`getUserId()`), and
+`TranslateNodeMessageHandler` translates through `NodeTranslatorService` for that user, voted again for each node.
+A message without user, or whose user no longer exists, is disabled, locked, expired or may no longer translate the
+node, is refused without retry.
+
+- **Who**: every project using the translation assistant. Messages queued before the upgrade carry no user and are
+  refused. Users without a `User` entity (an OpenID account without local user, for instance) get a form error when
+  they choose the assistant; synchronous translation still works for them.
+- **What to do**: let the workers empty the queue before upgrading, or translate the refused nodes again from the
+  back-office after it. Code that dispatches `TranslateNodeMessage` itself must pass the user id.
+
+#### Translating into a language the node already has
+
+The translate page now shows a form error when the node already has a node-source in the chosen language and offspring
+is not translated (it did nothing before). With offspring, existing node-sources are still skipped, and `TRANSLATE` is
+now voted on every descendant, not only on the node: one refused descendant gives a **403**.
+
+**Who**: projects with a `NodeVoter` subclass that refuses `TRANSLATE` on some nodes (the bundled voter grants it on
+the whole subtree of a node it grants). **What to do**: nothing, unless editors relied on translating such subtrees.
+
+#### Attribute values
+
+- `AttributeValueTranslationType` no longer carries the length and email constraints: `NodeAttributeManager` checks the
+  value by attribute type. A project form using this type must check values with the service, or add its own
+  constraints.
+- `AttributeValueTranslation::setValue(null)` now stores `null` for every type: it stored `''`, or threw for an email
+  attribute.
+
+**Who**: projects that build attribute value forms or set attribute values in their own code, or read `''` as an empty
+value. **What to do**: save through `NodeAttributeManager::setValue()`, and treat `null` as empty.
+
 ### Voters and services in your PHP code
 
 - A `NodeVoter` subclass overriding `voteOnAttribute()` must handle the new attributes (see
@@ -408,7 +485,15 @@ private documents).
     `NodeTypes`, `EventDispatcherInterface` nor `LogTrail`;
   - `NodeDuplicateController` no longer takes `NodeNamePolicyInterface`, `ManagerRegistry` nor
     `EventDispatcherInterface`;
-  - `NodeTreeController` and `SearchController` no longer take `HandlerFactoryInterface` nor `Registry`;
+  - `NodeTreeController` and `SearchController` no longer take `HandlerFactoryInterface`, `Registry` nor `LogTrail`;
+  - `NodeTagController`, `SeoController` and `NodeAttributeController` no longer take `EventDispatcherInterface` nor
+    `LogTrail`;
+  - `RealmNodeController` only takes `TranslatorInterface`, and `TranstypeController` only `DecoratedNodeTypes` and
+    `TranslatorInterface`;
+  - `NodesSourcesController` no longer takes `ManagerRegistry`, `EventDispatcherInterface` nor `LogTrail`;
+  - `TranslateController` no longer takes `NodeTranslator`;
+  - `TranslateNodeMessageHandler` takes `NodeTranslatorService` instead of `NodeTranslator` and a new
+    `AllStatusesNodesSourcesRepository`, no longer `EventDispatcherInterface`;
   - `NodeSourceType` takes `Security` and `NodeSourceEditableFields`, no longer `ManagerRegistry` nor
     `AllStatusesNodesSourcesRepository`;
   - `NodeSourceDocumentType` no longer takes `NodeFieldRelationWriter`, `DocumentRepository` nor
@@ -418,7 +503,9 @@ private documents).
   - `AttributeDocumentType` and `TagTranslationDocumentType` take a new `AuthorizationCheckerInterface` argument (since
     2.7.63).
 - `NodeBulkActionTrait::bulkDeleteAction()` and `bulkStatusAction()` take two more arguments, `NodeStatusTransitioner`
-  and `Actor`, resolved by the controller argument resolvers.
+  and `Actor`, resolved by the controller argument resolvers. `handleTagNodesForm()`, `tagNodes()` and `untagNodes()`
+  take `NodeTagger` and `Actor` too (add them to the arguments of the action that handles the form), and the trait no
+  longer needs a `logTrail` property.
 
 ## Behaviour changes in 2.8
 
@@ -614,6 +701,39 @@ translation removal pages use it.
   the default translation or when the node has no default translation node-source. New
   `AllStatusesNodesSourcesRepository::hasDefaultTranslationSource(Node)` and `countByNode(Node)`.
 
+### Node tags, realms, SEO, attributes, versions, node type and translation services
+
+More Core services follow the contract of the [node application services](#node-application-services). Their events
+are dispatched after the flush, inside the transaction, unless stated otherwise.
+
+| Service | Does | Votes | Events |
+| --- | --- | --- | --- |
+| `Node\NodeTagger` | `setTags()` replaces the tags of a node; `applyMany()` links and unlinks tags on several nodes | `EDIT_TAGS` on each node, `TagVoter::ATTACH` on each newly linked tag | `NodeTaggedEvent` for each node whose tags changed |
+| `Node\NodeRealmManager` | `join()` a realm (`root` inheritance by default), `leave()` it; joining twice or an unknown inheritance type is a violation | `EDIT_REALMS` on the node | `NodeJoinedRealmEvent`; `NodeLeftRealmEvent` before the removal is flushed |
+| `Node\NodeSeoManager` | Adds, updates and removes the URL aliases of a node-source: slugified, not blank, at most 250 characters, not used by another alias or node name | `EDIT_BASE_CONTENT` on the node-source | `UrlAliasCreatedEvent`, `UrlAliasUpdatedEvent`, `UrlAliasDeletedEvent` |
+| `Redirection\RedirectionManager` | Creates, updates and removes redirections from a `RedirectionInput` (unique query, type `301` or `302`) | `EDIT_BASE_CONTENT` on the target node-source, else `RedirectionVoter` `CREATE`, `EDIT` (before and after the change) or `DELETE` | `PostCreatedRedirectionEvent`, `PostUpdatedRedirectionEvent`, `PostDeletedRedirectionEvent` |
+| `Node\NodeAttributeManager` | Adds, sets (`AttributeValueInput`: value, realm), resets, removes and moves (`AttributeValuePlacement::first()`, `last()`, `before()`, `after()`) the attribute values of a node; checks values by type (at most 254 characters except dates, email, enum options); a node type that is not attributable or a placement next to another node's value is a violation | `EDIT_ATTRIBUTE` on the node | `NodesSourcesUpdatedEvent` when a value is set, nothing otherwise |
+| `NodeSource\VersionReverter` | `versionInput()` previews a node-source version without touching the entity; `revert()` saves it with `NodesSourcesUpdater` as one update and a new version | `ROLE_ACCESS_VERSIONS`, then `NodesSourcesUpdater` votes on the restored values (`EDIT_BASE_CONTENT` only when a base field changes) | Those of `NodesSourcesUpdater` |
+| `Node\NodeTranstyperService` | `transtype()` (`Actor`, `Node`, `NodeType`); the same node type or a node type without generated node-source class is a violation | `TRANSTYPE` | `NodesSourcesDeletedEvent` for each previous node-source before its removal, then `NodeUpdatedEvent` and `NodesSourcesUpdatedEvent` |
+| `Node\NodeTranslatorService` | `translate()` (`Actor`, `Node`, `NodeTranslationInput` with `from`, `to`, `offspring`, and an optional closure called on each new node-source before the flush) | `TRANSLATE` on every translated node | `NodesSourcesCreatedEvent` then `NodesSourcesUpdatedEvent` (Solr indexes the new node-source) for each new node-source |
+
+- `VersionReverter` only restores the values that differ from the current ones, and checks `required` on them only.
+  Values that can no longer be edited (field removed, hidden, universal outside the translation where universal fields
+  are edited, not viewable by the actor, publication date the node type does not manage) are skipped with a warning.
+- `NodeTranstyperService::check()` writes nothing (`NodeTranstyper` wrote and deleted a test node and translation),
+  and warns, per translation, about each value that will be lost, an `unpublishedAt` the new node type does not
+  manage, and a node type not proposed under the parent node.
+- A node type change now keeps the position, hotspot and crop alignment of the documents, and `unpublishedAt` when the
+  new node type is unpublishable (`NodesSources::withNodesSources()` copies it). Code that persists
+  `NodesSourcesDocuments` by hand before calling `NodeTranstyper` in the same unit of work must also add them to the
+  node-source's `getDocumentsByFields()`: a usage missing from it can save the previous node-source again by cascade.
+- `NodeTranslatorService` copies the node-source in `from`, else the default translation one, else the first one, and
+  `check()` warns about this fallback. Without `offspring`, a node already translated into `to` is a violation; with
+  it, existing node-sources are skipped, so that an interrupted translation can be resumed.
+- Repositories: `AllStatusesNodeRepository::findByIds()`, `RealmNodeRepository::findByNode()`,
+  `RedirectionRepository::findByNode()`, `AttributeValueTranslationRepository::findOneByValueAndTranslation()`,
+  `UserLogEntryRepository::findVersionState()`.
+
 ### Back-office node pages
 
 The back-office node pages use the services above. Apart from node-type admin controllers (see
@@ -651,6 +771,18 @@ same users as before; some answers and events change.
 - Node pickers (node explorer drawer, node-source reference fields, user chroot, webhook root node) list deleted nodes
   with a *Deleted* label. Saving such a form no longer drops values pointing at a node in the trash, a user chroot
   included.
+- Bulk tag and untag (node tree, search, nodes list) dispatch `NodeTaggedEvent` for each node whose tags changed (they
+  dispatched none), and vote every node before creating a missing tag. The node tags page only dispatches it when the
+  tags change.
+- Deleting a redirection from the node SEO page dispatches `PostDeletedRedirectionEvent` (it dispatched
+  `PostCreatedRedirectionEvent`). The global redirections page is unchanged.
+- The node attributes page no longer saves empty value translations when it is displayed, shows the value rules on
+  its fields, and logs attribute moves.
+- Previewing a version (`?version=N` on the node-source page) no longer changes the node-source in memory; an unknown
+  version is a 404. Restoring it shows the skipped values as warnings.
+- The node type page votes `TRANSTYPE` instead of `EDIT_SETTING` (same users: `TRANSTYPE` requires `EDIT_SETTING`).
+- The translate and node type pages show the service warnings (base translation fallback, lost values) as warning
+  flashes once saved.
 
 ### Deferred external effects
 
@@ -678,7 +810,22 @@ changes they depend on are committed.
   `DeferredEffects::defer(\Closure $effect, ?string $key = null)` (effects with the same key run once). Build messages
   and read identifiers before deferring.
 - The migrated services get a new optional `DeferredEffects` constructor argument (autowired; without it, effects are
-  sent right away as before).
+  sent right away as before), and so do `RedirectionCacheSubscriber`, `NodesSourcesUrlsCacheEventSubscriber`,
+  `CachedNodeOffspringEventSubscriber`, `TranslationSubscriber` and `RealmCacheInvalidationSubscriber` (see below).
+
+#### Local caches cleared after the commit
+
+The redirections cache (`RedirectionPathResolver::CACHE_KEY`), node-source URLs, node offspring, the Doctrine result
+cache on translation changes and realm decisions are cleared after the commit when their event is dispatched inside
+`TransactionRunner::run()`, right away otherwise, with the new
+`DeferredEffects::afterCommit(\Closure $effect, ?string $key = null)` (effects with the same key run once, dropped on
+rollback). Cleared before the commit, a concurrent request could cache again the state being replaced.
+
+- Listeners running inside the transaction (after the flush, before the commit) still read the previous cached
+  values.
+- **Who**: projects with their own subscribers clearing a local cache on node, node-source, redirection, translation
+  or realm events, now dispatched inside the transaction by the services and the back-office. **What to do**: clear
+  through `afterCommit()`. Keep `defer()` for messages, emails and HTTP requests.
 
 ### Stateless services
 
@@ -846,9 +993,12 @@ versions return both in `data`.
 | `NodeHandler::duplicate()` | `NodeDuplicatorService::duplicate($actor, $node)` |
 | `UniqueNodeGenerator::generateFromDto()`, `generateFromRequest()`, `NodeControllerTrait::createNode()` | `NodeCreator::create($actor, new NodeCreationInput(…))` |
 | `NodeControllerTrait::addStackType()` | `NodeUpdater::addStackType($actor, $node, $nodeType)` |
+| `NodeTranslator::translateNode()` (dispatches `NodesSourcesCreatedEvent` before the flush) | `NodeTranslatorService::translate($actor, $node, new NodeTranslationInput($from, $to, $offspring))`, or `NodeTranslator::findBaseSource()` then `createSource()`, which neither vote, dispatch nor flush |
+| `NodeTranstyper::transtype()` with `$mock = true`, the default (writes then deletes a test node and translation) | `NodeTranstyperService::transtype($actor, $node, $nodeType)`, or pass `$mock = false` |
 
-The `NodeHandler`, `UniqueNodeGenerator` and `NodeControllerTrait` methods above trigger a deprecation notice and will
-be removed in 3.0: they vote on the current security token through the workflow guards, or not at all.
+The `NodeHandler`, `UniqueNodeGenerator`, `NodeControllerTrait`, `NodeTranslator` and `NodeTranstyper` methods and
+parameter above trigger a deprecation notice and will be removed in 3.0: they vote on the current security token
+through the workflow guards, or not at all.
 
 # Upgrade to 2.7
 
