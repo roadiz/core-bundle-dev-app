@@ -272,6 +272,26 @@
                 <source>login_link.confirm.button</source>
                 <target></target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="attribute.%name%.added_to_node.%nodeName%">
+                <source>attribute.%name%.added_to_node.%nodeName%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attribute_value_translation.%name%.updated_from_node.%nodeName%">
+                <source>attribute_value_translation.%name%.updated_from_node.%nodeName%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attribute.%name%.reset_for_node.%nodeName%">
+                <source>attribute.%name%.reset_for_node.%nodeName%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attribute.%name%.deleted_from_node.%nodeName%">
+                <source>attribute.%name%.deleted_from_node.%nodeName%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attribute.%name%.moved_in_node.%nodeName%">
+                <source>attribute.%name%.moved_in_node.%nodeName%</source>
+                <target></target>
+            </trans-unit>
 
             <!-- History entry params -->
             <trans-unit id="user_id" xml:space="preserve">

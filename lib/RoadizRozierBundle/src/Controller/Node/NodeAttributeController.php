@@ -6,6 +6,7 @@ namespace RZ\Roadiz\RozierBundle\Controller\Node;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
 use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Entity\AttributeValueTranslation;
@@ -13,25 +14,29 @@ use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Form\AttributeValueTranslationType;
 use RZ\Roadiz\CoreBundle\Form\AttributeValueType;
 use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializer;
+use RZ\Roadiz\CoreBundle\Node\AttributeValueInput;
+use RZ\Roadiz\CoreBundle\Node\NodeAttributeManager;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
+use RZ\Roadiz\CoreBundle\Repository\AttributeValueRepository;
+use RZ\Roadiz\CoreBundle\Repository\AttributeValueTranslationRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
@@ -42,8 +47,6 @@ final class NodeAttributeController extends AbstractController
         private readonly FormErrorSerializer $formErrorSerializer,
         private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
-        private readonly EventDispatcherInterface $eventDispatcher,
-        private readonly LogTrail $logTrail,
         private readonly NodeTypes $nodeTypesBag,
         private readonly AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
         private readonly TranslationRepository $translationRepository,
@@ -53,7 +56,7 @@ final class NodeAttributeController extends AbstractController
     private function getNodesSources(Node $node, Translation $translation): NodesSources
     {
         /** @var NodesSources|null $nodeSource */
-        $nodeSource = $this->allStatusesNodesSourcesRepository->findOneBy(['translation' => $translation, 'node' => $node]);
+        $nodeSource = $this->allStatusesNodesSourcesRepository->findOneByNodeAndTranslation($node, $translation);
 
         if (null === $nodeSource) {
             throw $this->createNotFoundException('Node-source does not exist');
@@ -94,6 +97,9 @@ final class NodeAttributeController extends AbstractController
             message: 'Translation does not exist'
         )]
         Translation $translation,
+        NodeAttributeManager $nodeAttributeManager,
+        AttributeValueRepository $attributeValueRepository,
+        Actor $actor,
     ): Response {
         $nodeSource = $this->getNodesSources($node, $translation);
 
@@ -103,7 +109,7 @@ final class NodeAttributeController extends AbstractController
 
         $assignation = [];
 
-        if (null !== $response = $this->handleAddAttributeForm($request, $node, $translation, $assignation)) {
+        if (null !== $response = $this->handleAddAttributeForm($request, $node, $translation, $assignation, $nodeAttributeManager, $actor)) {
             return $response;
         }
 
@@ -116,58 +122,58 @@ final class NodeAttributeController extends AbstractController
             );
 
         $assignation['attribute_value_translation_forms'] = [];
+        $assignation['attribute_values'] = [];
         $nodeType = $this->nodeTypesBag->get($node->getNodeTypeName());
         if (!$nodeType instanceof NodeType) {
             throw new \RuntimeException('Cannot create node from invalid NodeType.');
         }
         $orderByWeight = $nodeType->isSortingAttributesByWeight();
-        $attributeValues = $this->managerRegistry->getRepository(AttributeValue::class)->findByAttributable(
-            $node,
-            $orderByWeight
-        );
-        /** @var AttributeValue $attributeValue */
+        $attributeValues = $attributeValueRepository->findByAttributable($node, $orderByWeight);
         foreach ($attributeValues as $attributeValue) {
-            $name = $node->getNodeName().'_attribute_'.$attributeValue->getId();
-            $attributeValueTranslation = $attributeValue->getAttributeValueTranslation($translation);
-            if (null === $attributeValueTranslation) {
-                $attributeValueTranslation = new AttributeValueTranslation();
-                $attributeValueTranslation->setAttributeValue($attributeValue);
-                $attributeValueTranslation->setTranslation($translation);
-                $this->managerRegistry->getManager()->persist($attributeValueTranslation);
+            // Bound to detached copies, validated by NodeAttributeManager: a visit persists nothing and the stored
+            // value is changed by the service only.
+            $attribute = $attributeValue->getAttribute() ?? throw new \RuntimeException('Attribute value has no attribute.');
+            $valueCopy = (new AttributeValue())->setAttribute($attribute)->setRealm($attributeValue->getRealm());
+            $valueCopy->setAttributable($node);
+            $copy = (new AttributeValueTranslation())->setAttributeValue($valueCopy)->setTranslation($translation);
+            $currentValue = $attributeValue->getAttributeValueTranslation($translation)?->getValue();
+            if (null !== $currentValue) {
+                $copy->setValue($currentValue);
             }
             $attributeValueTranslationForm = $this->formFactory->createNamedBuilder(
-                $name,
+                $node->getNodeName().'_attribute_'.$attributeValue->getId(),
                 AttributeValueTranslationType::class,
-                $attributeValueTranslation
+                $copy
             )->getForm();
             $attributeValueTranslationForm->handleRequest($request);
 
             if ($attributeValueTranslationForm->isSubmitted()) {
                 if ($attributeValueTranslationForm->isValid()) {
-                    $this->managerRegistry->getManager()->flush();
+                    $input = new AttributeValueInput($copy->getValue(), $valueCopy->getRealm());
+                    $check = $nodeAttributeManager->checkValue($actor, $attributeValue, $translation, $input);
+                    if ($this->addViolations($attributeValueTranslationForm, $check)) {
+                        $nodeAttributeManager->setValue($actor, $attributeValue, $translation, $input);
+                        $msg = $this->translator->trans(
+                            'attribute_value_translation.%name%.updated_from_node.%nodeName%',
+                            [
+                                '%name%' => $attribute->getLabelOrCode($translation),
+                                '%nodeName%' => $nodeSource->getTitle(),
+                            ]
+                        );
 
-                    $this->eventDispatcher->dispatch(new NodesSourcesUpdatedEvent($nodeSource));
+                        if ($isJson) {
+                            return new JsonResponse([
+                                'status' => 'success',
+                                'message' => $msg,
+                            ], Response::HTTP_ACCEPTED);
+                        }
+                        $this->addFlash('confirm', $msg);
 
-                    $msg = $this->translator->trans(
-                        'attribute_value_translation.%name%.updated_from_node.%nodeName%',
-                        [
-                            '%name%' => $attributeValue->getAttribute()?->getLabelOrCode($translation),
-                            '%nodeName%' => $nodeSource->getTitle(),
-                        ]
-                    );
-                    $this->logTrail->publishConfirmMessage($request, $msg, $nodeSource);
-
-                    if ($isJson) {
-                        return new JsonResponse([
-                            'status' => 'success',
-                            'message' => $msg,
-                        ], Response::HTTP_ACCEPTED);
+                        return $this->redirectToRoute('nodesEditAttributesPage', [
+                            'nodeId' => $node->getId(),
+                            'translationId' => $translation->getId(),
+                        ]);
                     }
-
-                    return $this->redirectToRoute('nodesEditAttributesPage', [
-                        'nodeId' => $node->getId(),
-                        'translationId' => $translation->getId(),
-                    ]);
                 }
                 $errors = $this->formErrorSerializer->getErrorsAsArray($attributeValueTranslationForm);
                 /*
@@ -180,12 +186,11 @@ final class NodeAttributeController extends AbstractController
                         'message' => $this->translator->trans('form_has_errors.check_you_fields'),
                     ], Response::HTTP_UNPROCESSABLE_ENTITY);
                 }
-                foreach ($errors as $error) {
-                    $this->logTrail->publishErrorMessage($request, $error);
-                }
+                array_walk_recursive($errors, fn (mixed $error) => $this->addFlash('error', (string) $error));
             }
 
             $assignation['attribute_value_translation_forms'][] = $attributeValueTranslationForm->createView();
+            $assignation['attribute_values'][] = $attributeValue;
         }
 
         $availableTranslations = $this->managerRegistry
@@ -222,6 +227,8 @@ final class NodeAttributeController extends AbstractController
         Node $node,
         Translation $translation,
         array &$assignation,
+        NodeAttributeManager $nodeAttributeManager,
+        Actor $actor,
     ): ?RedirectResponse {
         if (!$this->isAttributable($node)) {
             return null;
@@ -236,21 +243,14 @@ final class NodeAttributeController extends AbstractController
         ]);
         $addAttributeForm->handleRequest($request);
 
-        if ($addAttributeForm->isSubmitted() && $addAttributeForm->isValid()) {
-            $this->managerRegistry->getManager()->persist($attributeValue);
-            $this->managerRegistry->getManager()->flush();
-
-            $nodeSource = $node->getNodeSourcesByTranslation($translation)->first() ?: null;
-            if ($nodeSource instanceof NodesSources) {
-                $msg = $this->translator->trans(
-                    'attribute_value_translation.%name%.updated_from_node.%nodeName%',
-                    [
-                        '%name%' => $attributeValue->getAttribute()?->getLabelOrCode($translation),
-                        '%nodeName%' => $nodeSource->getTitle(),
-                    ]
-                );
-                $this->logTrail->publishConfirmMessage($request, $msg, $nodeSource);
-            }
+        if ($addAttributeForm->isSubmitted() && $addAttributeForm->isValid()
+            && ($attribute = $attributeValue->getAttribute()) instanceof Attribute
+            && $this->addViolations($addAttributeForm, $nodeAttributeManager->checkAdd($actor, $node, $attribute))) {
+            $nodeAttributeManager->add($actor, $node, $attribute);
+            $this->addFlash('confirm', $this->translator->trans('attribute.%name%.added_to_node.%nodeName%', [
+                '%name%' => $attribute->getLabelOrCode($translation),
+                '%nodeName%' => ($node->getNodeSourcesByTranslation($translation)->first() ?: null)?->getTitle() ?? $node->getNodeName(),
+            ]));
 
             return $this->redirectToRoute('nodesEditAttributesPage', [
                 'nodeId' => $node->getId(),
@@ -288,6 +288,8 @@ final class NodeAttributeController extends AbstractController
             message: 'AttributeValue does not exist'
         )]
         AttributeValue $attributeValue,
+        NodeAttributeManager $nodeAttributeManager,
+        Actor $actor,
     ): Response {
         $this->assertAttributeValueBelongsToNode($attributeValue, $node);
         $nodeSource = $this->getNodesSources($node, $translation);
@@ -296,21 +298,14 @@ final class NodeAttributeController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            try {
-                $this->managerRegistry->getManager()->remove($attributeValue);
-                $this->managerRegistry->getManager()->flush();
-
-                $msg = $this->translator->trans(
-                    'attribute.%name%.deleted_from_node.%nodeName%',
-                    [
-                        '%name%' => $attributeValue->getAttribute()?->getLabelOrCode($translation),
-                        '%nodeName%' => $nodeSource->getTitle(),
-                    ]
-                );
-                $this->logTrail->publishConfirmMessage($request, $msg, $attributeValue);
-            } catch (\RuntimeException $e) {
-                $this->logTrail->publishErrorMessage($request, $e->getMessage(), $attributeValue);
-            }
+            $nodeAttributeManager->remove($actor, $attributeValue);
+            $this->addFlash('confirm', $this->translator->trans(
+                'attribute.%name%.deleted_from_node.%nodeName%',
+                [
+                    '%name%' => $attributeValue->getAttribute()?->getLabelOrCode($translation),
+                    '%nodeName%' => $nodeSource->getTitle(),
+                ]
+            ));
 
             return $this->redirectToRoute('nodesEditAttributesPage', [
                 'nodeId' => $node->getId(),
@@ -353,15 +348,12 @@ final class NodeAttributeController extends AbstractController
             message: 'AttributeValue does not exist'
         )]
         AttributeValue $attributeValue,
+        NodeAttributeManager $nodeAttributeManager,
+        AttributeValueTranslationRepository $attributeValueTranslationRepository,
+        Actor $actor,
     ): Response {
         $this->assertAttributeValueBelongsToNode($attributeValue, $node);
-        /** @var AttributeValueTranslation|null $attributeValueTranslation */
-        $attributeValueTranslation = $this->managerRegistry
-            ->getRepository(AttributeValueTranslation::class)
-            ->findOneBy([
-                'attributeValue' => $attributeValue,
-                'translation' => $translation,
-            ]);
+        $attributeValueTranslation = $attributeValueTranslationRepository->findOneByValueAndTranslation($attributeValue, $translation);
         if (null === $attributeValueTranslation) {
             throw $this->createNotFoundException('AttributeValueTranslation does not exist.');
         }
@@ -372,21 +364,14 @@ final class NodeAttributeController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            try {
-                $this->managerRegistry->getManager()->remove($attributeValueTranslation);
-                $this->managerRegistry->getManager()->flush();
-
-                $msg = $this->translator->trans(
-                    'attribute.%name%.reset_for_node.%nodeName%',
-                    [
-                        '%name%' => $attributeValueTranslation->getAttribute()->getLabelOrCode($translation),
-                        '%nodeName%' => $nodeSource->getTitle(),
-                    ]
-                );
-                $this->logTrail->publishConfirmMessage($request, $msg, $attributeValueTranslation);
-            } catch (\RuntimeException $e) {
-                $this->logTrail->publishErrorMessage($request, $e->getMessage(), $attributeValueTranslation);
-            }
+            $nodeAttributeManager->reset($actor, $attributeValue, $translation);
+            $this->addFlash('confirm', $this->translator->trans(
+                'attribute.%name%.reset_for_node.%nodeName%',
+                [
+                    '%name%' => $attributeValueTranslation->getAttribute()->getLabelOrCode($translation),
+                    '%nodeName%' => $nodeSource->getTitle(),
+                ]
+            ));
 
             return $this->redirectToRoute('nodesEditAttributesPage', [
                 'nodeId' => $node->getId(),
@@ -401,5 +386,20 @@ final class NodeAttributeController extends AbstractController
             'node' => $node,
             'form' => $form->createView(),
         ]);
+    }
+
+    /**
+     * Reports the violations of a check on the form, on the value field when they concern it.
+     *
+     * @return bool whether the check is valid
+     */
+    private function addViolations(FormInterface $form, CheckResult $check): bool
+    {
+        foreach ($check->violations as $violation) {
+            $field = $violation->getPropertyPath();
+            ($form->has($field) ? $form->get($field) : $form)->addError(new FormError((string) $violation->getMessage()));
+        }
+
+        return $check->isValid();
     }
 }

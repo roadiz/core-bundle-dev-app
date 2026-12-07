@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Ajax;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
+use RZ\Roadiz\CoreBundle\Node\AttributeValuePlacement;
+use RZ\Roadiz\CoreBundle\Node\NodeAttributeManager;
 use RZ\Roadiz\CoreBundle\Repository\AttributeValueRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\RozierBundle\Model\PositionDto;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -19,8 +23,6 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class AjaxAttributeValuesController extends AbstractAjaxController
 {
-    use UpdatePositionTrait;
-
     public function __construct(
         private readonly AttributeValueRepository $attributeValueRepository,
         ManagerRegistry $managerRegistry,
@@ -45,6 +47,8 @@ final class AjaxAttributeValuesController extends AbstractAjaxController
     public function editPositionAction(
         #[MapRequestPayload]
         PositionDto $positionDto,
+        NodeAttributeManager $nodeAttributeManager,
+        Actor $actor,
     ): Response {
         $this->validateCsrfToken($positionDto->csrfToken);
 
@@ -55,18 +59,20 @@ final class AjaxAttributeValuesController extends AbstractAjaxController
 
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_ATTRIBUTE, $attributeValue->getAttributable());
 
-        // The reference value must belong to the same node.
-        $referenceId = $positionDto->nextId ?? $positionDto->prevId;
-        if (null !== $referenceId && !$positionDto->firstPosition && !$positionDto->lastPosition) {
-            $reference = $this->attributeValueRepository->find($referenceId);
-            if (null === $reference || $reference->getAttributable() !== $attributeValue->getAttributable()) {
-                throw new BadRequestHttpException('Reference attribute value does not belong to the same node.');
+        $placement = match (true) {
+            $positionDto->firstPosition => AttributeValuePlacement::first(),
+            $positionDto->lastPosition => AttributeValuePlacement::last(),
+            null !== $positionDto->nextId => AttributeValuePlacement::before($this->reference($positionDto->nextId)),
+            null !== $positionDto->prevId => AttributeValuePlacement::after($this->reference($positionDto->prevId)),
+            default => null,
+        };
+        if (null !== $placement) {
+            $check = $nodeAttributeManager->checkMove($actor, $attributeValue, $placement);
+            foreach ($check->violations as $violation) {
+                throw new BadRequestHttpException((string) $violation->getMessage());
             }
+            $nodeAttributeManager->move($actor, $attributeValue, $placement);
         }
-
-        $this->updatePosition($positionDto, $attributeValue, $this->attributeValueRepository);
-
-        $this->managerRegistry->getManager()->flush();
 
         return new JsonResponse(
             [
@@ -82,5 +88,11 @@ final class AjaxAttributeValuesController extends AbstractAjaxController
             ],
             Response::HTTP_PARTIAL_CONTENT
         );
+    }
+
+    private function reference(int $id): AttributeValue
+    {
+        return $this->attributeValueRepository->find($id)
+            ?? throw new BadRequestHttpException('Reference attribute value does not exist.');
     }
 }

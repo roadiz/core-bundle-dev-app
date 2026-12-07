@@ -260,6 +260,26 @@
                 <source>login_link.confirm.button</source>
                 <target state="final">Continuer</target>
             </trans-unit>
+      <trans-unit xml:space="preserve" id="attribute.%name%.added_to_node.%nodeName%" approved="yes">
+                <source>attribute.%name%.added_to_node.%nodeName%</source>
+                <target state="final">L'attribut %name% a été ajouté au nœud %nodeName%.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="attribute_value_translation.%name%.updated_from_node.%nodeName%" approved="yes">
+                <source>attribute_value_translation.%name%.updated_from_node.%nodeName%</source>
+                <target state="final">La valeur de l'attribut %name% a été mise à jour pour le nœud %nodeName%.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="attribute.%name%.reset_for_node.%nodeName%" approved="yes">
+                <source>attribute.%name%.reset_for_node.%nodeName%</source>
+                <target state="final">L'attribut %name% a été réinitialisé pour le nœud %nodeName%.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="attribute.%name%.deleted_from_node.%nodeName%" approved="yes">
+                <source>attribute.%name%.deleted_from_node.%nodeName%</source>
+                <target state="final">L'attribut %name% a été supprimé du nœud %nodeName%.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="attribute.%name%.moved_in_node.%nodeName%" approved="yes">
+                <source>attribute.%name%.moved_in_node.%nodeName%</source>
+                <target state="final">L'attribut %name% a été déplacé dans le nœud %nodeName%.</target>
+            </trans-unit>
       <!-- History entry params -->
       <trans-unit id="user_id" xml:space="preserve" approved="yes">
                 <source>user_id</source>
