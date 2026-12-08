@@ -505,7 +505,7 @@ value. **What to do**: save through `NodeAttributeManager::setValue()`, and trea
 - `NodeBulkActionTrait::bulkDeleteAction()` and `bulkStatusAction()` take two more arguments, `NodeStatusTransitioner`
   and `Actor`, resolved by the controller argument resolvers. `handleTagNodesForm()`, `tagNodes()` and `untagNodes()`
   take `NodeTagger` and `Actor` too (add them to the arguments of the action that handles the form), and the trait no
-  longer needs a `logTrail` property.
+  longer needs a `logTrail` property. `handleTagNodesForm()` and `tagNodes()` also take a `TagManager` (see Tags below).
 
 ### ⚠ Documents and folders
 
@@ -519,6 +519,16 @@ value. **What to do**: save through `NodeAttributeManager::setValue()`, and trea
   `DocumentStorageSubscriber` replaces it ([details][doc-document-files]).
 - Remove the dropped constructor arguments from redefined document and folder controllers and from
   `DocumentPublicListController` subclasses ([list][doc-document-controllers]).
+
+### ⚠ Tags
+
+- ⚠ Code reusing `TagTranslationType` binds a `TagTranslationInput` instead of a `TagTranslation` and saves with
+  `TagManager::updateTranslation()`; update form extensions mapping `TagTranslation` properties
+  ([example][doc-tag-forms]).
+- Pass a `TagManager` to `NodeBulkActionTrait::handleTagNodesForm()`, before the `Actor`: add it to the arguments of
+  the action that handles the form.
+- In redefined tag controllers, drop the removed constructor arguments, and do not rely on `TagController` using
+  `VersionedControllerTrait` or implementing `ResetInterface` ([list][doc-tag-controllers]).
 
 ## Behaviour changes in 2.8
 
@@ -642,8 +652,8 @@ commands and message handlers instead of `NodeHandler` or hand-written workflow 
 | --- | --- | --- | --- |
 | `NodeStatusTransitioner` | `check()`, `checkMany()`, `apply()`, `applyMany()` (`$actor`, node or nodes, transition, `$recursive = false`) | The transition attributes on every node touched, descendants included, before any write | `NodeDeletedEvent`, `NodeUndeletedEvent` for each given node |
 | `TrashManager` | `check(Actor)`, `emptyTrash(Actor, ?int $limit = null): int` | `EMPTY_TRASH` | None |
-| `NodeMoverService` | `check()`, `move()` (`Actor`, `Node`, `NodeMoveInput`) | `MOVE` on the node, `CREATE` on the new parent (`CREATE_AT_ROOT` without parent) | `NodePathChangedEvent`, `NodeUpdatedEvent`, `NodesSourcesUpdatedEvent` |
-| `NodeDuplicatorService` | `check()`, `duplicate()` (`Actor`, source `Node`, `?NodeMoveInput $placement = null`; `duplicate()` also `bool $cleanPositions = true`) | `DUPLICATE` on the source, `CREATE` on the copy parent | `NodeCreatedEvent`, `NodeDuplicatedEvent` |
+| `NodeMoverService` | `check()`, `move()` (`Actor`, `Node`, `LeafMoveInput`) | `MOVE` on the node, `CREATE` on the new parent (`CREATE_AT_ROOT` without parent) | `NodePathChangedEvent`, `NodeUpdatedEvent`, `NodesSourcesUpdatedEvent` |
+| `NodeDuplicatorService` | `check()`, `duplicate()` (`Actor`, source `Node`, `?LeafMoveInput $placement = null`; `duplicate()` also `bool $cleanPositions = true`) | `DUPLICATE` on the source, `CREATE` on the copy parent | `NodeCreatedEvent`, `NodeDuplicatedEvent` |
 | `NodeCreator` | `check()`, `create()` (`Actor`, `NodeCreationInput`; `create()` also optional `$build` and `$events` closures) | `CREATE` on the parent (`CREATE_AT_ROOT` without parent); the status role when status or display flags differ from the defaults; `ROLE_ACCESS_TAGS` and `TagVoter::ATTACH` for a tag | `NodeCreatedEvent`, `NodesSourcesCreatedEvent` |
 | `NodeUpdater` | `check()`, `update()` (`Actor`, `Node`, `NodeSettingsInput`); `addStackType()`, `removeStackType()` (`Actor`, `Node`, `NodeType`) | Changed fields only: `EDIT_STATUS` (`visible`, `hideChildren`, `locked`, `shadow`), `EDIT_HOME` (`home`), `EDIT_SETTING` (the others, stack types) | `NodePathChangedEvent`, `NodeVisibilityChangedEvent`, `NodeUpdatedEvent` |
 
@@ -654,8 +664,9 @@ commands and message handlers instead of `NodeHandler` or hand-written workflow 
   node-sources, and returns how many roots it removed. A deleted root whose subtree holds a user chroot stays in the
   trash: `check()` reports in `nodes/trash/count` how many deleted nodes there are and how many will stay, with one
   warning per kept root.
-- `NodeMoveInput` takes the new parent and either a `position` or an `after` / `before` sibling, which must be another
-  child of the new parent. A locked node and a move under the node itself or one of its descendants are violations.
+- `RZ\Roadiz\CoreBundle\Model\LeafMoveInput`, shared with folders and tags, takes the new parent and either a
+  `position` or an `after` / `before` sibling, which must be another child of the new parent. A locked node, a parent or
+  sibling that is not a node, and a move under the node itself or one of its descendants are violations.
 - `NodeDuplicatorService` creates a draft copy, with its children, keeping the realms of its source, next to the source
   or at the given placement; a locked source is a violation. `NodeDuplicatedEvent` gains a `$cleanPositions` flag
   (default `true`): `NodeDuplicationSubscriber` only renumbers the copy siblings when it is true.
@@ -665,7 +676,7 @@ commands and message handlers instead of `NodeHandler` or hand-written workflow 
   children order and TTL. A node name already used by another node or URL alias is a violation on `nodeName`.
 - Repositories and helpers: `AllStatusesNodeRepository::countDeleted(?array $ids = null)` and
   `findDeletedRoots(?int $limit = null, array $excludedIds = [])`, `UserRepository::findChrooted()`,
-  `NodeMover::createsCycle()`.
+  `LeafMoveInput::createsCycle()`.
 
 ### Node-source application service
 
@@ -822,6 +833,27 @@ them ([reference][doc-document-services]).
 [doc-document-forms]: https://docs.roadiz.io/developer/documents-system/application-services.html#back-office-forms
 [doc-document-files]: https://docs.roadiz.io/developer/documents-system/application-services.html#stored-files-and-transactions
 [doc-document-controllers]: https://docs.roadiz.io/developer/documents-system/application-services.html#back-office-controllers
+
+### Tag services
+
+New Core services create, edit, translate, move and delete tags, and restore tag translation versions, for an `Actor`,
+with the `check()` then apply contract of the [node application services](#node-application-services). The back-office
+uses them ([reference][doc-tag-services]).
+
+- Creating votes `TagVoter::CREATE` on the parent (`ROLE_ACCESS_TAGS` at the root), moving `EDIT` and `CREATE` on the
+  new parent, translating `EDIT` and `DocumentVoter::ATTACH` on each added document, deleting `DELETE` on each
+  deleted tag.
+- A tag with a locked descendant can no longer be deleted (the descendant used to be deleted); bulk deletions skip it.
+- `TagCreatedEvent` and `TagUpdatedEvent` are dispatched after the flush, inside the transaction; `TagDeletedEvent`
+  once per deleted tree, before the flush, bulk deletions included.
+- Opening a tag translation no longer creates it: it is created on save.
+- Back-office Ajax tag creation and bulk node tagging create missing tags with `TagManager::findOrCreateByPath()`,
+  which checks every path first: an invalid path is a 422, or tags nothing ([details][doc-tag-paths]).
+
+[doc-tag-services]: https://docs.roadiz.io/developer/tags-system/application-services.html
+[doc-tag-forms]: https://docs.roadiz.io/developer/tags-system/application-services.html#back-office-forms
+[doc-tag-controllers]: https://docs.roadiz.io/developer/tags-system/application-services.html#back-office-controllers
+[doc-tag-paths]: https://docs.roadiz.io/developer/tags-system/application-services.html#creating-tags-from-a-path
 
 ### Deferred external effects
 
@@ -1036,6 +1068,11 @@ versions return both in `data`.
 | `NodeTranstyper::transtype()` with `$mock = true`, the default (writes then deletes a test node and translation) | `NodeTranstyperService::transtype($actor, $node, $nodeType)`, or pass `$mock = false` |
 | `FolderHandler::removeWithChildrenAndAssociations()` | `FolderManager::delete($actor, $folder)` |
 | `FolderRepository::findOrCreateByPath()` (no access check, no runtime notice) | `FolderManager::findOrCreateByPath($actor, $path)` |
+| `TagFactory::create()` (no access check nor event) | `TagManager::create($actor, new TagInput($name), $parent)` or `createMany($actor, $names, $parent)` |
+| `TagHandler::removeWithChildrenAndAssociations()`, `removeAssociations()` | `TagManager::delete($actor, $tag)` |
+| `TagRepository::findOrCreateByPath()` (no access check) | `TagManager::findOrCreateByPath($actor, $path)` |
+| `TagTranslationDocumentType`, `TagTranslationDocumentsTransformer` | `TagTranslationType` bound to a `TagTranslationInput`, saved with `TagManager::updateTranslation($actor, $tag, $translation, $input)` |
+| Rozier `VersionedControllerTrait` (reverts the managed entity to preview a version) | `VersionReverter`, `DocumentTranslationVersionReverter` or `TagTranslationVersionReverter` |
 
 The `NodeHandler`, `UniqueNodeGenerator`, `NodeControllerTrait`, `NodeTranslator` and `NodeTranstyper` methods and
 parameter above trigger a deprecation notice and will be removed in 3.0: they vote on the current security token

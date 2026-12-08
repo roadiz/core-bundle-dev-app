@@ -202,14 +202,14 @@ DocumentFolderLinker::setFolders(Actor $actor, Document $document, array $folder
 | `checkCreate()`, `create()` | `FolderInput`, `?Folder $parent` | `FolderVoter::CREATE` on the parent (`ROLE_ACCESS_DOCUMENTS` at the root) | `FolderCreatedEvent` after the flush |
 | `checkUpdate()`, `update()` | `Folder`, `FolderInput` | `EDIT` | `FolderUpdatedEvent` after the flush |
 | `checkTranslation()`, `updateTranslation()` | `Folder`, `TranslationInterface`, `FolderTranslationInput` | `EDIT` | `FolderUpdatedEvent` after the flush |
-| `checkMove()`, `move()` | `Folder`, `FolderMoveInput` | `MOVE` on the folder, `CREATE` on the new parent (`ROLE_ACCESS_DOCUMENTS` at the root) | None |
+| `checkMove()`, `move()` | `Folder`, `LeafMoveInput` | `MOVE` on the folder, `CREATE` on the new parent (`ROLE_ACCESS_DOCUMENTS` at the root) | None |
 | `checkDelete()`, `delete()` | `Folder` | `DELETE` on the folder and on each descendant | `FolderDeletedEvent` before the flush |
 | `checkFindOrCreateByPath()`, `findOrCreateByPath()` | `string $path` (`parent/child`) | As `create()`, for each missing folder | As `create()` |
 
 - **Validation**: the folder name is stored as a slug, which must not be blank and must be unique.
-- **Moves**: `FolderMoveInput` takes the new parent (null for the root) and a `position`, or an `after` / `before`
-  sibling, which must be another child of the new parent. Moving a folder under itself or one of its descendants is a
-  violation.
+- **Moves**: `RZ\Roadiz\CoreBundle\Model\LeafMoveInput` takes the new parent (null for the root) and a `position`, or
+  an `after` / `before` sibling, which must be another child of the new parent. Moving a folder under itself or one of
+  its descendants is a violation, and so is a parent or sibling that is not a folder.
 - **Deletion**: a descendant the actor may not delete, such as a locked folder, is a violation. Documents are kept.
 - **Back-office position endpoint**: an unknown parent is a 404, and a sibling outside the new parent a 422.
 

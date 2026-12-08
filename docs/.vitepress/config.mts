@@ -146,7 +146,20 @@ export default ({ mode }) => {
                             link: "/developer/security/security",
                         },
                         { text: "Realms", link: "/developer/security/realms" },
-                        { text: "Tag system", link: "/developer/tags-system/" },
+                        {
+                            text: "Tag system",
+                            collapsed: true,
+                            items: [
+                                {
+                                    text: "Tags",
+                                    link: "/developer/tags-system/",
+                                },
+                                {
+                                    text: "Tag services",
+                                    link: "/developer/tags-system/application-services",
+                                },
+                            ],
+                        },
                         {
                             text: "Documents system",
                             collapsed: true,
