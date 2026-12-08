@@ -5,15 +5,14 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Ajax;
 
 use Doctrine\Persistence\ManagerRegistry;
-use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\EntityHandler\TagHandler;
-use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemFactoryInterface;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Repository\TagRepository;
-use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use RZ\Roadiz\RozierBundle\Model\PositionDto;
 use RZ\Roadiz\RozierBundle\Model\TagCreationDto;
 use RZ\Roadiz\Utils\StringHandler;
@@ -22,6 +21,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Exception\InvalidParameterException;
 use Symfony\Component\Serializer\SerializerInterface;
@@ -33,7 +33,6 @@ final class AjaxTagsController extends AbstractAjaxExplorerController
     use UpdatePositionTrait;
 
     public function __construct(
-        private readonly HandlerFactoryInterface $handlerFactory,
         private readonly TagRepository $tagRepository,
         ExplorerItemFactoryInterface $explorerItemFactory,
         EventDispatcherInterface $eventDispatcher,
@@ -229,35 +228,36 @@ final class AjaxTagsController extends AbstractAjaxExplorerController
     public function editPositionAction(
         #[MapRequestPayload]
         PositionDto $tagPositionDto,
+        TagManager $tagManager,
+        Actor $actor,
     ): JsonResponse {
         $this->validateCsrfToken($tagPositionDto->csrfToken);
         $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS');
 
-        $tag = $this->tagRepository->find($tagPositionDto->id);
-
-        if (null === $tag) {
-            throw $this->createNotFoundException('Tag '.$tagPositionDto->id.' does not exists');
+        $tag = $this->tagRepository->find($tagPositionDto->id)
+            ?? throw $this->createNotFoundException('Tag '.$tagPositionDto->id.' does not exists');
+        $parent = null;
+        if (null !== $tagPositionDto->newParentId && $tagPositionDto->newParentId > 0) {
+            $parent = $this->tagRepository->find($tagPositionDto->newParentId)
+                ?? throw $this->createNotFoundException('Tag '.$tagPositionDto->newParentId.' does not exists');
         }
-        $this->denyAccessUnlessGranted(TagVoter::EDIT, $tag);
-        $newParent = null !== $tagPositionDto->newParentId && $tagPositionDto->newParentId > 0
-            ? $this->tagRepository->find($tagPositionDto->newParentId)
-            : null;
-        if (null !== $newParent) {
-            $this->denyAccessUnlessGranted(TagVoter::CREATE, $newParent);
+        $input = $tagPositionDto->firstPosition || $tagPositionDto->lastPosition
+            ? new LeafMoveInput($parent, $this->parsePosition($tagPositionDto, $this->tagRepository))
+            : new LeafMoveInput(
+                $parent,
+                after: null !== $tagPositionDto->prevId && $tagPositionDto->prevId > 0 ? $this->tagRepository->find($tagPositionDto->prevId) : null,
+                before: null !== $tagPositionDto->nextId && $tagPositionDto->nextId > 0 ? $this->tagRepository->find($tagPositionDto->nextId) : null,
+            );
+
+        $check = $tagManager->checkMove($actor, $tag, $input);
+        if (!$check->isValid()) {
+            $reasons = [];
+            foreach ($check->violations as $violation) {
+                $reasons[] = (string) $violation->getMessage();
+            }
+            throw new UnprocessableEntityHttpException(implode(' ', $reasons));
         }
-
-        $this->updatePositionAndParent($tagPositionDto, $tag, $this->tagRepository);
-
-        // Apply position update before cleaning
-        $this->managerRegistry->getManager()->flush();
-
-        /** @var TagHandler $tagHandler */
-        $tagHandler = $this->handlerFactory->getHandler($tag);
-        $tagHandler->cleanPositions();
-
-        $this->managerRegistry->getManager()->flush();
-
-        $this->eventDispatcher->dispatch(new TagUpdatedEvent($tag));
+        $tagManager->move($actor, $tag, $input);
 
         return new JsonResponse(
             [

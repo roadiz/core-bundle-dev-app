@@ -13,8 +13,8 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeDuplicatedEvent;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Node\NodeDuplicatorService;
-use RZ\Roadiz\CoreBundle\Node\NodeMoveInput;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
@@ -102,8 +102,8 @@ final class NodeDuplicatorActorTest extends WebTestCase
         foreach ([
             'no nodes role' => [$this->actor(['ROLE_BACKEND_USER']), $inside, null],
             'chroot itself' => [$this->actor(self::ROLES, chroot: $chroot), $chroot, null],
-            'parent outside chroot' => [$this->actor(self::ROLES, chroot: $chroot), $inside, new NodeMoveInput($outside)],
-            'root from chroot' => [$this->actor(self::ROLES, chroot: $chroot), $inside, new NodeMoveInput()],
+            'parent outside chroot' => [$this->actor(self::ROLES, chroot: $chroot), $inside, new LeafMoveInput($outside)],
+            'root from chroot' => [$this->actor(self::ROLES, chroot: $chroot), $inside, new LeafMoveInput()],
         ] as $label => [$actor, $source, $placement]) {
             try {
                 $this->service()->check($actor, $source, $placement);
@@ -126,7 +126,7 @@ final class NodeDuplicatorActorTest extends WebTestCase
 
         foreach ([
             'locked' => [$locked, null],
-            'foreign sibling' => [$source, new NodeMoveInput($parent, after: $foreign)],
+            'foreign sibling' => [$source, new LeafMoveInput($parent, after: $foreign)],
         ] as $label => [$node, $placement]) {
             self::assertFalse($this->service()->check($actor, $node, $placement)->isValid(), $label);
             try {
@@ -174,7 +174,7 @@ final class NodeDuplicatorActorTest extends WebTestCase
         $first = $this->createNode('placed-first', $target);
         $second = $this->createNode('placed-second', $target);
 
-        $copy = $this->service()->duplicate(Actor::system(), $source, new NodeMoveInput($target, after: $first));
+        $copy = $this->service()->duplicate(Actor::system(), $source, new LeafMoveInput($target, after: $first));
 
         self::assertSame(
             [$first->getId(), $copy->getId(), $second->getId()],

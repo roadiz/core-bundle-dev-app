@@ -6,22 +6,21 @@ namespace RZ\Roadiz\RozierBundle\Controller\Tag;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
-use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
-use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\EntityHandler\TagHandler;
-use RZ\Roadiz\CoreBundle\Event\Tag\TagCreatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Tag\TagDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
 use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializer;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Repository\TagRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\CoreBundle\Tag\TagInput;
+use RZ\Roadiz\CoreBundle\Tag\TagManager;
+use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
 use RZ\Roadiz\RozierBundle\Controller\VersionedControllerTrait;
 use RZ\Roadiz\RozierBundle\Form\TagTranslationType;
 use RZ\Roadiz\RozierBundle\Form\TagType;
@@ -33,7 +32,6 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\FormBuilderInterface;
-use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -51,12 +49,12 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[AsController]
 final class TagController extends AbstractController implements ResetInterface
 {
+    use FormViolationsTrait;
     use VersionedControllerTrait;
 
     public function __construct(
         private readonly FormFactoryInterface $formFactory,
         private readonly FormErrorSerializer $formErrorSerializer,
-        private readonly HandlerFactoryInterface $handlerFactory,
         private readonly TreeWidgetFactory $treeWidgetFactory,
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
         private readonly ManagerRegistry $managerRegistry,
@@ -259,7 +257,7 @@ final class TagController extends AbstractController implements ResetInterface
         path: '/rz-admin/tags/bulk-delete',
         name: 'tagsBulkDeletePage'
     )]
-    public function bulkDeleteAction(Request $request): Response
+    public function bulkDeleteAction(Request $request, TagManager $tagManager, TagRepository $tagRepository, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS_DELETE');
 
@@ -271,10 +269,7 @@ final class TagController extends AbstractController implements ResetInterface
         $tagsIds = \json_decode($tagsIds, true, flags: JSON_THROW_ON_ERROR);
         $tagsIds = array_filter($tagsIds);
 
-        $tags = $this->managerRegistry->getRepository(Tag::class)
-            ->findBy([
-                'id' => $tagsIds,
-            ]);
+        $tags = $tagRepository->findByIds($tagsIds);
 
         if (0 === count($tags)) {
             throw new ResourceNotFoundException();
@@ -287,9 +282,10 @@ final class TagController extends AbstractController implements ResetInterface
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $msg = $this->bulkDeleteTags($form->getData());
-
-            $this->logTrail->publishConfirmMessage($request, $msg);
+            $msg = $this->bulkDeleteTags($form->getData(), $tagManager, $tagRepository, $actor);
+            if (null !== $msg) {
+                $this->addFlash('confirm', $msg);
+            }
 
             if (!empty($form->getData()['referer'])) {
                 return $this->redirect($form->getData()['referer']);
@@ -313,7 +309,7 @@ final class TagController extends AbstractController implements ResetInterface
         path: '/rz-admin/tags/add',
         name: 'tagsAddPage'
     )]
-    public function addAction(Request $request): Response
+    public function addAction(Request $request, TagManager $tagManager, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS');
 
@@ -323,22 +319,23 @@ final class TagController extends AbstractController implements ResetInterface
             throw new ResourceNotFoundException();
         }
 
-        $tag = new Tag();
-        $form = $this->createForm(TagType::class, $tag);
+        $input = new TagInput();
+        $form = $this->createForm(TagType::class, $input, ['data_class' => TagInput::class]);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $tag = $this->createTag($tag, $translation);
-
-            $msg = $this->translator->trans('tag.%name%.created', ['%name%' => $tag->getTagName()]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $tag);
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $tagManager->checkCreate($actor, $input))
+        ) {
+            $tag = $tagManager->create($actor, $input);
+            $this->addFlash('confirm', $this->translator->trans('tag.%name%.created', ['%name%' => $tag->getTagName()]));
 
             return $this->redirectToRoute('tagsHomePage');
         }
 
         return $this->render('@RoadizRozier/tags/add.html.twig', [
             'form' => $form->createView(),
-            'tag' => $tag,
             'translation' => $translation,
         ]);
     }
@@ -350,6 +347,8 @@ final class TagController extends AbstractController implements ResetInterface
     )]
     public function editSettingsAction(
         Request $request,
+        TagManager $tagManager,
+        Actor $actor,
         #[MapEntity(
             expr: 'repository.find(tagId)',
             evictCache: true,
@@ -360,7 +359,9 @@ final class TagController extends AbstractController implements ResetInterface
 
         $translation = $this->managerRegistry->getRepository(Translation::class)->findDefault();
 
-        $form = $this->createForm(TagType::class, $tag, [
+        $input = TagInput::fromTag($tag);
+        $form = $this->createForm(TagType::class, $input, [
+            'data_class' => TagInput::class,
             'tagName' => $tag->getTagName(),
         ]);
 
@@ -371,15 +372,9 @@ final class TagController extends AbstractController implements ResetInterface
         ;
 
         if ($form->isSubmitted()) {
-            if ($form->isValid()) {
-                $this->managerRegistry->getManager()->flush();
-                /*
-                 * Dispatch event
-                 */
-                $this->eventDispatcher->dispatch(new TagUpdatedEvent($tag));
-
-                $msg = $this->translator->trans('tag.%name%.updated', ['%name%' => $tag->getTagName()]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $tag);
+            if ($form->isValid() && $this->addViolations($form, $tagManager->checkUpdate($actor, $tag, $input))) {
+                $tagManager->update($actor, $tag, $input);
+                $this->addFlash('confirm', $this->translator->trans('tag.%name%.updated', ['%name%' => $tag->getTagName()]));
 
                 /*
                  * Force redirect to avoid resending form when refreshing page
@@ -449,6 +444,8 @@ final class TagController extends AbstractController implements ResetInterface
     )]
     public function deleteAction(
         Request $request,
+        TagManager $tagManager,
+        Actor $actor,
         #[MapEntity(
             expr: 'repository.find(tagId)',
             evictCache: true,
@@ -469,18 +466,11 @@ final class TagController extends AbstractController implements ResetInterface
             $form->isSubmitted()
             && $form->isValid()
             && $form->getData()['tagId'] == $tag->getId()
+            && $this->addViolations($form, $tagManager->checkDelete($actor, $tag))
         ) {
-            $this->eventDispatcher->dispatch(new TagDeletedEvent($tag));
-
-            $this->managerRegistry->getManager()->remove($tag);
-            $this->managerRegistry->getManager()->flush();
-
-            $msg = $this->translator->trans('tag.%name%.deleted', [
-                '%name%' => $tag->getTranslatedTags()->first() ?
-                    $tag->getTranslatedTags()->first()->getName() :
-                    $tag->getTagName(),
-            ]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $tag);
+            $name = $tag->getTranslatedTags()->first() ? $tag->getTranslatedTags()->first()->getName() : $tag->getTagName();
+            $tagManager->delete($actor, $tag);
+            $this->addFlash('confirm', $this->translator->trans('tag.%name%.deleted', ['%name%' => $name]));
 
             return $this->redirectToRoute('tagsHomePage');
         }
@@ -499,6 +489,8 @@ final class TagController extends AbstractController implements ResetInterface
     )]
     public function addChildAction(
         Request $request,
+        TagManager $tagManager,
+        Actor $actor,
         #[MapEntity(
             expr: 'repository.find(tagId)',
             evictCache: true,
@@ -511,31 +503,26 @@ final class TagController extends AbstractController implements ResetInterface
     ): Response {
         $this->denyAccessUnlessGranted(TagVoter::CREATE, $parentTag);
 
-        $tag = new Tag();
-        $tag->setParent($parentTag);
-
-        $form = $this->createForm(TagType::class, $tag);
+        $input = new TagInput();
+        $form = $this->createForm(TagType::class, $input, ['data_class' => TagInput::class]);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            try {
-                $tag = $this->createTag($tag, $translation, $parentTag);
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $tagManager->checkCreate($actor, $input, $parentTag))
+        ) {
+            $tag = $tagManager->create($actor, $input, $parentTag);
+            $this->addFlash('confirm', $this->translator->trans('child.tag.%name%.created', ['%name%' => $tag->getTagName()]));
 
-                $msg = $this->translator->trans('child.tag.%name%.created', ['%name%' => $tag->getTagName()]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $tag);
-
-                return $this->redirectToRoute(
-                    'tagsEditPage',
-                    ['tagId' => $tag->getId()]
-                );
-            } catch (EntityAlreadyExistsException $e) {
-                $form->addError(new FormError($e->getMessage()));
-            }
+            return $this->redirectToRoute(
+                'tagsEditPage',
+                ['tagId' => $tag->getId()]
+            );
         }
 
         return $this->render('@RoadizRozier/tags/add.html.twig', [
             'form' => $form->createView(),
-            'tag' => $tag,
             'parentTag' => $parentTag,
             'translation' => $translation,
         ]);
@@ -578,28 +565,6 @@ final class TagController extends AbstractController implements ResetInterface
         ]);
     }
 
-    private function createTag(Tag $tag, TranslationInterface $translation, ?Tag $parentTag = null): Tag
-    {
-        /*
-         * Get latest position to add tags after.
-         */
-        $latestPosition = $this->managerRegistry
-            ->getRepository(Tag::class)
-            ->findLatestPositionInParent($parentTag);
-        $tag->setPosition($latestPosition + 1);
-
-        $this->managerRegistry->getManager()->persist($tag);
-        $this->managerRegistry->getManager()->flush();
-
-        $translatedTag = new TagTranslation($tag, $translation);
-        $this->managerRegistry->getManager()->persist($translatedTag);
-        $this->managerRegistry->getManager()->flush();
-
-        $this->eventDispatcher->dispatch(new TagCreatedEvent($tag));
-
-        return $tag;
-    }
-
     private function buildDeleteForm(Tag $tag): FormInterface
     {
         $builder = $this->createFormBuilder()
@@ -638,7 +603,13 @@ final class TagController extends AbstractController implements ResetInterface
         return $builder->getForm();
     }
 
-    private function bulkDeleteTags(array $data): string
+    /**
+     * Locked tags are skipped, and so are tags with a descendant that cannot be deleted. Selected descendants of
+     * another deleted tag are deleted with it.
+     *
+     * @return string|null the confirmation message, null when nothing was deleted
+     */
+    private function bulkDeleteTags(array $data, TagManager $tagManager, TagRepository $tagRepository, Actor $actor): ?string
     {
         if (empty($data['tagsIds'])) {
             return $this->translator->trans('wrong.request');
@@ -648,26 +619,31 @@ final class TagController extends AbstractController implements ResetInterface
         $tagsIds = \json_decode($tagsIds, true, flags: JSON_THROW_ON_ERROR);
         $tagsIds = array_filter($tagsIds);
 
-        $tags = $this->managerRegistry->getRepository(Tag::class)
-            ->findBy([
-                'id' => $tagsIds,
-                // Removed locked tags from bulk deletion
-                'locked' => false,
-            ]);
+        $tags = array_values(array_filter($tagRepository->findByIds($tagsIds), fn (Tag $tag) => !$tag->isLocked()));
+        // Shallowest first: a selected tag is checked only when none of its ancestors is deleted.
+        usort($tags, fn (Tag $a, Tag $b) => \count($a->getParents()) <=> \count($b->getParents()));
 
+        $deletable = [];
         foreach ($tags as $tag) {
-            $this->denyAccessUnlessGranted(TagVoter::DELETE, $tag);
+            foreach ($tag->getParents() as $ancestor) {
+                if (\in_array($ancestor, $deletable, true)) {
+                    continue 2;
+                }
+            }
+            $check = $tagManager->checkDelete($actor, $tag);
+            if ($check->isValid()) {
+                $deletable[] = $tag;
+                continue;
+            }
+            foreach ($check->violations as $violation) {
+                $this->addFlash('error', (string) $violation->getMessage());
+            }
+        }
+        foreach ($deletable as $tag) {
+            $tagManager->delete($actor, $tag);
         }
 
-        foreach ($tags as $tag) {
-            /** @var TagHandler $handler */
-            $handler = $this->handlerFactory->getHandler($tag);
-            $handler->removeWithChildrenAndAssociations();
-        }
-
-        $this->managerRegistry->getManager()->flush();
-
-        return $this->translator->trans('tags.bulk.deleted');
+        return [] === $deletable ? null : $this->translator->trans('tags.bulk.deleted');
     }
 
     #[\Override]

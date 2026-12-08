@@ -7,8 +7,8 @@ namespace RZ\Roadiz\RozierBundle\Controller\Ajax;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Node\NodeDuplicatorService;
-use RZ\Roadiz\CoreBundle\Node\NodeMoveInput;
 use RZ\Roadiz\CoreBundle\Node\NodeMoverService;
 use RZ\Roadiz\CoreBundle\Node\NodeSettingsInput;
 use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
@@ -75,7 +75,7 @@ final class AjaxNodesController extends AbstractAjaxController
             }
         }
 
-        $placement = new NodeMoveInput($parentNode, 99999999);
+        $placement = new LeafMoveInput($parentNode, 99999999);
         if (null !== $nodePasteDto->prevNodeId) {
             /** @var Node|null $previousNode */
             $previousNode = $this->allStatusesNodeRepository->find($nodePasteDto->prevNodeId);
@@ -83,7 +83,7 @@ final class AjaxNodesController extends AbstractAjaxController
                 throw $this->createNotFoundException($this->translator->trans('node.%nodeId%.not_exists', ['%nodeId%' => $nodePasteDto->prevNodeId]));
             }
 
-            $placement = new NodeMoveInput($previousNode->getParent(), after: $previousNode);
+            $placement = new LeafMoveInput($previousNode->getParent(), after: $previousNode);
         }
 
         $this->throwIfInvalid($nodeDuplicatorService->check($actor, $node, $placement));
@@ -167,8 +167,8 @@ final class AjaxNodesController extends AbstractAjaxController
 
         $parent = $this->parseParentNode($nodePositionDto);
         $input = $nodePositionDto->firstPosition || $nodePositionDto->lastPosition
-            ? new NodeMoveInput($parent, $this->parsePosition($nodePositionDto, $this->allStatusesNodeRepository))
-            : new NodeMoveInput(
+            ? new LeafMoveInput($parent, $this->parsePosition($nodePositionDto, $this->allStatusesNodeRepository))
+            : new LeafMoveInput(
                 $parent,
                 after: null !== $nodePositionDto->prevId ? $this->allStatusesNodeRepository->find($nodePositionDto->prevId) : null,
                 before: null !== $nodePositionDto->nextId ? $this->allStatusesNodeRepository->find($nodePositionDto->nextId) : null,

@@ -8,11 +8,12 @@ use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\Node\NodePathChangedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Node\NodeMoveInput;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Node\NodeMoverService;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
@@ -81,7 +82,7 @@ final class NodeMoverServiceTest extends WebTestCase
         $result = $this->service()->check(
             $this->actor(self::MOVE_ROLES, readOnly: true),
             $node,
-            new NodeMoveInput($target, before: $sibling),
+            new LeafMoveInput($target, before: $sibling),
         );
 
         self::assertTrue($result->isValid());
@@ -99,9 +100,9 @@ final class NodeMoverServiceTest extends WebTestCase
         $target = $this->createNode('read-only-target');
         $actor = $this->actor(self::MOVE_ROLES, readOnly: true);
 
-        $this->service()->check($actor, $node, new NodeMoveInput($target));
+        $this->service()->check($actor, $node, new LeafMoveInput($target));
         try {
-            $this->service()->move($actor, $node, new NodeMoveInput($target));
+            $this->service()->move($actor, $node, new LeafMoveInput($target));
             self::fail('A read-only actor must not move a node.');
         } catch (ReadOnlyActorException) {
         }
@@ -120,13 +121,13 @@ final class NodeMoverServiceTest extends WebTestCase
             'root from chroot' => [$this->actor(self::MOVE_ROLES, chroot: $chroot), null],
         ] as $label => [$actor, $parent]) {
             try {
-                $this->service()->check($actor, $inside, new NodeMoveInput($parent));
+                $this->service()->check($actor, $inside, new LeafMoveInput($parent));
                 self::fail($label.': the move must be denied.');
             } catch (AccessDeniedException) {
             }
         }
 
-        $this->service()->move(Actor::system(), $inside, new NodeMoveInput($outside));
+        $this->service()->move(Actor::system(), $inside, new LeafMoveInput($outside));
         self::assertSame($outside->getId(), $this->reload($inside)->getParent()?->getId());
     }
 
@@ -142,10 +143,11 @@ final class NodeMoverServiceTest extends WebTestCase
         $actor = $this->actor(self::MOVE_ROLES);
 
         foreach ([
-            'cycle' => [$top, new NodeMoveInput($child)],
-            'itself' => [$top, new NodeMoveInput($top)],
-            'locked' => [$locked, new NodeMoveInput($other)],
-            'foreign sibling' => [$child, new NodeMoveInput($top, after: $foreign)],
+            'cycle' => [$top, new LeafMoveInput($child)],
+            'itself' => [$top, new LeafMoveInput($top)],
+            'locked' => [$locked, new LeafMoveInput($other)],
+            'foreign sibling' => [$child, new LeafMoveInput($top, after: $foreign)],
+            'tag as sibling' => [$child, new LeafMoveInput($top, before: new Tag())],
         ] as $label => [$node, $input]) {
             self::assertFalse($this->service()->check($actor, $node, $input)->isValid(), $label);
             try {
@@ -180,7 +182,7 @@ final class NodeMoverServiceTest extends WebTestCase
         $paths = self::collectEvents(NodePathChangedEvent::class);
         $sources = self::collectEvents(NodesSourcesUpdatedEvent::class);
 
-        $this->service()->move($this->actor(self::MOVE_ROLES), $node, new NodeMoveInput($target, after: $first));
+        $this->service()->move($this->actor(self::MOVE_ROLES), $node, new LeafMoveInput($target, after: $first));
 
         self::assertSame([[true, $target->getId()]], $seen);
         self::assertCount(1, $paths);

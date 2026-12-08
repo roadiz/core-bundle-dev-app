@@ -8,6 +8,8 @@ use Doctrine\Common\Collections\Criteria;
 use Doctrine\Common\Collections\Order;
 use RZ\Roadiz\Core\Handlers\AbstractHandler;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Repository\TagRepository;
+use RZ\Roadiz\CoreBundle\Tag\TagManager;
 
 /**
  * Handle operations with tags entities.
@@ -52,9 +54,12 @@ final class TagHandler extends AbstractHandler
      * Remove only current tag associations.
      *
      * @return $this
+     *
+     * @deprecated since 2.8, will be removed in 3.0, use TagManager::delete() instead
      */
     public function removeAssociations(): static
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Method "%s()" is deprecated, use "%s::delete()" instead.', __METHOD__, TagManager::class);
         foreach ($this->getTag()->getTranslatedTags() as $tt) {
             $this->objectManager->remove($tt);
         }
@@ -67,9 +72,12 @@ final class TagHandler extends AbstractHandler
      * its associations.
      *
      * @return $this
+     *
+     * @deprecated since 2.8, will be removed in 3.0, use TagManager::delete() instead
      */
     public function removeWithChildrenAndAssociations(): static
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Method "%s()" is deprecated, use "%s::delete()" instead.', __METHOD__, TagManager::class);
         $this->removeChildren();
         $this->removeAssociations();
 
@@ -140,9 +148,10 @@ final class TagHandler extends AbstractHandler
      */
     public function cleanRootTagsPositions(bool $setPositions = true): float
     {
-        $tags = $this->objectManager
-            ->getRepository(Tag::class)
-            ->findBy(['parent' => null], ['position' => 'ASC']);
+        $repository = $this->objectManager->getRepository(Tag::class);
+        $tags = $repository instanceof TagRepository
+            ? $repository->findRootTagsOrderedByPosition()
+            : $repository->findBy(['parent' => null], ['position' => 'ASC']);
 
         $i = 1;
         /** @var Tag $child */

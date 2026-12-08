@@ -14,6 +14,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostUpdatedRedirectionEvent;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Node\Exception\SameNodeUrlException;
 use RZ\Roadiz\CoreBundle\Repository\EntityRepository;
 use RZ\Roadiz\CoreBundle\Routing\NodeRouter;
@@ -61,7 +62,7 @@ final readonly class NodeMover
             throw new BadRequestHttpException('Locked node cannot be moved.');
         }
 
-        if ($this->createsCycle($node, $parentNode)) {
+        if ((new LeafMoveInput($parentNode))->createsCycle($node)) {
             throw new UnprocessableEntityHttpException('A node cannot be moved under itself or one of its descendants.');
         }
 
@@ -84,24 +85,6 @@ final readonly class NodeMover
         }
 
         return $node;
-    }
-
-    /**
-     * Whether moving $node under $parentNode would put it under itself, one of its descendants,
-     * or a cycle already stored in database.
-     */
-    public function createsCycle(Node $node, ?Node $parentNode): bool
-    {
-        // Remember visited ancestors: a cycle already stored in database must not loop forever.
-        $visited = [];
-        for ($ancestor = $parentNode; null !== $ancestor; $ancestor = $ancestor->getParent()) {
-            if ($ancestor === $node || isset($visited[spl_object_id($ancestor)])) {
-                return true;
-            }
-            $visited[spl_object_id($ancestor)] = true;
-        }
-
-        return false;
     }
 
     public function getNodeSourcesUrls(Node $node): array

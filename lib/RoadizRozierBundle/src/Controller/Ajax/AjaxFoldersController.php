@@ -7,7 +7,7 @@ namespace RZ\Roadiz\RozierBundle\Controller\Ajax;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Folder\FolderManager;
-use RZ\Roadiz\CoreBundle\Folder\FolderMoveInput;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Repository\FolderRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\RozierBundle\Model\PositionDto;
@@ -59,8 +59,8 @@ final class AjaxFoldersController extends AbstractAjaxController
                 ?? throw $this->createNotFoundException('Folder '.$positionDto->newParentId.' does not exists');
         }
         $input = $positionDto->firstPosition || $positionDto->lastPosition
-            ? new FolderMoveInput($parent, $this->parsePosition($positionDto, $this->folderRepository))
-            : new FolderMoveInput(
+            ? new LeafMoveInput($parent, $this->parsePosition($positionDto, $this->folderRepository))
+            : new LeafMoveInput(
                 $parent,
                 after: null !== $positionDto->prevId && $positionDto->prevId > 0 ? $this->folderRepository->find($positionDto->prevId) : null,
                 before: null !== $positionDto->nextId && $positionDto->nextId > 0 ? $this->folderRepository->find($positionDto->nextId) : null,

@@ -174,9 +174,9 @@ and `NodesSourcesUpdatedEvent` are dispatched after the flush, inside the transa
 and lists the parent and position changes without writing anything.
 
 ```php
-use RZ\Roadiz\CoreBundle\Node\NodeMoveInput;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 
-$input = new NodeMoveInput(parent: $newParent, after: $previousSibling);
+$input = new LeafMoveInput(parent: $newParent, after: $previousSibling);
 if ($nodeMoverService->check($actor, $node, $input)->isValid()) {
     $nodeMoverService->move($actor, $node, $input);
 }
@@ -186,12 +186,12 @@ if ($nodeMoverService->check($actor, $node, $input)->isValid()) {
 
 `NodeDuplicatorService` duplicates a node with its children for an actor granted `NodeVoter::DUPLICATE` on the source
 and `CREATE` on the copy parent (`CREATE_AT_ROOT` without parent). The copy is a draft, keeps the realms of its source,
-and is created next to the source unless a `NodeMoveInput` placement is given. Locked sources are refused.
+and is created next to the source unless a `LeafMoveInput` placement is given. Locked sources are refused.
 `NodeCreatedEvent` then `NodeDuplicatedEvent` are dispatched after the flush, inside the transaction.
 
 ```php
 $copy = $nodeDuplicatorService->duplicate($actor, $node);
-$pasted = $nodeDuplicatorService->duplicate($actor, $node, new NodeMoveInput(parent: $target, position: 0));
+$pasted = $nodeDuplicatorService->duplicate($actor, $node, new LeafMoveInput(parent: $target, position: 0));
 ```
 
 ### Transtyping nodes for an explicit actor

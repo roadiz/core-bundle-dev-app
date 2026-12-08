@@ -17,8 +17,13 @@ final readonly class TagFactory
     {
     }
 
+    /**
+     * @deprecated since 2.8, will be removed in 3.0, use TagManager::create() or TagManager::createMany() instead: this
+     *             method creates tags without any access check nor event, and returns an existing tag with the same name
+     */
     public function create(string $name, ?TranslationInterface $translation = null, ?Tag $parent = null, int|float $latestPosition = 0): Tag
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Method "%s()" is deprecated, use "%s::create()" instead.', __METHOD__, TagManager::class);
         $name = strip_tags(trim($name));
         $tagName = StringHandler::slugify($name);
         if (empty($tagName)) {

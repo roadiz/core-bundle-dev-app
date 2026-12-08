@@ -7,14 +7,15 @@ namespace App\Tests;
 use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
+use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\Folder\FolderCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Folder\FolderDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Folder\FolderUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Folder\FolderInput;
 use RZ\Roadiz\CoreBundle\Folder\FolderManager;
-use RZ\Roadiz\CoreBundle\Folder\FolderMoveInput;
 use RZ\Roadiz\CoreBundle\Folder\FolderTranslationInput;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Repository\FolderTranslationRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
@@ -169,9 +170,10 @@ final class FolderManagerTest extends WebTestCase
         $actor = $this->actor(self::ROLES);
 
         foreach ([
-            'cycle' => [$top, new FolderMoveInput($child)],
-            'itself' => [$top, new FolderMoveInput($top)],
-            'foreign sibling' => [$child, new FolderMoveInput($top, after: $foreign)],
+            'cycle' => [$top, new LeafMoveInput($child)],
+            'itself' => [$top, new LeafMoveInput($top)],
+            'foreign sibling' => [$child, new LeafMoveInput($top, after: $foreign)],
+            'tag as root sibling' => [$foreign, new LeafMoveInput(after: new Tag())],
         ] as $label => [$folder, $input]) {
             self::assertFalse($this->manager()->checkMove($actor, $folder, $input)->isValid(), $label);
             try {
@@ -181,7 +183,7 @@ final class FolderManagerTest extends WebTestCase
             }
         }
 
-        $this->manager()->move($actor, $first, new FolderMoveInput($top, before: $child));
+        $this->manager()->move($actor, $first, new LeafMoveInput($top, before: $child));
         $children = $this->reload($top)->getChildren()->toArray();
         self::assertSame([$first->getId(), $child->getId()], array_map(fn (Folder $f) => $f->getId(), $children));
         self::assertSame([1.0, 2.0], array_map(fn (Folder $f) => $f->getPosition(), $children));

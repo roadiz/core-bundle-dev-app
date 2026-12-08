@@ -12,6 +12,7 @@ use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Event\Node\NodePathChangedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Node\Exception\SameNodeUrlException;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
@@ -46,9 +47,11 @@ final readonly class NodeMoverService
     }
 
     /**
+     * @param LeafMoveInput<Node> $input
+     *
      * @throws AccessDeniedException when the actor may not move the node or create under the new parent
      */
-    public function check(Actor $actor, Node $node, NodeMoveInput $input): CheckResult
+    public function check(Actor $actor, Node $node, LeafMoveInput $input): CheckResult
     {
         $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::MOVE, $node);
         if (null === $input->parent) {
@@ -61,7 +64,10 @@ final readonly class NodeMoverService
         if ($node->isLocked()) {
             $violations->add($this->violation($node, 'Locked node cannot be moved.', 'locked'));
         }
-        if ($this->nodeMover->createsCycle($node, $input->parent)) {
+        foreach ($input->foreignLeaves(Node::class) as $field) {
+            $violations->add($this->violation($node, sprintf('The "%s" item must be a node.', $field), $field));
+        }
+        if ($input->createsCycle($node)) {
             $violations->add($this->violation($node, 'A node cannot be moved under itself or one of its descendants.', 'parent'));
         }
         foreach ($input->invalidSiblings($node) as $field) {
@@ -82,11 +88,13 @@ final readonly class NodeMoverService
     }
 
     /**
+     * @param LeafMoveInput<Node> $input
+     *
      * @throws ReadOnlyActorException    when the actor is read-only
      * @throws AccessDeniedException     when the actor may not move the node or create under the new parent
      * @throws ValidationFailedException when the move is refused
      */
-    public function move(Actor $actor, Node $node, NodeMoveInput $input): Node
+    public function move(Actor $actor, Node $node, LeafMoveInput $input): Node
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
         $this->check($actor, $node, $input)->throwIfInvalid($node);

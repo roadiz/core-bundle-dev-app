@@ -16,6 +16,7 @@ use RZ\Roadiz\CoreBundle\EntityHandler\FolderHandler;
 use RZ\Roadiz\CoreBundle\Event\Folder\FolderCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Folder\FolderDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Folder\FolderUpdatedEvent;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Repository\FolderRepository;
 use RZ\Roadiz\CoreBundle\Repository\FolderTranslationRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
@@ -193,19 +194,21 @@ final readonly class FolderManager
     }
 
     /**
+     * @param LeafMoveInput<Folder> $input
+     *
      * @throws AccessDeniedException when the actor may not move the folder or create under the new parent
      */
-    public function checkMove(Actor $actor, Folder $folder, FolderMoveInput $input): CheckResult
+    public function checkMove(Actor $actor, Folder $folder, LeafMoveInput $input): CheckResult
     {
         $this->authorizationChecker->denyAccessUnlessGranted($actor, FolderVoter::MOVE, $folder);
         $this->denyUnlessCanCreateUnder($actor, $input->parent);
 
         $violations = new ConstraintViolationList();
-        for ($ancestor = $input->parent; null !== $ancestor; $ancestor = $ancestor->getParent()) {
-            if ($ancestor === $folder) {
-                $violations->add($this->violation($folder, 'A folder cannot be moved under itself or one of its descendants.', 'parent'));
-                break;
-            }
+        foreach ($input->foreignLeaves(Folder::class) as $field) {
+            $violations->add($this->violation($folder, sprintf('The "%s" item must be a folder.', $field), $field));
+        }
+        if ($input->createsCycle($folder)) {
+            $violations->add($this->violation($folder, 'A folder cannot be moved under itself or one of its descendants.', 'parent'));
         }
         foreach ($input->invalidSiblings($folder) as $field) {
             $violations->add($this->violation($folder, sprintf('The "%s" folder must be another child of the new parent.', $field), $field));
@@ -225,11 +228,13 @@ final readonly class FolderManager
     }
 
     /**
+     * @param LeafMoveInput<Folder> $input
+     *
      * @throws ReadOnlyActorException    when the actor is read-only
      * @throws AccessDeniedException     when the actor may not move the folder or create under the new parent
      * @throws ValidationFailedException when the move would create a cycle or a sibling is not under the new parent
      */
-    public function move(Actor $actor, Folder $folder, FolderMoveInput $input): Folder
+    public function move(Actor $actor, Folder $folder, LeafMoveInput $input): Folder
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
         $this->checkMove($actor, $folder, $input)->throwIfInvalid($folder);

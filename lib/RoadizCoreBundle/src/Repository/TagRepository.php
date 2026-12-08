@@ -735,6 +735,38 @@ EOT,
         return (int) $qb->getQuery()->getSingleScalarResult();
     }
 
+    /**
+     * @param array<int|string> $ids
+     *
+     * @return list<Tag>
+     */
+    public function findByIds(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        /* @var list<Tag> */
+        return $this->createQueryBuilder('t')
+            ->andWhere('t.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * @return list<Tag>
+     */
+    public function findRootTagsOrderedByPosition(): array
+    {
+        /* @var list<Tag> */
+        return $this->createQueryBuilder('t')
+            ->andWhere('t.parent IS NULL')
+            ->orderBy('t.position', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     public function findByNodesSources(NodesSources $nodesSources): array
     {
         // @phpstan-ignore-next-line

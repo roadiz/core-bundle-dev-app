@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeDuplicatedEvent;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
@@ -44,11 +45,11 @@ final readonly class NodeDuplicatorService
     }
 
     /**
-     * @param NodeMoveInput|null $placement where to put the copy, null for next to the source node
+     * @param LeafMoveInput<Node>|null $placement where to put the copy, null for next to the source node
      *
      * @throws AccessDeniedException when the actor may not duplicate the node or create under the copy parent
      */
-    public function check(Actor $actor, Node $source, ?NodeMoveInput $placement = null): CheckResult
+    public function check(Actor $actor, Node $source, ?LeafMoveInput $placement = null): CheckResult
     {
         $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::DUPLICATE, $source);
         $parent = null === $placement ? $source->getParent() : $placement->parent;
@@ -62,6 +63,9 @@ final readonly class NodeDuplicatorService
         if ($source->isLocked()) {
             $violations->add(new ConstraintViolation('Locked node cannot be duplicated.', null, [], $source, 'locked', null));
         }
+        foreach ($placement?->foreignLeaves(Node::class) ?? [] as $field) {
+            $violations->add(new ConstraintViolation(sprintf('The "%s" item must be a node.', $field), null, [], $source, $field, null));
+        }
         foreach ($placement?->invalidSiblings() ?? [] as $field) {
             $violations->add(new ConstraintViolation(sprintf('The "%s" node must be a child of the new parent.', $field), null, [], $source, $field, null));
         }
@@ -70,9 +74,9 @@ final readonly class NodeDuplicatorService
     }
 
     /**
-     * @param NodeMoveInput|null $placement      where to put the copy, null for next to the source node
-     * @param bool               $cleanPositions false to keep the positions of the copy siblings untouched (large
-     *                                           containers): the copy keeps the position of its source
+     * @param LeafMoveInput<Node>|null $placement      where to put the copy, null for next to the source node
+     * @param bool                     $cleanPositions false to keep the positions of the copy siblings untouched (large
+     *                                                 containers): the copy keeps the position of its source
      *
      * @return Node the copy
      *
@@ -80,7 +84,7 @@ final readonly class NodeDuplicatorService
      * @throws AccessDeniedException     when the actor may not duplicate the node or create under the copy parent
      * @throws ValidationFailedException when the source node is locked or the placement is invalid
      */
-    public function duplicate(Actor $actor, Node $source, ?NodeMoveInput $placement = null, bool $cleanPositions = true): Node
+    public function duplicate(Actor $actor, Node $source, ?LeafMoveInput $placement = null, bool $cleanPositions = true): Node
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
         $this->check($actor, $source, $placement)->throwIfInvalid($source);

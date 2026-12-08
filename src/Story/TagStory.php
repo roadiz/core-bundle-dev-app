@@ -6,9 +6,9 @@ namespace App\Story;
 
 use App\GeneratedEntity\NSArticle;
 use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\Tag\TagFactory;
 use Zenstruck\Foundry\Story;
 
 final class TagStory extends Story
@@ -16,7 +16,6 @@ final class TagStory extends Story
     private const string CHILDREN_COLOR = '#1f7a8c';
 
     public function __construct(
-        private readonly TagFactory $tagFactory,
         private readonly EntityManagerInterface $manager,
     ) {
     }
@@ -28,15 +27,11 @@ final class TagStory extends Story
         $frenchTranslation = AbstractNodeStory::expect(TranslationsStory::get('frenchTranslation'), Translation::class);
         $manager = $this->manager;
 
-        $parentTag = $this->tagFactory->create('themes', $translation);
-        $parentTag->setColor(self::CHILDREN_COLOR);
-        $manager->flush();
-
+        // Fixtures are loaded inside the fixtures loader transaction: entities are built directly.
+        $parentTag = $this->createTag('themes', $translation, null, 1);
         $children = [];
-        foreach (['backend', 'frontend', 'api', 'devops'] as $name) {
-            $childTag = $this->tagFactory->create($name, $translation, $parentTag);
-            $childTag->setColor(self::CHILDREN_COLOR);
-            $children[] = $childTag;
+        foreach (['backend', 'frontend', 'api', 'devops'] as $i => $name) {
+            $children[] = $this->createTag($name, $translation, $parentTag, $i + 1);
         }
         $manager->flush();
 
@@ -59,5 +54,19 @@ final class TagStory extends Story
         AbstractNodeStory::expect($articles[2] ?? null, NSArticle::class)->getNode()->addTag($children[3]);
 
         $manager->flush();
+    }
+
+    private function createTag(string $name, Translation $translation, ?Tag $parent, int $position): Tag
+    {
+        $tag = (new Tag())
+            ->setTagName($name)
+            ->setParent($parent)
+            ->setVisible(true)
+            ->setColor(self::CHILDREN_COLOR);
+        $tag->setPosition($position);
+        $this->manager->persist($tag);
+        $this->manager->persist((new TagTranslation($tag, $translation))->setName($name));
+
+        return $tag;
     }
 }
