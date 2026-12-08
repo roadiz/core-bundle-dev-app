@@ -65,11 +65,7 @@ final readonly class AutomaticWebhookSubscriber implements EventSubscriberInterf
      */
     public function onAutomaticWebhook(mixed $event): void
     {
-        /** @var Webhook[] $webhooks */
-        $webhooks = $this->managerRegistry->getRepository(Webhook::class)->findBy([
-            'automatic' => true,
-        ]);
-        foreach ($webhooks as $webhook) {
+        foreach ($this->managerRegistry->getRepository(Webhook::class)->findAutomatic() as $webhook) {
             if (!$this->isEventRelatedToNode($event) || $this->isEventSubjectInRootNode($event, $webhook->getRootNode())) {
                 /*
                  * Always Triggers automatic webhook if there is no registered root node, or

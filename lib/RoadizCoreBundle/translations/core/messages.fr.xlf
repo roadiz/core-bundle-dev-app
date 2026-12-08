@@ -493,6 +493,22 @@
                 <source>folder.%name%.deleted</source>
                 <target state="final">Le dossier « %name% » a été supprimé.</target>
             </trans-unit>
+      <trans-unit id="webhook.%item%.created" xml:space="preserve" approved="yes">
+                <source>webhook.%item%.created</source>
+                <target state="final">Le webhook « %item% » a été créé.</target>
+            </trans-unit>
+      <trans-unit id="webhook.%item%.updated" xml:space="preserve" approved="yes">
+                <source>webhook.%item%.updated</source>
+                <target state="final">Le webhook « %item% » a été mis à jour.</target>
+            </trans-unit>
+      <trans-unit id="webhook.%item%.deleted" xml:space="preserve" approved="yes">
+                <source>webhook.%item%.deleted</source>
+                <target state="final">Le webhook « %item% » a été supprimé.</target>
+            </trans-unit>
+      <trans-unit id="webhook.%item%.triggered" xml:space="preserve" approved="yes">
+                <source>webhook.%item%.triggered</source>
+                <target state="final">Le webhook « %item% » a été déclenché.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

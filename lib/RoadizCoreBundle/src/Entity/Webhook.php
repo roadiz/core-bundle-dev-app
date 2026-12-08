@@ -49,6 +49,7 @@ class Webhook implements \Stringable, WebhookInterface
      */
     #[ORM\Column(type: 'string', length: 255, nullable: true)]
     #[SymfonySerializer\Ignore]
+    #[Assert\Length(max: 255)]
     protected ?string $secret = null;
 
     /**
@@ -132,7 +133,7 @@ class Webhook implements \Stringable, WebhookInterface
         return $this->secret;
     }
 
-    public function setSecret(?string $secret): Webhook
+    public function setSecret(#[\SensitiveParameter] ?string $secret): Webhook
     {
         $this->secret = $secret;
 

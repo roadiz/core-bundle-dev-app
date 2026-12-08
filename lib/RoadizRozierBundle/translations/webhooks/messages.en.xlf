@@ -52,7 +52,7 @@
             </trans-unit>
       <trans-unit xml:space="preserve" id="webhooks.secret.help" approved="yes">
                 <source>webhooks.secret.help</source>
-                <target state="final">Optional shared secret used to sign outbound payloads with an HMAC-SHA256 X-Roadiz-Signature header, so the receiver can verify authenticity.</target>
+                <target state="final">Optional shared secret used to sign outbound payloads with an HMAC-SHA256 X-Roadiz-Signature header, so the receiver can verify authenticity. It is never displayed: leave empty to keep the current secret.</target>
             </trans-unit>
       <trans-unit xml:space="preserve" id="webhooks.throttleSeconds" approved="yes">
                 <source>webhooks.throttleSeconds</source>
@@ -113,6 +113,10 @@
       <trans-unit xml:space="preserve" id="webhooks.description" approved="yes">
                 <source>webhooks.description</source>
                 <target state="final">Description</target>
+            </trans-unit>
+      <trans-unit id="webhooks.remove_secret" xml:space="preserve" approved="yes">
+                <source>webhooks.remove_secret</source>
+                <target state="final">Remove the secret</target>
             </trans-unit>
     </body>
   </file>

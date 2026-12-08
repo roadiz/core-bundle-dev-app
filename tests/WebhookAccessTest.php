@@ -14,8 +14,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
- * Back-office webhook pages and actions grant and deny access from the webhooks role:
- * each page keeps the exact roles it required before going through WebhookVoter.
+ * Back-office webhook pages and actions grant and deny access from the webhooks role, through WebhookManager.
+ * The secret is write-only.
  * Custom form webhooks have their own role, which does not give access to webhooks.
  * Triggered webhook messages stay on the in-memory test transport: no request is sent.
  */
@@ -110,8 +110,10 @@ final class WebhookAccessTest extends WebTestCase
 
             self::assertCount(1, $crawler->filter('[data-action-menu] a[href="/rz-admin/webhooks/delete/'.$webhook->getId().'"]'), $label);
             self::assertCount(1, $crawler->filter('[data-action-menu] a[href="/rz-admin/webhooks/trigger/'.$webhook->getId().'"]'), $label);
-            // The secret is shown to every user granted the webhooks role, as before.
-            self::assertSame('secret-'.$this->token, $crawler->filter('#edit-webhook-form input[name="webhook[secret]"]')->attr('value'), $label);
+            // The secret is write-only: never shown, not even to users granted the webhooks role.
+            self::assertSame('password', $crawler->filter('#edit-webhook-form input[name="webhook[secret]"]')->attr('type'), $label);
+            self::assertEmpty($crawler->filter('#edit-webhook-form input[name="webhook[secret]"]')->attr('value'), $label);
+            self::assertStringNotContainsString('secret-'.$this->token, (string) $this->client->getResponse()->getContent(), $label);
         }
     }
 
@@ -155,8 +157,50 @@ final class WebhookAccessTest extends WebTestCase
             $this->client->submit($form);
 
             self::assertResponseRedirects(null, 302, $label);
-            self::assertNotNull($this->findWebhook($description), $label);
+            // An empty secret field keeps the secret.
+            self::assertSame('secret-'.$this->token, $this->findWebhook($description)?->getSecret(), $label);
         }
+    }
+
+    public function testSecretIsReplacedOrRemovedFromTheEditForm(): void
+    {
+        $webhook = $this->createWebhook();
+        $url = '/rz-admin/webhooks/edit/'.$webhook->getId();
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_WEBHOOKS']), 'main');
+
+        $crawler = $this->client->request('GET', $url);
+        $this->client->submit($crawler->filter('#edit-webhook-form')->form(['webhook[secret]' => 'replaced-'.$this->token]));
+        self::assertResponseRedirects($url);
+        self::assertSame('replaced-'.$this->token, $this->findWebhook((string) $webhook->getDescription())?->getSecret());
+
+        $crawler = $this->client->request('GET', $url);
+        $form = $crawler->filter('#edit-webhook-form')->form();
+        $form['webhook[removeSecret]']->tick();
+        $this->client->submit($form);
+        self::assertResponseRedirects($url);
+        self::assertNull($this->findWebhook((string) $webhook->getDescription())?->getSecret());
+
+        // Without a secret, there is nothing to remove.
+        $crawler = $this->client->request('GET', $url);
+        self::assertCount(0, $crawler->filter('input[name="webhook[removeSecret]"]'));
+    }
+
+    public function testTriggerTooEarlyIsAFormErrorWithoutMessage(): void
+    {
+        $transport = static::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+        $webhook = $this->createWebhook();
+        $webhook->setLastTriggeredAt(new \DateTime());
+        $this->em()->flush();
+        $transport->reset();
+
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_WEBHOOKS']), 'main');
+        $crawler = $this->client->request('GET', '/rz-admin/webhooks/trigger/'.$webhook->getId());
+        $this->client->submit($crawler->filter('form[name="form"]')->form());
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('form[name="form"] ul.errors li');
+        self::assertCount(0, $transport->getSent());
     }
 
     public function testTriggerIsGrantedFromWebhooksRoleOnly(): void

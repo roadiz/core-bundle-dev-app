@@ -506,6 +506,22 @@
                 <source>folder.%name%.deleted</source>
                 <target />
             </trans-unit>
+            <trans-unit id="webhook.%item%.created" xml:space="preserve">
+                <source>webhook.%item%.created</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="webhook.%item%.updated" xml:space="preserve">
+                <source>webhook.%item%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="webhook.%item%.deleted" xml:space="preserve">
+                <source>webhook.%item%.deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="webhook.%item%.triggered" xml:space="preserve">
+                <source>webhook.%item%.triggered</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>
