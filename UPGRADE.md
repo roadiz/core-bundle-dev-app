@@ -12,9 +12,9 @@
 # Upgrade to 2.8
 
 Roadiz 2.8 is built from 2.7. It ships **Doctrine ORM 3**, **PHP 8.5** support, a built-in **`unpublishedAt`** field
-on node-sources, entity voters for back-office actions, node and node-source application services acting for an
-explicit actor, deferred external effects, stateless services and the optional **`roadiz/api-bundle`**. The
-back-office interface is the same as in 2.7.
+on node-sources, entity voters for back-office actions, node, node-source, document and folder application services
+acting for an explicit actor, deferred external effects, stateless services and the optional
+**`roadiz/api-bundle`**. The back-office interface is the same as in 2.7.
 
 - [Done by the bundles](#done-by-the-bundles)
 - [To do in your project](#to-do-in-your-project)
@@ -507,6 +507,19 @@ value. **What to do**: save through `NodeAttributeManager::setValue()`, and trea
   take `NodeTagger` and `Actor` too (add them to the arguments of the action that handles the form), and the trait no
   longer needs a `logTrail` property.
 
+### ⚠ Documents and folders
+
+- ⚠ **`ROLE_ACCESS_DOCUMENTS_PRIVACY` is now required** to change whether a document is private, even when your role
+  hierarchy does not declare it: the 2.7 fallback on `ROLE_ACCESS_DOCUMENTS` is removed. Declare it under
+  `ROLE_SUPERADMIN` in `config/packages/role_hierarchy.yaml` (else nobody can), and grant it to the groups that need it.
+- `DocumentVoter` and `DocumentEditType` no longer take the `$rolesHierarchy` constructor argument.
+- ⚠ Code reusing `DocumentEditType` binds a `DocumentUpdateInput`, passes the `document` option and saves with
+  `DocumentUpdater` ([example][doc-document-forms]).
+- Never register `RZ\Roadiz\Documents\Events\DocumentLifeCycleSubscriber` with Core: Core's own
+  `DocumentStorageSubscriber` replaces it ([details][doc-document-files]).
+- Remove the dropped constructor arguments from redefined document and folder controllers and from
+  `DocumentPublicListController` subclasses ([list][doc-document-controllers]).
+
 ## Behaviour changes in 2.8
 
 These changes need no action unless your project relies on the previous behaviour.
@@ -784,6 +797,32 @@ same users as before; some answers and events change.
 - The translate and node type pages show the service warnings (base translation fallback, lost values) as warning
   flashes once saved.
 
+### Document and folder services
+
+New Core services upload, embed, replace, edit, delete and file documents, and manage folders, for an `Actor`, with
+the `check()` then apply contract of the [node application services](#node-application-services). The back-office uses
+them ([reference][doc-document-services]).
+
+- Each changed value is voted (`RENAME`, `TOGGLE_PRIVATE`, `EDIT_CREATION_DATE`, `ATTACH`…). Deleting a folder needs
+  `DELETE` on each descendant; deleting a document also deletes its raw document.
+- `DocumentUpdatedEvent`, `DocumentTranslationUpdatedEvent`, `DocumentInFolderEvent` and `DocumentOutFolderEvent` are
+  dispatched after the flush, inside the transaction, the folder events only for documents actually changed.
+  `DocumentDeletedEvent` is also dispatched by bulk deletions; reusing a file or media dispatches no
+  `DocumentCreatedEvent`.
+- Document files follow the transaction: a moved file is copied during the flush, the previous one deleted after the
+  commit, the new copy deleted on rollback (new `DeferredEffects::onRollback()`). A replaced file always gets a new URL
+  ([details][doc-document-files]).
+- MIME types are detected from the file content, and a replaced file gets a new hash. An existing file or media is
+  reused only if the actor may read it (and edit it): otherwise an upload creates a duplicate, an embed is denied (403).
+- Back-office folder position endpoint: an unknown parent is a 404 (was moved to the root), a sibling outside the new
+  parent a 422.
+- Opening a document translation no longer creates it. Document and folder actions are logged by the services.
+
+[doc-document-services]: https://docs.roadiz.io/developer/documents-system/application-services.html
+[doc-document-forms]: https://docs.roadiz.io/developer/documents-system/application-services.html#back-office-forms
+[doc-document-files]: https://docs.roadiz.io/developer/documents-system/application-services.html#stored-files-and-transactions
+[doc-document-controllers]: https://docs.roadiz.io/developer/documents-system/application-services.html#back-office-controllers
+
 ### Deferred external effects
 
 Webhook messages, reverse proxy and Cloudflare URL purges of node-sources, Solr indexing, realm inheritance and
@@ -995,6 +1034,8 @@ versions return both in `data`.
 | `NodeControllerTrait::addStackType()` | `NodeUpdater::addStackType($actor, $node, $nodeType)` |
 | `NodeTranslator::translateNode()` (dispatches `NodesSourcesCreatedEvent` before the flush) | `NodeTranslatorService::translate($actor, $node, new NodeTranslationInput($from, $to, $offspring))`, or `NodeTranslator::findBaseSource()` then `createSource()`, which neither vote, dispatch nor flush |
 | `NodeTranstyper::transtype()` with `$mock = true`, the default (writes then deletes a test node and translation) | `NodeTranstyperService::transtype($actor, $node, $nodeType)`, or pass `$mock = false` |
+| `FolderHandler::removeWithChildrenAndAssociations()` | `FolderManager::delete($actor, $folder)` |
+| `FolderRepository::findOrCreateByPath()` (no access check, no runtime notice) | `FolderManager::findOrCreateByPath($actor, $path)` |
 
 The `NodeHandler`, `UniqueNodeGenerator`, `NodeControllerTrait`, `NodeTranslator` and `NodeTranstyper` methods and
 parameter above trigger a deprecation notice and will be removed in 3.0: they vote on the current security token

@@ -4,6 +4,9 @@ title: Documents system
 
 # Documents
 
+To create, edit, move or delete documents and folders from your own code, use the
+[document and folder services](./application-services.md).
+
 ## Exposing documents in API
 
 When using API Platform data transfer objects, Documents are

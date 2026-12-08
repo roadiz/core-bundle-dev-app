@@ -149,7 +149,17 @@ export default ({ mode }) => {
                         { text: "Tag system", link: "/developer/tags-system/" },
                         {
                             text: "Documents system",
-                            link: "/developer/documents-system/",
+                            collapsed: true,
+                            items: [
+                                {
+                                    text: "Documents",
+                                    link: "/developer/documents-system/",
+                                },
+                                {
+                                    text: "Document and folder services",
+                                    link: "/developer/documents-system/application-services",
+                                },
+                            ],
                         },
                         { text: "Attributes", link: "/developer/attributes/" },
                         {
