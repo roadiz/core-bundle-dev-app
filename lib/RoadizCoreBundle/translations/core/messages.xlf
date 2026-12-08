@@ -458,6 +458,18 @@
                 <source>document.translation.%name%.updated</source>
                 <target />
             </trans-unit>
+            <trans-unit id="translation.%name%.default_cannot_be_disabled" xml:space="preserve">
+                <source>translation.%name%.default_cannot_be_disabled</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="translation.%name%.unavailable_cannot_be_default" xml:space="preserve">
+                <source>translation.%name%.unavailable_cannot_be_default</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="translation.%name%.last_cannot_be_deleted" xml:space="preserve">
+                <source>translation.%name%.last_cannot_be_deleted</source>
+                <target />
+            </trans-unit>
             <trans-unit id="folder.%name%.created" xml:space="preserve">
                 <source>folder.%name%.created</source>
                 <target />

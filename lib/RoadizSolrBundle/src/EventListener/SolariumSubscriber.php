@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Event\Document\DocumentTranslationUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\FilterNodeEvent;
 use RZ\Roadiz\CoreBundle\Event\Folder\FolderUpdatedEvent;
@@ -26,6 +27,7 @@ use RZ\Roadiz\CoreBundle\Event\Realm\AbstractRealmNodeEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\NodeJoinedRealmEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\NodeLeftRealmEvent;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
+use RZ\Roadiz\CoreBundle\Event\Translation\TranslationDeletedEvent;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
 use RZ\Roadiz\Documents\Events\DocumentInFolderEvent;
@@ -82,6 +84,7 @@ final readonly class SolariumSubscriber implements EventSubscriberInterface, Res
             DocumentUpdatedEvent::class => 'onSolariumDocumentUpdate',
             DocumentDeletedEvent::class => 'onSolariumDocumentDelete',
             FolderUpdatedEvent::class => 'onSolariumFolderUpdate', // Possibly too greedy if lots of docs tagged
+            TranslationDeletedEvent::class => 'onSolariumTranslationDelete',
         ];
     }
 
@@ -226,5 +229,13 @@ final readonly class SolariumSubscriber implements EventSubscriberInterface, Res
     public function onSolariumFolderUpdate(FolderUpdatedEvent $event): void
     {
         $this->defer(new SolrReindexMessage(Folder::class, $event->getFolder()->getId()));
+    }
+
+    /**
+     * Delete the solr documents of a deleted translation locale, once the deletion is committed.
+     */
+    public function onSolariumTranslationDelete(TranslationDeletedEvent $event): void
+    {
+        $this->defer(new SolrDeleteMessage(Translation::class, $event->getTranslation()->getLocale()));
     }
 }

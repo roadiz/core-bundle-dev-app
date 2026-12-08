@@ -445,6 +445,18 @@
                 <source>document.translation.%name%.updated</source>
                 <target state="final">Les méta-données du document « %name% » ont été mises à jour.</target>
             </trans-unit>
+      <trans-unit id="translation.%name%.default_cannot_be_disabled" xml:space="preserve" approved="yes">
+                <source>translation.%name%.default_cannot_be_disabled</source>
+                <target state="final">La traduction « %name% » est la langue principale : elle ne peut pas être désactivée.</target>
+            </trans-unit>
+      <trans-unit id="translation.%name%.unavailable_cannot_be_default" xml:space="preserve" approved="yes">
+                <source>translation.%name%.unavailable_cannot_be_default</source>
+                <target state="final">La traduction « %name% » n’est pas disponible : elle ne peut pas devenir la langue principale.</target>
+            </trans-unit>
+      <trans-unit id="translation.%name%.last_cannot_be_deleted" xml:space="preserve" approved="yes">
+                <source>translation.%name%.last_cannot_be_deleted</source>
+                <target state="final">La traduction « %name% » est la dernière traduction : elle ne peut pas être supprimée.</target>
+            </trans-unit>
       <trans-unit id="folder.%name%.created" xml:space="preserve" approved="yes">
                 <source>folder.%name%.created</source>
                 <target state="final">Le dossier « %name% » a été créé.</target>

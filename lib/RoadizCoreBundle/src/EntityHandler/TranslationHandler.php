@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\Core\Handlers\AbstractHandler;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
+use RZ\Roadiz\CoreBundle\Translation\TranslationManager;
 use Symfony\Component\Cache\ResettableInterface;
 
 /**
@@ -31,9 +32,13 @@ final class TranslationHandler extends AbstractHandler
      * Set current translation as default one.
      *
      * @return $this
+     *
+     * @deprecated since 2.8, will be removed in 3.0, use TranslationManager::makeDefault() instead: it votes for an
+     *             explicit actor, refuses an unavailable translation and dispatches TranslationUpdatedEvent
      */
     public function makeDefault(): static
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Method "%s()" is deprecated, use "%s::makeDefault()" instead.', __METHOD__, TranslationManager::class);
         $defaults = $this->objectManager
             ->getRepository(Translation::class)
             ->findBy(['defaultTranslation' => true]);

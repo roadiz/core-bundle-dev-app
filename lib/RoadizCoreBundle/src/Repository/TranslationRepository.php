@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Repository;
 
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\NoResultException;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
+use RZ\Roadiz\CoreBundle\Entity\DocumentTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
+use RZ\Roadiz\CoreBundle\Entity\FolderTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -56,6 +61,49 @@ final class TranslationRepository extends EntityRepository
             ->orderBy('t.defaultTranslation', 'DESC')
             ->addOrderBy('t.locale', 'ASC')
             ->addOrderBy('t.id', 'ASC');
+    }
+
+    /**
+     * Every translation flagged as default, available or not, without any cache.
+     *
+     * @param bool $forUpdate locks the rows until the current transaction ends
+     *
+     * @return list<Translation>
+     */
+    public function findDefaults(bool $forUpdate = false): array
+    {
+        $query = $this->createQueryBuilder('t')
+            ->andWhere('t.defaultTranslation = :defaultTranslation')
+            ->setParameter('defaultTranslation', true)
+            ->getQuery();
+        if ($forUpdate) {
+            $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        }
+
+        return array_values($query->getResult());
+    }
+
+    /**
+     * Counts the contents deleted with a translation.
+     *
+     * @return array{nodeSources: int, tagTranslations: int, documentTranslations: int, folderTranslations: int}
+     */
+    public function countUsage(Translation $translation): array
+    {
+        $count = fn (string $class): int => (int) $this->getEntityManager()->createQueryBuilder()
+            ->select('COUNT(e)')
+            ->from($class, 'e')
+            ->andWhere('e.translation = :translation')
+            ->setParameter('translation', $translation)
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return [
+            'nodeSources' => $count(NodesSources::class),
+            'tagTranslations' => $count(TagTranslation::class),
+            'documentTranslations' => $count(DocumentTranslation::class),
+            'folderTranslations' => $count(FolderTranslation::class),
+        ];
     }
 
     public function findDefault(): ?TranslationInterface

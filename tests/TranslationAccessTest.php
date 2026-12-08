@@ -7,8 +7,9 @@ namespace App\Tests;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
-use RZ\Roadiz\CoreBundle\EntityHandler\TranslationHandler;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationUpdatedEvent;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Translation\TranslationManager;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -16,7 +17,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 /**
  * Back-office translation pages and actions grant and deny access from the translations role:
  * each page keeps the exact roles it required before going through TranslationVoter.
- * The default translation cannot be deleted: its deletion form shows an error.
+ * The default translation cannot be deleted nor disabled, and an unavailable translation is not offered as default:
+ * TranslationManager refuses them and the forms show its violations.
  */
 final class TranslationAccessTest extends WebTestCase
 {
@@ -51,7 +53,7 @@ final class TranslationAccessTest extends WebTestCase
         // Restore the default translation before removing the translations a test made default.
         $default = $em->find(Translation::class, $this->defaultTranslationId);
         if (null !== $default && !$default->isDefaultTranslation()) {
-            (new TranslationHandler($em))->setTranslation($default)->makeDefault();
+            static::getContainer()->get(TranslationManager::class)->makeDefault(Actor::system(), $default);
         }
         // Translations created by requests are looked up by name.
         $created = [];
@@ -188,6 +190,32 @@ final class TranslationAccessTest extends WebTestCase
             $this->em()->clear();
             self::assertNotNull($this->em()->find(Translation::class, $this->defaultTranslationId), $label);
         }
+    }
+
+    public function testDefaultTranslationCannotBeDisabled(): void
+    {
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_TRANSLATIONS']), 'main');
+        $crawler = $this->client->request('GET', '/rz-admin/translations/edit/'.$this->defaultTranslationId);
+        $form = $crawler->filter('#edit-translation-form')->form();
+        $form['translation[available]']->untick();
+        $this->client->submit($form);
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#edit-translation-form .uk-alert-danger');
+        $this->em()->clear();
+        self::assertTrue($this->em()->find(Translation::class, $this->defaultTranslationId)?->isAvailable());
+    }
+
+    public function testUnavailableTranslationIsNotOfferedAsDefault(): void
+    {
+        $translation = $this->createTranslation();
+        $translation->setAvailable(false);
+        $this->em()->flush();
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_TRANSLATIONS']), 'main');
+        $crawler = $this->client->request('GET', '/rz-admin/translations');
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('input[name="default_trans_'.$translation->getId().'[_token]"]'));
     }
 
     public function testMakeDefaultIsGrantedFromTranslationsRoleOnly(): void

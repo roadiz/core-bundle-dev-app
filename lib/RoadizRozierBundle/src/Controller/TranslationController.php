@@ -5,37 +5,36 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller;
 
 use Doctrine\Persistence\ManagerRegistry;
-use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\EntityHandler\TranslationHandler;
-use RZ\Roadiz\CoreBundle\Event\Translation\TranslationCreatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Translation\TranslationDeletedEvent;
-use RZ\Roadiz\CoreBundle\Event\Translation\TranslationUpdatedEvent;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
-use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TranslationVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Translation\TranslationInput;
+use RZ\Roadiz\CoreBundle\Translation\TranslationManager;
 use RZ\Roadiz\RozierBundle\Form\TranslationType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
-use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+/**
+ * Translations are created, changed, made default and deleted by TranslationManager, which votes and validates them:
+ * forms are bound to a TranslationInput, never to the stored translation. TranslationManager logs each change: the
+ * confirmation is only shown.
+ */
 #[AsController]
 final class TranslationController extends AbstractController
 {
+    use FormViolationsTrait;
+
     public function __construct(
-        private readonly HandlerFactoryInterface $handlerFactory,
+        private readonly TranslationManager $translationManager,
         private readonly EntityListManagerFactoryInterface $entityManagerFactory,
         private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
-        private readonly EventDispatcherInterface $eventDispatcher,
-        private readonly LogTrail $logTrail,
         private readonly FormFactoryInterface $formFactory,
     ) {
     }
@@ -59,17 +58,18 @@ final class TranslationController extends AbstractController
         foreach ($translations as $translation) {
             // Make default forms
             $form = $this->formFactory
-                ->createNamedBuilder('default_trans_'.$translation->getId(), FormType::class, $translation)
+                ->createNamedBuilder('default_trans_'.$translation->getId(), FormType::class)
                 ->getForm();
             $form->handleRequest($request);
             if ($form->isSubmitted() && $form->isValid()) {
-                $this->denyAccessUnlessGranted(TranslationVoter::MAKE_DEFAULT, $translation);
-                /** @var TranslationHandler $handler */
-                $handler = $this->handlerFactory->getHandler($translation);
-                $handler->makeDefault();
-                $msg = $this->translator->trans('translation.%name%.made_default', ['%name%' => $translation->getName()]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $translation);
-                $this->eventDispatcher->dispatch(new TranslationUpdatedEvent($translation));
+                $check = $this->translationManager->checkMakeDefault($this->getActor(), $translation);
+                if ($check->isValid()) {
+                    $this->translationManager->makeDefault($this->getActor(), $translation);
+                    $this->addFlash('confirm', $this->translator->trans('translation.%name%.made_default', ['%name%' => $translation->getName()]));
+                }
+                foreach ($check->violations as $violation) {
+                    $this->addFlash('error', (string) $violation->getMessage());
+                }
 
                 /*
                  * Force redirect to avoid resending form when refreshing page
@@ -91,26 +91,20 @@ final class TranslationController extends AbstractController
     public function editAction(Request $request, int $translationId): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_TRANSLATIONS');
+        $translation = $this->findTranslation($translationId);
+        $input = TranslationInput::fromTranslation($translation);
+        $this->translationManager->checkUpdate($this->getActor(), $translation, $input);
 
-        /** @var Translation|null $translation */
-        $translation = $this->managerRegistry
-            ->getRepository(Translation::class)
-            ->find($translationId);
-
-        if (null === $translation) {
-            throw new ResourceNotFoundException();
-        }
-        $this->denyAccessUnlessGranted(TranslationVoter::EDIT, $translation);
-
-        $form = $this->createForm(TranslationType::class, $translation);
+        $form = $this->createForm(TranslationType::class, $input, ['data_class' => TranslationInput::class]);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $this->managerRegistry->getManagerForClass(Translation::class)?->flush();
-            $msg = $this->translator->trans('translation.%name%.updated', ['%name%' => $translation->getName()]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $translation);
-
-            $this->eventDispatcher->dispatch(new TranslationUpdatedEvent($translation));
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $this->translationManager->checkUpdate($this->getActor(), $translation, $input))
+        ) {
+            $this->translationManager->update($this->getActor(), $translation, $input);
+            $this->addFlash('confirm', $this->translator->trans('translation.%name%.updated', ['%name%' => $translation->getName()]));
 
             /*
              * Force redirect to avoid resending form when refreshing page
@@ -130,21 +124,19 @@ final class TranslationController extends AbstractController
     public function addAction(Request $request): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_TRANSLATIONS');
+        $input = new TranslationInput();
+        $this->translationManager->checkCreate($this->getActor(), $input);
 
-        $translation = new Translation();
-        $this->denyAccessUnlessGranted(TranslationVoter::CREATE, $translation);
-
-        $form = $this->createForm(TranslationType::class, $translation);
+        $form = $this->createForm(TranslationType::class, $input, ['data_class' => TranslationInput::class]);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $this->managerRegistry->getManagerForClass(Translation::class)?->persist($translation);
-            $this->managerRegistry->getManagerForClass(Translation::class)?->flush();
-
-            $msg = $this->translator->trans('translation.%name%.created', ['%name%' => $translation->getName()]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $translation);
-
-            $this->eventDispatcher->dispatch(new TranslationCreatedEvent($translation));
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $this->translationManager->checkCreate($this->getActor(), $input))
+        ) {
+            $translation = $this->translationManager->create($this->getActor(), $input);
+            $this->addFlash('confirm', $this->translator->trans('translation.%name%.created', ['%name%' => $translation->getName()]));
 
             /*
              * Force redirect to avoid resending form when refreshing page
@@ -153,7 +145,8 @@ final class TranslationController extends AbstractController
         }
 
         return $this->render('@RoadizRozier/translations/add.html.twig', [
-            'translation' => $translation,
+            // The actions menu reads an empty translation, as before.
+            'translation' => new Translation(),
             'form' => $form->createView(),
         ]);
     }
@@ -161,38 +154,44 @@ final class TranslationController extends AbstractController
     public function deleteAction(Request $request, int $translationId): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_TRANSLATIONS');
-
-        /** @var Translation|null $translation */
-        $translation = $this->managerRegistry
-            ->getRepository(Translation::class)
-            ->find($translationId);
-
-        if (null === $translation) {
-            throw new ResourceNotFoundException();
-        }
-        $this->denyAccessUnlessGranted(TranslationVoter::DELETE, $translation);
+        $translation = $this->findTranslation($translationId);
+        $check = $this->translationManager->checkDelete($this->getActor(), $translation);
 
         $form = $this->createForm(FormType::class);
         $form->handleRequest($request);
-        if ($form->isSubmitted() && $form->isValid()) {
-            if (false === $translation->isDefaultTranslation()) {
-                $this->managerRegistry->getManagerForClass(Translation::class)?->remove($translation);
-                $this->managerRegistry->getManagerForClass(Translation::class)?->flush();
-                $msg = $this->translator->trans('translation.%name%.deleted', ['%name%' => $translation->getName()]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $translation);
-                $this->eventDispatcher->dispatch(new TranslationDeletedEvent($translation));
+        if ($form->isSubmitted() && $form->isValid() && $this->addViolations($form, $check)) {
+            $name = $translation->getName();
+            $this->translationManager->delete($this->getActor(), $translation);
+            $this->addFlash('confirm', $this->translator->trans('translation.%name%.deleted', ['%name%' => $name]));
 
-                return $this->redirectToRoute('translationsHomePage');
-            }
-            $form->addError(new FormError($this->translator->trans(
-                'translation.%name%.cannot_delete_default_translation',
-                ['%name%' => $translation->getName()]
-            )));
+            return $this->redirectToRoute('translationsHomePage');
         }
 
         return $this->render('@RoadizRozier/translations/delete.html.twig', [
             'translation' => $translation,
+            'warnings' => $check->warnings,
             'form' => $form->createView(),
         ]);
+    }
+
+    private function findTranslation(int $translationId): Translation
+    {
+        $translation = $this->managerRegistry
+            ->getRepository(Translation::class)
+            ->find($translationId);
+
+        if (!$translation instanceof Translation) {
+            throw new ResourceNotFoundException();
+        }
+
+        return $translation;
+    }
+
+    private function getActor(): Actor
+    {
+        $token = $this->container->get('security.token_storage')->getToken()
+            ?? throw $this->createAccessDeniedException('An authenticated user is required.');
+
+        return Actor::fromToken($token);
     }
 }

@@ -445,6 +445,18 @@
                 <source>document.translation.%name%.updated</source>
                 <target state="final">Document “%name%” translation has been updated.</target>
             </trans-unit>
+      <trans-unit id="translation.%name%.default_cannot_be_disabled" xml:space="preserve" approved="yes">
+                <source>translation.%name%.default_cannot_be_disabled</source>
+                <target state="final">Translation "%name%" is the default translation: it cannot be disabled.</target>
+            </trans-unit>
+      <trans-unit id="translation.%name%.unavailable_cannot_be_default" xml:space="preserve" approved="yes">
+                <source>translation.%name%.unavailable_cannot_be_default</source>
+                <target state="final">Translation "%name%" is not available: it cannot become the default translation.</target>
+            </trans-unit>
+      <trans-unit id="translation.%name%.last_cannot_be_deleted" xml:space="preserve" approved="yes">
+                <source>translation.%name%.last_cannot_be_deleted</source>
+                <target state="final">Translation "%name%" is the last translation: it cannot be deleted.</target>
+            </trans-unit>
       <trans-unit id="folder.%name%.created" xml:space="preserve" approved="yes">
                 <source>folder.%name%.created</source>
                 <target state="final">Folder “%name%” has been created.</target>
