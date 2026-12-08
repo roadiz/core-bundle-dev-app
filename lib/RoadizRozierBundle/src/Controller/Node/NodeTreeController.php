@@ -14,6 +14,7 @@ use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use RZ\Roadiz\RozierBundle\Widget\TreeWidgetFactory;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -78,6 +79,7 @@ final class NodeTreeController extends AbstractController
         )]
         Translation $translation,
         NodeTagger $nodeTagger,
+        TagManager $tagManager,
         Actor $actor,
     ): Response {
         $assignation = [];
@@ -130,7 +132,7 @@ final class NodeTreeController extends AbstractController
          * Handle bulk tag form
          */
         $tagNodesForm = $this->buildBulkTagForm();
-        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $actor)) {
+        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $tagManager, $actor)) {
             return $response;
         }
         $assignation['tagNodesForm'] = $tagNodesForm->createView();

@@ -31,6 +31,7 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use RZ\Roadiz\RozierBundle\Breadcrumbs\BreadcrumbsItemFactoryInterface;
 use RZ\Roadiz\RozierBundle\Controller\Ajax\AbstractAjaxController;
 use RZ\Roadiz\RozierBundle\Controller\NodeControllerTrait;
@@ -131,7 +132,7 @@ final class NodeController extends AbstractController
         name: 'nodesHomeShadowPage',
         defaults: ['filter' => 'shadow'],
     )]
-    public function indexAction(Request $request, NodeTagger $nodeTagger, Actor $actor, ?string $filter = null): Response
+    public function indexAction(Request $request, NodeTagger $nodeTagger, TagManager $tagManager, Actor $actor, ?string $filter = null): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_NODES');
         $translation = $this->getDefaultTranslation();
@@ -196,7 +197,7 @@ final class NodeController extends AbstractController
          * Handle bulk tag form
          */
         $tagNodesForm = $this->buildBulkTagForm();
-        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $actor)) {
+        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $tagManager, $actor)) {
             return $response;
         }
         $assignation['tagNodesForm'] = $tagNodesForm->createView();

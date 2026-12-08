@@ -17,6 +17,7 @@ use RZ\Roadiz\CoreBundle\Event\Folder\FolderCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Folder\FolderDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Folder\FolderUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
+use RZ\Roadiz\CoreBundle\Model\LeafPath;
 use RZ\Roadiz\CoreBundle\Repository\FolderRepository;
 use RZ\Roadiz\CoreBundle\Repository\FolderTranslationRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
@@ -353,14 +354,8 @@ final readonly class FolderManager
     private function resolvePath(string $path): array
     {
         $names = array_values(array_filter(explode('/', trim($path)), fn (string $name) => '' !== trim($name)));
-        for ($i = \count($names) - 1; $i >= 0; --$i) {
-            $folder = $this->folderRepository->findOneByFolderName($names[$i]);
-            if (null !== $folder) {
-                return [$folder, \array_slice($names, $i + 1)];
-            }
-        }
 
-        return [null, $names];
+        return LeafPath::resolve($names, $this->folderRepository->findOneByFolderName(...));
     }
 
     /**

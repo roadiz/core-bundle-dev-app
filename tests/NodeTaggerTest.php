@@ -233,6 +233,35 @@ final class NodeTaggerTest extends WebTestCase
         self::assertNull(static::getContainer()->get(TagRepository::class)->findByPath($name));
     }
 
+    public function testBulkTaggingCreatesMissingTagsOfAPathWithTheTagsRoleOnly(): void
+    {
+        $node = $this->createNode('bulk-path');
+        $root = $this->prefix.'-path';
+        $path = $root.'/'.$this->prefix.' Path Child';
+        $tags = static::getContainer()->get(TagRepository::class);
+
+        $this->login(self::ROLES);
+        $this->submitBulkTag([$node], $path, 'submitTag');
+        self::assertResponseRedirects();
+        self::assertNull($tags->findByPath($root), 'Without the tags role, missing tags are not created.');
+        self::assertSame([], $this->tagIds($this->reload($node)));
+
+        $this->login([...self::ROLES, 'ROLE_ACCESS_TAGS']);
+        $first = $this->prefix.'-path-first';
+        $this->submitBulkTag([$node], $first.','.$root.'/!!!', 'submitTag');
+        self::assertResponseRedirects();
+        self::assertNull($tags->findByPath($root), 'A path with an invalid tag name creates nothing.');
+        self::assertNull($tags->findByPath($first), 'Valid paths are not created when another one is invalid.');
+
+        $this->submitBulkTag([$node], $path, 'submitTag');
+        self::assertResponseRedirects();
+        $child = $tags->findByPath($path);
+        self::assertInstanceOf(Tag::class, $child);
+        $this->created[] = [Tag::class, (int) $child->getParent()?->getId()];
+        self::assertSame($root, $child->getParent()?->getTagName());
+        self::assertSame([$child->getId()], $this->tagIds($this->reload($node)));
+    }
+
     /**
      * @param list<Node> $nodes
      */

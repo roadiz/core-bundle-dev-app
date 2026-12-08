@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Ajax;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemFactoryInterface;
@@ -249,14 +250,7 @@ final class AjaxTagsController extends AbstractAjaxExplorerController
                 before: null !== $tagPositionDto->nextId && $tagPositionDto->nextId > 0 ? $this->tagRepository->find($tagPositionDto->nextId) : null,
             );
 
-        $check = $tagManager->checkMove($actor, $tag, $input);
-        if (!$check->isValid()) {
-            $reasons = [];
-            foreach ($check->violations as $violation) {
-                $reasons[] = (string) $violation->getMessage();
-            }
-            throw new UnprocessableEntityHttpException(implode(' ', $reasons));
-        }
+        $this->throwUnlessValid($tagManager->checkMove($actor, $tag, $input));
         $tagManager->move($actor, $tag, $input);
 
         return new JsonResponse(
@@ -329,12 +323,15 @@ final class AjaxTagsController extends AbstractAjaxExplorerController
     public function createAction(
         #[MapRequestPayload]
         TagCreationDto $tagCreationDto,
+        TagManager $tagManager,
+        Actor $actor,
     ): JsonResponse {
         $this->validateCsrfToken($tagCreationDto->csrfToken);
         $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS');
 
-        /** @var Tag $tag */
-        $tag = $this->getRepository()->findOrCreateByPath($tagCreationDto->tagName);
+        $this->throwUnlessValid($tagManager->checkFindOrCreateByPath($actor, $tagCreationDto->tagName));
+        $tag = $tagManager->findOrCreateByPath($actor, $tagCreationDto->tagName)
+            ?? throw new UnprocessableEntityHttpException('This value should not be blank.');
         $tagModel = $this->explorerItemFactory->createForEntity($tag);
 
         return new JsonResponse(
@@ -343,5 +340,17 @@ final class AjaxTagsController extends AbstractAjaxExplorerController
             ],
             Response::HTTP_CREATED
         );
+    }
+
+    private function throwUnlessValid(CheckResult $check): void
+    {
+        if ($check->isValid()) {
+            return;
+        }
+        $reasons = [];
+        foreach ($check->violations as $violation) {
+            $reasons[] = (string) $violation->getMessage();
+        }
+        throw new UnprocessableEntityHttpException(implode(' ', $reasons));
     }
 }

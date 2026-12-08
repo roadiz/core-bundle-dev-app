@@ -151,6 +151,8 @@ final class TagManagerTest extends WebTestCase
         }
         $result = $this->manager()->checkCreate($actor, new TagInput($this->prefix.'-x', childrenOrder: 'unknown', childrenOrderDirection: 'UP'));
         self::assertCount(2, $result->violations);
+        // A raw name longer than TagInput allows is refused even when its slug is short.
+        self::assertFalse($this->manager()->checkCreateMany($actor, ['a'.str_repeat('!', 251)], null)->isValid());
     }
 
     public function testReadOnlyAndUngrantedActorsAreRefused(): void
@@ -451,6 +453,90 @@ final class TagManagerTest extends WebTestCase
         self::assertNotNull($this->em()->find(Tag::class, $locked->getId()));
         self::assertNull($this->em()->find(Tag::class, $deleted->getId()));
         self::assertNull($this->em()->find(Tag::class, $deletedChild->getId()));
+    }
+
+    public function testFindOrCreateByPathFindsWithoutVoteAndCreatesMissingTagsAtTheEndOfTheirParent(): void
+    {
+        $parent = $this->createTag('path');
+        $this->createTag('path-child', $parent, position: 3);
+        $created = self::collectEvents(TagCreatedEvent::class);
+        $nobody = $this->actor(['ROLE_BACKEND_USER'], readOnly: true);
+
+        self::assertSame($parent->getId(), $this->manager()->findOrCreateByPath($nobody, 'unknown/'.$parent->getTagName().'/')?->getId(), 'Finding needs no right.');
+        self::assertTrue($this->manager()->checkFindOrCreateByPath($nobody, $parent->getTagName())->isValid());
+        self::assertNull($this->manager()->findOrCreateByPath($nobody, ' / '));
+
+        $path = $parent->getTagName().'/'.$this->prefix.' Path A/'.$this->prefix.' Path B';
+        foreach ([
+            'create under a tag' => [$this->actor(['ROLE_BACKEND_USER']), $path, AccessDeniedException::class],
+            'create at root' => [$this->actor(['ROLE_BACKEND_USER']), $this->prefix.' Root/'.$this->prefix.' Leaf', AccessDeniedException::class],
+            'read-only' => [$this->actor(self::ROLES, readOnly: true), $path, ReadOnlyActorException::class],
+        ] as $label => [$actor, $deniedPath, $exception]) {
+            try {
+                $this->manager()->findOrCreateByPath($actor, $deniedPath);
+                self::fail($label.': must be refused.');
+            } catch (AccessDeniedException|ReadOnlyActorException $e) {
+                self::assertInstanceOf($exception, $e, $label);
+            }
+        }
+
+        $actor = $this->actor(self::ROLES);
+        foreach ([
+            'same tag name twice' => $parent->getTagName().'/'.$this->prefix.' Twice/'.strtoupper($this->prefix).' TWICE',
+            'blank tag name' => $parent->getTagName().'/!!!',
+        ] as $label => $invalidPath) {
+            self::assertFalse($this->manager()->checkFindOrCreateByPath($actor, $invalidPath)->isValid(), $label);
+            try {
+                $this->manager()->findOrCreateByPath($actor, $invalidPath);
+                self::fail($label.': must be refused.');
+            } catch (ValidationFailedException) {
+            }
+        }
+        self::assertSame([
+            'tags/new/'.$this->prefix.'-path-a' => ['from' => null, 'to' => $this->prefix.'-path-a'],
+            'tags/new/'.$this->prefix.'-path-b' => ['from' => null, 'to' => $this->prefix.'-path-b'],
+        ], $this->manager()->checkFindOrCreateByPath($actor, $path)->changes);
+        self::assertCount(1, $this->reload($parent)->getChildren(), 'Checks and refusals create nothing.');
+        self::assertCount(0, $created);
+
+        $leaf = $this->manager()->findOrCreateByPath($actor, $path);
+
+        self::assertCount(2, $created);
+        self::assertInstanceOf(Tag::class, $leaf);
+        $leaf = $this->reload($leaf);
+        $middle = $leaf->getParent();
+        self::assertInstanceOf(Tag::class, $middle);
+        self::assertSame($this->prefix.'-path-b', $leaf->getTagName());
+        self::assertSame(1.0, $leaf->getPosition());
+        self::assertSame($this->prefix.'-path-a', $middle->getTagName());
+        self::assertSame(4.0, $middle->getPosition(), 'Created after the last child.');
+        self::assertSame($parent->getId(), $middle->getParent()?->getId());
+        $translation = $leaf->getTranslatedTagsByTranslation($this->defaultTranslation())->first();
+        self::assertInstanceOf(TagTranslation::class, $translation);
+        self::assertSame($this->prefix.' Path B', $translation->getName());
+    }
+
+    public function testBackofficeCreatesTagPathAndRefusesInvalidOnes(): void
+    {
+        $parent = $this->createTag('bo-path');
+        $this->login(self::ROLES);
+        $token = $this->ajaxToken();
+
+        $this->client->jsonRequest('POST', '/rz-admin/ajax/tag/create', [
+            'csrfToken' => $token,
+            'tagName' => $parent->getTagName().'/'.$this->prefix.' Same/'.$this->prefix.'-same',
+        ]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertCount(0, $this->reload($parent)->getChildren());
+
+        $this->client->jsonRequest('POST', '/rz-admin/ajax/tag/create', [
+            'csrfToken' => $token,
+            'tagName' => $parent->getTagName().'/'.$this->prefix.' Bo Leaf',
+        ]);
+        self::assertResponseStatusCodeSame(201);
+        $children = $this->reload($parent)->getChildren()->toArray();
+        self::assertCount(1, $children);
+        self::assertSame($this->prefix.'-bo-leaf', $children[0]->getTagName());
     }
 
     public function testTranslationIsCreatedOnSaveOnlyAndTagNameFollowsTheDefaultOne(): void

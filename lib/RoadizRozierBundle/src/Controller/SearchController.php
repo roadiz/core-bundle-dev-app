@@ -26,6 +26,7 @@ use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use RZ\Roadiz\RozierBundle\Controller\Node\NodeBulkActionTrait;
 use RZ\Roadiz\RozierBundle\Form\NodeSource\NodeSourceType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -77,7 +78,7 @@ final class SearchController extends AbstractController
         name: 'searchNodePage',
         methods: ['GET', 'POST'],
     )]
-    public function searchNodeAction(Request $request, NodeTagger $nodeTagger, Actor $actor): Response
+    public function searchNodeAction(Request $request, NodeTagger $nodeTagger, TagManager $tagManager, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted(NodeVoter::SEARCH);
 
@@ -126,7 +127,7 @@ final class SearchController extends AbstractController
          * Handle bulk tag form
          */
         $tagNodesForm = $this->buildBulkTagForm();
-        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $actor)) {
+        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $tagManager, $actor)) {
             return $response;
         }
         $assignation['tagNodesForm'] = $tagNodesForm->createView();
@@ -160,7 +161,7 @@ final class SearchController extends AbstractController
         requirements: ['nodeTypeName' => '[a-zA-Z]+'],
         methods: ['GET', 'POST'],
     )]
-    public function searchNodeSourceAction(Request $request, string $nodeTypeName, NodeTagger $nodeTagger, Actor $actor): Response
+    public function searchNodeSourceAction(Request $request, string $nodeTypeName, NodeTagger $nodeTagger, TagManager $tagManager, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted(NodeVoter::SEARCH);
 
@@ -196,7 +197,7 @@ final class SearchController extends AbstractController
          * Handle bulk tag form
          */
         $tagNodesForm = $this->buildBulkTagForm();
-        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $actor)) {
+        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $tagManager, $actor)) {
             return $response;
         }
         $assignation['tagNodesForm'] = $tagNodesForm->createView();

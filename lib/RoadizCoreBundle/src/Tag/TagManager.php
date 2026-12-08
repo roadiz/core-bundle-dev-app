@@ -19,6 +19,7 @@ use RZ\Roadiz\CoreBundle\Event\Tag\TagCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
+use RZ\Roadiz\CoreBundle\Model\LeafPath;
 use RZ\Roadiz\CoreBundle\Repository\NodesTagsRepository;
 use RZ\Roadiz\CoreBundle\Repository\TagRepository;
 use RZ\Roadiz\CoreBundle\Repository\TagTranslationRepository;
@@ -43,7 +44,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Creating votes TagVoter::CREATE on the parent (ROLE_ACCESS_TAGS at the root), editing EDIT, translating EDIT and
  * DocumentVoter::ATTACH on each added document, moving EDIT on the tag and CREATE on the new parent, deleting DELETE on the tag and each of its descendants. Changes are saved in one
  * transaction. TagCreatedEvent and TagUpdatedEvent are dispatched after the flush; TagDeletedEvent before the removal
- * is flushed, while the tag still has its id; all inside the transaction.
+ * is flushed, while the tag still has its id; all inside the transaction. findOrCreateByPath() creates the missing
+ * tags of a path the same way.
  */
 final readonly class TagManager
 {
@@ -383,6 +385,53 @@ final readonly class TagManager
     }
 
     /**
+     * Resolves a "parent/child" path as findOrCreateByPath() does, listing the tags it would create: a blank tag
+     * name or two segments with the same tag name are violations.
+     *
+     * @throws AccessDeniedException when tags must be created and the actor may not create them
+     */
+    public function checkFindOrCreateByPath(Actor $actor, string $path): CheckResult
+    {
+        [$parent, $missing] = $this->resolvePath($path);
+
+        return [] === $missing ? new CheckResult() : $this->checkCreateMany($actor, $missing, $parent);
+    }
+
+    /**
+     * Finds the tag named after the last segment of a "parent/child" path (by tag name or translated name), without
+     * any vote. Its missing ancestors and itself are created as create() does, each one at the end of its parent.
+     *
+     * @throws ReadOnlyActorException    when tags must be created and the actor is read-only
+     * @throws AccessDeniedException     when tags must be created and the actor may not create them
+     * @throws ValidationFailedException when a tag name to create is invalid
+     */
+    public function findOrCreateByPath(Actor $actor, string $path): ?Tag
+    {
+        [$parent, $missing] = $this->resolvePath($path);
+        if ([] === $missing) {
+            return $parent;
+        }
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkCreateMany($actor, $missing, $parent)->throwIfInvalid($path);
+
+        return $this->transactionRunner->run(function () use ($actor, $parent, $missing): Tag {
+            foreach ($missing as $name) {
+                $parent = $this->create($actor, new TagInput($name), $parent);
+            }
+
+            return $parent;
+        });
+    }
+
+    /**
+     * @return array{?Tag, list<string>} the deepest existing tag of the path, and the names to create under it
+     */
+    private function resolvePath(string $path): array
+    {
+        return LeafPath::resolve(self::labels(explode('/', $path)), $this->tagRepository->findByPath(...));
+    }
+
+    /**
      * @throws AccessDeniedException
      */
     private function denyUnlessCanCreateUnder(Actor $actor, ?Tag $parent): void
@@ -417,7 +466,8 @@ final readonly class TagManager
 
             return $violations;
         }
-        if (mb_strlen($slug) > 250) {
+        // Same limit as TagInput on the raw name, and on the stored slug.
+        if (mb_strlen($name) > 250 || mb_strlen($slug) > 250) {
             $violations->add(new ConstraintViolation('This value is too long.', null, [], $root, $path, $name));
         }
         $existing = $this->tagRepository->findOneByTagName($slug);

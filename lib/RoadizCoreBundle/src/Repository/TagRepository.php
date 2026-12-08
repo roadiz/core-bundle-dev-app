@@ -18,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Model\TagTreeDto;
+use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use RZ\Roadiz\Utils\StringHandler;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -635,9 +636,13 @@ EOT,
 
     /**
      * Find a tag according to the given path or create it.
+     *
+     * @deprecated since 2.8, will be removed in 3.0, use TagManager::findOrCreateByPath() instead: this method
+     *             creates tags without any access check
      */
     public function findOrCreateByPath(string $tagPath, ?TranslationInterface $translation = null): ?Tag
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Method "%s()" is deprecated, use "%s::findOrCreateByPath()" instead.', __METHOD__, TagManager::class);
         $tagPath = trim($tagPath);
         $tags = explode('/', $tagPath);
         $tags = array_filter($tags);

@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
 use RZ\Roadiz\CoreBundle\Node\NodeTagger;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use RZ\Roadiz\RozierBundle\Security\LocalPath;
 use Symfony\Component\Form\ClickableInterface;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -24,11 +25,12 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Twig\Error\RuntimeError;
 
 trait NodeBulkActionTrait
 {
-    private function handleTagNodesForm(Request $request, FormInterface $tagNodesForm, NodeTagger $nodeTagger, Actor $actor): ?Response
+    private function handleTagNodesForm(Request $request, FormInterface $tagNodesForm, NodeTagger $nodeTagger, TagManager $tagManager, Actor $actor): ?Response
     {
         $tagNodesForm->handleRequest($request);
         if ($tagNodesForm->isSubmitted() && $tagNodesForm->isValid()) {
@@ -37,7 +39,7 @@ trait NodeBulkActionTrait
             $submitTag = $tagNodesForm->get('submitTag');
             $submitUntag = $tagNodesForm->get('submitUntag');
             if ($submitTag instanceof ClickableInterface && $submitTag->isClicked()) {
-                $msg = $this->tagNodes($data, $nodeTagger, $actor);
+                $msg = $this->tagNodes($data, $nodeTagger, $tagManager, $actor);
             } elseif ($submitUntag instanceof ClickableInterface && $submitUntag->isClicked()) {
                 $msg = $this->untagNodes($data, $nodeTagger, $actor);
             } else {
@@ -282,7 +284,7 @@ trait NodeBulkActionTrait
         return $builder->getForm();
     }
 
-    private function tagNodes(array $data, NodeTagger $nodeTagger, Actor $actor): string
+    private function tagNodes(array $data, NodeTagger $nodeTagger, TagManager $tagManager, Actor $actor): string
     {
         if (empty($data['tagsPaths']) || empty($data['nodesIds'])) {
             return $this->translator->trans('nodes.bulk.not_tagged');
@@ -293,12 +295,24 @@ trait NodeBulkActionTrait
         // Only tag managers can create missing tags, others can link existing ones.
         $canCreateTags = $this->isGranted('ROLE_ACCESS_TAGS');
         $tagRepository = $this->managerRegistry->getRepository(Tag::class);
-        $tags = [];
-        foreach ($this->bulkTagPaths($data) as $path) {
-            $tag = $canCreateTags ? $tagRepository->findOrCreateByPath($path) : $tagRepository->findByPath($path);
-            if (null !== $tag) {
-                $tags[] = $tag;
+        if ($canCreateTags) {
+            // Every path is checked before any tag is created: each creation commits on its own.
+            foreach ($this->bulkTagPaths($data) as $path) {
+                if (!$tagManager->checkFindOrCreateByPath($actor, $path)->isValid()) {
+                    return $this->translator->trans('nodes.bulk.not_tagged');
+                }
             }
+        }
+        $tags = [];
+        try {
+            foreach ($this->bulkTagPaths($data) as $path) {
+                $tag = $canCreateTags ? $tagManager->findOrCreateByPath($actor, $path) : $tagRepository->findByPath($path);
+                if (null !== $tag) {
+                    $tags[] = $tag;
+                }
+            }
+        } catch (ValidationFailedException) {
+            return $this->translator->trans('nodes.bulk.not_tagged');
         }
         $nodeTagger->applyMany($actor, $nodes, $tags);
 
