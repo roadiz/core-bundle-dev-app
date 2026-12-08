@@ -174,6 +174,10 @@ export default ({ mode }) => {
                                 },
                             ],
                         },
+                        {
+                            text: "Site configuration services",
+                            link: "/developer/site-configuration/application-services",
+                        },
                         { text: "Attributes", link: "/developer/attributes/" },
                         {
                             text: "Forms",

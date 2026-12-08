@@ -12,8 +12,9 @@
 # Upgrade to 2.8
 
 Roadiz 2.8 is built from 2.7. It ships **Doctrine ORM 3**, **PHP 8.5** support, a built-in **`unpublishedAt`** field
-on node-sources, entity voters for back-office actions, node, node-source, document and folder application services
-acting for an explicit actor, deferred external effects, stateless services and the optional
+on node-sources, entity voters for back-office actions, node, node-source, document, folder, tag and site
+configuration application services acting for an explicit actor, deferred external effects, stateless services and
+the optional
 **`roadiz/api-bundle`**. The back-office interface is the same as in 2.7.
 
 - [Done by the bundles](#done-by-the-bundles)
@@ -530,6 +531,29 @@ value. **What to do**: save through `NodeAttributeManager::setValue()`, and trea
 - In redefined tag controllers, drop the removed constructor arguments, and do not rely on `TagController` using
   `VersionedControllerTrait` or implementing `ResetInterface` ([list][doc-tag-controllers]).
 
+### ⚠ Settings, translations, webhooks and redirections
+
+- In redefined setting, setting group, translation, webhook and redirection controllers, `translations:*` commands and
+  `SettingsImporter`, update the constructor arguments ([list][doc-config-controllers]).
+- The add and edit pages of redirections, setting groups and webhooks ignore a `_type` route default: override the
+  controller to use another form type.
+- Form extensions of `RedirectionType`, `TranslationType`, `SettingType` and `SettingGroupType` only save the
+  properties of the input the back-office binds them to (`RedirectionInput`, `TranslationInput`, `SettingInput`,
+  `SettingGroupInput`) ([details][doc-config-forms]).
+- **Webhooks**: ⚠ code reusing `WebhookType` binds a `WebhookInput` (its new default `data_class`, was the `Webhook`
+  entity) and saves with `WebhookManager`; the secret is an empty password field, kept when left empty
+  ([example][doc-config-forms]).
+- **Translations**: ⚠ the default translation can no longer be disabled or deleted, an unavailable translation can no
+  longer become the default one, and the last translation cannot be deleted, `translations:*` commands included
+  (exit code `1`): in scripts and deployment steps, make another available translation default first.
+- **Translations**: an empty `overrideLocale` is stored as `null`: code comparing it with `''` must also accept
+  `null`.
+- **Settings**: ⚠ uploading the file of a document setting now requires `ROLE_ACCESS_DOCUMENTS` (and `ATTACH` on the
+  document): grant it to the groups that edit document settings.
+- **Settings import**: ⚠ a file `value` only initializes a new setting, and an invalid file imports nothing
+  (`ValidationFailedException`, `bin/console install` included): set stored values in the back-office or with
+  `SettingManager::update()`, and fix the fixture files the import refuses ([details][doc-config-import]).
+
 ## Behaviour changes in 2.8
 
 These changes need no action unless your project relies on the previous behaviour.
@@ -581,13 +605,14 @@ role checks until it votes these attributes.
 | `DocumentVoter`, `FolderVoter` | `Document`, `Folder` | Existing attributes, now decided on the subject; Rozier document and folder controllers vote on the subject | See the voting strategy note in [Voters and services in your PHP code](#voters-and-services-in-your-php-code) |
 
 - `CREATE` is voted on the entity to create (on the parent tag for tags). Listing, opening a creation form, and
-  importing or exporting settings and attributes still check the role without subject; so do creating a tag at root
-  and creating a setting group.
+  importing or exporting attributes still check the role without subject; so does creating a tag at root. A settings
+  import checks the role, then votes each imported setting and group (see
+  [Site configuration services](#site-configuration-services)).
 - `TagVoter::ATTACH` gives a tag to a node; the node itself is checked with `NodeVoter::EDIT_TAGS`.
-- `RedirectionVoter` does not check the node-source a redirection points to. Node-source redirections managed from the
-  node SEO page still only require `EDIT_BASE_CONTENT` on the node-source.
-- `TranslationVoter` grants `DELETE` on the default translation: the back-office still refuses its deletion with a form
-  error.
+- `RedirectionVoter` does not check the node-source a redirection points to: `RedirectionManager` does (see
+  [Site configuration services](#site-configuration-services)).
+- `TranslationVoter` grants `DELETE` on the default translation: `TranslationManager` refuses its deletion with a
+  violation.
 - `WebhookVoter`: automatic webhooks are still dispatched without any vote.
 - `RealmManagementVoter` does not decide the lowercase `read` attribute, which `RealmVoter` still decides for the access
   to realm-protected content. Joining or leaving a realm on a node still votes `EDIT_REALMS` on the node only.
@@ -735,7 +760,7 @@ are dispatched after the flush, inside the transaction, unless stated otherwise.
 | `Node\NodeTagger` | `setTags()` replaces the tags of a node; `applyMany()` links and unlinks tags on several nodes | `EDIT_TAGS` on each node, `TagVoter::ATTACH` on each newly linked tag | `NodeTaggedEvent` for each node whose tags changed |
 | `Node\NodeRealmManager` | `join()` a realm (`root` inheritance by default), `leave()` it; joining twice or an unknown inheritance type is a violation | `EDIT_REALMS` on the node | `NodeJoinedRealmEvent`; `NodeLeftRealmEvent` before the removal is flushed |
 | `Node\NodeSeoManager` | Adds, updates and removes the URL aliases of a node-source: slugified, not blank, at most 250 characters, not used by another alias or node name | `EDIT_BASE_CONTENT` on the node-source | `UrlAliasCreatedEvent`, `UrlAliasUpdatedEvent`, `UrlAliasDeletedEvent` |
-| `Redirection\RedirectionManager` | Creates, updates and removes redirections from a `RedirectionInput` (unique query, type `301` or `302`) | `EDIT_BASE_CONTENT` on the target node-source, else `RedirectionVoter` `CREATE`, `EDIT` (before and after the change) or `DELETE` | `PostCreatedRedirectionEvent`, `PostUpdatedRedirectionEvent`, `PostDeletedRedirectionEvent` |
+| `Redirection\RedirectionManager` | Creates, updates and removes redirections from a `RedirectionInput` (unique query, type `301` or `302`) | `EDIT_BASE_CONTENT` on the target node-source, else `RedirectionVoter` `CREATE`, `EDIT` (before and after the change) or `DELETE`, and `NodeVoter::READ` on the target node-source | `PostCreatedRedirectionEvent`, `PostUpdatedRedirectionEvent`, `PostDeletedRedirectionEvent` (after the removal flush) |
 | `Node\NodeAttributeManager` | Adds, sets (`AttributeValueInput`: value, realm), resets, removes and moves (`AttributeValuePlacement::first()`, `last()`, `before()`, `after()`) the attribute values of a node; checks values by type (at most 254 characters except dates, email, enum options); a node type that is not attributable or a placement next to another node's value is a violation | `EDIT_ATTRIBUTE` on the node | `NodesSourcesUpdatedEvent` when a value is set, nothing otherwise |
 | `NodeSource\VersionReverter` | `versionInput()` previews a node-source version without touching the entity; `revert()` saves it with `NodesSourcesUpdater` as one update and a new version | `ROLE_ACCESS_VERSIONS`, then `NodesSourcesUpdater` votes on the restored values (`EDIT_BASE_CONTENT` only when a base field changes) | Those of `NodesSourcesUpdater` |
 | `Node\NodeTranstyperService` | `transtype()` (`Actor`, `Node`, `NodeType`); the same node type or a node type without generated node-source class is a violation | `TRANSTYPE` | `NodesSourcesDeletedEvent` for each previous node-source before its removal, then `NodeUpdatedEvent` and `NodesSourcesUpdatedEvent` |
@@ -799,7 +824,8 @@ same users as before; some answers and events change.
   dispatched none), and vote every node before creating a missing tag. The node tags page only dispatches it when the
   tags change.
 - Deleting a redirection from the node SEO page dispatches `PostDeletedRedirectionEvent` (it dispatched
-  `PostCreatedRedirectionEvent`). The global redirections page is unchanged.
+  `PostCreatedRedirectionEvent`). The global redirections page also goes through `RedirectionManager` (see
+  [Site configuration services](#site-configuration-services)).
 - The node attributes page no longer saves empty value translations when it is displayed, shows the value rules on
   its fields, and logs attribute moves.
 - Previewing a version (`?version=N` on the node-source page) no longer changes the node-source in memory; an unknown
@@ -854,6 +880,47 @@ uses them ([reference][doc-tag-services]).
 [doc-tag-forms]: https://docs.roadiz.io/developer/tags-system/application-services.html#back-office-forms
 [doc-tag-controllers]: https://docs.roadiz.io/developer/tags-system/application-services.html#back-office-controllers
 [doc-tag-paths]: https://docs.roadiz.io/developer/tags-system/application-services.html#creating-tags-from-a-path
+
+### Site configuration services
+
+New Core services manage settings, translations, webhooks and redirections for an `Actor`, with the `check()` then
+apply contract of the [node application services](#node-application-services). The back-office and the
+`translations:*` commands use them ([reference][doc-config-services]).
+
+- `SettingManager` creates, edits and deletes settings and setting groups, imports and exports settings: votes
+  `SettingVoter`, `READ` on a new group, `DocumentVoter::ATTACH` on a new document value.
+- `TranslationManager` creates, edits, makes default and deletes translations: votes `TranslationVoter`
+  (`MAKE_DEFAULT` included).
+- `WebhookManager` creates, edits, deletes and triggers webhooks: votes `WebhookVoter`, and `NodeVoter::READ` on a new
+  root node.
+- `RedirectionManager` now also serves the global redirections page: a redirection to a node-source needs
+  `EDIT_BASE_CONTENT` on it, or `RedirectionVoter` and `NodeVoter::READ` on it, on both pages. `ROLE_ACCESS_REDIRECTIONS`
+  alone no longer edits a redirection to a node-source the user cannot read.
+
+Behaviour changes:
+
+- **Events**: `SettingCreatedEvent`, `SettingUpdatedEvent` and `PostDeletedRedirectionEvent` (global page) are
+  dispatched after the flush (they were dispatched before); `TranslationDeletedEvent` before the removal flush (it was
+  after), with the translation id. Setting groups and webhooks dispatch no event. The `translations:*` commands
+  now dispatch the translation events.
+- **Settings**: new values, and values of a retyped setting, are checked against their type (email, integer, decimal,
+  date-time, JSON, YAML, choice, existing document). Values are never logged. The settings bag, the Doctrine result
+  cache and a `CachePurgeRequestEvent` are cleared or sent after the commit, on every setting event
+  (`SettingSubscriber`). Saving a document setting without a new file keeps its document (it was cleared).
+- **Settings import**: checked first and saved in one transaction, with setting events and a single cache purge; a
+  missing key keeps the stored value (description, visibility, type and default values were reset). File values were
+  silently ignored before; exports still hold no value ([details][doc-config-import]).
+- **Translations**: deleting one warns how many node-sources and tag, document and folder translations are deleted
+  with it; with the Solr bundle, its locale documents are removed after the commit. A new locale must be one of
+  `Translation::$availableLocales`.
+- **Webhooks**: the secret is write-only, never displayed by the back-office (*Remove the secret* checkbox); the
+  message type must be a configured one.
+- Back-office actions on these entities are logged by the services, bulk deletions included.
+
+[doc-config-services]: https://docs.roadiz.io/developer/site-configuration/application-services.html
+[doc-config-forms]: https://docs.roadiz.io/developer/site-configuration/application-services.html#back-office-forms
+[doc-config-controllers]: https://docs.roadiz.io/developer/site-configuration/application-services.html#back-office-controllers
+[doc-config-import]: https://docs.roadiz.io/developer/site-configuration/application-services.html#import-export
 
 ### Deferred external effects
 
@@ -1073,6 +1140,10 @@ versions return both in `data`.
 | `TagRepository::findOrCreateByPath()` (no access check) | `TagManager::findOrCreateByPath($actor, $path)` |
 | `TagTranslationDocumentType`, `TagTranslationDocumentsTransformer` | `TagTranslationType` bound to a `TagTranslationInput`, saved with `TagManager::updateTranslation($actor, $tag, $translation, $input)` |
 | Rozier `VersionedControllerTrait` (reverts the managed entity to preview a version) | `VersionReverter`, `DocumentTranslationVersionReverter` or `TagTranslationVersionReverter` |
+| `TranslationHandler::makeDefault()` (no access check, accepts an unavailable translation, no event) | `TranslationManager::makeDefault($actor, $translation)` |
+| `SettingDocumentType` (stores the upload inside the form, without access check nor event, clears the value without file) | `SettingType` bound to a `SettingInput`, file uploaded with `DocumentUploader::upload()`, id saved with `SettingManager::update()` ([example][doc-config-document-settings]) |
+
+[doc-config-document-settings]: https://docs.roadiz.io/developer/site-configuration/application-services.html#document-settings
 
 The `NodeHandler`, `UniqueNodeGenerator`, `NodeControllerTrait`, `NodeTranslator` and `NodeTranstyper` methods and
 parameter above trigger a deprecation notice and will be removed in 3.0: they vote on the current security token

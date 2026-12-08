@@ -254,8 +254,10 @@ final readonly class SettingManager
     /**
      * Checks a settings import: the JSON list export() writes. Each setting is matched by its normalized name, and its
      * setting group by name; a setting is created or updated, a group created or its inMenu flag updated, like
-     * create(), update(), createGroup() and updateGroup() do, votes included. A missing key, or a null value or
-     * setting group, keeps the stored one. Violation paths start with the index of the setting, e.g. "[2][value]".
+     * create(), update(), createGroup() and updateGroup() do, votes included. A missing key keeps the stored value, and
+     * so does a null visible, type or setting group; a null description or defaultValues clears it. The value only
+     * initializes a new setting: a stored value is never overwritten. Violation paths start with the index of the
+     * setting, e.g. "[2][value]".
      *
      * @throws AccessDeniedException when the actor may not access settings, or create or change one of them
      */
