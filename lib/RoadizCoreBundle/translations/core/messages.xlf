@@ -366,6 +366,30 @@
                 <source>redirection.%query%.deleted</source>
                 <target />
             </trans-unit>
+            <trans-unit id="setting.%name%.created" xml:space="preserve">
+                <source>setting.%name%.created</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="setting.%name%.updated" xml:space="preserve">
+                <source>setting.%name%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="setting.%name%.deleted" xml:space="preserve">
+                <source>setting.%name%.deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="settingGroup.%name%.created" xml:space="preserve">
+                <source>settingGroup.%name%.created</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="settingGroup.%name%.updated" xml:space="preserve">
+                <source>settingGroup.%name%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="settingGroup.%name%.deleted" xml:space="preserve">
+                <source>settingGroup.%name%.deleted</source>
+                <target />
+            </trans-unit>
             <trans-unit id="node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%" xml:space="preserve">
                 <source>node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%</source>
                 <target />

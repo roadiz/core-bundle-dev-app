@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -15,6 +17,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  * Back-office setting and setting group pages and actions grant and deny access from the settings role:
  * each page keeps the exact roles it required before going through SettingVoter.
  * Hidden settings are listed, edited and deleted like any other setting.
+ * Forms go through SettingManager: invalid values are refused, a document value requires the documents role to be
+ * uploaded and is kept when no file is sent.
  */
 final class SettingAccessTest extends WebTestCase
 {
@@ -218,6 +222,104 @@ final class SettingAccessTest extends WebTestCase
             self::assertResponseRedirects('/rz-admin/settings', 302, $label);
             self::assertSame($value, $this->findSetting($setting->getName())?->getRawValue(), $label);
         }
+    }
+
+    /**
+     * A document setting form has no current file: submitting it without a new file keeps the document.
+     */
+    public function testDocumentValueIsKeptWithoutNewFile(): void
+    {
+        $setting = $this->createSetting();
+        $setting->setType(FieldType::DOCUMENTS_T)->setValue('424242');
+        $this->em()->flush();
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_SETTINGS']), 'main');
+
+        $url = '/rz-admin/settings/edit/'.$setting->getId();
+        $crawler = $this->client->request('GET', $url);
+        $this->client->submit($crawler->filter('#edit-setting-form')->form());
+        self::assertResponseRedirects($url);
+        self::assertSame('424242', $this->findSetting($setting->getName())?->getRawValue(), 'edit page');
+
+        $url = '/rz-admin/settings?search='.$setting->getName();
+        $crawler = $this->client->request('GET', $url);
+        $this->client->submit($crawler->filter('form[name="'.$setting->getName().'"]')->form());
+        self::assertResponseRedirects('/rz-admin/settings');
+        self::assertSame('424242', $this->findSetting($setting->getName())?->getRawValue(), 'inline edit');
+
+        // The edit page can still remove the document.
+        $url = '/rz-admin/settings/edit/'.$setting->getId();
+        $form = $this->client->request('GET', $url)->filter('#edit-setting-form')->form();
+        $form['setting[removeDocument]']->tick();
+        $this->client->submit($form);
+        self::assertResponseRedirects($url);
+        self::assertEmpty($this->findSetting($setting->getName())?->getRawValue(), 'removed document');
+    }
+
+    /**
+     * A new document value is uploaded as a document: it requires the documents role too.
+     */
+    public function testDocumentUploadRequiresDocumentsRole(): void
+    {
+        $setting = $this->createSetting();
+        $setting->setType(FieldType::DOCUMENTS_T)->setValue('424242');
+        $this->em()->flush();
+        $url = '/rz-admin/settings/edit/'.$setting->getId();
+
+        foreach ([
+            'settings only' => [['ROLE_ACCESS_SETTINGS'], false],
+            'settings and documents' => [['ROLE_ACCESS_SETTINGS', 'ROLE_ACCESS_DOCUMENTS'], true],
+        ] as $label => [$roles, $granted]) {
+            $this->client->loginUser($this->createUser($roles), 'main');
+            $crawler = $this->client->request('GET', $url);
+            $form = $crawler->filter('#edit-setting-form')->form();
+            $file = sys_get_temp_dir().'/'.uniqid('setting_').'.png';
+            file_put_contents($file, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=').uniqid());
+            $form['setting[value]']->upload($file);
+            $this->client->submit($form);
+
+            $value = $this->findSetting($setting->getName())?->getRawValue();
+            if (!$granted) {
+                self::assertResponseStatusCodeSame(403, $label);
+                self::assertSame('424242', $value, $label);
+                continue;
+            }
+            self::assertResponseRedirects($url, 302, $label);
+            self::assertNotSame('424242', $value, $label);
+            $document = $this->em()->find(Document::class, (int) $value);
+            self::assertNotNull($document, $label);
+            $this->created[] = [Document::class, (int) $document->getId()];
+        }
+    }
+
+    public function testInvalidInlineValueIsRefused(): void
+    {
+        $setting = $this->createSetting();
+        $setting->setType(FieldType::EMAIL_T)->setValue('kept@test.test');
+        $this->em()->flush();
+        $url = '/rz-admin/settings?search='.$setting->getName();
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_SETTINGS']), 'main');
+
+        $crawler = $this->client->request('GET', $url);
+        $form = $crawler->filter('form[name="'.$setting->getName().'"]')->form([$setting->getName().'[value]' => 'not an email']);
+        $this->client->xmlHttpRequest('POST', $url, $form->getPhpValues());
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('kept@test.test', $this->findSetting($setting->getName())?->getRawValue());
+    }
+
+    public function testNormalizedDuplicateNameIsRefused(): void
+    {
+        $setting = $this->createSetting();
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_SETTINGS']), 'main');
+
+        $crawler = $this->client->request('GET', '/rz-admin/settings/add');
+        $this->client->submit($crawler->filter('#add-setting-form')->form([
+            'setting[name]' => strtoupper(str_replace('_', ' ', $setting->getName())),
+        ]));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSelectorExists('#add-setting-form .uk-alert-danger');
+        self::assertCount(1, $this->em()->getRepository(Setting::class)->findBy(['name' => $setting->getName()]));
     }
 
     public function testImportIsGrantedFromSettingsRoleOnly(): void

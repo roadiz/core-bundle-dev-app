@@ -353,6 +353,30 @@
                 <source>redirection.%query%.deleted</source>
                 <target state="final">Redirection “%query%” has been deleted.</target>
             </trans-unit>
+      <trans-unit id="setting.%name%.created" xml:space="preserve" approved="yes">
+                <source>setting.%name%.created</source>
+                <target state="final">Setting %name% has been created.</target>
+            </trans-unit>
+      <trans-unit id="setting.%name%.updated" xml:space="preserve" approved="yes">
+                <source>setting.%name%.updated</source>
+                <target state="final">Setting %name% has been updated.</target>
+            </trans-unit>
+      <trans-unit id="setting.%name%.deleted" xml:space="preserve" approved="yes">
+                <source>setting.%name%.deleted</source>
+                <target state="final">Setting %name% has been deleted.</target>
+            </trans-unit>
+      <trans-unit id="settingGroup.%name%.created" xml:space="preserve" approved="yes">
+                <source>settingGroup.%name%.created</source>
+                <target state="final">Setting group %name% has been created.</target>
+            </trans-unit>
+      <trans-unit id="settingGroup.%name%.updated" xml:space="preserve" approved="yes">
+                <source>settingGroup.%name%.updated</source>
+                <target state="final">Setting group %name% has been updated.</target>
+            </trans-unit>
+      <trans-unit id="settingGroup.%name%.deleted" xml:space="preserve" approved="yes">
+                <source>settingGroup.%name%.deleted</source>
+                <target state="final">Setting group %name% has been deleted.</target>
+            </trans-unit>
       <trans-unit id="node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%" xml:space="preserve" approved="yes">
                 <source>node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%</source>
                 <target state="final">Deleted node “%name%” (#%id%) stays in the trash: it holds the chroot node of users %users%.</target>

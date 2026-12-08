@@ -443,6 +443,10 @@
         <source>enter_values_comma_separated</source>
         <target state="final">Entrez les valeurs séparées par des virgules…</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="settings.remove_document" approved="yes">
+        <source>settings.remove_document</source>
+        <target state="final">Retirer le document</target>
+      </trans-unit>
       <trans-unit xml:space="preserve" id="102" approved="yes">
         <source>node.%name%.translated</source>
         <target state="final">Le nœud «%name%» a été traduit.</target>
@@ -1910,7 +1914,7 @@
       </trans-unit>
       <trans-unit xml:space="preserve" id="settingGroup.%name%.created" approved="yes">
         <source>settingGroup.%name%.created</source>
-        <target state="final">Le groupe de paramètres «%name%» a été crée.</target>
+        <target state="final">Le groupe de paramètres «%name%» a été créé.</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="settingGroup.%name%.deleted" approved="yes">
         <source>settingGroup.%name%.deleted</source>

@@ -4,46 +4,52 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Controller;
 
-use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Bag\Settings;
+use RZ\Roadiz\CoreBundle\Document\DocumentUploader;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
-use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
-use RZ\Roadiz\CoreBundle\Event\Setting\SettingCreatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Setting\SettingDeletedEvent;
-use RZ\Roadiz\CoreBundle\Event\Setting\SettingUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
 use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializer;
 use RZ\Roadiz\CoreBundle\Form\SettingType;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\ListManager\SessionListFilters;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\SettingVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\CoreBundle\Setting\SettingInput;
+use RZ\Roadiz\CoreBundle\Setting\SettingManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\Cache\ResettableInterface;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
-use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+/**
+ * Settings are created, changed and deleted by SettingManager, which votes and validates them: forms are bound to a
+ * SettingInput, never to the stored setting. A new document value is uploaded with DocumentUploader, which requires
+ * the documents role, in the same transaction; an empty document field keeps the current document. SettingManager
+ * logs each change: the confirmation is only shown.
+ */
 #[AsController]
 final class SettingController extends AbstractController
 {
+    use FormViolationsTrait;
+
     public function __construct(
+        private readonly SettingManager $settingManager,
+        private readonly DocumentUploader $documentUploader,
+        private readonly TransactionRunner $transactionRunner,
         private readonly FormFactoryInterface $formFactory,
         private readonly FormErrorSerializer $formErrorSerializer,
         private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
-        private readonly EventDispatcherInterface $eventDispatcher,
-        private readonly LogTrail $logTrail,
         private readonly Settings $settingsBag,
     ) {
     }
@@ -134,56 +140,38 @@ final class SettingController extends AbstractController
         ?SettingGroup $settingGroup,
         bool $isJson,
     ): array|Response {
-        $form = $this->formFactory->createNamed($setting->getName(), SettingType::class, $setting, [
+        $input = SettingInput::fromSetting($setting);
+        $form = $this->formFactory->createNamed($setting->getName(), SettingType::class, $input, [
             'shortEdit' => true,
+            'data_class' => SettingInput::class,
         ]);
         $form->handleRequest($request);
         if ($form->isSubmitted()) {
-            $this->denyAccessUnlessGranted(SettingVoter::EDIT, $setting);
-            if ($form->isValid()) {
-                try {
-                    $this->resetSettingsCache();
-                    $this->eventDispatcher->dispatch(new SettingUpdatedEvent($setting));
-                    $this->managerRegistry->getManagerForClass(Setting::class)?->flush();
-                    $msg = $this->translator->trans(
-                        'setting.%name%.updated',
-                        ['%name%' => $setting->getName()]
-                    );
-                    $this->logTrail->publishConfirmMessage($request, $msg, $setting);
+            if ($form->isValid() && $this->save($form, $setting, $input)) {
+                $msg = $this->translator->trans('setting.%name%.updated', ['%name%' => $setting->getName()]);
+                $this->addFlash('confirm', $msg);
 
-                    if ($isJson) {
-                        return new JsonResponse([
-                            'status' => 'success',
-                            'message' => $msg,
-                        ], Response::HTTP_ACCEPTED);
-                    }
-
-                    if (null !== $settingGroup) {
-                        return $this->redirectToRoute(
-                            'settingGroupsSettingsPage',
-                            ['settingGroupId' => $settingGroup->getId()]
-                        );
-                    }
-
-                    return $this->redirectToRoute(
-                        'settingsHomePage'
-                    );
-                } catch (\RuntimeException $e) {
-                    $form->addError(new FormError($e->getMessage()));
-                }
-            }
-            // Form can be invalidated during persistence process
-            if (!$form->isValid()) {
-                $errors = $this->formErrorSerializer->getErrorsAsArray($form);
-                /*
-                 * Do not publish any message, it may lead to flushing invalid form
-                 */
                 if ($isJson) {
                     return new JsonResponse([
-                        'status' => 'failed',
-                        'errors' => $errors,
-                    ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                        'status' => 'success',
+                        'message' => $msg,
+                    ], Response::HTTP_ACCEPTED);
                 }
+
+                if (null !== $settingGroup) {
+                    return $this->redirectToRoute(
+                        'settingGroupsSettingsPage',
+                        ['settingGroupId' => $settingGroup->getId()]
+                    );
+                }
+
+                return $this->redirectToRoute('settingsHomePage');
+            }
+            if ($isJson) {
+                return new JsonResponse([
+                    'status' => 'failed',
+                    'errors' => $this->formErrorSerializer->getErrorsAsArray($form),
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
         }
 
@@ -213,28 +201,22 @@ final class SettingController extends AbstractController
         if (null === $setting) {
             throw $this->createNotFoundException();
         }
-        $this->denyAccessUnlessGranted(SettingVoter::EDIT, $setting);
+        $input = SettingInput::fromSetting($setting);
+        $this->settingManager->checkUpdate($this->getActor(), $setting, $input);
 
-        $form = $this->createForm(SettingType::class, $setting, [
+        $form = $this->createForm(SettingType::class, $input, [
             'shortEdit' => false,
+            'data_class' => SettingInput::class,
         ]);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            try {
-                $this->resetSettingsCache();
-                $this->eventDispatcher->dispatch(new SettingUpdatedEvent($setting));
-                $this->managerRegistry->getManagerForClass(Setting::class)?->flush();
-                $msg = $this->translator->trans('setting.%name%.updated', ['%name%' => $setting->getName()]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $setting);
+        if ($form->isSubmitted() && $form->isValid() && $this->save($form, $setting, $input)) {
+            $this->addFlash('confirm', $this->translator->trans('setting.%name%.updated', ['%name%' => $setting->getName()]));
 
-                return $this->redirectToRoute(
-                    'settingsEditPage',
-                    ['settingId' => $setting->getId()]
-                );
-            } catch (\RuntimeException $e) {
-                $form->addError(new FormError($e->getMessage()));
-            }
+            return $this->redirectToRoute(
+                'settingsEditPage',
+                ['settingId' => $setting->getId()]
+            );
         }
 
         return $this->render('@RoadizRozier/settings/edit.html.twig', [
@@ -243,60 +225,35 @@ final class SettingController extends AbstractController
         ]);
     }
 
-    protected function resetSettingsCache(): void
-    {
-        $this->settingsBag->reset();
-
-        $manager = $this->managerRegistry->getManagerForClass(Setting::class);
-
-        if ($manager instanceof EntityManagerInterface) {
-            $configuration = $manager->getConfiguration();
-
-            // Doctrine ORM result cache pool (PSR-6, Doctrine ORM 2.7+)
-            $resultCache = $configuration->getResultCache();
-            $resultCache?->clear();
-            if ($resultCache instanceof ResettableInterface) {
-                $resultCache->reset();
-            }
-        }
-
-        $this->eventDispatcher->dispatch(new CachePurgeRequestEvent());
-    }
-
     /**
      * Return a creation form for requested setting.
      */
     public function addAction(Request $request): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_SETTINGS');
+        $input = new SettingInput();
+        $this->settingManager->checkCreate($this->getActor(), $input);
 
-        $setting = new Setting();
-        $setting->setSettingGroup(null);
-        $this->denyAccessUnlessGranted(SettingVoter::CREATE, $setting);
-
-        $form = $this->createForm(SettingType::class, $setting, [
+        $form = $this->createForm(SettingType::class, $input, [
             'shortEdit' => false,
+            'data_class' => SettingInput::class,
         ]);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            try {
-                $this->eventDispatcher->dispatch(new SettingCreatedEvent($setting));
-                $this->resetSettingsCache();
-                $this->managerRegistry->getManagerForClass(Setting::class)?->persist($setting);
-                $this->managerRegistry->getManagerForClass(Setting::class)?->flush();
-                $msg = $this->translator->trans('setting.%name%.created', ['%name%' => $setting->getName()]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $setting);
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $this->settingManager->checkCreate($this->getActor(), $input))
+        ) {
+            $setting = $this->settingManager->create($this->getActor(), $input);
+            $this->addFlash('confirm', $this->translator->trans('setting.%name%.created', ['%name%' => $setting->getName()]));
 
-                return $this->redirectToRoute('settingsHomePage');
-            } catch (EntityAlreadyExistsException $e) {
-                $form->addError(new FormError($e->getMessage()));
-            }
+            return $this->redirectToRoute('settingsHomePage');
         }
 
         return $this->render('@RoadizRozier/settings/add.html.twig', [
             'form' => $form->createView(),
-            'setting' => $setting,
+            'setting' => new Setting(),
         ]);
     }
 
@@ -315,30 +272,57 @@ final class SettingController extends AbstractController
         if (null === $setting) {
             throw new ResourceNotFoundException();
         }
-        $this->denyAccessUnlessGranted(SettingVoter::DELETE, $setting);
+        $this->settingManager->checkDelete($this->getActor(), $setting);
 
-        $form = $this->createForm(FormType::class, $setting);
+        $form = $this->createForm(FormType::class);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            try {
-                $this->eventDispatcher->dispatch(new SettingDeletedEvent($setting));
-                $this->resetSettingsCache();
-                $this->managerRegistry->getManagerForClass(Setting::class)?->remove($setting);
-                $this->managerRegistry->getManagerForClass(Setting::class)?->flush();
+            $this->settingManager->delete($this->getActor(), $setting);
+            $this->addFlash('confirm', $this->translator->trans('setting.%name%.deleted', ['%name%' => $setting->getName()]));
 
-                $msg = $this->translator->trans('setting.%name%.deleted', ['%name%' => $setting->getName()]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $setting);
-
-                return $this->redirectToRoute('settingsHomePage');
-            } catch (\RuntimeException $e) {
-                $form->addError(new FormError($e->getMessage()));
-            }
+            return $this->redirectToRoute('settingsHomePage');
         }
 
         return $this->render('@RoadizRozier/settings/delete.html.twig', [
             'setting' => $setting,
             'form' => $form->createView(),
         ]);
+    }
+
+    /**
+     * Saves the submitted values, uploading a new document value first, in the same transaction.
+     *
+     * @return bool whether the setting was saved, else the form holds the violations
+     */
+    private function save(FormInterface $form, Setting $setting, SettingInput $input): bool
+    {
+        $actor = $this->getActor();
+        if (!$this->addViolations($form, $this->settingManager->checkUpdate($actor, $setting, $input))) {
+            return false;
+        }
+        $file = $form->get('value')->getData();
+        if (!$file instanceof UploadedFile) {
+            $this->settingManager->update($actor, $setting, $input);
+
+            return true;
+        }
+        if (!$this->addViolations($form->get('value'), $this->documentUploader->check($actor, $file))) {
+            return false;
+        }
+        $this->transactionRunner->run(function () use ($actor, $setting, $input, $file): void {
+            $input->value = $this->documentUploader->upload($actor, $file)->getId();
+            $this->settingManager->update($actor, $setting, $input);
+        });
+
+        return true;
+    }
+
+    private function getActor(): Actor
+    {
+        $token = $this->container->get('security.token_storage')->getToken()
+            ?? throw $this->createAccessDeniedException('An authenticated user is required.');
+
+        return Actor::fromToken($token);
     }
 }

@@ -353,6 +353,30 @@
                 <source>redirection.%query%.deleted</source>
                 <target state="final">La redirection «%query%» a été supprimée.</target>
             </trans-unit>
+      <trans-unit id="setting.%name%.created" xml:space="preserve" approved="yes">
+                <source>setting.%name%.created</source>
+                <target state="final">Le paramètre «%name%» a été créé.</target>
+            </trans-unit>
+      <trans-unit id="setting.%name%.updated" xml:space="preserve" approved="yes">
+                <source>setting.%name%.updated</source>
+                <target state="final">Le paramètre «%name%» a été mis à jour.</target>
+            </trans-unit>
+      <trans-unit id="setting.%name%.deleted" xml:space="preserve" approved="yes">
+                <source>setting.%name%.deleted</source>
+                <target state="final">Le paramètre «%name%» a été supprimé.</target>
+            </trans-unit>
+      <trans-unit id="settingGroup.%name%.created" xml:space="preserve" approved="yes">
+                <source>settingGroup.%name%.created</source>
+                <target state="final">Le groupe de paramètres «%name%» a été créé.</target>
+            </trans-unit>
+      <trans-unit id="settingGroup.%name%.updated" xml:space="preserve" approved="yes">
+                <source>settingGroup.%name%.updated</source>
+                <target state="final">Le groupe de paramètres «%name%» a été mis à jour.</target>
+            </trans-unit>
+      <trans-unit id="settingGroup.%name%.deleted" xml:space="preserve" approved="yes">
+                <source>settingGroup.%name%.deleted</source>
+                <target state="final">Le groupe de paramètres «%name%» a été supprimé.</target>
+            </trans-unit>
       <trans-unit id="node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%" xml:space="preserve" approved="yes">
                 <source>node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%</source>
                 <target state="final">Le nœud supprimé « %name% » (#%id%) reste dans la corbeille : il contient le nœud chroot des utilisateurs %users%.</target>

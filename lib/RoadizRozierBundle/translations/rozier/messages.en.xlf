@@ -443,6 +443,10 @@
         <source>enter_values_comma_separated</source>
         <target state="final">Enter each values separated with commas.</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="settings.remove_document" approved="yes">
+        <source>settings.remove_document</source>
+        <target state="final">Remove the document</target>
+      </trans-unit>
       <trans-unit xml:space="preserve" id="102" approved="yes">
         <source>node.%name%.translated</source>
         <target state="final">Node %name% has been translated.</target>
