@@ -9,6 +9,7 @@ use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
 use RZ\Roadiz\CoreBundle\Form\DataTransformer\TagTranslationDocumentsTransformer;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
+use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -18,6 +19,10 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
+/**
+ * @deprecated since 2.8, will be removed in 3.0, bind a TagTranslationInput with DocumentCollectionType and save it with
+ *             TagManager::updateTranslation() instead
+ */
 final class TagTranslationDocumentType extends AbstractType
 {
     public function __construct(
@@ -29,6 +34,7 @@ final class TagTranslationDocumentType extends AbstractType
     #[\Override]
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Class "%s" is deprecated, use "%s" with "%s::updateTranslation()" instead.', self::class, DocumentCollectionType::class, TagManager::class);
         $builder->addEventListener(
             FormEvents::POST_SUBMIT,
             $this->onPostSubmit(...)

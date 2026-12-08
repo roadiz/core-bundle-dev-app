@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Repository;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
+use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -24,5 +26,10 @@ final class TagTranslationRepository extends EntityRepository
         EventDispatcherInterface $dispatcher,
     ) {
         parent::__construct($registry, TagTranslation::class, $dispatcher);
+    }
+
+    public function findOneByTagAndTranslation(Tag $tag, TranslationInterface $translation): ?TagTranslation
+    {
+        return $this->findOneBy(['tag' => $tag, 'translation' => $translation]);
     }
 }

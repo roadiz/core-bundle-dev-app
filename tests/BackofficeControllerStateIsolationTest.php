@@ -9,6 +9,7 @@ use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\RozierBundle\Controller\GroupController;
 use RZ\Roadiz\RozierBundle\Controller\Tag\TagController;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -69,16 +70,16 @@ final class BackofficeControllerStateIsolationTest extends WebTestCase
         self::assertArrayNotHasKey('items', $assignation, 'The roles page only receives its own variables.');
     }
 
-    public function testServicesResetterClearsVersionReadOnlyMode(): void
+    public function testTagControllerKeepsNoRequestState(): void
     {
-        $container = static::getContainer();
-        $controller = $container->get(TagController::class);
-
-        // Viewing a previous version makes the edit form read-only for this request.
-        $controller->setIsReadOnly(true);
-        $container->get('services_resetter')->reset();
-
-        self::assertFalse($controller->isReadOnly(), 'A later request edits the current version.');
+        // Viewing a previous version makes the edit form read-only for that request only: no mode is kept on the
+        // controller instance.
+        foreach ((new \ReflectionClass(TagController::class))->getProperties() as $property) {
+            if (AbstractController::class === $property->getDeclaringClass()->getName()) {
+                continue;
+            }
+            self::assertTrue($property->isReadOnly(), sprintf('%s::$%s must be read-only.', TagController::class, $property->getName()));
+        }
     }
 
     private function login(): void

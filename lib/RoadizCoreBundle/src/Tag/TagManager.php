@@ -7,10 +7,13 @@ namespace RZ\Roadiz\CoreBundle\Tag;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use Psr\Log\LoggerInterface;
+use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
+use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
+use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
 use RZ\Roadiz\CoreBundle\EntityHandler\TagHandler;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagDeletedEvent;
@@ -18,9 +21,11 @@ use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Repository\NodesTagsRepository;
 use RZ\Roadiz\CoreBundle\Repository\TagRepository;
+use RZ\Roadiz\CoreBundle\Repository\TagTranslationRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use RZ\Roadiz\Utils\StringHandler;
@@ -33,10 +38,10 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Creates, edits, moves and deletes tags on behalf of an actor.
+ * Creates, edits, translates, moves and deletes tags on behalf of an actor.
  *
- * Creating votes TagVoter::CREATE on the parent (ROLE_ACCESS_TAGS at the root), editing EDIT, moving EDIT on the tag
- * and CREATE on the new parent, deleting DELETE on the tag and each of its descendants. Changes are saved in one
+ * Creating votes TagVoter::CREATE on the parent (ROLE_ACCESS_TAGS at the root), editing EDIT, translating EDIT and
+ * DocumentVoter::ATTACH on each added document, moving EDIT on the tag and CREATE on the new parent, deleting DELETE on the tag and each of its descendants. Changes are saved in one
  * transaction. TagCreatedEvent and TagUpdatedEvent are dispatched after the flush; TagDeletedEvent before the removal
  * is flushed, while the tag still has its id; all inside the transaction.
  */
@@ -46,6 +51,7 @@ final readonly class TagManager
         private ValidatorInterface $validator,
         private ManagerRegistry $managerRegistry,
         private TagRepository $tagRepository,
+        private TagTranslationRepository $tagTranslationRepository,
         private NodesTagsRepository $nodesTagsRepository,
         private TranslationRepository $translationRepository,
         private ActorAuthorizationChecker $authorizationChecker,
@@ -191,6 +197,81 @@ final readonly class TagManager
             $this->log($actor, 'tag.%name%.updated', $tag);
 
             return $tag;
+        });
+    }
+
+    /**
+     * In the default translation, the tag name follows the translated name unless the tag is locked or the name is
+     * already used. Documents already linked to the translation are kept without any vote.
+     *
+     * @throws AccessDeniedException when the actor may not edit the tag or attach an added document
+     */
+    public function checkTranslation(Actor $actor, Tag $tag, TranslationInterface $translation, TagTranslationInput $input): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, TagVoter::EDIT, $tag);
+        $tagTranslation = $this->tagTranslationRepository->findOneByTagAndTranslation($tag, $translation);
+        $documents = TagTranslationInput::documents($tagTranslation);
+        foreach ($input->documents as $document) {
+            if (!\in_array($document, $documents, true)) {
+                $this->authorizationChecker->denyAccessUnlessGranted($actor, DocumentVoter::ATTACH, $document);
+            }
+        }
+
+        $path = sprintf('tags/%s/translations/%s/', $tag->getId(), $translation->getLocale());
+        $changes = [];
+        foreach ([
+            'name' => [$tagTranslation?->getName(), $input->name],
+            'description' => [$tagTranslation?->getDescription(), $input->description],
+            'documents' => [self::ids($documents), self::ids($input->documents)],
+        ] as $field => [$from, $to]) {
+            if ($from !== $to) {
+                $changes[$path.$field] = ['from' => $from, 'to' => $to];
+            }
+        }
+        if (null !== $tagName = $this->followedTagName($tag, $translation, $input)) {
+            $changes[sprintf('tags/%s/tagName', $tag->getId())] = ['from' => $tag->getTagName(), 'to' => $tagName];
+        }
+
+        return new CheckResult($this->validator->validate($input), $changes);
+    }
+
+    /**
+     * Creates the translation when missing.
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not edit the tag or attach an added document
+     * @throws ValidationFailedException when the name is blank or too long
+     */
+    public function updateTranslation(Actor $actor, Tag $tag, TranslationInterface $translation, TagTranslationInput $input): TagTranslation
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkTranslation($actor, $tag, $translation, $input)->throwIfInvalid($input);
+
+        return $this->transactionRunner->run(function () use ($actor, $tag, $translation, $input): TagTranslation {
+            $tagTranslation = $this->tagTranslationRepository->findOneByTagAndTranslation($tag, $translation);
+            if (null === $tagTranslation) {
+                $tagTranslation = new TagTranslation($tag, $translation);
+                $this->manager()->persist($tagTranslation);
+            }
+            if (null !== $this->followedTagName($tag, $translation, $input)) {
+                $tag->setTagName($input->name);
+            }
+            $tagTranslation->setName($input->name);
+            $tagTranslation->setDescription($input->description);
+            if (self::ids(TagTranslationInput::documents($tagTranslation)) !== self::ids($input->documents)) {
+                $links = $tagTranslation->getTagTranslationDocuments();
+                $links->clear();
+                foreach ($input->documents as $position => $document) {
+                    $link = new TagTranslationDocuments($tagTranslation, $document);
+                    $link->setPosition($position);
+                    $links->add($link);
+                }
+            }
+            $this->manager()->flush();
+            $this->eventDispatcher->dispatch(new TagUpdatedEvent($tag));
+            $this->log($actor, 'tag.%name%.updated', $tag);
+
+            return $tagTranslation;
         });
     }
 
@@ -358,6 +439,32 @@ final readonly class TagManager
         $tag->setColor($input->color ?? '#000000');
         $tag->setChildrenOrder($input->childrenOrder);
         $tag->setChildrenOrderDirection($input->childrenOrderDirection);
+    }
+
+    private function followedTagName(Tag $tag, TranslationInterface $translation, TagTranslationInput $input): ?string
+    {
+        $tagName = StringHandler::slugify($input->name);
+        if (
+            '' === $tagName
+            || $tagName === $tag->getTagName()
+            || $tag->isLocked()
+            || !$translation->isDefaultTranslation()
+            || null !== $this->tagRepository->findOneByTagName($tagName)
+        ) {
+            return null;
+        }
+
+        return $tagName;
+    }
+
+    /**
+     * @param list<Document> $documents
+     *
+     * @return list<int|string|null>
+     */
+    private static function ids(array $documents): array
+    {
+        return array_map(fn (Document $document) => $document->getId(), $documents);
     }
 
     private static function label(string $name): string

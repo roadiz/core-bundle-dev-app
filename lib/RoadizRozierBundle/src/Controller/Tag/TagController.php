@@ -5,33 +5,30 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Tag;
 
 use Doctrine\Persistence\ManagerRegistry;
-use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
-use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializer;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Repository\TagRepository;
+use RZ\Roadiz\CoreBundle\Repository\TagTranslationRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Repository\UserLogEntryRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\CoreBundle\Tag\TagInput;
 use RZ\Roadiz\CoreBundle\Tag\TagManager;
+use RZ\Roadiz\CoreBundle\Tag\TagTranslationInput;
+use RZ\Roadiz\CoreBundle\Tag\TagTranslationVersionReverter;
 use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
-use RZ\Roadiz\RozierBundle\Controller\VersionedControllerTrait;
 use RZ\Roadiz\RozierBundle\Form\TagTranslationType;
 use RZ\Roadiz\RozierBundle\Form\TagType;
 use RZ\Roadiz\RozierBundle\Security\LocalPath;
 use RZ\Roadiz\RozierBundle\Widget\TreeWidgetFactory;
-use RZ\Roadiz\Utils\StringHandler;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
-use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -42,15 +39,12 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
-use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
-final class TagController extends AbstractController implements ResetInterface
+final class TagController extends AbstractController
 {
     use FormViolationsTrait;
-    use VersionedControllerTrait;
 
     public function __construct(
         private readonly FormFactoryInterface $formFactory,
@@ -59,21 +53,7 @@ final class TagController extends AbstractController implements ResetInterface
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
         private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
-        private readonly EventDispatcherInterface $eventDispatcher,
-        private readonly LogTrail $logTrail,
     ) {
-    }
-
-    #[\Override]
-    protected function getDoctrine(): ManagerRegistry
-    {
-        return $this->managerRegistry;
-    }
-
-    #[\Override]
-    protected function createNamedFormBuilder(string $name = 'form', mixed $data = null, array $options = []): FormBuilderInterface
-    {
-        return $this->formFactory->createNamedBuilder($name, FormType::class, $data, $options);
     }
 
     #[Route(
@@ -119,6 +99,11 @@ final class TagController extends AbstractController implements ResetInterface
     )]
     public function editTranslatedAction(
         Request $request,
+        TagManager $tagManager,
+        TagTranslationVersionReverter $versionReverter,
+        TagTranslationRepository $tagTranslationRepository,
+        UserLogEntryRepository $userLogEntryRepository,
+        Actor $actor,
         #[MapEntity(
             expr: 'repository.find(tagId)',
             evictCache: true,
@@ -130,45 +115,55 @@ final class TagController extends AbstractController implements ResetInterface
         Translation $translation,
     ): Response {
         $this->denyAccessUnlessGranted(TagVoter::EDIT, $tag);
-        /*
-         * Here we need to directly select tagTranslation
-         * if not doctrine will grab a cache tag because of TagTreeWidget
-         * that is initialized before calling route method.
-         */
-        /** @var TagTranslation|null $tagTranslation */
-        $tagTranslation = $this->managerRegistry->getRepository(TagTranslation::class)
-            ->findOneBy(['translation' => $translation, 'tag' => $tag]);
+        $routeParams = ['tagId' => $tag->getId(), 'translationId' => $translation->getId()];
 
-        if (null === $tagTranslation) {
-            /*
-             * If translation does not exist, we created it.
-             */
-            $this->managerRegistry->getManager()->refresh($tag);
-            $baseTranslation = $tag->getTranslatedTags()->first();
-            $tagTranslation = new TagTranslation($tag, $translation);
-            if (false !== $baseTranslation) {
-                $tagTranslation->setName($baseTranslation->getName());
-            } else {
-                $tagTranslation->setName('tag_'.$tag->getId());
-            }
-            $this->managerRegistry->getManager()->persist($tagTranslation);
-            $this->managerRegistry->getManager()->flush();
-        }
-
+        // A missing translation is created by TagManager on save only, named after another translation.
+        $tagTranslation = $tagTranslationRepository->findOneByTagAndTranslation($tag, $translation);
+        $baseTranslation = $tag->getTranslatedTags()->first();
+        $input = null !== $tagTranslation
+            ? TagTranslationInput::fromTranslation($tagTranslation)
+            : new TagTranslationInput(false !== $baseTranslation ? $baseTranslation->getName() : $tag->getTagName());
         $assignation = [];
+        $readOnly = false;
 
-        /*
-         * Versioning
-         */
-        if ($this->isGranted('ROLE_ACCESS_VERSIONS')) {
-            if (null !== $response = $this->handleVersions($request, $tagTranslation, $assignation)) {
-                return $response;
+        if (null !== $tagTranslation && $this->isGranted('ROLE_ACCESS_VERSIONS')) {
+            $assignation['versions'] = $userLogEntryRepository->getLogEntries($tagTranslation);
+            $versionNumber = $request->query->get('version');
+            if (\is_numeric($versionNumber) && (int) $versionNumber > 0) {
+                $versionNumber = (int) $versionNumber;
+                // Previewed from the versioned values: the translation itself is left untouched.
+                $input = $versionReverter->versionInput($actor, $tagTranslation, $versionNumber)
+                    ?? throw new ResourceNotFoundException();
+                $readOnly = true;
+                $assignation['currentVersionNumber'] = $versionNumber;
+                foreach ($assignation['versions'] as $log) {
+                    if ($log->getVersion() === $versionNumber) {
+                        $assignation['currentVersion'] = $log;
+                    }
+                }
+                $revertForm = $this->formFactory->createNamedBuilder('revertVersion')
+                    ->add('version', HiddenType::class, ['data' => $versionNumber])
+                    ->getForm();
+                $revertForm->handleRequest($request);
+                if ($revertForm->isSubmitted() && $revertForm->isValid()) {
+                    $check = $versionReverter->check($actor, $tagTranslation, $versionNumber);
+                    foreach ($check->violations as $violation) {
+                        $revertForm->addError(new FormError((string) $violation->getMessage()));
+                    }
+                    if ($check->isValid()) {
+                        $versionReverter->revert($actor, $tagTranslation, $versionNumber);
+                        $this->addFlash('confirm', $this->translator->trans('tag.%name%.updated', ['%name%' => $tagTranslation->getName()]));
+
+                        return $this->redirectToRoute('tagsEditTranslatedPage', $routeParams);
+                    }
+                }
+                $assignation['revertForm'] = $revertForm->createView();
             }
         }
 
-        $form = $this->createForm(TagTranslationType::class, $tagTranslation, [
+        $form = $this->createForm(TagTranslationType::class, $input, [
             'tagName' => $tag->getTagName(),
-            'disabled' => $this->isReadOnly,
+            'disabled' => $readOnly,
         ]);
         $form->handleRequest($request);
         $isJsonRequest =
@@ -177,39 +172,15 @@ final class TagController extends AbstractController implements ResetInterface
         ;
 
         if ($form->isSubmitted()) {
-            if ($form->isValid()) {
-                /*
-                 * Update tag slug if not locked
-                 * only from default translation.
-                 */
-                $newTagName = StringHandler::slugify($tagTranslation->getName());
-                if ($tag->getTagName() !== $newTagName) {
-                    if (
-                        !$tag->isLocked()
-                        && $translation->isDefaultTranslation()
-                        && !$this->tagNameExists($newTagName)
-                    ) {
-                        $tag->setTagName($tagTranslation->getName());
-                    }
-                }
-                $this->managerRegistry->getManager()->flush();
-                /*
-                 * Dispatch event
-                 */
-                $this->eventDispatcher->dispatch(
-                    new TagUpdatedEvent($tag)
-                );
-
-                $msg = $this->translator->trans('tag.%name%.updated', [
-                    '%name%' => $tagTranslation->getName(),
-                ]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $tag);
+            if ($form->isValid() && $this->addViolations($form, $tagManager->checkTranslation($actor, $tag, $translation, $input))) {
+                $tagManager->updateTranslation($actor, $tag, $translation, $input);
+                $this->addFlash('confirm', $this->translator->trans('tag.%name%.updated', ['%name%' => $input->name]));
 
                 /*
                  * Force redirect to avoid resending form when refreshing page
                  */
                 if (!$isJsonRequest) {
-                    return $this->getPostUpdateRedirection($tagTranslation);
+                    return $this->redirectToRoute('tagsEditTranslatedPage', $routeParams);
                 }
 
                 return new JsonResponse([
@@ -242,15 +213,8 @@ final class TagController extends AbstractController implements ResetInterface
             'available_translations' => $translationRepository->findAll(),
             'translations' => $translationRepository->findAvailableTranslationsForTag($tag),
             'form' => $form->createView(),
-            'readOnly' => $this->isReadOnly,
+            'readOnly' => $readOnly,
         ]);
-    }
-
-    protected function tagNameExists(string $name): bool
-    {
-        $entity = $this->managerRegistry->getRepository(Tag::class)->findOneByTagName($name);
-
-        return null !== $entity;
     }
 
     #[Route(
@@ -644,41 +608,5 @@ final class TagController extends AbstractController implements ResetInterface
         }
 
         return [] === $deletable ? null : $this->translator->trans('tags.bulk.deleted');
-    }
-
-    #[\Override]
-    protected function onPostUpdate(PersistableInterface $entity, Request $request): void
-    {
-        if (!$entity instanceof TagTranslation) {
-            return;
-        }
-
-        $this->managerRegistry->getManager()->flush();
-        $this->eventDispatcher->dispatch(
-            new TagUpdatedEvent($entity->getTag())
-        );
-
-        $msg = $this->translator->trans('tag.%name%.updated', [
-            '%name%' => $entity->getName(),
-        ]);
-        $this->logTrail->publishConfirmMessage($request, $msg, $entity);
-    }
-
-    #[\Override]
-    protected function getPostUpdateRedirection(PersistableInterface $entity): Response
-    {
-        if (!$entity instanceof TagTranslation) {
-            throw new \InvalidArgumentException('Entity must be an instance of TagTranslation.');
-        }
-
-        $translation = $entity->getTranslation();
-
-        return $this->redirectToRoute(
-            'tagsEditTranslatedPage',
-            [
-                'tagId' => $entity->getTag()->getId(),
-                'translationId' => $translation->getId(),
-            ]
-        );
     }
 }

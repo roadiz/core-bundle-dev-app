@@ -15,6 +15,13 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 
+/**
+ * @deprecated since 2.8, will be removed in 3.0, preview and restore versions with a service such as
+ *             TagTranslationVersionReverter or DocumentTranslationVersionReverter instead: this trait reverts the
+ *             managed entity to preview a version, and keeps a read-only flag in the controller
+ *
+ * @phpstan-ignore trait.unused (kept for projects until its removal)
+ */
 trait VersionedControllerTrait
 {
     protected bool $isReadOnly = false;

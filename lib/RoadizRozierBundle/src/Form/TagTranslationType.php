@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Form;
 
-use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
+use Doctrine\Common\Collections\Collection;
+use RZ\Roadiz\CoreBundle\Form\DocumentCollectionType;
 use RZ\Roadiz\CoreBundle\Form\MarkdownType;
-use RZ\Roadiz\CoreBundle\Form\TagTranslationDocumentType;
+use RZ\Roadiz\CoreBundle\Tag\TagTranslationInput;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\CallbackTransformer;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
-use Symfony\Component\Validator\Constraints\Length;
-use Symfony\Component\Validator\Constraints\NotBlank;
-use Symfony\Component\Validator\Constraints\NotNull;
 
+/**
+ * Binds a TagTranslationInput, validated by TagManager.
+ */
 class TagTranslationType extends AbstractType
 {
     #[\Override]
@@ -23,25 +25,22 @@ class TagTranslationType extends AbstractType
         $builder->add('name', TextType::class, [
             'label' => 'name',
             'empty_data' => '',
-            'constraints' => [
-                new NotNull(),
-                new NotBlank(),
-                // Allow users to rename Tag the same, but tag slug must be different!
-                new Length([
-                    'max' => 255,
-                ]),
-            ],
         ])
             ->add('description', MarkdownType::class, [
                 'label' => 'description',
                 'required' => false,
             ])
-            ->add('tagTranslationDocuments', TagTranslationDocumentType::class, [
+            ->add('tagTranslationDocuments', DocumentCollectionType::class, [
                 'label' => 'documents',
                 'required' => false,
-                'tagTranslation' => $builder->getForm()->getData(),
+                'property_path' => 'documents',
             ])
         ;
+        // The input holds a list, the collection field returns a collection.
+        $builder->get('tagTranslationDocuments')->addModelTransformer(new CallbackTransformer(
+            fn (mixed $list): mixed => $list,
+            fn (mixed $collection): array => array_values($collection instanceof Collection ? $collection->toArray() : (array) $collection),
+        ));
     }
 
     #[\Override]
@@ -56,7 +55,7 @@ class TagTranslationType extends AbstractType
         $resolver->setDefaults([
             'label' => false,
             'tagName' => '',
-            'data_class' => TagTranslation::class,
+            'data_class' => TagTranslationInput::class,
             'attr' => [
                 'class' => 'uk-form tag-translation-form',
             ],

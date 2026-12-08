@@ -7,6 +7,7 @@ namespace App\Tests;
 use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
+use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
@@ -18,10 +19,15 @@ use RZ\Roadiz\CoreBundle\Event\Tag\TagDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
+use RZ\Roadiz\CoreBundle\Repository\TagTranslationRepository;
+use RZ\Roadiz\CoreBundle\Repository\UserLogEntryRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use RZ\Roadiz\CoreBundle\Tag\TagInput;
 use RZ\Roadiz\CoreBundle\Tag\TagManager;
+use RZ\Roadiz\CoreBundle\Tag\TagTranslationInput;
+use RZ\Roadiz\CoreBundle\Tag\TagTranslationVersionReverter;
+use RZ\Roadiz\Documents\DocumentFolderGenerator;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
@@ -38,6 +44,7 @@ final class TagManagerTest extends WebTestCase
 
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_TAGS'];
     private const array DELETE_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_TAGS', 'ROLE_ACCESS_TAGS_DELETE'];
+    private const array DOCUMENT_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_TAGS', 'ROLE_ACCESS_DOCUMENTS'];
 
     private KernelBrowser $client;
     private string $prefix;
@@ -446,6 +453,171 @@ final class TagManagerTest extends WebTestCase
         self::assertNull($this->em()->find(Tag::class, $deletedChild->getId()));
     }
 
+    public function testTranslationIsCreatedOnSaveOnlyAndTagNameFollowsTheDefaultOne(): void
+    {
+        $tag = $this->createTag('translated');
+        $other = $this->createTag('translated-other');
+        $french = $this->french();
+        $actor = $this->actor(self::ROLES);
+        $updated = self::collectEvents(TagUpdatedEvent::class);
+
+        $result = $this->manager()->checkTranslation($actor, $tag, $french, new TagTranslationInput('Étiquette'));
+        self::assertTrue($result->isValid());
+        self::assertArrayHasKey(sprintf('tags/%s/translations/fr/name', $tag->getId()), $result->changes);
+        self::assertNull($this->translations()->findOneByTagAndTranslation($tag, $french), 'check() creates nothing.');
+
+        $this->manager()->updateTranslation($actor, $tag, $french, new TagTranslationInput('Étiquette', 'Une description'));
+        self::assertCount(1, $updated);
+        $created = $this->translations()->findOneByTagAndTranslation($tag, $french);
+        self::assertInstanceOf(TagTranslation::class, $created);
+        self::assertSame('Une description', $created->getDescription());
+        self::assertSame($this->prefix.'-translated', $this->reload($tag)->getTagName(), 'Only the default translation renames the tag.');
+
+        $default = $this->defaultTranslation();
+        $tag = $this->reload($tag);
+        $this->manager()->updateTranslation($actor, $tag, $default, new TagTranslationInput($other->getTagName()));
+        self::assertSame($this->prefix.'-translated', $this->reload($tag)->getTagName(), 'A used tag name is not followed.');
+
+        $tag = $this->reload($tag);
+        $result = $this->manager()->checkTranslation($actor, $tag, $default, new TagTranslationInput($this->prefix.' Followed'));
+        self::assertSame(['from' => $this->prefix.'-translated', 'to' => $this->prefix.'-followed'], $result->changes[sprintf('tags/%s/tagName', $tag->getId())]);
+        $this->manager()->updateTranslation($actor, $tag, $default, new TagTranslationInput($this->prefix.' Followed'));
+        self::assertSame($this->prefix.'-followed', $this->reload($tag)->getTagName());
+
+        $tag = $this->reload($tag);
+        $tag->setLocked(true);
+        $this->em()->flush();
+        $this->manager()->updateTranslation($actor, $tag, $default, new TagTranslationInput($this->prefix.' Locked'));
+        self::assertSame($this->prefix.'-followed', $this->reload($tag)->getTagName(), 'A locked tag keeps its name.');
+
+        foreach (['', str_repeat('a', 251)] as $name) {
+            self::assertFalse($this->manager()->checkTranslation($actor, $this->reload($tag), $default, new TagTranslationInput($name))->isValid());
+        }
+        try {
+            $this->manager()->updateTranslation($this->actor(self::ROLES, readOnly: true), $this->reload($tag), $default, new TagTranslationInput('Read only'));
+            self::fail('A read-only actor must not translate a tag.');
+        } catch (ReadOnlyActorException) {
+        }
+        try {
+            $this->manager()->checkTranslation($this->actor(['ROLE_BACKEND_USER']), $this->reload($tag), $default, new TagTranslationInput('Denied'));
+            self::fail('An actor without the tags role must not translate a tag.');
+        } catch (AccessDeniedException) {
+        }
+    }
+
+    public function testAddedDocumentsMustBeAttachableAndKeepTheirOrder(): void
+    {
+        $tag = $this->createTag('documents');
+        $kept = $this->createDocument('kept');
+        $added = $this->createDocument('added');
+        $default = $this->defaultTranslation();
+        $this->manager()->updateTranslation($this->actor(self::DOCUMENT_ROLES), $tag, $default, new TagTranslationInput('Documents', documents: [$kept]));
+
+        $tag = $this->reload($tag);
+        [$kept, $added] = [$this->em()->find(Document::class, $kept->getId()), $this->em()->find(Document::class, $added->getId())];
+        self::assertInstanceOf(Document::class, $kept);
+        self::assertInstanceOf(Document::class, $added);
+        $tagsOnly = $this->actor(self::ROLES);
+        // A document already linked is kept without any vote, but a new one must be attachable.
+        self::assertTrue($this->manager()->checkTranslation($tagsOnly, $tag, $default, new TagTranslationInput('Kept', documents: [$kept]))->isValid());
+        try {
+            $this->manager()->checkTranslation($tagsOnly, $tag, $default, new TagTranslationInput('Added', documents: [$added, $kept]));
+            self::fail('A document that cannot be attached must be refused.');
+        } catch (AccessDeniedException) {
+        }
+
+        $result = $this->manager()->checkTranslation($this->actor(self::DOCUMENT_ROLES), $tag, $default, new TagTranslationInput('Documents', documents: [$added, $kept]));
+        self::assertSame(
+            ['from' => [$kept->getId()], 'to' => [$added->getId(), $kept->getId()]],
+            $result->changes[sprintf('tags/%s/translations/%s/documents', $tag->getId(), $default->getLocale())],
+        );
+        $this->manager()->updateTranslation($this->actor(self::DOCUMENT_ROLES), $tag, $default, new TagTranslationInput('Documents', documents: [$added, $kept]));
+        $translation = $this->translations()->findOneByTagAndTranslation($this->reload($tag), $default);
+        self::assertSame([$added->getId(), $kept->getId()], array_map(fn (Document $d) => $d->getId(), $translation?->getDocuments() ?? []));
+
+        $tag = $this->reload($tag);
+        $this->manager()->updateTranslation($tagsOnly, $tag, $default, new TagTranslationInput('Documents', documents: []));
+        self::assertSame([], $this->translations()->findOneByTagAndTranslation($this->reload($tag), $default)?->getDocuments());
+    }
+
+    public function testVersionsArePreviewedWithoutChangeAndRestoredAsANewVersion(): void
+    {
+        $tag = $this->createTag('versions');
+        $default = $this->defaultTranslation();
+        $actor = $this->actor([...self::ROLES, 'ROLE_ACCESS_VERSIONS']);
+        foreach (['First name', 'Second name'] as $name) {
+            $this->manager()->updateTranslation($actor, $this->reload($tag), $default, new TagTranslationInput($name, 'Description of '.$name));
+        }
+        $translation = $this->translations()->findOneByTagAndTranslation($this->reload($tag), $default);
+        self::assertInstanceOf(TagTranslation::class, $translation);
+        $versions = \count(static::getContainer()->get(UserLogEntryRepository::class)->getLogEntries($translation));
+
+        $input = $this->reverter()->versionInput($actor, $translation, $versions - 1);
+        self::assertSame('First name', $input?->name);
+        self::assertSame('Description of First name', $input?->description);
+        self::assertSame('Second name', $translation->getName());
+        self::assertNull($this->reverter()->versionInput($actor, $translation, 999));
+        self::assertFalse($this->reverter()->check($actor, $translation, 999)->isValid());
+        try {
+            $this->reverter()->check($this->actor(self::ROLES), $translation, 1);
+            self::fail('Reverting must require ROLE_ACCESS_VERSIONS.');
+        } catch (AccessDeniedException) {
+        }
+
+        $this->reverter()->revert($actor, $translation, $versions - 1);
+        $translation = $this->translations()->findOneByTagAndTranslation($this->reload($tag), $default);
+        self::assertInstanceOf(TagTranslation::class, $translation);
+        self::assertSame('First name', $translation->getName());
+        self::assertCount($versions + 1, static::getContainer()->get(UserLogEntryRepository::class)->getLogEntries($translation));
+    }
+
+    public function testBackofficeSavesTranslationAnswersJsonAndRevertsVersion(): void
+    {
+        $tag = $this->createTag('bo-translation');
+        $document = $this->createDocument('bo');
+        $this->manager()->updateTranslation($this->actor(self::DOCUMENT_ROLES), $tag, $this->defaultTranslation(), new TagTranslationInput('Initial', documents: [$document]));
+        $french = $this->french();
+        $this->login([...self::ROLES, 'ROLE_ACCESS_VERSIONS']);
+        // Requests share the test entity manager: start from fresh entities.
+        $tag = $this->reload($tag);
+
+        $frenchUri = sprintf('/rz-admin/tags/edit/%d/translation/%d', $tag->getId(), $french->getId());
+        $crawler = $this->client->request('GET', $frenchUri);
+        self::assertResponseIsSuccessful();
+        self::assertNull($this->translations()->findOneByTagAndTranslation($this->reload($tag), $french), 'Displaying a missing translation creates nothing.');
+        $this->client->submit($crawler->filter('#edit-tag-form')->form(['tag_translation[name]' => 'Initiale']));
+        self::assertResponseRedirects($frenchUri);
+        self::assertSame('Initiale', $this->translations()->findOneByTagAndTranslation($this->reload($tag), $french)?->getName());
+
+        $uri = sprintf('/rz-admin/tags/edit/%d/translation/%d', $tag->getId(), $this->defaultTranslation()->getId());
+        $crawler = $this->client->request('GET', $uri);
+        $token = $crawler->filter('input[name="tag_translation[_token]"]')->attr('value');
+        $this->client->request('POST', $uri, ['tag_translation' => ['name' => '', '_token' => $token]], server: ['HTTP_ACCEPT' => 'application/json']);
+        self::assertResponseStatusCodeSame(422);
+
+        $crawler = $this->client->request('GET', $uri);
+        // The documents drawer is rendered by the browser from its initial items, which it posts back.
+        self::assertSame([$document->getId()], json_decode((string) $crawler->filter('[data-initial-items]')->attr('data-initial-items'), true));
+        $form = $crawler->filter('#edit-tag-form')->form(['tag_translation[name]' => 'Renamed']);
+        $values = $form->getPhpValues();
+        $values['tag_translation']['tagTranslationDocuments'] = [(string) $document->getId()];
+        $this->client->request('POST', $form->getUri(), $values);
+        self::assertResponseRedirects($uri);
+        $translation = $this->translations()->findOneByTagAndTranslation($this->reload($tag), $this->defaultTranslation());
+        self::assertInstanceOf(TagTranslation::class, $translation);
+        self::assertSame('Renamed', $translation->getName());
+        self::assertSame([$document->getId()], array_map(fn (Document $d) => $d->getId(), $translation->getDocuments()), 'Saving the form keeps the documents.');
+
+        $versions = static::getContainer()->get(UserLogEntryRepository::class)->getLogEntries($translation);
+        $previous = $versions[1]->getVersion();
+        $crawler = $this->client->request('GET', $uri.'?version='.$previous);
+        self::assertResponseIsSuccessful();
+        self::assertSame('Renamed', $this->translations()->findOneByTagAndTranslation($this->reload($tag), $this->defaultTranslation())?->getName(), 'Previewing a version changes nothing.');
+        $this->client->submit($crawler->filter('#revert-node-source-form')->form());
+        self::assertResponseRedirects($uri);
+        self::assertSame('Initial', $this->translations()->findOneByTagAndTranslation($this->reload($tag), $this->defaultTranslation())?->getName());
+    }
+
     private function createTag(string $name, ?Tag $parent = null, float $position = 1.0): Tag
     {
         $tag = new Tag();
@@ -459,6 +631,37 @@ final class TagManagerTest extends WebTestCase
         $this->em()->flush();
 
         return $tag;
+    }
+
+    private function createDocument(string $suffix): Document
+    {
+        $document = new Document();
+        $document->setFolder(DocumentFolderGenerator::generateFolderName());
+        $document->setFilename($this->prefix.'-'.$suffix.'.txt');
+        $document->setMimeType('text/plain');
+        $this->em()->persist($document);
+        $this->em()->flush();
+        $this->created[] = [Document::class, (int) $document->getId()];
+
+        return $document;
+    }
+
+    private function french(): Translation
+    {
+        $french = $this->em()->getRepository(Translation::class)->findOneByLocale('fr');
+        self::assertInstanceOf(Translation::class, $french);
+
+        return $french;
+    }
+
+    private function translations(): TagTranslationRepository
+    {
+        return static::getContainer()->get(TagTranslationRepository::class);
+    }
+
+    private function reverter(): TagTranslationVersionReverter
+    {
+        return static::getContainer()->get(TagTranslationVersionReverter::class);
     }
 
     private function createNode(): Node
