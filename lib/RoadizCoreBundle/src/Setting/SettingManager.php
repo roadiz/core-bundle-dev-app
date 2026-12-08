@@ -17,6 +17,7 @@ use RZ\Roadiz\CoreBundle\Event\Setting\SettingCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Setting\SettingDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Setting\SettingUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Repository\DocumentRepository;
+use RZ\Roadiz\CoreBundle\Repository\SettingGroupRepository;
 use RZ\Roadiz\CoreBundle\Repository\SettingRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
@@ -25,6 +26,8 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\SettingVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Component\String\UnicodeString;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\ConstraintViolation;
@@ -47,6 +50,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Changes are saved in one transaction. SettingCreatedEvent and SettingUpdatedEvent are dispatched after the flush;
  * SettingDeletedEvent before the removal is flushed, while the setting still has its id; all inside the transaction.
  * Setting groups dispatch no event; deleting one keeps its settings, without group.
+ *
+ * A settings import checks each setting and setting group of the file like create and update do, and saves them all
+ * in one transaction, or none when one of them is invalid.
  */
 final readonly class SettingManager
 {
@@ -54,12 +60,14 @@ final readonly class SettingManager
         private ValidatorInterface $validator,
         private ManagerRegistry $managerRegistry,
         private SettingRepository $settingRepository,
+        private SettingGroupRepository $settingGroupRepository,
         private DocumentRepository $documentRepository,
         private ActorAuthorizationChecker $authorizationChecker,
         private TransactionRunner $transactionRunner,
         private EventDispatcherInterface $eventDispatcher,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
+        private SerializerInterface $serializer,
     ) {
     }
 
@@ -244,6 +252,201 @@ final readonly class SettingManager
     }
 
     /**
+     * Checks a settings import: the JSON list export() writes. Each setting is matched by its normalized name, and its
+     * setting group by name; a setting is created or updated, a group created or its inMenu flag updated, like
+     * create(), update(), createGroup() and updateGroup() do, votes included. A missing key, or a null value or
+     * setting group, keeps the stored one. Violation paths start with the index of the setting, e.g. "[2][value]".
+     *
+     * @throws AccessDeniedException when the actor may not access settings, or create or change one of them
+     */
+    public function checkImport(Actor $actor, string $json): CheckResult
+    {
+        return $this->planImport($actor, $json)[0];
+    }
+
+    /**
+     * Imports every setting of the file in one transaction, or none: SettingCreatedEvent and SettingUpdatedEvent are
+     * dispatched after the flush, for each created or changed setting.
+     *
+     * @return list<Setting> the settings of the file, in its order
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not access settings, or create or change one of them
+     * @throws ValidationFailedException when the file or one of its settings is invalid
+     */
+    public function import(Actor $actor, string $json): array
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        [$result, $groupWrites, $writes, $settings] = $this->planImport($actor, $json);
+        // The file is not attached to the exception: it holds setting values.
+        $result->throwIfInvalid(null);
+
+        return $this->transactionRunner->run(function () use ($actor, $groupWrites, $writes, $settings): array {
+            $manager = $this->manager();
+            foreach ($groupWrites as [$stored, $input, $copy]) {
+                null === $stored ? $manager->persist($copy) : self::applyGroup($stored, $input);
+            }
+            foreach ($writes as [$stored, $input, $copy]) {
+                null === $stored ? $manager->persist($copy) : self::apply($stored, $input);
+            }
+            $manager->flush();
+            foreach ($groupWrites as [$stored, , $copy]) {
+                $this->log($actor, null === $stored ? 'settingGroup.%name%.created' : 'settingGroup.%name%.updated', $stored ?? $copy);
+            }
+            foreach ($writes as [$stored, , $copy]) {
+                $setting = $stored ?? $copy;
+                $this->eventDispatcher->dispatch(null === $stored ? new SettingCreatedEvent($setting) : new SettingUpdatedEvent($setting));
+                $this->log($actor, null === $stored ? 'setting.%name%.created' : 'setting.%name%.updated', $setting);
+            }
+
+            return $settings;
+        });
+    }
+
+    /**
+     * Exports the settings of a group, or every setting, in the format import() reads. Values are not exported.
+     *
+     * @throws AccessDeniedException when the actor may not access settings or read the group
+     */
+    public function export(Actor $actor, ?SettingGroup $group = null): string
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, 'ROLE_ACCESS_SETTINGS');
+        if (null !== $group) {
+            $this->authorizationChecker->denyAccessUnlessGranted($actor, SettingVoter::READ, $group);
+        }
+
+        return $this->serializer->serialize($this->settingRepository->findForExport($group), 'json', ['groups' => ['setting']]);
+    }
+
+    /**
+     * @return array{
+     *     CheckResult,
+     *     list<array{?SettingGroup, SettingGroupInput, SettingGroup}>,
+     *     list<array{?Setting, SettingInput, Setting}>,
+     *     list<Setting>,
+     * } the check result, the groups and settings to save (stored entity or null, input, detached copy), and the
+     *   settings of the file
+     */
+    private function planImport(Actor $actor, string $json): array
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, 'ROLE_ACCESS_SETTINGS');
+        $entries = null;
+        $violations = $this->validator->validate($json, [new Assert\NotBlank(), new Assert\Json()]);
+        if (0 === $violations->count()) {
+            $entries = json_decode($json, true);
+            $violations = $this->validator->validate($entries, self::importConstraints());
+        }
+        if ($violations->count() > 0 || !\is_array($entries)) {
+            return [new CheckResult($violations), [], [], []];
+        }
+        /** @var list<array{name: string, description?: ?string, visible?: ?bool, type?: ?int, defaultValues?: ?string, settingGroup?: ?array{name: string, inMenu?: ?bool}, value?: scalar|null}> $entries */
+        $violations = new ConstraintViolationList();
+        $changes = [];
+
+        // One plan for each setting group, from its first occurrence.
+        $groups = [];
+        $groupWrites = [];
+        foreach ($entries as $i => $entry) {
+            $data = $entry['settingGroup'] ?? null;
+            if (null === $data || isset($groups[$key = self::groupKey($data['name'])])) {
+                continue;
+            }
+            $stored = $this->settingGroupRepository->findOneByName($data['name']);
+            $input = new SettingGroupInput($stored?->getName() ?? $data['name'], $data['inMenu'] ?? $stored?->isInMenu() ?? false);
+            [$result, $copy] = $this->planGroup($actor, $stored, $input);
+            self::addImportResult($violations, $changes, $result, $i, '[settingGroup]', null === $stored);
+            $groups[$key] = $stored ?? $copy;
+            if ([] !== $result->changes) {
+                $groupWrites[] = [$stored, $input, $copy];
+            }
+        }
+
+        $names = [];
+        $writes = [];
+        $settings = [];
+        foreach ($entries as $i => $entry) {
+            $name = (new Setting())->setName($entry['name'])->getName();
+            if (isset($names[$name])) {
+                $violations->add(new ConstraintViolation('This value is already used.', 'This value is already used.', [], $entries, sprintf('[%d][name]', $i), $entry['name']));
+                continue;
+            }
+            $names[$name] = true;
+            $stored = '' !== $name ? $this->settingRepository->findOneByName($name) : null;
+            $group = $entry['settingGroup'] ?? null;
+            $type = $entry['type'] ?? null;
+            $input = new SettingInput(
+                $name,
+                \array_key_exists('description', $entry) ? $entry['description'] : $stored?->getDescription(),
+                $entry['visible'] ?? $stored?->isVisible() ?? true,
+                null !== $type ? FieldType::from($type) : $stored?->getType() ?? FieldType::STRING_T,
+                null !== $group ? $groups[self::groupKey($group['name'])] : $stored?->getSettingGroup(),
+                \array_key_exists('defaultValues', $entry) ? $entry['defaultValues'] : $stored?->getDefaultValues(),
+                // A file value only initializes a new setting: re-importing a file (e.g. on install) keeps stored values.
+                null === $stored ? $entry['value'] ?? null : $stored->getRawValue(),
+            );
+            [$result, $copy] = $this->plan($actor, $stored, $input);
+            self::addImportResult($violations, $changes, $result, $i, '', null === $stored);
+            $settings[] = $stored ?? $copy;
+            if (null === $stored || [] !== $result->changes) {
+                $writes[] = [$stored, $input, $copy];
+            }
+        }
+
+        return [new CheckResult($violations, $changes), $groupWrites, $writes, $settings];
+    }
+
+    private static function importConstraints(): Constraint
+    {
+        $types = array_map(fn (FieldType $type) => $type->value, Setting::$availableTypes);
+
+        return new Assert\Sequentially([
+            new Assert\NotNull(),
+            new Assert\Type('list'),
+            new Assert\All(new Assert\Collection(fields: [
+                'name' => [new Assert\Type('string'), new Assert\NotBlank()],
+                'description' => new Assert\Optional(new Assert\Type('string')),
+                'visible' => new Assert\Optional(new Assert\Type('bool')),
+                'type' => new Assert\Optional(new Assert\Sequentially([new Assert\Type('int'), new Assert\Choice(choices: $types)])),
+                'defaultValues' => new Assert\Optional(new Assert\Type('string')),
+                'settingGroup' => new Assert\Optional(new Assert\Collection(fields: [
+                    'name' => [new Assert\Type('string'), new Assert\NotBlank()],
+                    'inMenu' => new Assert\Optional(new Assert\Type('bool')),
+                ], allowExtraFields: true)),
+                'value' => new Assert\Optional(new Assert\Type('scalar')),
+            ], allowExtraFields: true)),
+        ]);
+    }
+
+    /**
+     * Adds the violations and changes of the setting, or setting group, at index $i of an import: violation paths
+     * start with "[$i]$path", and the changes of a new entity are keyed ".../new-$i/...".
+     *
+     * @param array<string, array{from: mixed, to: mixed}> $changes
+     */
+    private static function addImportResult(ConstraintViolationList $violations, array &$changes, CheckResult $result, int $i, string $path, bool $new): void
+    {
+        $prefix = sprintf('[%d]%s', $i, $path);
+        foreach ($result->violations as $violation) {
+            $property = $violation->getPropertyPath();
+            $violations->add(new ConstraintViolation(
+                $violation->getMessage(),
+                $violation->getMessageTemplate(),
+                $violation->getParameters(),
+                $violation->getRoot(),
+                '' !== $property ? $prefix.'['.$property.']' : $prefix,
+                $violation->getInvalidValue(),
+                $violation->getPlural(),
+                $violation->getCode(),
+                $violation->getConstraint(),
+                $violation->getCause(),
+            ));
+        }
+        foreach ($result->changes as $key => $change) {
+            $changes[$new ? str_replace('/new/', sprintf('/new-%d/', $i), $key) : $key] = $change;
+        }
+    }
+
+    /**
      * @return array{CheckResult, Setting} the check result and the detached setting holding the new values
      */
     private function plan(Actor $actor, ?Setting $setting, SettingInput $input): array
@@ -383,7 +586,7 @@ final readonly class SettingManager
             'description' => $setting->getDescription(),
             'visible' => $setting->isVisible(),
             'type' => $setting->getType()->value,
-            'settingGroup' => $setting->getSettingGroup()?->getId(),
+            'settingGroup' => $setting->getSettingGroup()?->getName(), // by name: a group created by the same import has no id yet
             'defaultValues' => $setting->getDefaultValues(),
             'value' => $setting->getRawValue(),
         ];
@@ -442,5 +645,13 @@ final readonly class SettingManager
         }
 
         return true;
+    }
+
+    /**
+     * Group names as the database unique index compares them (case, accents and trailing spaces ignored).
+     */
+    private static function groupKey(string $name): string
+    {
+        return (new UnicodeString($name))->ascii()->trimEnd()->lower()->toString();
     }
 }

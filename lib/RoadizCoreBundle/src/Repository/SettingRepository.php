@@ -8,6 +8,7 @@ use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\NoResultException;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
+use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -73,5 +74,15 @@ final class SettingRepository extends EntityRepository
         $query->enableResultCache(3600, 'RZSettingAll');
 
         return array_map(current(...), $query->getScalarResult());
+    }
+
+    /**
+     * The settings of a group, or every setting.
+     *
+     * @return Setting[]
+     */
+    public function findForExport(?SettingGroup $group = null): array
+    {
+        return null !== $group ? $this->findBy(['settingGroup' => $group]) : $this->findAll();
     }
 }

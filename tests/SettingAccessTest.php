@@ -18,7 +18,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  * each page keeps the exact roles it required before going through SettingVoter.
  * Hidden settings are listed, edited and deleted like any other setting.
  * Forms go through SettingManager: invalid values are refused, a document value requires the documents role to be
- * uploaded and is kept when no file is sent.
+ * uploaded and is kept when no file is sent. Imports are checked first and saved entirely or not at all.
  */
 final class SettingAccessTest extends WebTestCase
 {
@@ -342,6 +342,59 @@ final class SettingAccessTest extends WebTestCase
             self::assertResponseRedirects('/rz-admin/settings', 302, $label);
             self::assertNotNull($this->findSetting($name), $label);
         }
+    }
+
+    /**
+     * One invalid setting among valid ones: the file is refused with the path of the invalid value, nothing is saved.
+     */
+    public function testInvalidImportIsRefusedWithoutPartialEffect(): void
+    {
+        $setting = $this->createSetting();
+        $setting->setValue('kept');
+        $this->em()->flush();
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_SETTINGS']), 'main');
+        $name = $this->namePrefix().'_import_'.$this->letters();
+        $file = tempnam(sys_get_temp_dir(), 'settings').'.json';
+        file_put_contents($file, json_encode([
+            ['name' => $name, 'value' => 'imported'],
+            ['name' => $setting->getName(), 'value' => 'changed'],
+            ['name' => $name.'_email', 'type' => FieldType::EMAIL_T->value, 'value' => 'not an email'],
+        ], \JSON_THROW_ON_ERROR));
+
+        $crawler = $this->client->request('GET', '/rz-admin/settings/import');
+        $form = $crawler->filter('input[name="form[setting_file]"]')->closest('form')?->form() ?? self::fail();
+        $form['form[setting_file]']->upload($file);
+        $this->client->submit($form);
+        unlink($file);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSelectorTextContains('form', '[2][value]');
+        self::assertNull($this->findSetting($name));
+        self::assertSame('kept', $this->findSetting($setting->getName())?->getRawValue());
+    }
+
+    public function testExportIsReadBackByImport(): void
+    {
+        $group = $this->createGroup();
+        $this->createSetting($group);
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_SETTINGS']), 'main');
+
+        $this->client->request('GET', '/rz-admin/settings/export/'.$group->getId());
+        self::assertResponseIsSuccessful();
+        $export = (string) $this->client->getResponse()->getContent();
+        self::assertCount(1, json_decode($export, true));
+
+        $file = tempnam(sys_get_temp_dir(), 'settings').'.json';
+        file_put_contents($file, $export);
+        $crawler = $this->client->request('GET', '/rz-admin/settings/import');
+        $form = $crawler->filter('input[name="form[setting_file]"]')->closest('form')?->form() ?? self::fail();
+        $form['form[setting_file]']->upload($file);
+        $this->client->submit($form);
+        unlink($file);
+
+        self::assertResponseRedirects('/rz-admin/settings');
+        $this->client->request('GET', '/rz-admin/settings/export/'.$group->getId());
+        self::assertSame($export, $this->client->getResponse()->getContent());
     }
 
     public function testGroupAddIsGrantedFromSettingsRoleOnly(): void
