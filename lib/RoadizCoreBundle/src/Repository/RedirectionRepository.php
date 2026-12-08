@@ -40,4 +40,21 @@ final class RedirectionRepository extends EntityRepository
             ->getQuery()
             ->getResult();
     }
+
+    /**
+     * @return array<string, int> the id of every redirection, keyed by query and sorted by query
+     */
+    public function findIdsByQuery(): array
+    {
+        /** @var list<array{id: int, query: string}> $rows */
+        $rows = $this->createQueryBuilder('r')
+            ->select(['r.id', 'r.query'])
+            ->getQuery()
+            ->getArrayResult();
+
+        $redirections = array_column($rows, 'id', 'query');
+        ksort($redirections);
+
+        return $redirections;
+    }
 }

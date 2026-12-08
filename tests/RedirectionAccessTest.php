@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -11,21 +12,25 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Event\Redirection\PostDeletedRedirectionEvent;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
- * Back-office redirection pages and actions grant and deny access from the redirections role:
- * each page keeps the exact roles it required before going through RedirectionVoter.
+ * Back-office redirection pages and actions grant and deny access from the redirections role, through
+ * RedirectionManager. A node-source redirection also requires reading its node-source on the global screen.
  * Node-source redirections managed from the node SEO page only require node base content edition.
  */
 final class RedirectionAccessTest extends WebTestCase
 {
+    use EffectsCollectorTrait;
+
     private const array ROLE_SETS = [
         'backend user only' => [],
         'redirections' => ['ROLE_ACCESS_REDIRECTIONS'],
         'nodes' => ['ROLE_ACCESS_NODES'],
+        'redirections and nodes' => ['ROLE_ACCESS_REDIRECTIONS', 'ROLE_ACCESS_NODES'],
         'superadmin' => ['ROLE_SUPERADMIN'],
     ];
 
@@ -67,23 +72,26 @@ final class RedirectionAccessTest extends WebTestCase
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, 1?: list<string>}>
      */
     public static function pageProvider(): iterable
     {
         yield 'redirection list' => ['/rz-admin/redirections'];
         yield 'redirection add' => ['/rz-admin/redirections/add'];
         yield 'redirection edit' => ['/rz-admin/redirections/edit/{redirection}'];
-        // The target node-source is not checked: the redirections role is enough.
-        yield 'node-source redirection edit' => ['/rz-admin/redirections/edit/{nodeRedirection}'];
+        // The target node-source must be readable too.
+        yield 'node-source redirection edit' => ['/rz-admin/redirections/edit/{nodeRedirection}', ['ROLE_ACCESS_NODES']];
+        yield 'node-source redirection delete' => ['/rz-admin/redirections/delete/{nodeRedirection}', ['ROLE_ACCESS_NODES']];
         yield 'redirection delete' => ['/rz-admin/redirections/delete/{redirection}'];
         yield 'redirection bulk delete' => ['/rz-admin/redirections/bulk-delete'];
     }
 
     /**
      * @dataProvider pageProvider
+     *
+     * @param list<string> $alsoRequired
      */
-    public function testPageIsGrantedFromRedirectionsRoleOnly(string $page): void
+    public function testPageIsGrantedFromRedirectionsRoleOnly(string $page, array $alsoRequired = []): void
     {
         $url = strtr($page, [
             '{redirection}' => (string) $this->createRedirection()->getId(),
@@ -94,8 +102,10 @@ final class RedirectionAccessTest extends WebTestCase
             $this->client->loginUser($this->createUser($roles), 'main');
             $this->client->request('GET', $url);
 
+            $granted = $this->isGranted($roles, ['ROLE_ACCESS_REDIRECTIONS'])
+                && ([] === $alsoRequired || $this->isGranted($roles, $alsoRequired));
             self::assertSame(
-                $this->isGranted($roles, ['ROLE_ACCESS_REDIRECTIONS']) ? 200 : 403,
+                $granted ? 200 : 403,
                 $this->client->getResponse()->getStatusCode(),
                 $label
             );
@@ -186,6 +196,58 @@ final class RedirectionAccessTest extends WebTestCase
         }
     }
 
+    public function testDuplicateQueryIsAFormErrorWithoutEffect(): void
+    {
+        $existing = $this->createRedirection();
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_REDIRECTIONS']), 'main');
+        $crawler = $this->client->request('GET', '/rz-admin/redirections/add');
+        $this->client->submit($crawler->filter('#add-redirection-form')->form([
+            'redirection[query]' => $existing->getQuery(),
+            'redirection[redirectUri]' => '/duplicate',
+        ]));
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#add-redirection-form ul.errors li');
+        $this->em()->clear();
+        self::assertCount(1, $this->em()->getRepository(Redirection::class)->findBy(['query' => $existing->getQuery()]));
+        self::assertSame('/', $this->findRedirection($existing->getQuery())?->getRedirectUri());
+    }
+
+    public function testBulkDeleteWithAnUnreadableTargetRemovesNothing(): void
+    {
+        $global = $this->createRedirection();
+        $node = $this->createRedirection($this->createSource());
+        $deleted = self::collectEvents(PostDeletedRedirectionEvent::class);
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_REDIRECTIONS']), 'main');
+        $this->submitBulkDelete([$global->getId(), $node->getId()]);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertCount(0, $deleted);
+        self::assertNotNull($this->findRedirection($global->getQuery()));
+        self::assertNotNull($this->findRedirection($node->getQuery()));
+    }
+
+    public function testBulkDeleteDispatchesOneEventPerRedirectionAfterFlush(): void
+    {
+        $redirections = [$this->createRedirection(), $this->createRedirection($this->createSource())];
+        $ids = [];
+        static::getContainer()->get('event_dispatcher')->addListener(
+            PostDeletedRedirectionEvent::class,
+            function (PostDeletedRedirectionEvent $event) use (&$ids): void {
+                // The flushed removal unsets the id.
+                $ids[] = $event->getRedirection()->getId();
+            }
+        );
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_REDIRECTIONS', 'ROLE_ACCESS_NODES']), 'main');
+        $this->submitBulkDelete(array_map(fn (Redirection $redirection) => $redirection->getId(), $redirections));
+
+        self::assertResponseRedirects('/rz-admin/redirections');
+        self::assertSame([null, null], $ids);
+        foreach ($redirections as $redirection) {
+            self::assertNull($this->findRedirection($redirection->getQuery()));
+        }
+    }
+
     public function testSeoPageManagesNodeSourceRedirectionsFromNodeEditionOnly(): void
     {
         $i = 0;
@@ -220,6 +282,22 @@ final class RedirectionAccessTest extends WebTestCase
             self::assertResponseRedirects($url.'#manage-redirections', 302, $label);
             self::assertNull($this->findRedirection($query.'-edited'), $label);
         }
+    }
+
+    /**
+     * @param list<int|null> $ids
+     */
+    private function submitBulkDelete(array $ids): void
+    {
+        // The listing renders the bulk form, with the CSRF token shared by its confirmation form.
+        $crawler = $this->client->request('GET', '/rz-admin/redirections');
+        $tokenField = $crawler->filter('input[name="bulk-delete[_token]"]');
+        $this->client->request('POST', '/rz-admin/redirections/bulk-delete', [
+            'bulk-delete' => [
+                'id' => json_encode($ids, flags: JSON_THROW_ON_ERROR),
+                '_token' => $tokenField->count() > 0 ? $tokenField->attr('value') : '',
+            ],
+        ]);
     }
 
     /**

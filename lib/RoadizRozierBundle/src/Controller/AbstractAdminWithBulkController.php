@@ -213,7 +213,7 @@ abstract class AbstractAdminWithBulkController extends AbstractAdminController
                                     '%namespace%' => $this->translator->trans($this->getNamespace()),
                                 ]
                             );
-                            $this->logTrail->publishConfirmMessage($request, $msg, $item);
+                            $this->publishBulkConfirmMessage($request, $msg, $item);
                         }
                     }
                     $this->em()->flush();
@@ -232,6 +232,15 @@ abstract class AbstractAdminWithBulkController extends AbstractAdminController
             $templatePath,
             $this->assignation
         );
+    }
+
+    /**
+     * Shows and logs the confirmation of each altered item. Override it to only show the message when a service
+     * already logs the change.
+     */
+    protected function publishBulkConfirmMessage(Request $request, string $message, PersistableInterface $item): void
+    {
+        $this->logTrail->publishConfirmMessage($request, $message, $item);
     }
 
     public function bulkDeleteAction(Request $request): Response

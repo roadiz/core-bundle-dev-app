@@ -20,6 +20,7 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\RedirectionVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\ConstraintViolationInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -29,9 +30,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * Creates, updates and removes redirections on behalf of an actor.
  *
- * A redirection to a node-source is voted NodeVoter::EDIT_BASE_CONTENT on that node-source, as its URL is base
- * content; any other redirection is voted by RedirectionVoter (CREATE, EDIT, DELETE). An update is voted on the
- * redirection before and after the change. Values are validated on a detached copy (unique query, type 301 or 302).
+ * Every redirection is voted by RedirectionVoter (CREATE, EDIT, DELETE). A redirection to a node-source also requires
+ * NodeVoter::READ on that node-source, unless the actor is granted NodeVoter::EDIT_BASE_CONTENT on it, which is
+ * enough on its own as its URL is base content. An update is voted on the redirection before and after the change. Values are validated on a detached copy (unique query, type 301 or 302).
  * Changes are saved in one transaction; the Post*RedirectionEvent are dispatched after the flush, inside the
  * transaction.
  */
@@ -155,8 +156,7 @@ final readonly class RedirectionManager
 
         $violations = new ConstraintViolationList();
         foreach ($this->validator->validate($copy) as $violation) {
-            // The copy is not the stored redirection: its own unchanged query is not a duplicate.
-            if (UniqueEntity::NOT_UNIQUE_ERROR === $violation->getCode() && $copy->getQuery() === $redirection?->getQuery()) {
+            if (self::isOwnDuplicate($violation, $redirection)) {
                 continue;
             }
             $violations->add($violation);
@@ -176,12 +176,13 @@ final readonly class RedirectionManager
     private function authorize(Actor $actor, Redirection $redirection, string $attribute): void
     {
         $target = $redirection->getRedirectNodeSource();
-        if (null !== $target) {
-            $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::EDIT_BASE_CONTENT, $target);
-
+        if (null !== $target && $this->authorizationChecker->isGranted($actor, NodeVoter::EDIT_BASE_CONTENT, $target)) {
             return;
         }
         $this->authorizationChecker->denyAccessUnlessGranted($actor, $attribute, $redirection);
+        if (null !== $target) {
+            $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::READ, $target);
+        }
     }
 
     private static function apply(Redirection $redirection, RedirectionInput $input): Redirection
@@ -224,5 +225,24 @@ final readonly class RedirectionManager
     {
         return $this->managerRegistry->getManagerForClass(Redirection::class)
             ?? throw new \LogicException('No entity manager for redirections.');
+    }
+
+    /**
+     * Whether $violation is a uniqueness violation found only on $stored itself: the validated copy is not the stored
+     * entity, and the database collation may ignore case and accents.
+     */
+    private static function isOwnDuplicate(ConstraintViolationInterface $violation, ?object $stored): bool
+    {
+        $found = $violation->getCause();
+        if (null === $stored || UniqueEntity::NOT_UNIQUE_ERROR !== $violation->getCode() || !is_iterable($found)) {
+            return false;
+        }
+        foreach ($found as $entity) {
+            if ($entity !== $stored) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

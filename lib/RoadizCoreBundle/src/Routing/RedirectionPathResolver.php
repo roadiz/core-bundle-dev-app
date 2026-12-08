@@ -30,20 +30,9 @@ final readonly class RedirectionPathResolver implements PathResolverInterface
         if ($cacheItem->isHit()) {
             return $cacheItem->get();
         }
-        // Populate cache item
-        /** @var array[] $redirectionEntities */
-        $redirectionEntities = $this->managerRegistry
+        $redirections = $this->managerRegistry
             ->getRepository(Redirection::class)
-            ->createQueryBuilder('r')
-            ->select(['r.id', 'r.query'])
-            ->getQuery()
-            ->getArrayResult();
-
-        $redirections = [];
-        foreach ($redirectionEntities as $redirection) {
-            $redirections[$redirection['query']] = $redirection['id'];
-        }
-        ksort($redirections);
+            ->findIdsByQuery();
         $cacheItem->set($redirections);
         $this->cacheAdapter->save($cacheItem);
 

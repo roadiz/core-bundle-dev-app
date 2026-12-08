@@ -37,7 +37,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * NodeSeoManager and RedirectionManager vote for an explicit actor (EDIT_BASE_CONTENT on the target node-source,
- * RedirectionVoter for a global redirection), check without any effect, validate on detached copies and dispatch
+ * or RedirectionVoter and READ on it; RedirectionVoter for a global redirection), check without any effect, validate on detached copies and dispatch
  * their events after the flush, inside the transaction. The back-office node SEO page goes through them.
  */
 final class NodeSeoManagerTest extends WebTestCase
@@ -160,6 +160,34 @@ final class NodeSeoManagerTest extends WebTestCase
         // ROLE_ACCESS_REDIRECTIONS is not required for a redirection to a node-source.
         self::assertTrue($this->seo()->checkAddAlias($chrooted, $inside, $this->prefix.'-inside-alias')->isValid());
         self::assertTrue($this->redirections()->checkCreate($chrooted, new RedirectionInput(query: '/'.$this->prefix.'-inside', redirectNodeSource: $inside))->isValid());
+    }
+
+    public function testRedirectionsRoleNeedsReadOnTargetSource(): void
+    {
+        $chroot = $this->createSource('read-chroot');
+        $inside = $this->createSource('read-inside', $chroot->getNode());
+        $redirection = $this->createRedirection($this->prefix.'-read', $chroot);
+        $input = new RedirectionInput(query: '/'.$this->prefix.'-read-new', redirectNodeSource: $chroot);
+
+        // Its chroot is readable but its URL is not editable: the redirections role is required.
+        $reader = $this->actor([...self::ROLES, 'ROLE_ACCESS_REDIRECTIONS'], chroot: $chroot->getNode());
+        self::assertTrue($this->redirections()->checkCreate($reader, $input)->isValid());
+        self::assertTrue($this->redirections()->checkUpdate($reader, $redirection, RedirectionInput::fromRedirection($redirection))->isValid());
+        self::assertTrue($this->redirections()->checkRemoval($reader, $redirection)->isValid());
+
+        // A source outside its chroot is not readable.
+        $outsider = $this->actor([...self::ROLES, 'ROLE_ACCESS_REDIRECTIONS'], chroot: $inside->getNode());
+        foreach ([
+            fn () => $this->redirections()->checkCreate($outsider, $input),
+            fn () => $this->redirections()->checkUpdate($outsider, $redirection, RedirectionInput::fromRedirection($redirection)),
+            fn () => $this->redirections()->checkRemoval($outsider, $redirection),
+        ] as $i => $check) {
+            try {
+                $check();
+                self::fail($i.': a redirection to an unreadable node-source must be denied.');
+            } catch (AccessDeniedException) {
+            }
+        }
     }
 
     public function testAliasMustBeAValidUnusedNodeName(): void
