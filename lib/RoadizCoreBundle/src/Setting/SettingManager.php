@@ -10,6 +10,7 @@ use Psr\Log\LoggerInterface;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
+use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
@@ -24,14 +25,12 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\SettingVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
-use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Component\String\UnicodeString;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\ConstraintViolation;
-use Symfony\Component\Validator\ConstraintViolationInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -515,15 +514,7 @@ final readonly class SettingManager
 
     private function validate(PersistableInterface $copy, ?PersistableInterface $stored): ConstraintViolationList
     {
-        $violations = new ConstraintViolationList();
-        foreach ($this->validator->validate($copy) as $violation) {
-            if (self::isOwnDuplicate($violation, $stored)) {
-                continue;
-            }
-            $violations->add($violation);
-        }
-
-        return $violations;
+        return UniqueViolations::withoutOwnDuplicates($this->validator->validate($copy), $stored);
     }
 
     /**
@@ -628,25 +619,6 @@ final readonly class SettingManager
     {
         return $this->managerRegistry->getManagerForClass(Setting::class)
             ?? throw new \LogicException('No entity manager for settings.');
-    }
-
-    /**
-     * Whether $violation is a uniqueness violation found only on $stored itself: the validated copy is not the stored
-     * entity, and the database collation may ignore case and accents.
-     */
-    private static function isOwnDuplicate(ConstraintViolationInterface $violation, ?object $stored): bool
-    {
-        $found = $violation->getCause();
-        if (null === $stored || UniqueEntity::NOT_UNIQUE_ERROR !== $violation->getCode() || !is_iterable($found)) {
-            return false;
-        }
-        foreach ($found as $entity) {
-            if ($entity !== $stored) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /**

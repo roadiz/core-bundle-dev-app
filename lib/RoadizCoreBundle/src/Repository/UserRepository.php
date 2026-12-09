@@ -100,6 +100,41 @@ final class UserRepository extends EntityRepository
     }
 
     /**
+     * Superadmin accounts able to log in (enabled, not locked, not expired), holding ROLE_SUPERADMIN directly or
+     * through a group. Never cached: it must see the changes flushed in the current transaction.
+     *
+     * @param list<int|string|null> $excludedIds
+     */
+    public function countActiveSuperAdmins(array $excludedIds = []): int
+    {
+        $qb = $this->createQueryBuilder('u');
+        $qb->select($qb->expr()->countDistinct('u.id'))
+            ->leftJoin('u.groups', 'g')
+            ->andWhere($qb->expr()->eq('u.enabled', ':enabled'))
+            ->andWhere($qb->expr()->eq('u.locked', ':locked'))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->isNull('u.expiresAt'),
+                $qb->expr()->gt('u.expiresAt', ':now'),
+            ))
+            // Roles are JSON lists: the quoted name matches the role only, on MariaDB and MySQL alike.
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->like('u.userRoles', ':role'),
+                $qb->expr()->like('g.roles', ':role'),
+            ))
+            ->setParameter('enabled', true)
+            ->setParameter('locked', false)
+            ->setParameter('now', new \DateTime())
+            ->setParameter('role', '%"ROLE_SUPERADMIN"%');
+        $excludedIds = array_values(array_filter($excludedIds, fn ($id) => null !== $id));
+        if ([] !== $excludedIds) {
+            $qb->andWhere($qb->expr()->notIn('u.id', ':excluded'))
+                ->setParameter('excluded', $excludedIds);
+        }
+
+        return (int) $qb->getQuery()->getSingleScalarResult();
+    }
+
+    /**
      * Users restricted to a node subtree, with their chroot node.
      *
      * @return list<User>

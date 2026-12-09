@@ -8,23 +8,35 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\CoreBundle\User\UserManager;
+use RZ\Roadiz\CoreBundle\User\UserSecurityInput;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminWithBulkController;
+use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
 use RZ\Roadiz\RozierBundle\Form\UserDetailsType;
 use RZ\Roadiz\RozierBundle\Form\UserType;
+use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+/**
+ * Users are deleted, enabled and disabled by UserManager, which votes and refuses to delete the account of the actor
+ * or to leave no active superadmin.
+ */
 class UserController extends AbstractAdminWithBulkController
 {
+    use FormViolationsTrait;
+
     public function __construct(
         FormFactoryInterface $formFactory,
         UrlGeneratorInterface $urlGenerator,
@@ -69,7 +81,67 @@ class UserController extends AbstractAdminWithBulkController
         return [
             ...parent::getSubscribedServices(),
             NodeChrootResolver::class => NodeChrootResolver::class,
+            UserManager::class => UserManager::class,
         ];
+    }
+
+    #[\Override]
+    public function deleteAction(Request $request, int|string $id): ?Response
+    {
+        $user = $this->getRepository()->find($id);
+        if (!$user instanceof User) {
+            throw $this->createNotFoundException();
+        }
+        $this->denyAccessUnlessGranted($this->getRequiredDeletionRole(), $user);
+        $this->additionalAssignation($request);
+        $this->denyAccessUnlessItemGranted($user);
+        $check = $this->userManager()->checkDelete($this->getActor(), $user);
+
+        $form = $this->createForm(FormType::class);
+        $form->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid() && $this->addViolations($form, $check)) {
+            $this->userManager()->delete($this->getActor(), $user);
+            // UserManager logs the deletion: the message is only shown.
+            $this->addFlash('confirm', $this->translator->trans('%namespace%.%item%.was_deleted', [
+                '%item%' => $user->getUsername(),
+                '%namespace%' => $this->translator->trans($this->getNamespace()),
+            ]));
+
+            return $this->getPostDeleteResponse($user);
+        }
+
+        $this->assignation['form'] = $form->createView();
+        $this->assignation['item'] = $user;
+
+        return $this->render($this->getTemplateFolder().'/delete.html.twig', $this->assignation);
+    }
+
+    #[\Override]
+    public function bulkDeleteAction(Request $request): Response
+    {
+        return $this->refusingViolations(fn () => parent::bulkDeleteAction($request));
+    }
+
+    /**
+     * Each user is deleted by UserManager inside the transaction of the bulk action: the last active superadmin or the
+     * account of the actor rolls the whole bulk action back.
+     */
+    #[\Override]
+    protected function removeItem(PersistableInterface $item): void
+    {
+        if (!$item instanceof User) {
+            throw new \InvalidArgumentException('Item should be instance of '.User::class);
+        }
+        $this->userManager()->delete($this->getActor(), $item);
+    }
+
+    /**
+     * UserManager logs each change: bulk actions only show the message.
+     */
+    #[\Override]
+    protected function publishBulkConfirmMessage(Request $request, string $message, PersistableInterface $item): void
+    {
+        $this->addFlash('confirm', $message);
     }
 
     #[\Override]
@@ -295,19 +367,16 @@ class UserController extends AbstractAdminWithBulkController
             ]),
             $this->getTemplateFolder().'/bulk_enable.html.twig',
             '%namespace%.%item%.was_enabled',
-            function (PersistableInterface $item) {
-                if (!$item instanceof User) {
-                    throw new \RuntimeException('Invalid item type.');
-                }
-                $item->setEnabled(true);
-            },
-            'bulkEnableForm'
+            fn (PersistableInterface $item) => $this->setEnabled($item, true),
+            'bulkEnableForm',
+            // No update event: it would also change the picture of each user.
+            fn () => null,
         );
     }
 
     public function bulkDisableAction(Request $request): Response
     {
-        return $this->bulkAction(
+        return $this->refusingViolations(fn () => $this->bulkAction(
             $request,
             $this->getRequiredRole(),
             $this->createDisableBulkForm(true),
@@ -317,13 +386,51 @@ class UserController extends AbstractAdminWithBulkController
             ]),
             $this->getTemplateFolder().'/bulk_disable.html.twig',
             '%namespace%.%item%.was_disabled',
-            function (PersistableInterface $item) {
-                if (!$item instanceof User) {
-                    throw new \RuntimeException('Invalid item type.');
-                }
-                $item->setEnabled(false);
-            },
-            'bulkDisableForm'
-        );
+            fn (PersistableInterface $item) => $this->setEnabled($item, false),
+            'bulkDisableForm',
+            // No update event: it would also change the picture of each user.
+            fn () => null,
+        ));
+    }
+
+    private function setEnabled(PersistableInterface $item, bool $enabled): void
+    {
+        if (!$item instanceof User) {
+            throw new \InvalidArgumentException('Item should be instance of '.User::class);
+        }
+        $input = UserSecurityInput::fromUser($item);
+        $input->enabled = $enabled;
+        $this->userManager()->updateSecurity($this->getActor(), $item, $input);
+    }
+
+    /**
+     * A refused bulk action changed nothing: its violations are shown on the user list.
+     *
+     * @param \Closure(): Response $bulkAction
+     */
+    private function refusingViolations(\Closure $bulkAction): Response
+    {
+        try {
+            return $bulkAction();
+        } catch (ValidationFailedException $exception) {
+            foreach ($exception->getViolations() as $violation) {
+                $this->addFlash('error', (string) $violation->getMessage());
+            }
+
+            return $this->redirectToRoute($this->getDefaultRouteName(), $this->getDefaultRouteParameters());
+        }
+    }
+
+    private function userManager(): UserManager
+    {
+        return $this->container->get(UserManager::class);
+    }
+
+    private function getActor(): Actor
+    {
+        $token = $this->container->get('security.token_storage')->getToken()
+            ?? throw $this->createAccessDeniedException('An authenticated user is required.');
+
+        return Actor::fromToken($token);
     }
 }

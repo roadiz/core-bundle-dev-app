@@ -4,51 +4,30 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Console;
 
-use RZ\Roadiz\CoreBundle\Entity\User;
-use Symfony\Component\Console\Input\InputArgument;
+use RZ\Roadiz\CoreBundle\User\UserSecurityInput;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Question\ConfirmationQuestion;
-use Symfony\Component\Console\Style\SymfonyStyle;
 
-final class UsersLockCommand extends UsersCommand
+final class UsersLockCommand extends UsersSecurityCommand
 {
     #[\Override]
     protected function configure(): void
     {
         $this->setName('users:lock')
-            ->setDescription('Lock a user account')
-            ->addArgument(
-                'username',
-                InputArgument::REQUIRED,
-                'Username'
-            );
+            ->setDescription('Lock a user account');
+        parent::configure();
     }
 
     #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $io = new SymfonyStyle($input, $output);
-        $name = $input->getArgument('username');
-        $user = $this->getUserForInput($input);
-
-        $confirmation = new ConfirmationQuestion(
-            '<question>Do you really want to lock user “'.$user->getUsername().'”?</question>',
-            false
+        return $this->changeSecurity(
+            $input,
+            $output,
+            fn (UserSecurityInput $security) => $security->locked = true,
+            'Do you really want to lock user “%s”?',
+            'User “%s” locked.',
+            'User “%s” was not locked.',
         );
-        if (
-            !$input->isInteractive() || $io->askQuestion(
-                $confirmation
-            )
-        ) {
-            $user->setLocked(true);
-            $this->managerRegistry->getManagerForClass(User::class)?->flush();
-            $io->success('User “'.$name.'” locked.');
-
-            return 0;
-        }
-        $io->warning('User “'.$name.'” was not locked.');
-
-        return 1;
     }
 }

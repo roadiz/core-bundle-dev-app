@@ -9,6 +9,7 @@ use Doctrine\Persistence\ObjectManager;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
+use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostCreatedRedirectionEvent;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostDeletedRedirectionEvent;
@@ -18,10 +19,7 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\RedirectionVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
-use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
-use Symfony\Component\Validator\ConstraintViolationInterface;
-use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -154,13 +152,7 @@ final readonly class RedirectionManager
             $this->authorize($actor, $copy, RedirectionVoter::EDIT);
         }
 
-        $violations = new ConstraintViolationList();
-        foreach ($this->validator->validate($copy) as $violation) {
-            if (self::isOwnDuplicate($violation, $redirection)) {
-                continue;
-            }
-            $violations->add($violation);
-        }
+        $violations = UniqueViolations::withoutOwnDuplicates($this->validator->validate($copy), $redirection);
 
         $from = null !== $redirection ? self::values($redirection) : [];
         $changes = [];
@@ -225,24 +217,5 @@ final readonly class RedirectionManager
     {
         return $this->managerRegistry->getManagerForClass(Redirection::class)
             ?? throw new \LogicException('No entity manager for redirections.');
-    }
-
-    /**
-     * Whether $violation is a uniqueness violation found only on $stored itself: the validated copy is not the stored
-     * entity, and the database collation may ignore case and accents.
-     */
-    private static function isOwnDuplicate(ConstraintViolationInterface $violation, ?object $stored): bool
-    {
-        $found = $violation->getCause();
-        if (null === $stored || UniqueEntity::NOT_UNIQUE_ERROR !== $violation->getCode() || !is_iterable($found)) {
-            return false;
-        }
-        foreach ($found as $entity) {
-            if ($entity !== $stored) {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

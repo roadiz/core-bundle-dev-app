@@ -9,6 +9,7 @@ use Doctrine\Persistence\ObjectManager;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
+use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationDeletedEvent;
@@ -18,10 +19,8 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TranslationVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
-use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolation;
-use Symfony\Component\Validator\ConstraintViolationInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -241,13 +240,7 @@ final readonly class TranslationManager
 
         $from = null !== $translation ? self::values($translation) : [];
         $to = self::values($copy);
-        $violations = new ConstraintViolationList();
-        foreach ($this->validator->validate($copy) as $violation) {
-            if (self::isOwnDuplicate($violation, $translation)) {
-                continue;
-            }
-            $violations->add($violation);
-        }
+        $violations = UniqueViolations::withoutOwnDuplicates($this->validator->validate($copy), $translation);
         // Existing translations may use a locale outside the list: only a new locale is checked.
         if ($copy->getLocale() !== $translation?->getLocale() && !\array_key_exists($copy->getLocale(), Translation::$availableLocales)) {
             $violations->add(new ConstraintViolation(
@@ -320,24 +313,5 @@ final readonly class TranslationManager
     {
         return $this->managerRegistry->getManagerForClass(Translation::class)
             ?? throw new \LogicException('No entity manager for translations.');
-    }
-
-    /**
-     * Whether $violation is a uniqueness violation found only on $stored itself: the validated copy is not the stored
-     * entity, and the database collation may ignore case and accents.
-     */
-    private static function isOwnDuplicate(ConstraintViolationInterface $violation, ?object $stored): bool
-    {
-        $found = $violation->getCause();
-        if (null === $stored || UniqueEntity::NOT_UNIQUE_ERROR !== $violation->getCode() || !is_iterable($found)) {
-            return false;
-        }
-        foreach ($found as $entity) {
-            if ($entity !== $stored) {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

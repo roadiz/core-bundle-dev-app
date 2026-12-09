@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Form;
 
-use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Form\NodesType;
+use RZ\Roadiz\CoreBundle\User\UserSecurityInput;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
+/**
+ * Binds a UserSecurityInput. The chroot field is not mapped: UserManager::updateChroot() sets it.
+ */
 class UserSecurityType extends AbstractType
 {
     #[\Override]
@@ -59,6 +62,7 @@ class UserSecurityType extends AbstractType
                 'label' => 'chroot',
                 'asMultiple' => false,
                 'required' => false,
+                'mapped' => false,
             ]);
         }
     }
@@ -74,7 +78,7 @@ class UserSecurityType extends AbstractType
     {
         $resolver->setDefaults([
             'label' => false,
-            'data_class' => User::class,
+            'data_class' => UserSecurityInput::class,
             'canChroot' => false,
             'attr' => [
                 'class' => 'uk-form user-form',
