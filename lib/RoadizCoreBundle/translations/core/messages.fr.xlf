@@ -525,6 +525,18 @@
                 <source>group.delete.members_lose_roles</source>
                 <target state="final">%count% membre(s) perdront les rôles de ce groupe.</target>
             </trans-unit>
+      <trans-unit id="attribute.delete.values_deleted" xml:space="preserve" approved="yes">
+                <source>attribute.delete.values_deleted</source>
+                <target state="final">%values% valeur(s) sur %nodes% nœud(s) seront supprimées avec cet attribut.</target>
+            </trans-unit>
+      <trans-unit id="attribute.update.type_changed_with_values" xml:space="preserve" approved="yes">
+                <source>attribute.update.type_changed_with_values</source>
+                <target state="final">%count% valeur(s) de nœuds ont été saisies avec l’ancien type et sont conservées telles quelles.</target>
+            </trans-unit>
+      <trans-unit id="attribute_group.delete.attributes_kept" xml:space="preserve" approved="yes">
+                <source>attribute_group.delete.attributes_kept</source>
+                <target state="final">%count% attribut(s) de ce groupe seront conservés sans groupe.</target>
+            </trans-unit>
       <trans-unit id="user.invitation.will_be_sent" xml:space="preserve" approved="yes">
                 <source>user.invitation.will_be_sent</source>
                 <target state="final">Aucun mot de passe n’est défini : un email d’invitation sera envoyé pour en choisir un.</target>

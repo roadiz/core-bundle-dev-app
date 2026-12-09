@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Model\AttributableInterface;
+use RZ\Roadiz\CoreBundle\Model\AttributeInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -20,6 +21,22 @@ final class AttributeValueRepository extends EntityRepository
         EventDispatcherInterface $dispatcher,
     ) {
         parent::__construct($registry, AttributeValue::class, $dispatcher);
+    }
+
+    /**
+     * @return array{values: int, nodes: int} the values of the attribute, and the nodes holding them
+     */
+    public function countByAttribute(AttributeInterface $attribute): array
+    {
+        $qb = $this->createQueryBuilder('av');
+        /** @var array{valueCount: int|string, nodeCount: int|string} $counts */
+        $counts = $qb->select('COUNT(av.id) AS valueCount', 'COUNT(DISTINCT IDENTITY(av.node)) AS nodeCount')
+            ->andWhere($qb->expr()->eq('av.attribute', ':attribute'))
+            ->setParameter('attribute', $attribute)
+            ->getQuery()
+            ->getSingleResult();
+
+        return ['values' => (int) $counts['valueCount'], 'nodes' => (int) $counts['nodeCount']];
     }
 
     /**

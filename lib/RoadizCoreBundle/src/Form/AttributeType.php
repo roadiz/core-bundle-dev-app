@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Form;
 
-use RZ\Roadiz\CoreBundle\Entity\Attribute;
+use Doctrine\Common\Collections\Collection;
+use RZ\Roadiz\CoreBundle\Attribute\AttributeInput;
 use RZ\Roadiz\CoreBundle\Model\AttributeInterface;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\CallbackTransformer;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
@@ -16,6 +18,9 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
+/**
+ * Binds an AttributeInput, validated and saved by AttributeManager.
+ */
 final class AttributeType extends AbstractType
 {
     #[\Override]
@@ -24,6 +29,7 @@ final class AttributeType extends AbstractType
         $builder->add('code', TextType::class, [
             'label' => 'attributes.form.code',
             'required' => true,
+            'empty_data' => '',
             'help' => 'attributes.form_help.code',
         ])
             ->add('group', AttributeGroupsType::class, [
@@ -41,6 +47,7 @@ final class AttributeType extends AbstractType
             ->add('type', ChoiceType::class, [
                 'label' => 'attributes.form.type',
                 'required' => true,
+                'empty_data' => (string) AttributeInterface::STRING_T,
                 'choices' => [
                     'attributes.form.type.string' => AttributeInterface::STRING_T,
                     'attributes.form.type.datetime' => AttributeInterface::DATETIME_T,
@@ -74,6 +81,7 @@ final class AttributeType extends AbstractType
             ])
             ->add('attributeTranslations', CollectionType::class, [
                 'label' => 'attributes.form.attributeTranslations',
+                'property_path' => 'translations',
                 'allow_add' => true,
                 'required' => false,
                 'allow_delete' => true,
@@ -89,20 +97,25 @@ final class AttributeType extends AbstractType
                     'class' => 'rz-collection-form-type',
                 ],
             ])
-            ->add('attributeDocuments', AttributeDocumentType::class, [
+            ->add('attributeDocuments', DocumentCollectionType::class, [
                 'label' => 'attributes.form.documents',
                 'help' => 'attributes.form_help.documents',
                 'required' => false,
-                'attribute' => $builder->getForm()->getData(),
+                'property_path' => 'documents',
             ])
         ;
+        // The input holds a list, the collection field returns a collection.
+        $builder->get('attributeDocuments')->addModelTransformer(new CallbackTransformer(
+            fn (mixed $list): mixed => $list,
+            fn (mixed $collection): array => array_values($collection instanceof Collection ? $collection->toArray() : (array) $collection),
+        ));
     }
 
     #[\Override]
     public function configureOptions(OptionsResolver $resolver): void
     {
         parent::configureOptions($resolver);
-        $resolver->setDefault('data_class', Attribute::class);
+        $resolver->setDefault('data_class', AttributeInput::class);
     }
 
     #[\Override]

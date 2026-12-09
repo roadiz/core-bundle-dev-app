@@ -74,6 +74,7 @@ services:
     RZ\Roadiz\CoreBundle\:
         resource: '../src/'
         exclude:
+            - '../src/Attribute/*Input.php'
             - '../src/DependencyInjection/'
             - '../src/Effect/CheckResult.php'
             - '../src/Entity/'

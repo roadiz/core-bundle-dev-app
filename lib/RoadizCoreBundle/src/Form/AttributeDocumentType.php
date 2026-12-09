@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Form;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Attribute\AttributeManager;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
 use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
 use RZ\Roadiz\CoreBundle\Form\DataTransformer\AttributeDocumentsTransformer;
@@ -19,6 +20,10 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
+/**
+ * @deprecated since 2.8, will be removed in 3.0, bind an AttributeInput with DocumentCollectionType and save it with
+ *             AttributeManager::update() instead
+ */
 final class AttributeDocumentType extends AbstractType
 {
     public function __construct(
@@ -30,6 +35,7 @@ final class AttributeDocumentType extends AbstractType
     #[\Override]
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Class "%s" is deprecated, use "%s" with "%s::update()" instead.', self::class, DocumentCollectionType::class, AttributeManager::class);
         $builder->addEventListener(
             FormEvents::POST_SUBMIT,
             $this->onPostSubmit(...)

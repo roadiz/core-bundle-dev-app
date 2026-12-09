@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Form;
 
-use RZ\Roadiz\CoreBundle\Entity\AttributeTranslation;
+use RZ\Roadiz\CoreBundle\Attribute\AttributeTranslationInput;
 use RZ\Roadiz\CoreBundle\Form\DataTransformer\TranslationTransformer;
-use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -14,6 +13,9 @@ use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\NotNull;
 
+/**
+ * Binds an AttributeTranslationInput: AttributeManager refuses two entries in the same translation.
+ */
 final class AttributeTranslationType extends AbstractType
 {
     public function __construct(
@@ -57,14 +59,7 @@ final class AttributeTranslationType extends AbstractType
     public function configureOptions(OptionsResolver $resolver): void
     {
         parent::configureOptions($resolver);
-        $resolver->setDefault('data_class', AttributeTranslation::class);
-        $resolver->setDefault('constraints', [
-            // Keep this constraint as class annotation is not validated
-            new UniqueEntity([
-                'fields' => ['attribute', 'translation'],
-                'errorPath' => 'translation',
-            ]),
-        ]);
+        $resolver->setDefault('data_class', AttributeTranslationInput::class);
     }
 
     #[\Override]

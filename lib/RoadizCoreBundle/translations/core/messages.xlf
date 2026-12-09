@@ -538,6 +538,18 @@
                 <source>group.delete.members_lose_roles</source>
                 <target />
             </trans-unit>
+            <trans-unit id="attribute.delete.values_deleted" xml:space="preserve">
+                <source>attribute.delete.values_deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="attribute.update.type_changed_with_values" xml:space="preserve">
+                <source>attribute.update.type_changed_with_values</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="attribute_group.delete.attributes_kept" xml:space="preserve">
+                <source>attribute_group.delete.attributes_kept</source>
+                <target />
+            </trans-unit>
             <trans-unit id="user.invitation.will_be_sent" xml:space="preserve">
                 <source>user.invitation.will_be_sent</source>
                 <target />

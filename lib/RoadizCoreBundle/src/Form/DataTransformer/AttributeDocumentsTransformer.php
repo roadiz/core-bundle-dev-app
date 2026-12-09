@@ -6,16 +6,22 @@ namespace RZ\Roadiz\CoreBundle\Form\DataTransformer;
 
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Attribute\AttributeManager;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
 use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use Symfony\Component\Form\DataTransformerInterface;
 use Symfony\Component\Form\Exception\TransformationFailedException;
 
+/**
+ * @deprecated since 2.8, will be removed in 3.0, bind an AttributeInput with DocumentCollectionType and save it with
+ *             AttributeManager::update() instead
+ */
 final readonly class AttributeDocumentsTransformer implements DataTransformerInterface
 {
     public function __construct(private ManagerRegistry $managerRegistry, private Attribute $attribute)
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Class "%s" is deprecated, use "%s::update()" instead.', self::class, AttributeManager::class);
     }
 
     /**
