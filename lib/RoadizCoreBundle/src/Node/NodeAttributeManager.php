@@ -18,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Model\AttributeInterface;
+use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Repository\AttributeValueTranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
@@ -248,15 +249,15 @@ final readonly class NodeAttributeManager
     /**
      * @throws AccessDeniedException when the actor may not edit the node attributes
      */
-    public function checkMove(Actor $actor, AttributeValue $attributeValue, AttributeValuePlacement $placement): CheckResult
+    public function checkMove(Actor $actor, AttributeValue $attributeValue, PositionPlacement $placement): CheckResult
     {
         $node = $attributeValue->getAttributable();
         $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::EDIT_ATTRIBUTE, $node);
         $violations = new ConstraintViolationList();
         $reference = $placement->reference;
         if (
-            \in_array($placement->position, [AttributeValuePlacement::BEFORE, AttributeValuePlacement::AFTER], true)
-            && (null === $reference || $reference === $attributeValue || $reference->getAttributable()->getId() !== $node->getId())
+            \in_array($placement->position, [PositionPlacement::BEFORE, PositionPlacement::AFTER], true)
+            && (!$reference instanceof AttributeValue || $reference === $attributeValue || $reference->getAttributable()->getId() !== $node->getId())
         ) {
             $violations->add(new ConstraintViolation(
                 'The reference must be another attribute value of the same node.',
@@ -281,7 +282,7 @@ final readonly class NodeAttributeManager
      * @throws AccessDeniedException     when the actor may not edit the node attributes
      * @throws ValidationFailedException when the reference is not another value of the same node
      */
-    public function move(Actor $actor, AttributeValue $attributeValue, AttributeValuePlacement $placement): AttributeValue
+    public function move(Actor $actor, AttributeValue $attributeValue, PositionPlacement $placement): AttributeValue
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
         $this->checkMove($actor, $attributeValue, $placement)->throwIfInvalid($placement);

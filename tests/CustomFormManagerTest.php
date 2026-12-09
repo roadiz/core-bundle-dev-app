@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormFieldInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormRetentionTime;
@@ -12,7 +13,10 @@ use RZ\Roadiz\CoreBundle\CustomForm\CustomFormWebhookInput;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -23,8 +27,9 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
 
 /**
  * CustomFormManager votes CustomFormVoter for an explicit actor, checks without any effect, keeps the technical name
- * once saved, requires deleting the answers to delete a custom form that has some, duplicates without answers, and
- * validates webhooks without reporting their configuration values.
+ * once saved, requires deleting the answers to delete a custom form that has some, duplicates without answers,
+ * validates webhooks without reporting their configuration values, and manages fields: unique names fixed once saved,
+ * warnings about answer values, and ordering within the custom form.
  */
 final class CustomFormManagerTest extends WebTestCase
 {
@@ -268,6 +273,103 @@ final class CustomFormManagerTest extends WebTestCase
         self::assertNull($this->em()->find(CustomForm::class, $answered->getId()));
     }
 
+    public function testFieldNameIsDerivedOnceAndMadeUnique(): void
+    {
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $actor = $this->actor(self::ROLES);
+
+        $email = $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('Email', type: FieldType::EMAIL_T));
+        self::assertSame('email', $email->getName());
+        $check = $this->manager()->checkUpdateField($actor, $email, new CustomFormFieldInput('Courriel', type: FieldType::EMAIL_T));
+        self::assertTrue($check->isValid());
+        self::assertSame('Email', $this->reloadField($email)->getLabel(), 'check has no effect');
+
+        $this->manager()->updateField($actor, $this->reloadField($email), new CustomFormFieldInput('Courriel', type: FieldType::EMAIL_T));
+        self::assertSame(['Courriel', 'email'], [$this->reloadField($email)->getLabel(), $this->reloadField($email)->getName()]);
+
+        // Labels giving a used name get a numeric suffix, instead of a database error.
+        $second = $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('Email'));
+        $third = $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('EMAIL'));
+        self::assertSame(['email2', 'email3'], [$second->getName(), $third->getName()]);
+        // Answers are exported by label: a label is used once per custom form.
+        self::assertSame(['label'], $this->paths($this->manager()->checkCreateField($actor, $this->reload($customForm), new CustomFormFieldInput('Courriel'))->violations));
+        self::assertTrue($this->manager()->checkUpdateField($actor, $this->reloadField($second), new CustomFormFieldInput('Email'))->isValid());
+
+        // An explicit name must be unused; a type must be one of the custom form field types.
+        self::assertSame(['label', 'name', 'type'], $this->paths($this->manager()->checkUpdateField(
+            $actor,
+            $this->reloadField($third),
+            new CustomFormFieldInput('Email', type: FieldType::JSON_T, name: 'email2'),
+        )->violations));
+        self::assertSame(['label'], $this->paths($this->manager()->checkCreateField($actor, $this->reload($customForm), new CustomFormFieldInput(''))->violations));
+        $this->manager()->updateField($actor, $this->reloadField($third), new CustomFormFieldInput('Phone', name: 'phone'));
+        self::assertSame('phone', $this->reloadField($third)->getName());
+    }
+
+    public function testFieldDeletionAndTypeChangeWarnAboutAnswerValues(): void
+    {
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $field = $this->createField($customForm, 'email');
+        $answer = $this->createAnswer($customForm);
+        $value = (new CustomFormFieldAttribute())->setValue('someone@test.test');
+        $value->setCustomFormAnswer($this->em()->find(CustomFormAnswer::class, $answer->getId()) ?? $answer);
+        $value->setCustomFormField($this->em()->find(CustomFormField::class, $field->getId()) ?? $field);
+        $this->em()->persist($value);
+        $this->em()->flush();
+        $field = $this->reloadField($field);
+
+        self::assertCount(1, $this->manager()->checkUpdateField($this->actor(self::ROLES), $field, new CustomFormFieldInput('email', type: FieldType::TEXT_T))->warnings);
+        self::assertSame([], $this->manager()->checkUpdateField($this->actor(self::ROLES), $field, new CustomFormFieldInput('email'))->warnings);
+        try {
+            $this->manager()->checkDeleteField($this->actor(self::ROLES), $field);
+            self::fail('Deleting a field requires ROLE_ACCESS_CUSTOMFORMS_DELETE.');
+        } catch (AccessDeniedException) {
+            $this->addToAssertionCount(1);
+        }
+        $check = $this->manager()->checkDeleteField($this->actor(self::DELETE_ROLES), $field);
+        self::assertCount(1, $check->warnings);
+        self::assertStringNotContainsString('someone', (string) json_encode($check));
+
+        $id = $field->getId();
+        $this->manager()->deleteField($this->actor(self::DELETE_ROLES), $field);
+        $this->em()->clear();
+        self::assertNull($this->em()->find(CustomFormField::class, $id));
+        self::assertSame(0, $this->em()->getRepository(CustomFormFieldAttribute::class)->count(['customFormAnswer' => $answer->getId()]));
+    }
+
+    public function testFieldsAreOrderedWithinTheirCustomForm(): void
+    {
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $other = $this->manager()->create($this->actor(self::ROLES), $this->input($this->prefix.' other'));
+        $a = $this->createField($customForm, 'a');
+        $b = $this->createField($customForm, 'b');
+        $c = $this->createField($customForm, 'c');
+        $foreign = $this->createField($other, 'foreign');
+        $actor = $this->actor(self::ROLES);
+
+        try {
+            $this->manager()->checkMoveField($this->actor(['ROLE_BACKEND_USER']), $this->reloadField($c), PositionPlacement::first());
+            self::fail('Ordering fields requires EDIT on the custom form.');
+        } catch (AccessDeniedException) {
+            $this->addToAssertionCount(1);
+        }
+        self::assertSame(['position'], $this->paths($this->manager()->checkMoveField($actor, $this->reloadField($c), PositionPlacement::after($this->reloadField($foreign)))->violations));
+        self::assertSame(['position'], $this->paths($this->manager()->checkMoveField($actor, $this->reloadField($c), PositionPlacement::before($this->reloadField($c)))->violations));
+
+        $this->manager()->moveField($actor, $this->reloadField($c), PositionPlacement::first());
+        self::assertSame(['c', 'a', 'b'], $this->reload($customForm)->getFieldsNames());
+        $field = $this->reloadField($a);
+        $reference = $this->em()->find(CustomFormField::class, $b->getId());
+        self::assertInstanceOf(CustomFormField::class, $reference);
+        $this->manager()->moveField($actor, $field, PositionPlacement::after($reference));
+        self::assertSame(['c', 'b', 'a'], $this->reload($customForm)->getFieldsNames());
+        $field = $this->reloadField($c);
+        $this->manager()->moveField($actor, $field, PositionPlacement::last());
+        $positions = array_map(fn (CustomFormField $f) => $f->getPosition(), $this->reload($customForm)->getFields()->toArray());
+        self::assertSame(['b', 'a', 'c'], $this->reload($customForm)->getFieldsNames());
+        self::assertSame([1.0, 2.0, 3.0], $positions);
+    }
+
     private function input(?string $displayName = null, ?string $email = 'contact@test.test', ?string $color = '#000000', ?CustomFormRetentionTime $retentionTime = null): CustomFormInput
     {
         return new CustomFormInput($displayName ?? $this->prefix.' Contact', email: $email, retentionTime: $retentionTime, color: $color);
@@ -292,6 +394,15 @@ final class CustomFormManagerTest extends WebTestCase
         $this->em()->clear();
         $reloaded = $this->em()->find(CustomForm::class, $customForm->getId());
         self::assertInstanceOf(CustomForm::class, $reloaded);
+
+        return $reloaded;
+    }
+
+    private function reloadField(CustomFormField $field): CustomFormField
+    {
+        $this->em()->clear();
+        $reloaded = $this->em()->find(CustomFormField::class, $field->getId());
+        self::assertInstanceOf(CustomFormField::class, $reloaded);
 
         return $reloaded;
     }

@@ -18,8 +18,8 @@ use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Model\AttributeInterface;
+use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use RZ\Roadiz\CoreBundle\Node\AttributeValueInput;
-use RZ\Roadiz\CoreBundle\Node\AttributeValuePlacement;
 use RZ\Roadiz\CoreBundle\Node\NodeAttributeManager;
 use RZ\Roadiz\CoreBundle\Node\NodeCreationInput;
 use RZ\Roadiz\CoreBundle\Node\NodeCreator;
@@ -102,13 +102,13 @@ final class NodeAttributeManagerTest extends WebTestCase
         self::assertTrue($this->manager()->checkAdd($actor, $source->getNode(), $attribute)->isValid());
         self::assertTrue($this->manager()->checkReset($actor, $value, $translation)->isValid());
         self::assertTrue($this->manager()->checkRemoval($actor, $value)->isValid());
-        self::assertTrue($this->manager()->checkMove($actor, $other, AttributeValuePlacement::before($value))->isValid());
+        self::assertTrue($this->manager()->checkMove($actor, $other, PositionPlacement::before($value))->isValid());
         foreach ([
             fn () => $this->manager()->add($actor, $source->getNode(), $attribute),
             fn () => $this->manager()->setValue($actor, $value, $translation, $input),
             fn () => $this->manager()->reset($actor, $value, $translation),
             fn () => $this->manager()->remove($actor, $value),
-            fn () => $this->manager()->move($actor, $other, AttributeValuePlacement::first()),
+            fn () => $this->manager()->move($actor, $other, PositionPlacement::first()),
         ] as $write) {
             try {
                 $write();
@@ -215,13 +215,13 @@ final class NodeAttributeManagerTest extends WebTestCase
         $value = $this->createValue($this->createSource('own'), $attribute, null);
         $foreign = $this->createValue($this->createSource('foreign'), $attribute, null);
         foreach ([
-            'other node' => AttributeValuePlacement::after($foreign),
-            'itself' => AttributeValuePlacement::before($value),
+            'other node' => PositionPlacement::after($foreign),
+            'itself' => PositionPlacement::before($value),
         ] as $label => $placement) {
             self::assertFalse($this->manager()->checkMove(Actor::system(), $value, $placement)->isValid(), $label);
         }
         try {
-            $this->manager()->move(Actor::system(), $value, AttributeValuePlacement::after($foreign));
+            $this->manager()->move(Actor::system(), $value, PositionPlacement::after($foreign));
             self::fail('A value must not be placed relatively to another node.');
         } catch (ValidationFailedException) {
         }
@@ -249,7 +249,7 @@ final class NodeAttributeManagerTest extends WebTestCase
         $this->manager()->setValue(Actor::system(), $first, $translation, new AttributeValueInput('edited'));
         // Unchanged: no new event.
         $this->manager()->setValue(Actor::system(), $first, $translation, new AttributeValueInput('edited'));
-        $this->manager()->move(Actor::system(), $second, AttributeValuePlacement::first());
+        $this->manager()->move(Actor::system(), $second, PositionPlacement::first());
         $this->manager()->reset(Actor::system(), $first, $translation);
         $this->manager()->remove(Actor::system(), $second);
 
@@ -267,13 +267,13 @@ final class NodeAttributeManagerTest extends WebTestCase
         $b = $this->createValue($source, $this->createAttribute(), 'b');
         $c = $this->createValue($source, $this->createAttribute(), 'c');
 
-        $this->manager()->move(Actor::system(), $c, AttributeValuePlacement::first());
+        $this->manager()->move(Actor::system(), $c, PositionPlacement::first());
         self::assertSame(['c', 'a', 'b'], $this->storedValues($source->getNode(), $source->getTranslation()));
-        $this->manager()->move(Actor::system(), $this->reload($c), AttributeValuePlacement::after($this->reload($a)));
+        $this->manager()->move(Actor::system(), $this->reload($c), PositionPlacement::after($this->reload($a)));
         self::assertSame(['a', 'c', 'b'], $this->storedValues($source->getNode(), $source->getTranslation()));
-        $this->manager()->move(Actor::system(), $this->reload($a), AttributeValuePlacement::before($this->reload($b)));
+        $this->manager()->move(Actor::system(), $this->reload($a), PositionPlacement::before($this->reload($b)));
         self::assertSame(['c', 'a', 'b'], $this->storedValues($source->getNode(), $source->getTranslation()));
-        $this->manager()->move(Actor::system(), $this->reload($c), AttributeValuePlacement::last());
+        $this->manager()->move(Actor::system(), $this->reload($c), PositionPlacement::last());
         self::assertSame(['a', 'b', 'c'], $this->storedValues($source->getNode(), $source->getTranslation()));
     }
 

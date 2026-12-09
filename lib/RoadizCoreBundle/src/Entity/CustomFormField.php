@@ -25,6 +25,7 @@ use Symfony\Component\Validator\Constraints\Choice;
     ORM\Index(columns: ['type']),
     ORM\Index(columns: ['custom_form_id', 'position'], name: 'cfield_customform_position'),
     ORM\HasLifecycleCallbacks,
+    UniqueEntity(fields: ['name', 'customForm']),
     UniqueEntity(fields: ['label', 'customForm'])]
 class CustomFormField extends AbstractField implements \Stringable
 {
@@ -104,6 +105,9 @@ class CustomFormField extends AbstractField implements \Stringable
     }
 
     /**
+     * The technical name follows the label only until the field is saved: then it is fixed, as answers, exports and
+     * webhook mappings refer to it. Rename it explicitly with setName().
+     *
      * @param string $label
      *
      * @return $this
@@ -112,7 +116,9 @@ class CustomFormField extends AbstractField implements \Stringable
     public function setLabel($label): static
     {
         parent::setLabel($label);
-        $this->setName($label);
+        if (null === $this->id) {
+            $this->setName($label);
+        }
 
         return $this;
     }

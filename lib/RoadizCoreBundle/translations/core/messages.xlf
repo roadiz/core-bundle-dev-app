@@ -578,6 +578,14 @@
                 <source>custom_form.duplicate.webhook_enabled</source>
                 <target />
             </trans-unit>
+            <trans-unit id="custom_form_field.delete.values_deleted" xml:space="preserve">
+                <source>custom_form_field.delete.values_deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="custom_form_field.update.type_changed" xml:space="preserve">
+                <source>custom_form_field.update.type_changed</source>
+                <target />
+            </trans-unit>
     </body>
     </file>
 </xliff>

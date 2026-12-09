@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Form;
 
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormFieldInput;
+use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Form\DataListTextType;
@@ -18,19 +20,15 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
+/**
+ * Binds a CustomFormFieldInput, validated and saved by CustomFormManager. Group names are suggested from the
+ * customForm option.
+ */
 final class CustomFormFieldType extends AbstractType
 {
     public function __construct(
         private readonly CustomFormFieldRepository $customFormFieldRepository,
     ) {
-    }
-
-    /**
-     * @return string[]
-     */
-    protected function getAllGroupsNames(CustomFormField $field): array
-    {
-        return $this->customFormFieldRepository->findDistinctGroupNamesInCustomForm($field->getCustomForm());
     }
 
     #[\Override]
@@ -81,7 +79,9 @@ final class CustomFormFieldType extends AbstractType
                 'label' => 'groupName',
                 'required' => false,
                 'help' => 'use_the_same_group_names_over_fields_to_gather_them_in_tabs',
-                'list' => $this->getAllGroupsNames($builder->getData()),
+                'list' => null !== $options['customForm']
+                    ? $this->customFormFieldRepository->findDistinctGroupNamesInCustomForm($options['customForm'])
+                    : [],
                 'listName' => 'group-names',
                 'attr' => [
                     'autocomplete' => 'off',
@@ -136,10 +136,11 @@ final class CustomFormFieldType extends AbstractType
             'label' => false,
             'fieldName' => '',
             'customForm' => null,
-            'data_class' => CustomFormField::class,
+            'data_class' => CustomFormFieldInput::class,
             'attr' => [
                 'class' => 'uk-form custom-form-field-form',
             ],
         ]);
+        $resolver->setAllowedTypes('customForm', ['null', CustomForm::class]);
     }
 }

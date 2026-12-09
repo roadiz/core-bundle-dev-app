@@ -368,7 +368,10 @@ final class CustomFormAccessTest extends WebTestCase
         }
     }
 
-    public function testFieldPositionIsGrantedFromDeleteRoleOnly(): void
+    /**
+     * Ordering fields changes the custom form: it votes EDIT on it, as adding a field does.
+     */
+    public function testFieldPositionIsGrantedFromCustomFormsRoleOnly(): void
     {
         $customForm = $this->createCustomForm();
         $first = $this->createField($customForm);
@@ -383,7 +386,7 @@ final class CustomFormAccessTest extends WebTestCase
             ]);
 
             self::assertSame(
-                $this->isGranted($roles, self::DELETE) ? 206 : 403,
+                $this->isGranted($roles, self::CUSTOMFORMS) ? 206 : 403,
                 $this->client->getResponse()->getStatusCode(),
                 $label
             );

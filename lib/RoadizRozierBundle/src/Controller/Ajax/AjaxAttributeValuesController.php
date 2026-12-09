@@ -6,7 +6,7 @@ namespace RZ\Roadiz\RozierBundle\Controller\Ajax;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
-use RZ\Roadiz\CoreBundle\Node\AttributeValuePlacement;
+use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use RZ\Roadiz\CoreBundle\Node\NodeAttributeManager;
 use RZ\Roadiz\CoreBundle\Repository\AttributeValueRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
@@ -60,10 +60,10 @@ final class AjaxAttributeValuesController extends AbstractAjaxController
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_ATTRIBUTE, $attributeValue->getAttributable());
 
         $placement = match (true) {
-            $positionDto->firstPosition => AttributeValuePlacement::first(),
-            $positionDto->lastPosition => AttributeValuePlacement::last(),
-            null !== $positionDto->nextId => AttributeValuePlacement::before($this->reference($positionDto->nextId)),
-            null !== $positionDto->prevId => AttributeValuePlacement::after($this->reference($positionDto->prevId)),
+            $positionDto->firstPosition => PositionPlacement::first(),
+            $positionDto->lastPosition => PositionPlacement::last(),
+            null !== $positionDto->nextId => PositionPlacement::before($this->reference($positionDto->nextId)),
+            null !== $positionDto->prevId => PositionPlacement::after($this->reference($positionDto->prevId)),
             default => null,
         };
         if (null !== $placement) {

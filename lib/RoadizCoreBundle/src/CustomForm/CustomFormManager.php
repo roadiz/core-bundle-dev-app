@@ -12,6 +12,9 @@ use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
+use RZ\Roadiz\CoreBundle\EntityHandler\CustomFormHandler;
+use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormAnswerRepository;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormFieldAttributeRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodesCustomFormsRepository;
@@ -28,7 +31,8 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Creates, edits, duplicates and deletes custom forms, and configures their CRM webhook, on behalf of an actor.
+ * Creates, edits, duplicates and deletes custom forms, configures their CRM webhook, and creates, edits, orders and
+ * deletes their fields, on behalf of an actor.
  *
  * Votes CustomFormVoter: CREATE on the new custom form, EDIT, DELETE, DUPLICATE on the source and CREATE on the copy,
  * EDIT_WEBHOOK, and EDIT_RETENTION when a retention time is set or changed. Deleting a custom form that has answers
@@ -36,6 +40,10 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * derived from the display name on creation, then fixed. Changes are saved in one transaction; no event is dispatched.
  * Deleting a custom form deletes its fields, its answers and their private attachments (files are removed after the
  * commit). A check result never holds answer data nor webhook configuration values.
+ *
+ * Fields: creating one votes EDIT on the custom form and CREATE on the field, editing EDIT on the field, deleting
+ * DELETE on the field, and ordering EDIT on the custom form. A field name is derived from its label on creation, with a
+ * numeric suffix when the custom form already has it, then fixed; an explicit name must be unused in the custom form.
  */
 final readonly class CustomFormManager
 {
@@ -297,6 +305,261 @@ final readonly class CustomFormManager
         return array_intersect_key($input->fieldMapping, array_flip($customForm->getFieldsNames()));
     }
 
+    /**
+     * @throws AccessDeniedException when the actor may not add a field to the custom form
+     */
+    public function checkCreateField(Actor $actor, CustomForm $customForm, CustomFormFieldInput $input): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::EDIT, $customForm);
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::CREATE, new CustomFormField());
+
+        return $this->planField($customForm, null, $input);
+    }
+
+    /**
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not add a field to the custom form
+     * @throws ValidationFailedException when a value is invalid or the explicit name is already used
+     */
+    public function createField(Actor $actor, CustomForm $customForm, CustomFormFieldInput $input): CustomFormField
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkCreateField($actor, $customForm, $input)->throwIfInvalid($input);
+
+        return $this->transactionRunner->run(function () use ($actor, $customForm, $input): CustomFormField {
+            $field = self::applyField(new CustomFormField(), $input);
+            $field->setName($this->fieldName($customForm, null, $input));
+            // The field position is set on persist.
+            $field->setCustomForm($customForm);
+            $this->manager()->persist($field);
+            $this->manager()->flush();
+            $this->logField($actor, 'customFormField.%name%.created', $field);
+
+            return $field;
+        });
+    }
+
+    /**
+     * Changing the type of a field that has answer values is a warning.
+     *
+     * @throws AccessDeniedException when the actor may not edit the field
+     */
+    public function checkUpdateField(Actor $actor, CustomFormField $field, CustomFormFieldInput $input): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::EDIT, $field);
+        $result = $this->planField($field->getCustomForm(), $field, $input);
+        if ($input->type !== $field->getType() && ($values = $this->customFormFieldAttributeRepository->countByField($field)) > 0) {
+            return new CheckResult($result->violations, $result->changes, [
+                $this->translator->trans('custom_form_field.update.type_changed', ['%count%' => $values]),
+            ]);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not edit the field
+     * @throws ValidationFailedException when a value is invalid or the explicit name is already used
+     */
+    public function updateField(Actor $actor, CustomFormField $field, CustomFormFieldInput $input): CustomFormField
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $result = $this->checkUpdateField($actor, $field, $input);
+        $result->throwIfInvalid($input);
+        if ([] === $result->changes) {
+            return $field;
+        }
+
+        return $this->transactionRunner->run(function () use ($actor, $field, $input): CustomFormField {
+            self::applyField($field, $input)->setName($this->fieldName($field->getCustomForm(), $field, $input));
+            $this->manager()->flush();
+            $this->logField($actor, 'customFormField.%name%.updated', $field);
+
+            return $field;
+        });
+    }
+
+    /**
+     * The answer values of the field and their private attachments are deleted with it: the check counts them as
+     * warnings.
+     *
+     * @throws AccessDeniedException when the actor may not delete the field
+     */
+    public function checkDeleteField(Actor $actor, CustomFormField $field): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::DELETE, $field);
+        $values = $this->customFormFieldAttributeRepository->countByField($field);
+
+        return new CheckResult(changes: [
+            self::fieldPath($field).'name' => ['from' => $field->getName(), 'to' => null],
+        ], warnings: $values > 0 ? [$this->translator->trans('custom_form_field.delete.values_deleted', [
+            '%count%' => $values,
+            '%documents%' => $this->customFormFieldAttributeRepository->countDocumentsByField($field),
+        ])] : []);
+    }
+
+    /**
+     * @throws ReadOnlyActorException when the actor is read-only
+     * @throws AccessDeniedException  when the actor may not delete the field
+     */
+    public function deleteField(Actor $actor, CustomFormField $field): void
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkDeleteField($actor, $field);
+
+        $this->transactionRunner->run(function () use ($actor, $field): void {
+            $this->logField($actor, 'customFormField.%name%.deleted', $field);
+            $field->getCustomForm()->getFields()->removeElement($field);
+            $this->manager()->remove($field);
+            $this->manager()->flush();
+        });
+    }
+
+    /**
+     * The reference of a placement before or after must be another field of the same custom form.
+     *
+     * @throws AccessDeniedException when the actor may not edit the custom form
+     */
+    public function checkMoveField(Actor $actor, CustomFormField $field, PositionPlacement $placement): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::EDIT, $field->getCustomForm());
+        $violations = new ConstraintViolationList();
+        $reference = $placement->reference;
+        if (
+            \in_array($placement->position, [PositionPlacement::BEFORE, PositionPlacement::AFTER], true)
+            && (!$reference instanceof CustomFormField || $reference->getId() === $field->getId() || $reference->getCustomForm()->getId() !== $field->getCustomForm()->getId())
+        ) {
+            $violations->add($this->violation('The reference must be another field of the same custom form.', $field, 'position'));
+        }
+
+        return new CheckResult($violations, [
+            self::fieldPath($field).'position' => ['from' => $field->getPosition(), 'to' => $placement->resolvePosition()],
+        ]);
+    }
+
+    /**
+     * Positions of the custom form fields are renumbered from 1.
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not edit the custom form
+     * @throws ValidationFailedException when the reference is not another field of the same custom form
+     */
+    public function moveField(Actor $actor, CustomFormField $field, PositionPlacement $placement): CustomFormField
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkMoveField($actor, $field, $placement)->throwIfInvalid($placement);
+
+        return $this->transactionRunner->run(function () use ($actor, $field, $placement): CustomFormField {
+            $field->setPosition($placement->resolvePosition());
+            $this->manager()->flush();
+            (new CustomFormHandler($this->manager()))->setCustomForm($field->getCustomForm())->cleanFieldsPositions();
+            $this->logField($actor, 'customFormField.%name%.updated', $field);
+
+            return $field;
+        });
+    }
+
+    private function planField(CustomForm $customForm, ?CustomFormField $field, CustomFormFieldInput $input): CheckResult
+    {
+        // Property constraints of the field entity are checked on a detached copy.
+        $copy = self::applyField(new CustomFormField(), $input);
+        $violations = new ConstraintViolationList();
+        foreach (['label', 'placeholder', 'groupName', 'autocomplete'] as $property) {
+            $violations->addAll($this->validator->validateProperty($copy, $property));
+        }
+        if (!\in_array($input->type, CustomFormField::$availableTypes, true)) {
+            $violations->add($this->violation('The value you selected is not a valid choice.', $input, 'type'));
+        }
+        // Answers are exported by label: two fields of a custom form never share one.
+        foreach ($customForm->getFields() as $other) {
+            if ($other !== $field && $other->getLabel() === $input->label) {
+                $violations->add($this->violation('This value is already used.', $input, 'label'));
+                break;
+            }
+        }
+        $name = $this->fieldName($customForm, $field, $input);
+        if (('' === $name && (null !== $input->name || '' !== trim($input->label))) || mb_strlen($name) > 250) {
+            $violations->add($this->violation('This value is not valid.', $input, null !== $input->name ? 'name' : 'label'));
+        } elseif (null !== $input->name && $name !== $field?->getName() && \in_array($name, $customForm->getFieldsNames(), true)) {
+            $violations->add($this->violation('This value is already used.', $input, 'name'));
+        }
+
+        $from = null !== $field ? self::fieldValues($field) : [];
+        $changes = [];
+        foreach ([...self::fieldValues($copy), 'name' => $name] as $property => $to) {
+            if (($from[$property] ?? null) !== $to) {
+                $changes[self::fieldPath($field).$property] = ['from' => $from[$property] ?? null, 'to' => $to];
+            }
+        }
+
+        return new CheckResult($violations, $changes);
+    }
+
+    /**
+     * The name of the field: the explicit one, the stored one on edition, or the label with a numeric suffix when
+     * another field of the custom form has it.
+     */
+    private function fieldName(CustomForm $customForm, ?CustomFormField $field, CustomFormFieldInput $input): string
+    {
+        if (null !== $input->name) {
+            return (new CustomFormField())->setName($input->name)->getName();
+        }
+        if (null !== $field) {
+            return $field->getName();
+        }
+        $name = (new CustomFormField())->setName($input->label)->getName();
+        $taken = $customForm->getFieldsNames();
+        for ($i = 2, $candidate = $name; \in_array($candidate, $taken, true); ++$i) {
+            // Names are variablized: "email_2" is stored as "email2".
+            $candidate = (new CustomFormField())->setName($name.'_'.$i)->getName();
+        }
+
+        return $candidate;
+    }
+
+    private static function applyField(CustomFormField $field, CustomFormFieldInput $input): CustomFormField
+    {
+        return $field->setLabel($input->label)
+            ->setDescription($input->description)
+            ->setPlaceholder($input->placeholder)
+            ->setType($input->type)
+            ->setRequired($input->required)
+            ->setExpanded($input->expanded)
+            ->setDefaultValues($input->defaultValues)
+            ->setGroupName($input->groupName)
+            ->setAutocomplete($input->autocomplete);
+    }
+
+    /**
+     * @return array<string, mixed> the values compared by a check
+     */
+    private static function fieldValues(CustomFormField $field): array
+    {
+        return [
+            'name' => $field->getName(),
+            'label' => $field->getLabel(),
+            'description' => $field->getDescription(),
+            'placeholder' => $field->getPlaceholder(),
+            'type' => $field->getType()->value,
+            'required' => $field->isRequired(),
+            'expanded' => $field->isExpanded(),
+            'defaultValues' => $field->getDefaultValues(),
+            'groupName' => $field->getGroupName(),
+            'autocomplete' => $field->getAutocomplete(),
+        ];
+    }
+
+    private static function fieldPath(?CustomFormField $field): string
+    {
+        return sprintf('custom_form_fields/%s/', $field?->getId() ?? 'new');
+    }
+
+    private function logField(Actor $actor, string $message, CustomFormField $field): void
+    {
+        $this->logger->info($this->translator->trans($message, ['%name%' => $field->getName()]), $this->context($actor, $field));
+    }
+
     private function plan(Actor $actor, ?CustomForm $customForm, CustomFormInput $input): CheckResult
     {
         $copy = self::apply(new CustomForm(), $input);
@@ -376,9 +639,9 @@ final readonly class CustomFormManager
     /**
      * @return array<string, mixed>
      */
-    private function context(Actor $actor, CustomForm $customForm): array
+    private function context(Actor $actor, CustomForm|CustomFormField $entity): array
     {
-        $context = ['entity' => $customForm];
+        $context = ['entity' => $entity];
         if ($actor->isSystem()) {
             $context['username'] = 'system';
         }

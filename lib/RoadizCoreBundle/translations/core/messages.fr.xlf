@@ -565,6 +565,14 @@
                 <source>custom_form.duplicate.webhook_enabled</source>
                 <target state="final">La copie conserve le webhook CRM de ce formulaire, activé.</target>
             </trans-unit>
+            <trans-unit id="custom_form_field.delete.values_deleted" xml:space="preserve" approved="yes">
+                <source>custom_form_field.delete.values_deleted</source>
+                <target state="final">%count% valeur(s) de réponse et %documents% document(s) joint(s) seront supprimés avec ce champ.</target>
+            </trans-unit>
+            <trans-unit id="custom_form_field.update.type_changed" xml:space="preserve" approved="yes">
+                <source>custom_form_field.update.type_changed</source>
+                <target state="final">Ce champ a déjà %count% valeur(s) de réponse : elles sont conservées telles quelles avec le nouveau type.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>
