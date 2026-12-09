@@ -13,6 +13,7 @@ use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
 use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Event\User\UserJoinedGroupEvent;
 use RZ\Roadiz\CoreBundle\Repository\UserRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
@@ -28,6 +29,7 @@ use Symfony\Component\Validator\ConstraintViolationInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -43,7 +45,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * Values are validated on a detached copy; passwords are never part of a check result nor of a violation. Changes are
  * saved in one transaction; user events are dispatched by the Doctrine listeners during the flush, personal tokens are
- * revoked there too, and the invitation and notification emails are sent after the commit.
+ * revoked there too, and the invitation and notification emails are sent after the commit. A user created with groups
+ * dispatches UserJoinedGroupEvent for each of them after the flush.
  */
 final readonly class UserManager
 {
@@ -57,6 +60,7 @@ final readonly class UserManager
         private PasswordHasherFactoryInterface $passwordHasherFactory,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
+        private EventDispatcherInterface $eventDispatcher,
         private bool $useGravatar = false,
     ) {
     }
@@ -113,6 +117,9 @@ final readonly class UserManager
             $user->sendCreationConfirmationEmail(!$input->hasPlainPassword());
             $this->manager()->persist($user);
             $this->manager()->flush();
+            foreach ($groups as $group) {
+                $this->eventDispatcher->dispatch(new UserJoinedGroupEvent($user, $group));
+            }
             $this->log($actor, '%namespace%.%item%.was_created', $user);
 
             return $user;

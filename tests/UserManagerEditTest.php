@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -12,6 +13,7 @@ use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Event\User\UserJoinedGroupEvent;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
@@ -35,6 +37,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class UserManagerEditTest extends WebTestCase
 {
+    use EffectsCollectorTrait;
     use MailerAssertionsTrait;
 
     private const string PASSWORD = 'Kv7#pQ2!mZx9Lw4$';
@@ -91,9 +94,12 @@ final class UserManagerEditTest extends WebTestCase
             $this->addToAssertionCount(1);
         }
 
+        $joined = self::collectEvents(UserJoinedGroupEvent::class);
         $user = $this->manager()->create(Actor::system(), $input, [$group]);
         $this->created[] = [User::class, (int) $user->getId()];
         self::assertSame([$group], $user->getGroups()->toArray());
+        self::assertCount(1, $joined);
+        self::assertSame($group, $joined[0]->getGroup());
     }
 
     public function testChrootedManagerOnlyInvitesUsersInsideItsChroot(): void
