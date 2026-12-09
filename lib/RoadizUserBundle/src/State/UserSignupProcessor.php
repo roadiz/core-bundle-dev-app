@@ -10,6 +10,7 @@ use ApiPlatform\Validator\ValidatorInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Captcha\CaptchaServiceInterface;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\Random\TokenGenerator;
 use RZ\Roadiz\UserBundle\Api\Dto\UserInput;
@@ -44,6 +45,7 @@ final readonly class UserSignupProcessor implements ProcessorInterface
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
         private string $publicUserRoleName,
+        private TransactionRunner $transactionRunner,
     ) {
     }
 
@@ -97,15 +99,18 @@ final readonly class UserSignupProcessor implements ProcessorInterface
 
         $this->validator->validate($user);
 
-        $this->eventDispatcher->dispatch(new UserSignedUp($user));
-        // Process and persist user to database before returning a VoidOutput
-        $user = $this->persistProcessor->process($user, $operation, $uriVariables, $context);
+        // User, metadata and validation token are stored all or none; the validation email waits for the commit.
+        $this->transactionRunner->run(function () use ($user, $data, $operation, $uriVariables, $context): void {
+            $user = $this->persistProcessor->process($user, $operation, $uriVariables, $context);
 
-        if (null !== $data->metadata) {
-            $userMetadata = $this->userMetadataManager->createMetadataForUser($user);
-            $userMetadata->setMetadata($data->metadata);
-            $this->persistProcessor->process($userMetadata, $operation, $uriVariables, $context);
-        }
+            if (null !== $data->metadata) {
+                $userMetadata = $this->userMetadataManager->createMetadataForUser($user);
+                $userMetadata->setMetadata($data->metadata);
+                $this->persistProcessor->process($userMetadata, $operation, $uriVariables, $context);
+            }
+
+            $this->eventDispatcher->dispatch(new UserSignedUp($user));
+        });
 
         return new VoidOutput();
     }

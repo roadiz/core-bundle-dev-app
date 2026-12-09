@@ -6,6 +6,7 @@ namespace RZ\Roadiz\UserBundle\Manager;
 
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\Random\TokenGenerator;
 use RZ\Roadiz\UserBundle\Entity\UserValidationToken;
@@ -30,6 +31,7 @@ final readonly class UserValidationTokenManager implements UserValidationTokenMa
         private string $emailValidatedRoleName,
         private int $userValidationExpiresIn,
         private string $userValidationUrl,
+        private ?DeferredEffects $deferredEffects = null,
     ) {
     }
 
@@ -105,6 +107,14 @@ final readonly class UserValidationTokenManager implements UserValidationTokenMa
             )
         );
 
-        $this->notifier->send($notification, new Recipient($user->getEmail() ?? throw new \RuntimeException('User email is null.')));
+        $recipient = new Recipient($user->getEmail() ?? throw new \RuntimeException('User email is null.'));
+        // Sent once the token is committed: a failed flush must not mail a link to a token that does not exist.
+        $send = fn () => $this->notifier->send($notification, $recipient);
+        if (null === $this->deferredEffects) {
+            $send();
+
+            return;
+        }
+        $this->deferredEffects->defer($send);
     }
 }
