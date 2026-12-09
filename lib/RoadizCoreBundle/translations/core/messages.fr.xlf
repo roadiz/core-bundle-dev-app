@@ -565,6 +565,10 @@
                 <source>custom_form.duplicate.webhook_enabled</source>
                 <target state="final">La copie conserve le webhook CRM de ce formulaire, activé.</target>
             </trans-unit>
+            <trans-unit id="custom_form.%name%.answers_exported" xml:space="preserve" approved="yes">
+                <source>custom_form.%name%.answers_exported</source>
+                <target state="final">%count% réponse(s) du formulaire « %name% » ont été exportées.</target>
+            </trans-unit>
             <trans-unit id="custom_form_field.delete.values_deleted" xml:space="preserve" approved="yes">
                 <source>custom_form_field.delete.values_deleted</source>
                 <target state="final">%count% valeur(s) de réponse et %documents% document(s) joint(s) seront supprimés avec ce champ.</target>

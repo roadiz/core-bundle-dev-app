@@ -318,7 +318,10 @@ final class CustomFormAccessTest extends WebTestCase
 
             self::assertResponseRedirects('/rz-admin/custom-forms/fields/'.$customForm->getId(), 302, $label);
         }
-        self::assertCount($i, $this->reloadCustomForm($customForm)->getFields());
+        $fields = $this->reloadCustomForm($customForm)->getFields();
+        self::assertCount($i, $fields);
+        // New fields are put last.
+        self::assertSame(array_map(floatval(...), range(1, $i)), array_values($fields->map(fn (CustomFormField $field) => $field->getPosition())->toArray()));
     }
 
     public function testEditFieldIsGrantedFromCustomFormsRoleOnly(): void

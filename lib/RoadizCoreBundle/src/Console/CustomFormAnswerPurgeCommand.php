@@ -8,6 +8,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormAttachmentRemover;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
@@ -31,6 +32,7 @@ final class CustomFormAnswerPurgeCommand extends Command
         private readonly ManagerRegistry $managerRegistry,
         private readonly CustomFormAttachmentRemover $attachmentRemover,
         private readonly LoggerInterface $logger,
+        private readonly TransactionRunner $transactionRunner,
         ?string $name = null,
     ) {
         parent::__construct($name);
@@ -113,25 +115,31 @@ final class CustomFormAnswerPurgeCommand extends Command
             // Documents still used elsewhere (node-sources, other answers…) are kept.
             $isAttributeDeleted = fn (CustomFormFieldAttribute $attribute): bool => $attribute->getCustomFormAnswer()->getCustomForm()->getId() === $customForm->getId()
                 && $attribute->getCustomFormAnswer()->getSubmittedAt() <= $purgeBefore;
-            $documentsCount = 0;
-            // Before deleting answers: usages are read from their attributes.
-            foreach ($documents as $document) {
-                if (!$this->attachmentRemover->remove($document, $isAttributeDeleted, $entityManager)) {
-                    continue;
+            // Documents, answers and their values are deleted together, or not at all: files are removed after
+            // the commit only.
+            $documentsCount = $this->transactionRunner->run(function () use ($documents, $isAttributeDeleted, $entityManager, $customForm, $purgeBefore, $io, $output): int {
+                $documentsCount = 0;
+                // Before deleting answers: usages are read from their attributes.
+                foreach ($documents as $document) {
+                    if (!$this->attachmentRemover->remove($document, $isAttributeDeleted, $entityManager)) {
+                        continue;
+                    }
+                    ++$documentsCount;
+                    if ($output->isVeryVerbose()) {
+                        $io->info(\sprintf(
+                            '“%s” document has been deleted',
+                            $document->getRelativePath()
+                        ));
+                    }
                 }
-                ++$documentsCount;
-                if ($output->isVeryVerbose()) {
-                    $io->info(\sprintf(
-                        '“%s” document has been deleted',
-                        $document->getRelativePath()
-                    ));
-                }
-            }
 
-            $this->managerRegistry
-                ->getRepository(CustomFormAnswer::class)
-                ->deleteByCustomFormSubmittedBefore($customForm, $purgeBefore);
-            $entityManager->flush();
+                $this->managerRegistry
+                    ->getRepository(CustomFormAnswer::class)
+                    ->deleteByCustomFormSubmittedBefore($customForm, $purgeBefore);
+                $entityManager->flush();
+
+                return $documentsCount;
+            });
             // Deleted answers must not be read again as usages by the next custom form.
             $entityManager->clear();
             $this->logger->info(\sprintf(

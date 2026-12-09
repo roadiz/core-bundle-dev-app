@@ -1,0 +1,338 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests;
+
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Events;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
+use RZ\Roadiz\CoreBundle\CustomForm\Message\CustomFormWebhookMessage;
+use RZ\Roadiz\CoreBundle\CustomForm\Webhook\CustomFormWebhookProviderRegistry;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
+use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
+use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Event\CustomFormAnswer\CustomFormAnswerSubmittedEvent;
+use RZ\Roadiz\CoreBundle\EventSubscriber\CustomFormWebhookSubscriber;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+
+/**
+ * Answers hold personal data: CustomFormManager deletes and exports them only with CustomFormAnswerVoter, and never
+ * logs nor reports their values or IP addresses. The answer list is voted, the purge command is transactional, and
+ * the CRM webhook is sent once the answer is committed only.
+ */
+final class CustomFormAnswerManagerTest extends WebTestCase
+{
+    private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_CUSTOMFORMS'];
+    private const array DELETE_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_CUSTOMFORMS', 'ROLE_ACCESS_CUSTOMFORMS_DELETE'];
+    private const string IP = '198.51.100.42';
+
+    private KernelBrowser $client;
+    private string $prefix;
+    private TestHandler $logs;
+
+    /** @var list<array{class-string, int}> */
+    private array $created = [];
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        $this->client = self::createClient();
+        $this->client->disableReboot();
+        $this->prefix = 'cfam-'.substr(md5(uniqid('', true)), 0, 10);
+        $this->logs = new TestHandler();
+        $logger = static::getContainer()->get(LoggerInterface::class);
+        self::assertInstanceOf(Logger::class, $logger);
+        $logger->pushHandler($this->logs);
+    }
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        $logger = static::getContainer()->get(LoggerInterface::class);
+        if ($logger instanceof Logger) {
+            $logger->popHandler();
+        }
+        if (!$this->em()->isOpen()) {
+            static::getContainer()->get('doctrine')->resetManager();
+        }
+        $em = $this->em();
+        $em->clear();
+        foreach (array_reverse($this->created) as [$class, $id]) {
+            $entity = $em->find($class, $id);
+            if (null !== $entity) {
+                $em->remove($entity);
+                $em->flush();
+            }
+        }
+
+        parent::tearDown();
+    }
+
+    public function testDeletingAnAnswerNeverLogsItsValues(): void
+    {
+        $customForm = $this->createCustomForm();
+        $answer = $this->createAnswer($customForm, 'secret-value@test.test');
+
+        try {
+            $this->manager()->checkDeleteAnswer($this->actor(self::ROLES), $answer);
+            self::fail('Deleting an answer requires ROLE_ACCESS_CUSTOMFORMS_DELETE.');
+        } catch (AccessDeniedException $exception) {
+            self::assertStringNotContainsString('secret-value', $exception->getMessage());
+        }
+        try {
+            $this->manager()->deleteAnswer($this->actor(self::DELETE_ROLES, readOnly: true), $answer);
+            self::fail('A read-only actor only checks.');
+        } catch (ReadOnlyActorException) {
+            $this->addToAssertionCount(1);
+        }
+        $check = $this->manager()->checkDeleteAnswer($this->actor(self::DELETE_ROLES), $answer);
+        self::assertSame([sprintf('custom_form_answers/%d', $answer->getId()) => ['from' => $answer->getId(), 'to' => null]], $check->changes);
+
+        $id = $answer->getId();
+        $this->manager()->deleteAnswer($this->actor(self::DELETE_ROLES), $answer);
+        $this->em()->clear();
+        self::assertNull($this->em()->find(CustomFormAnswer::class, $id));
+        self::assertTrue($this->logs->hasInfoRecords());
+        $this->assertNoPersonalDataIn((string) json_encode([$check, $this->records()]));
+    }
+
+    public function testExportIsVotedAndLoggedWithTheNumberOfAnswers(): void
+    {
+        $customForm = $this->createCustomForm();
+        $this->createAnswer($customForm, 'first@test.test', new \DateTime('-2 days'));
+        $this->createAnswer($customForm, 'second@test.test', new \DateTime('-1 day'));
+        $customForm = $this->reload($customForm);
+
+        try {
+            $this->manager()->exportAnswers($this->actor(['ROLE_BACKEND_USER']), $customForm);
+            self::fail('Exporting answers requires ROLE_ACCESS_CUSTOMFORMS.');
+        } catch (AccessDeniedException) {
+            $this->addToAssertionCount(1);
+        }
+
+        [$headers, $rows] = $this->manager()->exportAnswers($this->actor(self::ROLES), $customForm);
+        self::assertSame(['ip', 'submitted.date', 'Email'], $headers);
+        $rows = [...$rows];
+        self::assertSame(['second@test.test', 'first@test.test'], array_column($rows, 'Email'));
+        self::assertSame(self::IP, $rows[0]['ip']);
+        self::assertCount(1, $this->logs->getRecords());
+        self::assertStringContainsString('2', $this->logs->getRecords()[0]->message);
+        $this->assertNoPersonalDataIn((string) json_encode($this->records()));
+    }
+
+    public function testAnswerListOfUnknownCustomFormIsNotFound(): void
+    {
+        $customForm = $this->createCustomForm();
+        $this->createAnswer($customForm, 'listed@test.test');
+        $this->client->loginUser($this->createUser(self::ROLES), 'main');
+
+        $this->client->request('GET', '/rz-admin/custom-form-answers/'.$customForm->getId());
+        self::assertResponseIsSuccessful();
+        $this->client->request('GET', '/rz-admin/custom-form-answers/999999999');
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testPruneDeletesNothingWhenItsTransactionFails(): void
+    {
+        $customForm = $this->createCustomForm();
+        $customForm->setRetentionTime('P7D');
+        $this->em()->flush();
+        $answer = $this->createAnswer($customForm, 'old@test.test', new \DateTime('-30 days'));
+        $id = $answer->getId();
+        $tester = new CommandTester((new Application(self::$kernel))->find('custom-form-answer:prune'));
+
+        $tester->execute(['--dry-run' => true], ['interactive' => false]);
+        $this->em()->clear();
+        self::assertNotNull($this->em()->find(CustomFormAnswer::class, $id), '--dry-run has no effect');
+
+        $failure = new class {
+            public function onFlush(): never
+            {
+                throw new \RuntimeException('Simulated flush failure.');
+            }
+        };
+        $this->em()->getEventManager()->addEventListener(Events::onFlush, $failure);
+        try {
+            $tester->execute([], ['interactive' => false]);
+            self::fail('The flush failure is not swallowed.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Simulated flush failure.', $exception->getMessage());
+        } finally {
+            $this->em()->getEventManager()->removeEventListener(Events::onFlush, $failure);
+        }
+        static::getContainer()->get('doctrine')->resetManager();
+        self::assertNotNull($this->em()->find(CustomFormAnswer::class, $id), 'answers are kept on rollback');
+
+        $tester->execute([], ['interactive' => false]);
+        $this->em()->clear();
+        self::assertNull($this->em()->find(CustomFormAnswer::class, $id));
+    }
+
+    public function testWebhookIsSentOnceTheAnswerIsCommittedOnly(): void
+    {
+        $customForm = $this->createCustomForm();
+        $customForm->setWebhookEnabled(true)->setWebhookProvider('generic_http')->setWebhookExtraConfig(['url' => 'https://crm.test/hook']);
+        $this->em()->flush();
+        $answer = $this->createAnswer($customForm, 'webhook@test.test');
+        $bus = new class implements MessageBusInterface {
+            /** @var list<object> */
+            public array $sent = [];
+
+            #[\Override]
+            public function dispatch(object $message, array $stamps = []): Envelope
+            {
+                $this->sent[] = $message;
+
+                return new Envelope($message, $stamps);
+            }
+        };
+        $deferredEffects = static::getContainer()->get(DeferredEffects::class);
+        $subscriber = new CustomFormWebhookSubscriber(
+            static::getContainer()->get(CustomFormWebhookProviderRegistry::class),
+            $bus,
+            $deferredEffects,
+            new NullLogger(),
+        );
+
+        try {
+            static::getContainer()->get(TransactionRunner::class)->run(function () use ($subscriber, $answer): void {
+                $subscriber->onCustomFormAnswerSubmitted(new CustomFormAnswerSubmittedEvent($answer));
+                throw new \RuntimeException('Simulated failure after the submission.');
+            });
+        } catch (\RuntimeException) {
+        }
+        $deferredEffects->drain();
+        self::assertSame([], $bus->sent, 'not sent when the transaction fails');
+
+        static::getContainer()->get('doctrine')->resetManager();
+        $answer = $this->em()->find(CustomFormAnswer::class, $answer->getId());
+        self::assertInstanceOf(CustomFormAnswer::class, $answer);
+        $subscriber->onCustomFormAnswerSubmitted(new CustomFormAnswerSubmittedEvent($answer));
+        self::assertSame([], $bus->sent, 'deferred until the changes are committed');
+        $deferredEffects->drain();
+        self::assertCount(1, $bus->sent);
+        self::assertInstanceOf(CustomFormWebhookMessage::class, $bus->sent[0]);
+    }
+
+    private function assertNoPersonalDataIn(string $serialized): void
+    {
+        self::assertStringNotContainsString(self::IP, $serialized);
+        self::assertStringNotContainsString('@test.test', $serialized);
+    }
+
+    /**
+     * @return list<array{message: string, context: array<string, mixed>}>
+     */
+    private function records(): array
+    {
+        return array_map(fn ($record) => [
+            'message' => $record->message,
+            // The entity is logged by class and identifier.
+            'context' => array_map(fn ($value) => $value instanceof \Stringable ? $value::class.'#'.$value : $value, $record->context),
+        ], $this->logs->getRecords());
+    }
+
+    private function createCustomForm(): CustomForm
+    {
+        $customForm = (new CustomForm())->setDisplayName($this->prefix);
+        $customForm->setEmail('notify@example.com');
+        $field = (new CustomFormField())->setLabel('Email');
+        $field->setCustomForm($customForm);
+        $this->em()->persist($customForm);
+        $this->em()->persist($field);
+        $this->em()->flush();
+        $this->created[] = [CustomForm::class, (int) $customForm->getId()];
+
+        return $customForm;
+    }
+
+    private function createAnswer(CustomForm $customForm, string $email, ?\DateTime $submittedAt = null): CustomFormAnswer
+    {
+        $customForm = $this->em()->find(CustomForm::class, $customForm->getId()) ?? $customForm;
+        $answer = new CustomFormAnswer();
+        $answer->setCustomForm($customForm);
+        $answer->setIp(self::IP);
+        $answer->setSubmittedAt($submittedAt ?? new \DateTime());
+        $value = (new CustomFormFieldAttribute())->setValue($email);
+        $value->setCustomFormAnswer($answer);
+        $field = $customForm->getFields()->first();
+        self::assertInstanceOf(CustomFormField::class, $field);
+        $value->setCustomFormField($field);
+        $this->em()->persist($answer);
+        $this->em()->persist($value);
+        $this->em()->flush();
+
+        return $answer;
+    }
+
+    private function reload(CustomForm $customForm): CustomForm
+    {
+        $this->em()->clear();
+        $reloaded = $this->em()->find(CustomForm::class, $customForm->getId());
+        self::assertInstanceOf(CustomForm::class, $reloaded);
+
+        return $reloaded;
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    private function createUser(array $roles): User
+    {
+        $user = new User();
+        $user->setUsername($this->prefix.'-'.uniqid().'@example.com');
+        $user->setEmail($user->getUsername());
+        $user->setPassword('not-used');
+        $user->setUserRoles($roles);
+        $user->setEnabled(true);
+        $this->em()->persist($user);
+        $this->em()->flush();
+        $this->created[] = [User::class, (int) $user->getId()];
+
+        return $user;
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    private function actor(array $roles, bool $readOnly = false): Actor
+    {
+        $user = new User();
+        $user->setUsername($this->prefix.'-actor');
+        $user->setUserRoles($roles);
+        $token = new UsernamePasswordToken($user, 'main', $user->getRoles());
+        if ($readOnly) {
+            $token->setAttribute(Actor::READ_ONLY_ATTRIBUTE, true);
+        }
+
+        return Actor::fromToken($token);
+    }
+
+    private function manager(): CustomFormManager
+    {
+        return static::getContainer()->get(CustomFormManager::class);
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return static::getContainer()->get(EntityManagerInterface::class);
+    }
+}

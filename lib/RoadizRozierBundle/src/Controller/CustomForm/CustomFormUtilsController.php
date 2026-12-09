@@ -5,12 +5,9 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\CustomForm;
 
 use Doctrine\Persistence\ManagerRegistry;
-use RZ\Roadiz\CoreBundle\CustomForm\CustomFormAnswerSerializer;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
-use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Security\Actor;
-use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormAnswerVoter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -27,7 +24,6 @@ final class CustomFormUtilsController extends AbstractController
     public function __construct(
         private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
-        private readonly CustomFormAnswerSerializer $customFormAnswerSerializer,
         private readonly SerializerInterface $serializer,
         private readonly CustomFormManager $customFormManager,
         private readonly array $csvEncoderOptions,
@@ -37,38 +33,17 @@ final class CustomFormUtilsController extends AbstractController
     /**
      * Export all custom form's answers in a CSV file.
      */
-    public function exportAction(Request $request, int $id): Response
+    public function exportAction(Request $request, int $id, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
         $customForm = $this->managerRegistry->getRepository(CustomForm::class)->find($id);
         if (null === $customForm) {
             throw $this->createNotFoundException();
         }
-        $this->denyAccessUnlessGranted(CustomFormAnswerVoter::EXPORT_ANSWERS, $customForm);
+        [$keys, $rows] = $this->customFormManager->exportAnswers($actor, $customForm);
 
-        $query = $this->managerRegistry
-            ->getRepository(CustomFormAnswer::class)
-            ->createQueryBuilder('cfa')
-            ->where('cfa.customForm = :customForm')
-            ->setParameter('customForm', $customForm)
-            ->orderBy('cfa.submittedAt', 'DESC')
-            ->getQuery();
-
-        $fields = $customForm->getFieldsLabels();
-        $keys = [
-            'ip',
-            'submitted.date',
-            ...$fields,
-        ];
-
-        $response = new StreamedResponse(function () use ($query, $keys) {
-            $answersArray = [];
-            foreach ($query->toIterable() as $row) {
-                // do stuff with the data in the row
-                $answersArray[] = $this->customFormAnswerSerializer->toSimpleArray($row);
-            }
-
-            echo $this->serializer->serialize($answersArray, 'csv', [
+        $response = new StreamedResponse(function () use ($rows, $keys) {
+            echo $this->serializer->serialize([...$rows], 'csv', [
                 ...$this->csvEncoderOptions,
                 'csv_headers' => $keys,
             ]);
@@ -90,7 +65,7 @@ final class CustomFormUtilsController extends AbstractController
     /**
      * Duplicate custom form by ID.
      */
-    public function duplicateAction(Request $request, int $id): Response
+    public function duplicateAction(Request $request, int $id, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
         if (!$this->isCsrfTokenValid('custom_form_duplicate', $request->request->getString('_token'))) {
@@ -100,8 +75,6 @@ final class CustomFormUtilsController extends AbstractController
         if (null === $existingCustomForm) {
             throw $this->createNotFoundException();
         }
-        $actor = Actor::fromToken($this->container->get('security.token_storage')->getToken()
-            ?? throw $this->createAccessDeniedException('An authenticated user is required.'));
         $check = $this->customFormManager->checkDuplicate($actor, $existingCustomForm);
         $newCustomForm = $this->customFormManager->duplicate($actor, $existingCustomForm);
         // CustomFormManager logs the duplication: the messages are only shown.

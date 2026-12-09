@@ -12,6 +12,7 @@ use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use RZ\Roadiz\CoreBundle\EntityHandler\CustomFormHandler;
 use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
@@ -31,8 +32,8 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Creates, edits, duplicates and deletes custom forms, configures their CRM webhook, and creates, edits, orders and
- * deletes their fields, on behalf of an actor.
+ * Creates, edits, duplicates and deletes custom forms, configures their CRM webhook, creates, edits, orders and
+ * deletes their fields, and deletes and exports their answers, on behalf of an actor.
  *
  * Votes CustomFormVoter: CREATE on the new custom form, EDIT, DELETE, DUPLICATE on the source and CREATE on the copy,
  * EDIT_WEBHOOK, and EDIT_RETENTION when a retention time is set or changed. Deleting a custom form that has answers
@@ -44,6 +45,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Fields: creating one votes EDIT on the custom form and CREATE on the field, editing EDIT on the field, deleting
  * DELETE on the field, and ordering EDIT on the custom form. A field name is derived from its label on creation, with a
  * numeric suffix when the custom form already has it, then fixed; an explicit name must be unused in the custom form.
+ *
+ * Answers: deleting one votes CustomFormAnswerVoter::DELETE, exporting them EXPORT_ANSWERS on the custom form. Logs
+ * and check results only hold answer identifiers and counts, never values, IP addresses nor emails.
  */
 final readonly class CustomFormManager
 {
@@ -58,6 +62,7 @@ final readonly class CustomFormManager
         private TransactionRunner $transactionRunner,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
+        private CustomFormAnswerSerializer $answerSerializer,
     ) {
     }
 
@@ -306,6 +311,40 @@ final readonly class CustomFormManager
     }
 
     /**
+     * @throws AccessDeniedException when the actor may not delete the answer
+     */
+    public function checkDeleteAnswer(Actor $actor, CustomFormAnswer $answer): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormAnswerVoter::DELETE, $answer);
+
+        return new CheckResult(changes: [
+            sprintf('custom_form_answers/%s', $answer->getId()) => ['from' => $answer->getId(), 'to' => null],
+        ]);
+    }
+
+    /**
+     * Its values and private attachments are deleted with the answer (files are removed after the commit).
+     *
+     * @throws ReadOnlyActorException when the actor is read-only
+     * @throws AccessDeniedException  when the actor may not delete the answer
+     */
+    public function deleteAnswer(Actor $actor, CustomFormAnswer $answer): void
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkDeleteAnswer($actor, $answer);
+
+        $this->transactionRunner->run(function () use ($actor, $answer): void {
+            // The answer identifier only: its string value is its id.
+            $this->logger->info(
+                $this->translator->trans('customFormAnswer.%id%.deleted', ['%id%' => $answer->getId()]),
+                $this->context($actor, $answer),
+            );
+            $this->manager()->remove($answer);
+            $this->manager()->flush();
+        });
+    }
+
+    /**
      * @throws AccessDeniedException when the actor may not add a field to the custom form
      */
     public function checkCreateField(Actor $actor, CustomForm $customForm, CustomFormFieldInput $input): CheckResult
@@ -414,6 +453,31 @@ final readonly class CustomFormManager
             $this->manager()->remove($field);
             $this->manager()->flush();
         });
+    }
+
+    /**
+     * The export is logged with the number of answers; rows are read one by one while iterated.
+     *
+     * @return array{list<string>, iterable<array<string, mixed>>} the column headers, and one row per answer, latest
+     *                                                             first
+     *
+     * @throws AccessDeniedException when the actor may not export the answers of the custom form
+     */
+    public function exportAnswers(Actor $actor, CustomForm $customForm): array
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormAnswerVoter::EXPORT_ANSWERS, $customForm);
+        $this->logger->info($this->translator->trans('custom_form.%name%.answers_exported', [
+            '%name%' => $customForm->getName(),
+            '%count%' => $this->customFormAnswerRepository->countByCustomForm($customForm),
+        ]), $this->context($actor, $customForm));
+
+        $rows = function () use ($customForm): \Generator {
+            foreach ($this->customFormAnswerRepository->findForExport($customForm) as $answer) {
+                yield $this->answerSerializer->toSimpleArray($answer);
+            }
+        };
+
+        return [['ip', 'submitted.date', ...array_values($customForm->getFieldsLabels())], $rows()];
     }
 
     /**
@@ -639,7 +703,7 @@ final readonly class CustomFormManager
     /**
      * @return array<string, mixed>
      */
-    private function context(Actor $actor, CustomForm|CustomFormField $entity): array
+    private function context(Actor $actor, CustomForm|CustomFormField|CustomFormAnswer $entity): array
     {
         $context = ['entity' => $entity];
         if ($actor->isSystem()) {

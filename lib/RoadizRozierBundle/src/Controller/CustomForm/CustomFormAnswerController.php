@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\CustomForm;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormAnswerVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\FormInterface;
@@ -28,7 +30,7 @@ final class CustomFormAnswerController extends AbstractController
         private readonly ManagerRegistry $managerRegistry,
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
         private readonly TranslatorInterface $translator,
-        private readonly LogTrail $logTrail,
+        private readonly CustomFormManager $customFormManager,
     ) {
     }
 
@@ -38,7 +40,9 @@ final class CustomFormAnswerController extends AbstractController
 
         $customForm = $this->managerRegistry
             ->getRepository(CustomForm::class)
-            ->find($customFormId);
+            ->find($customFormId)
+            ?? throw $this->createNotFoundException();
+        $this->denyAccessUnlessGranted(CustomFormVoter::READ, $customForm);
 
         $listManager = $this->entityListManagerFactory->createAdminEntityListManager(
             CustomFormAnswer::class,
@@ -46,15 +50,19 @@ final class CustomFormAnswerController extends AbstractController
             ['submittedAt' => 'DESC']
         );
         $listManager->handle();
+        $answers = $listManager->getEntities();
+        foreach ($answers as $answer) {
+            $this->denyAccessUnlessGranted(CustomFormAnswerVoter::READ, $answer);
+        }
 
         return $this->render('@RoadizRozier/custom-form-answers/list.html.twig', [
             'customForm' => $customForm,
             'filters' => $listManager->getAssignation(),
-            'custom_form_answers' => $listManager->getEntities(),
+            'custom_form_answers' => $answers,
         ]);
     }
 
-    public function deleteAction(Request $request, int $customFormAnswerId): Response
+    public function deleteAction(Request $request, int $customFormAnswerId, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS_DELETE');
 
@@ -65,7 +73,7 @@ final class CustomFormAnswerController extends AbstractController
         if (!$customFormAnswer instanceof CustomFormAnswer) {
             throw new ResourceNotFoundException();
         }
-        $this->denyAccessUnlessGranted(CustomFormAnswerVoter::DELETE, $customFormAnswer);
+        $this->customFormManager->checkDeleteAnswer($actor, $customFormAnswer);
 
         $form = $this->buildDeleteForm($customFormAnswer);
         $form->handleRequest($request);
@@ -74,19 +82,13 @@ final class CustomFormAnswerController extends AbstractController
             $form->isSubmitted()
             && $form->isValid()
         ) {
-            $this->managerRegistry->getManager()->remove($customFormAnswer);
-            $this->managerRegistry->getManager()->flush();
-
+            $customFormId = $customFormAnswer->getCustomForm()->getId();
             $msg = $this->translator->trans('customFormAnswer.%id%.deleted', ['%id%' => $customFormAnswer->getId()]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $customFormAnswer);
+            $this->customFormManager->deleteAnswer($actor, $customFormAnswer);
+            // CustomFormManager logs the deletion: the message is only shown.
+            $this->addFlash('confirm', $msg);
 
-            /*
-             * Redirect to update schema page
-             */
-            return $this->redirectToRoute(
-                'customFormAnswersHomePage',
-                ['customFormId' => $customFormAnswer->getCustomForm()->getId()]
-            );
+            return $this->redirectToRoute('customFormAnswersHomePage', ['customFormId' => $customFormId]);
         }
 
         return $this->render('@RoadizRozier/custom-form-answers/delete.html.twig', [

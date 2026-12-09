@@ -33,6 +33,22 @@ final class CustomFormAnswerRepository extends EntityRepository
             ->getSingleScalarResult();
     }
 
+    /**
+     * Answers of a custom form, latest first, loaded one by one.
+     *
+     * @return iterable<CustomFormAnswer>
+     */
+    public function findForExport(CustomForm $customForm): iterable
+    {
+        $qb = $this->createQueryBuilder('cfa');
+
+        return $qb->andWhere($qb->expr()->eq('cfa.customForm', ':customForm'))
+            ->setParameter('customForm', $customForm)
+            ->orderBy('cfa.submittedAt', 'DESC')
+            ->getQuery()
+            ->toIterable();
+    }
+
     protected function getCustomFormSubmittedBeforeQueryBuilder(): QueryBuilder
     {
         $qb = $this->createQueryBuilder('cfa');
