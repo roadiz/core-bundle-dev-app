@@ -9,6 +9,7 @@ use Doctrine\Persistence\ObjectManager;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
+use RZ\Roadiz\CoreBundle\Effect\ImportViolation;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
@@ -427,19 +428,7 @@ final readonly class SettingManager
     {
         $prefix = sprintf('[%d]%s', $i, $path);
         foreach ($result->violations as $violation) {
-            $property = $violation->getPropertyPath();
-            $violations->add(new ConstraintViolation(
-                $violation->getMessage(),
-                $violation->getMessageTemplate(),
-                $violation->getParameters(),
-                $violation->getRoot(),
-                '' !== $property ? $prefix.'['.$property.']' : $prefix,
-                $violation->getInvalidValue(),
-                $violation->getPlural(),
-                $violation->getCode(),
-                $violation->getConstraint(),
-                $violation->getCause(),
-            ));
+            $violations->add(ImportViolation::atPath($violation, $prefix));
         }
         foreach ($result->changes as $key => $change) {
             $changes[$new ? str_replace('/new/', sprintf('/new-%d/', $i), $key) : $key] = $change;

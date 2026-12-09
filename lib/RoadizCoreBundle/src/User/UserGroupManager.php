@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
+use RZ\Roadiz\CoreBundle\Effect\ImportViolation;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
 use RZ\Roadiz\CoreBundle\Entity\Group;
@@ -27,7 +28,6 @@ use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\ConstraintViolation;
-use Symfony\Component\Validator\ConstraintViolationInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -488,7 +488,7 @@ final readonly class UserGroupManager
             $added = array_values(array_diff($roles, $group->getRoles()));
             if (null === $stored) {
                 foreach ($this->planName(null, new GroupInput($entry['name']))->violations as $violation) {
-                    $violations->add(self::atIndex($violation, $i));
+                    $violations->add(ImportViolation::atPath($violation, sprintf('[%d]', $i)));
                 }
             } elseif ([] !== $added) {
                 $this->authorizationChecker->denyAccessUnlessGranted($actor, GroupVoter::EDIT_ROLES, $stored);
@@ -517,22 +517,6 @@ final readonly class UserGroupManager
                 'roles' => new Assert\Optional([new Assert\Type('array'), new Assert\All(new Assert\Type('string'))]),
             ], allowExtraFields: true)),
         ]);
-    }
-
-    private static function atIndex(ConstraintViolationInterface $violation, int $i): ConstraintViolation
-    {
-        $property = $violation->getPropertyPath();
-
-        return new ConstraintViolation(
-            $violation->getMessage(),
-            $violation->getMessageTemplate(),
-            $violation->getParameters(),
-            null,
-            sprintf('[%d]', $i).('' !== $property ? '['.$property.']' : ''),
-            $violation->getInvalidValue(),
-            $violation->getPlural(),
-            $violation->getCode(),
-        );
     }
 
     private function planName(?Group $group, GroupInput $input): CheckResult

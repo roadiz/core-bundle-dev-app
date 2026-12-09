@@ -11,7 +11,6 @@ use RZ\Roadiz\CoreBundle\Attribute\AttributeManager;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
 use RZ\Roadiz\CoreBundle\Form\AttributeImportType;
 use RZ\Roadiz\CoreBundle\Form\AttributeType;
-use RZ\Roadiz\CoreBundle\Importer\AttributeImporter;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\AttributeVoter;
@@ -27,7 +26,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -40,8 +38,6 @@ final class AttributeController extends AbstractAdminWithBulkController
     use FormViolationsTrait;
 
     public function __construct(
-        private readonly SerializerInterface $serializer,
-        private readonly AttributeImporter $attributeImporter,
         private readonly AttributeManager $attributeManager,
         FormFactoryInterface $formFactory,
         UrlGeneratorInterface $urlGenerator,
@@ -288,25 +284,31 @@ final class AttributeController extends AbstractAdminWithBulkController
         if ($form->isSubmitted() && $form->isValid()) {
             /** @var UploadedFile $file */
             $file = $form->get('file')->getData();
-            $filesystem = new Filesystem();
 
             if ($file->isValid()) {
-                $serializedData = $filesystem->readFile($file->getPathname());
-
-                $this->attributeImporter->import($serializedData);
-                $this->em()->flush();
-
-                $msg = $this->translator->trans(
-                    '%namespace%.imported',
-                    [
+                $json = (new Filesystem())->readFile($file->getPathname());
+                $check = $this->attributeManager->checkImport($this->getActor(), $json);
+                foreach ($check->violations as $violation) {
+                    $form->get('file')->addError(new FormError(
+                        trim($violation->getPropertyPath().' '.$violation->getMessage()),
+                        $violation->getMessageTemplate(),
+                        $violation->getParameters(),
+                        $violation->getPlural(),
+                        $violation,
+                    ));
+                }
+                if ($check->isValid()) {
+                    $this->attributeManager->import($this->getActor(), $json);
+                    // AttributeManager logs each imported attribute: the message is only shown.
+                    $this->addFlash('confirm', $this->translator->trans('%namespace%.imported', [
                         '%namespace%' => $this->translator->trans($this->getNamespace()),
-                    ]
-                );
-                $this->logTrail->publishConfirmMessage($request, $msg);
+                    ]));
 
-                return $this->redirectToRoute('attributesHomePage');
+                    return $this->redirectToRoute('attributesHomePage');
+                }
+            } else {
+                $form->addError(new FormError($this->translator->trans('file.not_uploaded')));
             }
-            $form->addError(new FormError($this->translator->trans('file.not_uploaded')));
         }
 
         $this->assignation['form'] = $form->createView();
@@ -319,14 +321,8 @@ final class AttributeController extends AbstractAdminWithBulkController
         $this->denyAccessUnlessGranted($this->getRequiredListingRole());
         $this->additionalAssignation($request);
 
-        $items = $this->getRepository()->findAll();
-
         return new JsonResponse(
-            $this->serializer->serialize(
-                $items,
-                'json',
-                ['groups' => [$this->getNamespace().':export']]
-            ),
+            $this->attributeManager->export($this->getActor()),
             Response::HTTP_OK,
             [
                 'Content-Disposition' => sprintf(

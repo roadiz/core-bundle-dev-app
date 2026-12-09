@@ -7,7 +7,9 @@ namespace RZ\Roadiz\CoreBundle\Attribute;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use Psr\Log\LoggerInterface;
+use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
+use RZ\Roadiz\CoreBundle\Effect\ImportViolation;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
@@ -18,15 +20,22 @@ use RZ\Roadiz\CoreBundle\Entity\AttributeTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Model\AttributeGroupTranslationInterface;
 use RZ\Roadiz\CoreBundle\Model\AttributeTranslationInterface;
+use RZ\Roadiz\CoreBundle\Repository\AttributeGroupRepository;
 use RZ\Roadiz\CoreBundle\Repository\AttributeGroupTranslationRepository;
+use RZ\Roadiz\CoreBundle\Repository\AttributeRepository;
 use RZ\Roadiz\CoreBundle\Repository\AttributeValueRepository;
+use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\AttributeVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Serializer\SerializerInterface;
+use Symfony\Component\Validator\Constraint;
+use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -40,6 +49,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * are kept without any vote). Values are validated on a detached copy: a code, a canonical name, a translation of the
  * attribute or the group, and a translated group name are unique. Changes are saved in one transaction; no event is
  * dispatched. Deleting an attribute deletes its node values; deleting a group keeps its attributes, without group.
+ *
+ * Imports and exports attributes with their group and translations (labels and options), in one JSON format: an import
+ * votes and validates each attribute and group as create() or update() do, and saves them all or none.
  */
 final readonly class AttributeManager
 {
@@ -52,6 +64,10 @@ final readonly class AttributeManager
         private TransactionRunner $transactionRunner,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
+        private AttributeRepository $attributeRepository,
+        private AttributeGroupRepository $attributeGroupRepository,
+        private TranslationRepository $translationRepository,
+        private SerializerInterface $serializer,
     ) {
     }
 
@@ -244,6 +260,245 @@ final readonly class AttributeManager
         });
     }
 
+    /**
+     * Checks a JSON file of attributes, as export() writes them. An attribute is matched by code and a group by
+     * canonical name: a new one is created, an existing one is updated with the values of the file (translations of
+     * other locales and documents are kept). Each attribute and group is voted and validated as by create(),
+     * update(), createGroup() and updateGroup(); an unknown locale is a violation. Violation paths start with the index
+     * of the attribute, e.g. "[2][code]".
+     *
+     * @throws AccessDeniedException when the actor may not manage attributes, or create or edit one of them
+     */
+    public function checkImport(Actor $actor, string $json): CheckResult
+    {
+        return $this->planImport($actor, $json)[0];
+    }
+
+    /**
+     * Imports every attribute and group of the file in one transaction, or none.
+     *
+     * @return list<Attribute> the attributes of the file, in its order
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not manage attributes, or create or edit one of them
+     * @throws ValidationFailedException when the file, an attribute, a group or a locale is invalid
+     */
+    public function import(Actor $actor, string $json): array
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        [$result, $groupWrites, $plans] = $this->planImport($actor, $json);
+        $result->throwIfInvalid(null);
+
+        return $this->transactionRunner->run(function () use ($actor, $groupWrites, $plans): array {
+            foreach ($groupWrites as [$stored, $input, $group]) {
+                if (null !== $stored) {
+                    self::applyGroup($stored, $input);
+                } else {
+                    $this->manager()->persist($group);
+                }
+            }
+            $attributes = [];
+            $written = [];
+            foreach ($plans as [$stored, $input, $write]) {
+                $attribute = $stored ?? new Attribute();
+                if ($write) {
+                    self::apply($attribute, $input);
+                    $this->manager()->persist($attribute);
+                    $written[] = [$stored, $attribute];
+                }
+                $attributes[] = $attribute;
+            }
+            $this->manager()->flush();
+            foreach ($groupWrites as [$stored, , $group]) {
+                $this->log($actor, null === $stored ? '%namespace%.%item%.was_created' : '%namespace%.%item%.was_updated', 'attribute_group', (string) $group->getName(), $group);
+            }
+            foreach ($written as [$stored, $attribute]) {
+                $this->log($actor, null === $stored ? '%namespace%.%item%.was_created' : '%namespace%.%item%.was_updated', 'attribute', $attribute->getCode(), $attribute);
+            }
+
+            return $attributes;
+        });
+    }
+
+    /**
+     * Exports every attribute with its group and translations, in the format import() reads.
+     *
+     * @throws AccessDeniedException when the actor may not manage attributes
+     */
+    public function export(Actor $actor): string
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, 'ROLE_ACCESS_ATTRIBUTES');
+
+        return $this->serializer->serialize($this->attributeRepository->findAll(), 'json', ['groups' => ['attribute:export']]);
+    }
+
+    /**
+     * @return array{
+     *     CheckResult,
+     *     list<array{?AttributeGroup, AttributeGroupInput, AttributeGroup}>,
+     *     list<array{?Attribute, AttributeInput, bool}>,
+     * } the check result, the groups to save (stored group or null, input, group to save), and the attributes of the
+     *   file (stored attribute or null, input, whether it is saved)
+     */
+    private function planImport(Actor $actor, string $json): array
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, 'ROLE_ACCESS_ATTRIBUTES');
+        $entries = null;
+        $violations = $this->validator->validate($json, [new Assert\NotBlank(), new Assert\Json()]);
+        if (0 === $violations->count()) {
+            $entries = json_decode($json, true);
+            $violations = $this->validator->validate($entries, self::importConstraints());
+        }
+        if ($violations->count() > 0 || !\is_array($entries)) {
+            return [new CheckResult($violations), [], []];
+        }
+        /** @var list<array{code: string, type?: int, color?: ?string, weight?: ?int, searchable?: ?bool, group?: ?array{canonicalName: string, attributeGroupTranslations?: list<array{name?: ?string, translation: array{locale: string}}>}, attributeTranslations?: list<array{label?: ?string, options?: ?list<string>, translation: array{locale: string}}>}> $entries */
+        $violations = new ConstraintViolationList();
+        $changes = [];
+        $warnings = [];
+        $locales = [];
+        $translation = function (string $locale, string $path) use (&$locales, $violations): ?TranslationInterface {
+            $locales[$locale] ??= $this->translationRepository->findOneByLocale($locale);
+            if (null === $locales[$locale]) {
+                $violations->add(new ConstraintViolation('This value is not valid.', 'This value is not valid.', [], null, $path, $locale));
+            }
+
+            return $locales[$locale];
+        };
+
+        // One plan for each group, from its first occurrence.
+        $groups = [];
+        $groupWrites = [];
+        $groupNames = [];
+        foreach ($entries as $i => $entry) {
+            $data = $entry['group'] ?? null;
+            if (null === $data) {
+                continue;
+            }
+            $name = (new AttributeGroup())->setCanonicalName($data['canonicalName'])->getCanonicalName() ?? '';
+            if (isset($groups[$name])) {
+                continue;
+            }
+            $stored = '' !== $name ? $this->attributeGroupRepository->findOneBy(['canonicalName' => $name]) : null;
+            $input = null !== $stored ? AttributeGroupInput::fromGroup($stored) : new AttributeGroupInput($name);
+            foreach ($data['attributeGroupTranslations'] ?? [] as $j => $translationData) {
+                $locale = $translationData['translation']['locale'];
+                if (!\is_string($translationData['name'] ?? null) || null === $translation($locale, sprintf('[%d][group][attributeGroupTranslations][%d][translation][locale]', $i, $j))) {
+                    continue;
+                }
+                $input->translations = [
+                    ...array_filter($input->translations, fn (AttributeGroupTranslationInput $t) => $t->translation?->getLocale() !== $locale),
+                    new AttributeGroupTranslationInput($locales[$locale], $translationData['name']),
+                ];
+            }
+            $input->translations = array_values($input->translations);
+            // Translated group names are unique by language (only names already stored are checked by planGroup()).
+            foreach ($input->translations as $j => $groupTranslation) {
+                $key = $groupTranslation->translation?->getLocale().'|'.mb_strtolower($groupTranslation->name);
+                if (isset($groupNames[$key])) {
+                    $violations->add(new ConstraintViolation('This value is already used.', 'This value is already used.', [], null, sprintf('[%d][group][attributeGroupTranslations][%d][name]', $i, $j), $groupTranslation->name));
+                }
+                $groupNames[$key] = true;
+            }
+            $result = $this->planGroup($actor, $stored, $input);
+            self::addImportResult($violations, $changes, $warnings, $result, sprintf('[%d][group]', $i), $i, null === $stored);
+            $groups[$name] = $stored ?? self::applyGroup(new AttributeGroup(), $input);
+            if (null === $stored || [] !== $result->changes) {
+                $groupWrites[] = [$stored, $input, $groups[$name]];
+            }
+        }
+
+        $codes = [];
+        $plans = [];
+        foreach ($entries as $i => $entry) {
+            $code = (new Attribute())->setCode($entry['code'])->getCode();
+            if (isset($codes[$code])) {
+                $violations->add(new ConstraintViolation('This value is already used.', 'This value is already used.', [], null, sprintf('[%d][code]', $i), $entry['code']));
+                continue;
+            }
+            $codes[$code] = true;
+            $stored = '' !== $code ? $this->attributeRepository->findOneBy(['code' => $code]) : null;
+            $input = null !== $stored ? AttributeInput::fromAttribute($stored) : new AttributeInput($entry['code']);
+            $input->type = $entry['type'] ?? $input->type;
+            $input->color = \array_key_exists('color', $entry) ? $entry['color'] : $input->color;
+            $input->weight = $entry['weight'] ?? $input->weight;
+            $input->searchable = $entry['searchable'] ?? $input->searchable;
+            if (null !== ($entry['group'] ?? null)) {
+                $input->group = $groups[(new AttributeGroup())->setCanonicalName($entry['group']['canonicalName'])->getCanonicalName() ?? ''];
+            }
+            foreach ($entry['attributeTranslations'] ?? [] as $j => $translationData) {
+                $locale = $translationData['translation']['locale'];
+                if (!\is_string($translationData['label'] ?? null) || null === $translation($locale, sprintf('[%d][attributeTranslations][%d][translation][locale]', $i, $j))) {
+                    continue;
+                }
+                $kept = array_filter($input->translations, fn (AttributeTranslationInput $t) => $t->translation?->getLocale() !== $locale);
+                $previous = array_values(array_diff_key($input->translations, $kept))[0] ?? null;
+                $input->translations = [...$kept, new AttributeTranslationInput(
+                    $locales[$locale],
+                    $translationData['label'],
+                    \array_key_exists('options', $translationData) ? $translationData['options'] : $previous?->options,
+                )];
+            }
+            $input->translations = array_values($input->translations);
+            $result = $this->plan($actor, $stored, $input);
+            self::addImportResult($violations, $changes, $warnings, $result, sprintf('[%d]', $i), $i, null === $stored);
+            $plans[] = [$stored, $input, null === $stored || [] !== $result->changes];
+        }
+
+        return [new CheckResult($violations, $changes, $warnings), $groupWrites, $plans];
+    }
+
+    private static function importConstraints(): Constraint
+    {
+        $translation = [new Assert\NotNull(), new Assert\Collection(fields: [
+            'locale' => [new Assert\Type('string'), new Assert\NotBlank()],
+        ], allowExtraFields: true)];
+
+        return new Assert\Sequentially([
+            new Assert\NotNull(),
+            new Assert\Type('list'),
+            new Assert\All([new Assert\NotNull(), new Assert\Collection(fields: [
+                'code' => [new Assert\Type('string'), new Assert\NotBlank()],
+                'type' => new Assert\Optional(new Assert\Sequentially([new Assert\Type('int'), new Assert\Choice(choices: AttributeInput::TYPES)])),
+                'color' => new Assert\Optional(new Assert\Type('string')),
+                'weight' => new Assert\Optional(new Assert\Type('int')),
+                'searchable' => new Assert\Optional(new Assert\Type('bool')),
+                'group' => new Assert\Optional(new Assert\Collection(fields: [
+                    'canonicalName' => [new Assert\Type('string'), new Assert\NotBlank()],
+                    'attributeGroupTranslations' => new Assert\Optional([new Assert\Type('list'), new Assert\All([new Assert\NotNull(), new Assert\Collection(fields: [
+                        'name' => new Assert\Optional(new Assert\Type('string')),
+                        'translation' => $translation,
+                    ], allowExtraFields: true)])]),
+                ], allowExtraFields: true)),
+                'attributeTranslations' => new Assert\Optional([new Assert\Type('list'), new Assert\All([new Assert\NotNull(), new Assert\Collection(fields: [
+                    'label' => new Assert\Optional(new Assert\Type('string')),
+                    'options' => new Assert\Optional([new Assert\Type('list'), new Assert\All(new Assert\Type('string'))]),
+                    'translation' => $translation,
+                ], allowExtraFields: true)])]),
+            ], allowExtraFields: true)]),
+        ]);
+    }
+
+    /**
+     * Adds the violations and changes of the attribute, or group, at index $i of an import: violation paths start
+     * with $prefix, and the changes of a new entity are keyed ".../new-$i/...".
+     *
+     * @param array<string, array{from: mixed, to: mixed}> $changes
+     * @param list<string>                                 $warnings
+     */
+    private static function addImportResult(ConstraintViolationList $violations, array &$changes, array &$warnings, CheckResult $result, string $prefix, int $i, bool $new): void
+    {
+        foreach ($result->warnings as $warning) {
+            $warnings[] = $prefix.' '.$warning;
+        }
+        foreach ($result->violations as $violation) {
+            $violations->add(ImportViolation::atPath($violation, $prefix));
+        }
+        foreach ($result->changes as $key => $change) {
+            $changes[$new ? str_replace('/new/', sprintf('/new-%d/', $i), $key) : $key] = $change;
+        }
+    }
+
     private function plan(Actor $actor, ?Attribute $attribute, AttributeInput $input): CheckResult
     {
         $copy = self::apply(new Attribute(), $input);
@@ -434,7 +689,7 @@ final readonly class AttributeManager
     {
         $values = [
             'code' => $attribute->getCode(),
-            'group' => $attribute->getGroup()?->getId(),
+            'group' => $attribute->getGroup()?->getCanonicalName(),
             'color' => $attribute->getColor(),
             'type' => $attribute->getType(),
             'searchable' => $attribute->isSearchable(),

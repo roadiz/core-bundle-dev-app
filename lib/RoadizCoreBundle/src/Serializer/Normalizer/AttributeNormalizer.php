@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Serializer\Normalizer;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Attribute\AttributeManager;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
 use RZ\Roadiz\CoreBundle\Entity\AttributeGroup;
 use RZ\Roadiz\CoreBundle\Entity\AttributeTranslation;
@@ -13,8 +14,14 @@ use RZ\Roadiz\CoreBundle\Model\AttributeInterface;
 use RZ\Roadiz\CoreBundle\Model\AttributeTranslationInterface;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
+/**
+ * @deprecated since 2.8, will be removed in 3.0, import attributes with AttributeManager::import() instead
+ */
 final readonly class AttributeNormalizer implements DenormalizerInterface
 {
+    /**
+     * @deprecated since 2.8, will be removed in 3.0, import attributes with AttributeManager::import() instead
+     */
     public const string PERSIST_NEW_ENTITIES = 'persist_new_entities';
 
     public function __construct(
@@ -35,6 +42,7 @@ final readonly class AttributeNormalizer implements DenormalizerInterface
     #[\Override]
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): Attribute
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Denormalizing attributes with "%s" is deprecated, import them with "%s::import()" instead.', self::class, AttributeManager::class);
         $code = $data['code'];
         $type = $data['type'];
 
