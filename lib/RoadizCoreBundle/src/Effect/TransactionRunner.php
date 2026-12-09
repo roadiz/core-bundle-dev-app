@@ -19,6 +19,9 @@ use Doctrine\Persistence\ManagerRegistry;
  * caller catches the inner exception. A worker runtime reopens the entity manager
  * between requests.
  *
+ * A failed outermost COMMIT has an unknown outcome (the connection may drop after the server committed): its
+ * deferred effects and its rollback compensations are dropped and logged, none of them runs.
+ *
  * The outermost run must open the transaction itself: it refuses to start
  * inside a transaction opened elsewhere, whose later rollback could not drop the
  * effects.
@@ -54,12 +57,20 @@ final readonly class TransactionRunner
 
         $connection->beginTransaction();
         $this->deferredEffects->begin();
+        $commitOutcomeUnknown = false;
         try {
             $result = $operation();
             $entityManager->flush();
+            // Only the outermost COMMIT reaches the server; a rollback-only transaction is refused before it.
+            $commitOutcomeUnknown = 1 === $connection->getTransactionNestingLevel() && !$connection->isRollbackOnly();
             $connection->commit();
         } catch (\Throwable $exception) {
-            $this->deferredEffects->rollback();
+            if ($commitOutcomeUnknown) {
+                // The server may have committed before the connection failed: never compensate.
+                $this->deferredEffects->abandon($exception);
+            } else {
+                $this->deferredEffects->rollback();
+            }
             try {
                 if ($connection->isTransactionActive()) {
                     $connection->rollBack();

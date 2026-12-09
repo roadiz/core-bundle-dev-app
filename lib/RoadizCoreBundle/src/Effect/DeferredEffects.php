@@ -200,6 +200,25 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     }
 
     /**
+     * Drops the effects and the compensations registered since the matching begin(), without running them.
+     *
+     * For a COMMIT that failed with an unknown outcome: the server may have committed before the error reached
+     * the client, so undoing (deleting a file the database may reference) is not safe, and neither is running
+     * the effects of changes that may not exist.
+     *
+     * @internal called by TransactionRunner when its outermost commit fails
+     */
+    public function abandon(\Throwable $exception): void
+    {
+        array_pop($this->frames);
+        $compensations = array_pop($this->compensationFrames) ?? [];
+        $this->logger->error('Commit failed with an unknown outcome: deferred effects and rollback compensations dropped.', [
+            'compensations' => array_keys($compensations),
+            'exception' => $exception,
+        ]);
+    }
+
+    /**
      * Runs pending effects, unless a TransactionRunner transaction is still open.
      * Drops them, and runs the compensations of the failed flush, when an entity manager is closed.
      */
