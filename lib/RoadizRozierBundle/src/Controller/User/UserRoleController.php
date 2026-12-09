@@ -7,8 +7,10 @@ namespace RZ\Roadiz\RozierBundle\Controller\User;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Form\RolesType;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\CoreBundle\User\UserGroupManager;
+use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormError;
@@ -20,25 +22,24 @@ use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
+/**
+ * Specific roles of a user are changed by UserGroupManager, which only gives or takes away roles the actor holds.
+ */
 final class UserRoleController extends AbstractController
 {
+    use FormViolationsTrait;
+
     public function __construct(
         private readonly ManagerRegistry $managerRegistry,
+        private readonly UserGroupManager $userGroupManager,
         private readonly TranslatorInterface $translator,
-        private readonly LogTrail $logTrail,
     ) {
     }
 
-    public function editRolesAction(Request $request, int $userId): Response
+    public function editRolesAction(Request $request, int $userId, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_USERS');
-
-        /** @var User|null $user */
-        $user = $this->managerRegistry->getRepository(User::class)->find($userId);
-
-        if (null === $user) {
-            throw new ResourceNotFoundException();
-        }
+        $user = $this->findUser($userId);
         $this->denyAccessUnlessGranted(UserVoter::EDIT_ROLES, $user);
 
         $form = $this->buildEditRolesForm($user);
@@ -47,27 +48,19 @@ final class UserRoleController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             /** @var string|null $role */
             $role = $form->get('role')->getData();
-
-            if (is_string($role)) {
-                $user->setUserRoles([
-                    ...$user->getUserRoles(),
-                    $role,
-                ]);
-                $this->managerRegistry->getManager()->flush();
-
-                $msg = $this->translator->trans('user.%user%.role.%role%.linked', [
+            $roles = array_values([...$user->getUserRoles(), $role]);
+            if (!is_string($role)) {
+                $form->get('role')->addError(new FormError('Role not found'));
+            } elseif ($this->addViolations($form, $this->userGroupManager->checkSetUserRoles($actor, $user, $roles))) {
+                $this->userGroupManager->setUserRoles($actor, $user, $roles);
+                // UserGroupManager logs the change: the message is only shown.
+                $this->addFlash('confirm', $this->translator->trans('user.%user%.role.%role%.linked', [
                     '%user%' => $user->getUserName(),
                     '%role%' => $role,
-                ]);
+                ]));
 
-                $this->logTrail->publishConfirmMessage($request, $msg, $user);
-
-                return $this->redirectToRoute(
-                    'usersEditRolesPage',
-                    ['userId' => $user->getId()]
-                );
+                return $this->redirectToRoute('usersEditRolesPage', ['userId' => $user->getId()]);
             }
-            $form->get('roleId')->addError(new FormError('Role not found'));
         }
 
         return $this->render('@RoadizRozier/users/roles.html.twig', [
@@ -76,40 +69,22 @@ final class UserRoleController extends AbstractController
         ]);
     }
 
-    public function removeRoleAction(Request $request, int $userId, string $role): Response
+    public function removeRoleAction(Request $request, int $userId, string $role, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_USERS');
-
-        /** @var User|null $user */
-        $user = $this->managerRegistry->getRepository(User::class)->find($userId);
-        if (null === $user) {
-            throw new ResourceNotFoundException();
-        }
-        $this->denyAccessUnlessGranted(UserVoter::EDIT_ROLES, $user);
-
-        if (!$this->isGranted($role)) {
-            throw $this->createAccessDeniedException();
-        }
+        $user = $this->findUser($userId);
+        $roles = array_values(array_filter($user->getUserRoles(), fn (string $userRole) => $userRole !== $role));
+        // Votes USER_EDIT_ROLES and the role itself before showing the page.
+        $check = $this->userGroupManager->checkSetUserRoles($actor, $user, $roles);
 
         $form = $this->createForm(FormType::class);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $user->setUserRoles(array_filter(
-                $user->getUserRoles(),
-                fn (string $userRole) => $userRole !== $role
-            ));
-            $this->managerRegistry->getManager()->flush();
-            $msg = $this->translator->trans(
-                'user.%name%.role_removed',
-                ['%name%' => $role]
-            );
-            $this->logTrail->publishConfirmMessage($request, $msg, $user);
+        if ($form->isSubmitted() && $form->isValid() && $this->addViolations($form, $check)) {
+            $this->userGroupManager->setUserRoles($actor, $user, $roles);
+            $this->addFlash('confirm', $this->translator->trans('user.%name%.role_removed', ['%name%' => $user->getUserName()]));
 
-            return $this->redirectToRoute(
-                'usersEditRolesPage',
-                ['userId' => $user->getId()]
-            );
+            return $this->redirectToRoute('usersEditRolesPage', ['userId' => $user->getId()]);
         }
 
         return $this->render('@RoadizRozier/users/removeRole.html.twig', [
@@ -117,6 +92,12 @@ final class UserRoleController extends AbstractController
             'role' => $role,
             'form' => $form->createView(),
         ]);
+    }
+
+    private function findUser(int $userId): User
+    {
+        return $this->managerRegistry->getRepository(User::class)->find($userId)
+            ?? throw new ResourceNotFoundException();
     }
 
     private function buildEditRolesForm(User $user): FormInterface

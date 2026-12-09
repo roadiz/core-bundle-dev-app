@@ -11,7 +11,6 @@ use RZ\Roadiz\CoreBundle\Form\RolesType;
 use RZ\Roadiz\CoreBundle\Form\UsersType;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\GroupVoter;
-use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use RZ\Roadiz\CoreBundle\User\GroupInput;
 use RZ\Roadiz\CoreBundle\User\UserGroupManager;
 use RZ\Roadiz\RozierBundle\Form\GroupType;
@@ -25,8 +24,8 @@ use Symfony\Component\Validator\Constraints\NotNull;
 use Twig\Error\RuntimeError;
 
 /**
- * Groups are created, renamed, deleted and given roles by UserGroupManager, which votes and validates: forms are bound
- * to a GroupInput or to the role to add, never to the stored group.
+ * Groups are created, renamed, deleted, given roles and members by UserGroupManager, which votes and validates: forms
+ * are bound to a GroupInput, the role or the user to add, never to the stored group.
  */
 final class GroupController extends AbstractAdminController
 {
@@ -298,22 +297,18 @@ final class GroupController extends AbstractAdminController
             /** @var User|null $user */
             $user = $this->em()->find(User::class, (int) $form->get('userId')->getData());
 
-            if (null !== $user) {
-                $this->denyAccessUnlessGranted(UserVoter::EDIT_GROUPS, $user);
-                $user->addGroup($item);
-                $this->em()->flush();
-                $msg = $this->translator->trans('user.%user%.linked.group.%group%', [
+            if (null === $user) {
+                $form->get('userId')->addError(new FormError('User not found'));
+            } elseif ($this->addViolations($form, $this->groupManager()->checkAddMember($this->getActor(), $item, $user))) {
+                $this->groupManager()->addMember($this->getActor(), $item, $user);
+                // UserGroupManager logs the change: the message is only shown.
+                $this->addFlash('confirm', $this->translator->trans('user.%user%.linked.group.%group%', [
                     '%group%' => $item->getName(),
                     '%user%' => $user->getUserName(),
-                ]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $user);
+                ]));
 
-                return $this->redirectToRoute(
-                    'groupsEditUsersPage',
-                    ['id' => $item->getId()]
-                );
+                return $this->redirectToRoute('groupsEditUsersPage', ['id' => $item->getId()]);
             }
-            $form->get('userId')->addError(new FormError('User not found'));
         }
 
         $this->assignation['form'] = $form->createView();
@@ -341,8 +336,8 @@ final class GroupController extends AbstractAdminController
             throw $this->createNotFoundException();
         }
 
-        $this->denyAccessUnlessGranted(GroupVoter::EDIT_USERS, $item);
-        $this->denyAccessUnlessGranted(UserVoter::EDIT_GROUPS, $user);
+        // Votes GROUP_EDIT_USERS and USER_EDIT_GROUPS before showing the page.
+        $check = $this->groupManager()->checkRemoveMember($this->getActor(), $item, $user);
 
         $this->assignation['item'] = $item;
         $this->assignation['user'] = $user;
@@ -350,21 +345,14 @@ final class GroupController extends AbstractAdminController
         $form = $this->createForm(FormType::class);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $user->removeGroup($item);
-            $this->em()->flush();
-            $msg = $this->translator->trans('user.%user%.removed_from_group.%group%', [
+        if ($form->isSubmitted() && $form->isValid() && $this->addViolations($form, $check)) {
+            $this->groupManager()->removeMember($this->getActor(), $item, $user);
+            $this->addFlash('confirm', $this->translator->trans('user.%user%.removed_from_group.%group%', [
                 '%user%' => $user->getUsername(),
                 '%group%' => $item->getName(),
-            ]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $user);
+            ]));
 
-            return $this->redirectToRoute(
-                'groupsEditUsersPage',
-                [
-                    'id' => $item->getId(),
-                ]
-            );
+            return $this->redirectToRoute('groupsEditUsersPage', ['id' => $item->getId()]);
         }
 
         $this->assignation['form'] = $form->createView();

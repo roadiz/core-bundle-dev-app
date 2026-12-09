@@ -11,12 +11,15 @@ use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
 use RZ\Roadiz\CoreBundle\Entity\Group;
+use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Event\User\UserJoinedGroupEvent;
 use RZ\Roadiz\CoreBundle\Event\User\UserLeavedGroupEvent;
 use RZ\Roadiz\CoreBundle\Repository\GroupRepository;
 use RZ\Roadiz\CoreBundle\Repository\UserRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\GroupVoter;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -32,16 +35,19 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Creates, renames and deletes user groups, changes their roles, and imports or exports them, on behalf of an actor.
+ * Creates, renames and deletes user groups, changes their roles, and imports or exports them; changes the specific
+ * roles and the groups of users, and the members of groups; on behalf of an actor.
  *
- * Votes ROLE_ACCESS_GROUPS to create, import or export, and GroupVoter (EDIT, EDIT_ROLES, DELETE) on the group:
- * changing the roles of a group or deleting it requires every role it reaches and the right to change the groups of
- * each of its members. Only roles the actor holds are given or taken away (superadmins hold them all), and
- * setGroupRoles() refuses a role unknown to the role hierarchy unless the group already has it (the system may give
- * any role). An operation leaving no active superadmin account is refused, whoever the actor.
+ * Votes ROLE_ACCESS_GROUPS to create, import or export, GroupVoter (EDIT, EDIT_ROLES, EDIT_USERS, DELETE, ASSIGN) on
+ * the group, and UserVoter (EDIT_ROLES, EDIT_GROUPS) on the user: changing the roles of a group or deleting it requires
+ * every role it reaches and the right to change the groups of each of its members. Only roles the actor holds are
+ * given or taken away (superadmins hold them all), and setGroupRoles() and setUserRoles() refuse a role unknown to the
+ * role hierarchy unless the group or the user already has it (the system may give any role). An operation leaving no
+ * active superadmin account is refused, whoever the actor.
  *
- * Changes are saved in one transaction. Groups dispatch no event of their own; deleting a group dispatches
- * UserLeavedGroupEvent for each member before the removal is flushed, while the group still has its id.
+ * Changes are saved in one transaction. Groups dispatch no event of their own. Every membership change dispatches
+ * UserJoinedGroupEvent or UserLeavedGroupEvent after the flush; deleting a group dispatches UserLeavedGroupEvent for
+ * each member before the removal is flushed, while the group still has its id.
  */
 final readonly class UserGroupManager
 {
@@ -291,6 +297,157 @@ final readonly class UserGroupManager
     }
 
     /**
+     * @param list<string> $roles the specific roles of the user, replacing its current ones (group roles are kept)
+     *
+     * @throws AccessDeniedException when the actor may not change the roles of the user, or give or take away one of
+     *                               the changed roles
+     */
+    public function checkSetUserRoles(Actor $actor, User $user, array $roles): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, UserVoter::EDIT_ROLES, $user);
+        $roles = self::normalizeRoles($roles);
+        $current = $user->getUserRoles();
+        $added = array_values(array_diff($roles, $current));
+        $removed = array_values(array_diff($current, $roles));
+        foreach ([...$added, ...$removed] as $role) {
+            if (!$this->holdsRole($actor, $role)) {
+                throw new AccessDeniedException(sprintf('You cannot give or take away the role "%s".', $role));
+            }
+        }
+
+        $violations = new ConstraintViolationList();
+        foreach ($this->unknownRoles($actor, $added) as $role) {
+            $violations->add($this->violation('role.%role%.unknown', $user, 'roles', ['%role%' => $role]));
+        }
+        if (null !== $violation = $this->lastSuperAdminUserViolation($user, $roles, self::userGroups($user))) {
+            $violations->add($violation);
+        }
+        $changes = [] !== $added || [] !== $removed
+            ? [self::userPath($user).'roles' => ['from' => $current, 'to' => $roles]]
+            : [];
+
+        return new CheckResult($violations, $changes);
+    }
+
+    /**
+     * @param list<string> $roles the specific roles of the user, replacing its current ones (group roles are kept)
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not change the roles of the user, or give or take away one
+     *                                   of the changed roles
+     * @throws ValidationFailedException when a new role is unknown, or no active superadmin would be left
+     */
+    public function setUserRoles(Actor $actor, User $user, array $roles): User
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $result = $this->checkSetUserRoles($actor, $user, $roles);
+        $result->throwIfInvalid($user);
+        if ([] === $result->changes) {
+            return $user;
+        }
+
+        return $this->transactionRunner->run(function () use ($actor, $user, $roles): User {
+            $current = $user->getUserRoles();
+            $user->setUserRoles(self::normalizeRoles($roles));
+            foreach (array_diff($user->getUserRoles(), $current) as $role) {
+                $this->logUser($actor, 'user.%user%.role.%role%.linked', $user, ['%role%' => $role]);
+            }
+            if ([] !== array_diff($current, $user->getUserRoles())) {
+                $this->logUser($actor, 'user.%name%.role_removed', $user);
+            }
+
+            return $user;
+        });
+    }
+
+    /**
+     * Groups of a user, from the user pages: each group added or removed requires GroupVoter::ASSIGN.
+     *
+     * @param list<Group> $groups the groups of the user, replacing its current ones
+     *
+     * @throws AccessDeniedException when the actor may not change the groups of the user, or assign one of the added
+     *                               or removed groups
+     */
+    public function checkSetUserGroups(Actor $actor, User $user, array $groups): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, UserVoter::EDIT_GROUPS, $user);
+        [$added, $removed] = self::groupsDiff($user, $groups);
+        foreach ([...$added, ...$removed] as $group) {
+            $this->authorizationChecker->denyAccessUnlessGranted($actor, GroupVoter::ASSIGN, $group);
+        }
+
+        return $this->planMembership($user, $groups, $added, $removed);
+    }
+
+    /**
+     * @param list<Group> $groups the groups of the user, replacing its current ones
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not change the groups of the user, or assign one of the
+     *                                   added or removed groups
+     * @throws ValidationFailedException when no active superadmin would be left
+     */
+    public function setUserGroups(Actor $actor, User $user, array $groups): User
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkSetUserGroups($actor, $user, $groups)->throwIfInvalid($user);
+
+        return $this->changeMembership($actor, $user, ...self::groupsDiff($user, $groups));
+    }
+
+    /**
+     * Adds a member to a group, from the group pages.
+     *
+     * @throws AccessDeniedException when the actor may not change the members of the group or the groups of the user
+     */
+    public function checkAddMember(Actor $actor, Group $group, User $user): CheckResult
+    {
+        $this->denyUnlessMembersEditable($actor, $group, $user);
+        $groups = [...self::userGroups($user), $group];
+
+        return $this->planMembership($user, $groups, ...self::groupsDiff($user, $groups));
+    }
+
+    /**
+     * @throws ReadOnlyActorException when the actor is read-only
+     * @throws AccessDeniedException  when the actor may not change the members of the group or the groups of the user
+     */
+    public function addMember(Actor $actor, Group $group, User $user): User
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkAddMember($actor, $group, $user)->throwIfInvalid($user);
+
+        return $this->changeMembership($actor, $user, ...self::groupsDiff($user, [...self::userGroups($user), $group]));
+    }
+
+    /**
+     * Removes a member from a group, from the group pages.
+     *
+     * @throws AccessDeniedException when the actor may not change the members of the group or the groups of the user
+     */
+    public function checkRemoveMember(Actor $actor, Group $group, User $user): CheckResult
+    {
+        $this->denyUnlessMembersEditable($actor, $group, $user);
+        $groups = self::withoutGroup($user, $group);
+
+        return $this->planMembership($user, $groups, ...self::groupsDiff($user, $groups));
+    }
+
+    /**
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not change the members of the group or the groups of the
+     *                                   user
+     * @throws ValidationFailedException when no active superadmin would be left
+     */
+    public function removeMember(Actor $actor, Group $group, User $user): User
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkRemoveMember($actor, $group, $user)->throwIfInvalid($user);
+
+        return $this->changeMembership($actor, $user, ...self::groupsDiff($user, self::withoutGroup($user, $group)));
+    }
+
+    /**
      * @return array{CheckResult, list<array{?Group, Group, list<string>}>, list<Group>} the check result, the groups
      *                                                                                   to save (stored group or null, group to save, roles to add) and the groups of the file
      */
@@ -438,6 +595,138 @@ final readonly class UserGroupManager
         return $this->violation('user.last_active_superadmin', $group);
     }
 
+    private function denyUnlessMembersEditable(Actor $actor, Group $group, User $user): void
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, GroupVoter::EDIT_USERS, $group);
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, UserVoter::EDIT_GROUPS, $user);
+    }
+
+    /**
+     * @param list<Group> $groups  the groups the user would have
+     * @param list<Group> $added
+     * @param list<Group> $removed
+     */
+    private function planMembership(User $user, array $groups, array $added, array $removed): CheckResult
+    {
+        $violations = new ConstraintViolationList();
+        if (null !== $violation = $this->lastSuperAdminUserViolation($user, $user->getUserRoles(), $groups)) {
+            $violations->add($violation);
+        }
+        $changes = [] !== $added || [] !== $removed
+            ? [self::userPath($user).'groups' => ['from' => self::groupIds(self::userGroups($user)), 'to' => self::groupIds($groups)]]
+            : [];
+
+        return new CheckResult($violations, $changes);
+    }
+
+    /**
+     * @param list<Group> $added
+     * @param list<Group> $removed
+     */
+    private function changeMembership(Actor $actor, User $user, array $added, array $removed): User
+    {
+        if ([] === $added && [] === $removed) {
+            return $user;
+        }
+
+        return $this->transactionRunner->run(function () use ($actor, $user, $added, $removed): User {
+            foreach ($removed as $group) {
+                $user->removeGroup($group);
+            }
+            foreach ($added as $group) {
+                $user->addGroup($group);
+            }
+            $this->manager()->flush();
+            foreach ($removed as $group) {
+                $this->eventDispatcher->dispatch(new UserLeavedGroupEvent($user, $group));
+                $this->logUser($actor, 'user.%user%.group.%group%.removed', $user, ['%group%' => $group->getName()]);
+            }
+            foreach ($added as $group) {
+                $this->eventDispatcher->dispatch(new UserJoinedGroupEvent($user, $group));
+                $this->logUser($actor, 'user.%user%.group.%group%.linked', $user, ['%group%' => $group->getName()]);
+            }
+
+            return $user;
+        });
+    }
+
+    /**
+     * @param list<Group> $groups
+     *
+     * @return array{list<Group>, list<Group>} the groups added to and removed from the user
+     */
+    private static function groupsDiff(User $user, array $groups): array
+    {
+        $current = self::userGroups($user);
+        $currentIds = self::groupIds($current);
+        $ids = self::groupIds($groups);
+        $added = [];
+        foreach ($groups as $group) {
+            if (!\in_array($group->getId(), $currentIds, true) && !isset($added[$group->getId()])) {
+                $added[$group->getId()] = $group;
+            }
+        }
+
+        return [
+            array_values($added),
+            array_values(array_filter($current, fn (Group $group) => !\in_array($group->getId(), $ids, true))),
+        ];
+    }
+
+    /**
+     * @return list<Group>
+     */
+    private static function userGroups(User $user): array
+    {
+        /** @var list<Group> $groups */
+        $groups = array_values($user->getGroups()->toArray());
+
+        return $groups;
+    }
+
+    /**
+     * @return list<Group>
+     */
+    private static function withoutGroup(User $user, Group $group): array
+    {
+        return array_values(array_filter(self::userGroups($user), fn (Group $userGroup) => $userGroup->getId() !== $group->getId()));
+    }
+
+    /**
+     * @param array<Group> $groups
+     *
+     * @return list<int|string|null>
+     */
+    private static function groupIds(array $groups): array
+    {
+        return array_values(array_unique(array_map(fn (Group $group) => $group->getId(), $groups)));
+    }
+
+    /**
+     * The violation refusing to take ROLE_SUPERADMIN away from an active $user, directly or with a group, when no
+     * other active superadmin would be left.
+     *
+     * @param array<string> $roles  the specific roles the user would have
+     * @param array<Group>  $groups the groups the user would have
+     */
+    private function lastSuperAdminUserViolation(User $user, array $roles, array $groups): ?ConstraintViolation
+    {
+        if (!\in_array('ROLE_SUPERADMIN', $user->getRoles(), true) || !UserSecurityInput::fromUser($user)->isActive()) {
+            return null;
+        }
+        foreach ([$roles, ...array_map(fn (Group $group) => $group->getRoles(), $groups)] as $kept) {
+            if (\in_array('ROLE_SUPERADMIN', $kept, true)) {
+                return null;
+            }
+        }
+        // ponytail: no lock, two concurrent requests may each pass this count; lock the superadmin rows (SELECT … FOR UPDATE) if it matters.
+        if ($this->userRepository->countActiveSuperAdmins([$user->getId()]) > 0) {
+            return null;
+        }
+
+        return $this->violation('user.last_active_superadmin', $user);
+    }
+
     /**
      * @param list<string> $roles
      *
@@ -453,12 +742,17 @@ final readonly class UserGroupManager
         return sprintf('groups/%s/', $group?->getId() ?? 'new');
     }
 
+    private static function userPath(User $user): string
+    {
+        return sprintf('users/%s/', $user->getId() ?? 'new');
+    }
+
     /**
      * @param array<string, string|int> $parameters
      */
-    private function violation(string $message, ?Group $group, string $path = '', array $parameters = []): ConstraintViolation
+    private function violation(string $message, Group|User|null $root, string $path = '', array $parameters = []): ConstraintViolation
     {
-        return new ConstraintViolation($this->translator->trans($message, $parameters), $message, $parameters, $group, $path, null);
+        return new ConstraintViolation($this->translator->trans($message, $parameters), $message, $parameters, $root, $path, null);
     }
 
     private function log(Actor $actor, string $message, Group $group): void
@@ -479,11 +773,23 @@ final readonly class UserGroupManager
     }
 
     /**
+     * @param array<string, string> $parameters
+     */
+    private function logUser(Actor $actor, string $message, User $user, array $parameters = []): void
+    {
+        $this->logger->info($this->translator->trans($message, [
+            '%user%' => $user->getUsername(),
+            '%name%' => $user->getUsername(),
+            ...$parameters,
+        ]), $this->context($actor, $user));
+    }
+
+    /**
      * @return array<string, mixed>
      */
-    private function context(Actor $actor, Group $group): array
+    private function context(Actor $actor, Group|User $entity): array
     {
-        $context = ['entity' => $group];
+        $context = ['entity' => $entity];
         if ($actor->isSystem()) {
             $context['username'] = 'system';
         }
