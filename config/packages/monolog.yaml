@@ -7,22 +7,26 @@ when@dev:
     monolog:
         handlers:
             main:
-                type: stream
+                type: rotating_file
+                max_files: 3
                 path: "%kernel.logs_dir%/%kernel.environment%.log"
                 level: debug
                 channels: ["!event"]
             solr:
-                type: stream
+                type: rotating_file
+                max_files: 3
                 path: "%kernel.logs_dir%/solr.%kernel.environment%.log"
                 level: debug
                 channels: [ "searchEngine" ]
             messenger:
-                type: stream
+                type: rotating_file
+                max_files: 3
                 path: "%kernel.logs_dir%/messenger.%kernel.environment%.log"
                 level: debug
                 channels: ["messenger"]
             security:
-                type: stream
+                type: rotating_file
+                max_files: 3
                 path: "%kernel.logs_dir%/security.%kernel.environment%.log"
                 level: debug
                 channels: ["security"]
@@ -46,7 +50,8 @@ when@test:
                 excluded_http_codes: [404, 405]
                 channels: ["!event"]
             nested:
-                type: stream
+                type: rotating_file
+                max_files: 2
                 path: "%kernel.logs_dir%/%kernel.environment%.log"
                 level: debug
             # Keeps every record of the current kernel in memory (monolog.handler.test): lets
