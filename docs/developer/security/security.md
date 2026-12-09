@@ -105,7 +105,8 @@ These roles are defined in the `config/packages/security.yaml` file.
 
 ## Users and groups
 
-You can attach these roles directly to user accounts or create **Groups** to manage roles in bulk.
+You can attach these roles directly to user accounts or create **Groups** to manage roles in bulk. To change users,
+groups and their roles from your own code, use the [user and group services](./user-services.md).
 
 ## Custom voters
 

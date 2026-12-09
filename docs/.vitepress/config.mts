@@ -145,6 +145,10 @@ export default ({ mode }) => {
                             text: "Security",
                             link: "/developer/security/security",
                         },
+                        {
+                            text: "User and group services",
+                            link: "/developer/security/user-services",
+                        },
                         { text: "Realms", link: "/developer/security/realms" },
                         {
                             text: "Tag system",

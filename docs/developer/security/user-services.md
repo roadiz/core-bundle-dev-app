@@ -1,0 +1,191 @@
+---
+title: User and group services
+---
+
+# User and group services
+
+Since Roadiz 2.8, Core services create, edit and delete users and groups, and change their roles, groups, account
+state and chroot, on behalf of an explicit actor, whatever the current security token. The back-office and the
+`users:*` commands use them: use them in your own controllers, commands and message handlers instead of flushing
+entities and dispatching events by hand.
+
+| Service | Namespace | Purpose |
+| --- | --- | --- |
+| [`UserManager`](#users) | `RZ\Roadiz\CoreBundle\User` | Create users, edit their identifiers, password, details, account state and chroot, delete them |
+| [`UserGroupManager`](#groups) | `RZ\Roadiz\CoreBundle\User` | Create, rename, delete, import and export groups; change the roles of groups and users, and group members |
+| [`TwoFactorResetter`](#two-factor-reset) | `RZ\Roadiz\TwoFactorBundle\Security` | Reset the two-factor authentication of a user (`roadiz/two-factor-bundle`) |
+
+## Common contract {#contract}
+
+These services follow the same contract as the
+[document and folder services](../documents-system/application-services.md#contract):
+
+- **`RZ\Roadiz\CoreBundle\Security\Actor`** is who performs the operation: `Actor::fromToken($token)` for a security
+  token, `Actor::system()` for console commands and imports (never voted on).
+- **`check…()`** has no side effect. It votes the actor first (`AccessDeniedException`), then returns a
+  `RZ\Roadiz\CoreBundle\Effect\CheckResult` with validation `violations`, planned `changes` by property path
+  (`users/{id}/email`, `groups/{id}/roles`…) and non-blocking `warnings`.
+- **The writing method** refuses a read-only actor (`ReadOnlyActorException`), runs the same checks
+  (`ValidationFailedException` on violations), then writes in one `TransactionRunner::run()` and writes a history
+  entry. An operation without any change writes nothing.
+- **Inputs**: `UserInput`, `UserDetailsInput`, `UserSecurityInput` and `GroupInput` hold the new values, validated on
+  a detached copy of the entity. `…Input::fromUser()` / `fromGroup()` build the current values. Passwords are
+  write-only: they are never read back, nor part of a check result or a violation.
+
+## The last active superadmin {#last-superadmin}
+
+An active superadmin is a user holding `ROLE_SUPERADMIN` (directly or through a group) who is enabled, not locked and
+not expired. Any operation that would leave none is refused with a violation, **whoever the actor, the system and
+console commands included**:
+
+- disabling, locking or expiring that user (`UserManager::updateSecurity()`), or deleting it;
+- taking `ROLE_SUPERADMIN` away from it, or removing it from the group that gives it this role;
+- removing `ROLE_SUPERADMIN` from a group, or deleting such a group.
+
+Create or enable another superadmin first. A refused bulk action, or a refused `users:inactive --purge`, changes
+nothing: every item is processed in the same transaction.
+
+## Users {#users}
+
+| Methods | Input | Votes |
+| --- | --- | --- |
+| `checkCreate()`, `create()` | `UserInput`, `list<Group> $groups` | `ROLE_ACCESS_USERS`, `GroupVoter::ASSIGN` on each group |
+| `checkUpdate()`, `update()` | `User`, `UserInput` | `UserVoter::EDIT` |
+| `checkUpdateDetails()`, `updateDetails()` | `User`, `UserDetailsInput` | `UserVoter::EDIT_DETAIL` |
+| `checkUpdateSecurity()`, `updateSecurity()` | `User`, `UserSecurityInput` | `UserVoter::EDIT_SECURITY` |
+| `checkUpdateChroot()`, `updateChroot()` | `User`, `?Node` | `UserVoter::EDIT_CHROOT`, `NodeVoter::READ` on a new chroot |
+| `checkDelete()`, `delete()` | `User` | `UserVoter::DELETE` |
+
+- **`UserInput`** holds the email, username, locale, a new `plainPassword` (null or empty keeps the current one) and
+  the `currentPassword`. The password must match the `User` constraints: 12 to 120 characters, medium strength, and not
+  compromised.
+- **Identifiers**: email and username are unique, and a username cannot be another account's email, nor an email
+  another account's username.
+- **Own account**: changing your own email, username or password requires `currentPassword`, unless the account has
+  no password (SSO accounts). The own account is recognized by id, or by username or email for a token user that is
+  not a `User` entity (OpenID).
+- **Invitations**: a user created without password is invited by email to set its own (a warning says so).
+- **Chrooted managers**: a user created by a chrooted manager (not a superadmin) inherits its chroot, and a chrooted
+  manager never sets the password, email or username of another user: it can only invite.
+- **Deletion**: nobody deletes their own account; only the system actor can. Inside a bulk deletion, run each
+  `delete()` in the same outer `TransactionRunner::run()`, so that users already deleted are no longer counted as
+  active superadmins.
+- **Security**: `UserSecurityInput` holds `enabled`, `locked`, `expiresAt` and `credentialsExpiresAt`.
+
+```php
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\User\UserInput;
+
+$input = UserInput::fromUser($user);
+$input->email = 'new@example.com';
+$input->currentPassword = $submittedCurrentPassword; // own account only
+
+$check = $userManager->checkUpdate(Actor::fromToken($token), $user, $input);
+if ($check->isValid()) {
+    $userManager->update(Actor::fromToken($token), $user, $input);
+}
+```
+
+**Events and emails**: user events (`UserCreatedEvent`, `UserUpdatedEvent`, `UserDeletedEvent`, `UserEnabledEvent`,
+`UserDisabledEvent`, `UserPasswordChangedEvent`, `UserUsernameChangedEvent`) are still dispatched by the Doctrine
+listeners during the flush. `create()` dispatches `UserJoinedGroupEvent` for each group given. Invitation, welcome,
+email changed and password changed emails are sent after the commit, never for a rolled-back change.
+
+## Groups {#groups}
+
+| Methods | Input | Votes | Events |
+| --- | --- | --- | --- |
+| `checkCreateGroup()`, `createGroup()` | `GroupInput` | `ROLE_ACCESS_GROUPS` | None |
+| `checkUpdateGroup()`, `updateGroup()` | `Group`, `GroupInput` | `GroupVoter::EDIT` | None |
+| `checkDeleteGroup()`, `deleteGroup()` | `Group` | `GroupVoter::DELETE` | `UserLeavedGroupEvent` for each member, before the removal flush |
+| `checkSetGroupRoles()`, `setGroupRoles()` | `Group`, `list<string> $roles` | `GroupVoter::EDIT_ROLES`, each changed role held | None |
+| `checkSetUserRoles()`, `setUserRoles()` | `User`, `list<string> $roles` (specific roles, group roles kept) | `UserVoter::EDIT_ROLES`, each changed role held | None |
+| `checkSetUserGroups()`, `setUserGroups()` | `User`, `list<Group> $groups` | `UserVoter::EDIT_GROUPS`, `GroupVoter::ASSIGN` on each added or removed group | `UserJoinedGroupEvent`, `UserLeavedGroupEvent` after the flush |
+| `checkAddMember()`, `addMember()` | `Group`, `User` | `GroupVoter::EDIT_USERS`, `UserVoter::EDIT_GROUPS` | `UserJoinedGroupEvent` after the flush |
+| `checkRemoveMember()`, `removeMember()` | `Group`, `User` | `GroupVoter::EDIT_USERS`, `UserVoter::EDIT_GROUPS` | `UserLeavedGroupEvent` after the flush |
+| `checkImport()`, `import()` | `string $json` | `ROLE_ACCESS_GROUPS`, each imported role held, `GroupVoter::EDIT_ROLES` on an existing group gaining roles | None |
+| `export()` | `?Group` | `ROLE_ACCESS_GROUPS` | None |
+
+- **Held roles**: only roles the actor holds can be given or taken away (superadmins hold them all). Giving a group,
+  changing its roles or deleting it requires holding every role it reaches, and changing its roles or deleting it
+  requires `UserVoter::EDIT_GROUPS` on each of its other members.
+- **Unknown roles**: `setGroupRoles()` and `setUserRoles()` refuse a role missing from the role hierarchy, unless the
+  group or user already has it; the system actor may give any role.
+- **Deletion**: the check warns how many members lose the roles of the group.
+- **Import and export**: the JSON list `[{"name": "…", "roles": ["…"]}]`. Groups are matched by name: a new group is
+  created with its roles, an existing one gains the roles it lacks, none is taken away. Roles unknown to the role
+  hierarchy are imported (exports carry project roles). The whole file is imported in one transaction, or nothing
+  (violation paths start with the group index, e.g. `[2][name]`). `GroupsImporter` imports with the system actor.
+- Every membership change dispatches `UserJoinedGroupEvent` or `UserLeavedGroupEvent`, from the user pages, the group
+  pages, the group deletion and `users:roles` alike. Do not dispatch them again after calling the service.
+
+## Two-factor reset {#two-factor-reset}
+
+`TwoFactorResetter` (`roadiz/two-factor-bundle`) resets the two-factor authentication of a user who lost their
+authenticator app, so that they log in with their password alone and set it up again.
+
+| Methods | Input | Votes |
+| --- | --- | --- |
+| `checkReset()`, `reset()` | `User` | `UserVoter::EDIT_SECURITY` (only a superadmin resets its own account or another superadmin) |
+
+- A user without two-factor authentication is a violation.
+- The reset is logged with the actor and dispatches `UserTwoFactorChangedEvent` in the transaction: with
+  `roadiz/api-bundle`, it revokes the user's personal API tokens. The user is emailed after the commit (the check
+  warns about both).
+- The back-office user security page shows a *reset* button leading to a confirmation page when the user has
+  two-factor authentication. Other bundles add buttons to this page by listening to
+  `RZ\Roadiz\RozierBundle\Event\UserSecurityActionsEvent` (`addAction($label, $path, $icon)`), dispatched once
+  `USER_EDIT_SECURITY` is granted: listeners still vote what their own action requires.
+
+## Console commands {#console-commands}
+
+These commands act as the system actor through the services, so they log their changes and dispatch the same events,
+and refuse what the services refuse (exit code `1`):
+
+- `users:create`, `users:password` (`UserManager::create()`, `update()`): the password is validated as in the
+  back-office. The not-compromised check calls the HaveIBeenPwned API: on a server without outbound access, it makes
+  the command fail; disable it with `framework.validation.not_compromised_password: false`.
+- `users:enable`, `users:disable`, `users:lock`, `users:unlock`, `users:expire`, `users:unexpire`
+  (`updateSecurity()`), `users:delete` and `users:inactive --purge` (`delete()`);
+- `users:roles` (`UserGroupManager::setUserRoles()`);
+- `users:2fa:disable` (`TwoFactorResetter::reset()`).
+
+## Back-office forms {#back-office-forms}
+
+The back-office binds these forms to the input objects, their new default `data_class`:
+
+| Form | Bound to | Notes |
+| --- | --- | --- |
+| `RZ\Roadiz\RozierBundle\Form\UserType` | `UserInput` | `user` option: the edited user (`null` at creation), decides which fields are shown; no longer takes a password hasher |
+| `RZ\Roadiz\RozierBundle\Form\AddUserType` | `UserInput` | The `groups` field is unmapped: pass the groups to `UserManager::create()` |
+| `RZ\Roadiz\RozierBundle\Form\UserDetailsType` | `UserDetailsInput` | |
+| `RZ\Roadiz\RozierBundle\Form\UserSecurityType` | `UserSecurityInput` | The `chroot` field is unmapped: save it with `UserManager::updateChroot()` |
+| `RZ\Roadiz\RozierBundle\Form\GroupType` | `GroupInput` | |
+
+Form extensions mapping entity properties that the input does not have are no longer saved by the back-office.
+
+```php
+$input = UserInput::fromUser($user);
+$form = $this->createForm(UserType::class, $input, ['user' => $user]);
+$form->handleRequest($request);
+if ($form->isSubmitted() && $form->isValid()) {
+    $userManager->update($actor, $user, $input);
+}
+```
+
+## Back-office controllers {#back-office-controllers}
+
+For projects that redefine these services with explicit arguments:
+
+- `UserSecurityController` takes `UserRepository`, `UserManager`, `TransactionRunner`, `TranslatorInterface` and
+  `EventDispatcherInterface`;
+- `UserRoleController` and `UserGroupController` take `ManagerRegistry`, `UserGroupManager` and
+  `TranslatorInterface`;
+- `GroupUtilsController` takes `UserGroupManager`, `ManagerRegistry` and `TranslatorInterface`;
+- `UserController` and `GroupController` get `UserManager` and `UserGroupManager` from their service locator;
+  `UserController`'s `$useGravatar` argument is unused (`UserManager` sets the default picture);
+- `GroupsImporter` takes `UserGroupManager` only;
+- the `users:*` commands take `UserManager` or `UserGroupManager`, and `users:2fa:disable` takes `TwoFactorResetter`.
+
+Template overrides: `users/security.html.twig` gets an `actions` variable (buttons added with
+`UserSecurityActionsEvent`, the two-factor reset included), and `groups/delete.html.twig` a `warnings` variable.

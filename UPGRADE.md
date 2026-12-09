@@ -12,8 +12,8 @@
 # Upgrade to 2.8
 
 Roadiz 2.8 is built from 2.7. It ships **Doctrine ORM 3**, **PHP 8.5** support, a built-in **`unpublishedAt`** field
-on node-sources, entity voters for back-office actions, node, node-source, document, folder, tag and site
-configuration application services acting for an explicit actor, deferred external effects, stateless services and
+on node-sources, entity voters for back-office actions, node, node-source, document, folder, tag, site configuration,
+user and group application services acting for an explicit actor, deferred external effects, stateless services and
 the optional
 **`roadiz/api-bundle`**. The back-office interface is the same as in 2.7.
 
@@ -554,6 +554,26 @@ value. **What to do**: save through `NodeAttributeManager::setValue()`, and trea
   (`ValidationFailedException`, `bin/console install` included): set stored values in the back-office or with
   `SettingManager::update()`, and fix the fixture files the import refuses ([details][doc-config-import]).
 
+### ⚠ Users, groups and two-factor authentication
+
+- ⚠ Code reusing `UserType`, `AddUserType`, `UserDetailsType`, `UserSecurityType` or `GroupType` binds `UserInput`,
+  `UserDetailsInput`, `UserSecurityInput` or `GroupInput` (was the entity) and saves with `UserManager` or
+  `UserGroupManager`; `UserType` takes a `user` option and no longer a password hasher ([details][doc-user-forms]).
+- In redefined user, user security, user role, user group and group utils controllers, `users:*` commands and
+  `GroupsImporter` (now `UserGroupManager` only), update the constructor arguments ([list][doc-user-controllers]).
+- ⚠ Changing one's own email, username or password requires the current password (`UserInput::$currentPassword`),
+  except for accounts without password (SSO).
+- ⚠ An operation leaving no active superadmin (enabled, not locked, not expired) is refused, `users:*` commands
+  included (exit code `1`): in scripts and deployment steps, create or enable another superadmin first.
+- ⚠ `users:create` and `users:password` validate the password like the back-office (12 characters minimum, medium
+  strength, not compromised): `users:password --length` below 12 fails, and on servers without outbound access to
+  HaveIBeenPwned set `framework.validation.not_compromised_password: false`.
+- `UserJoinedGroupEvent` and `UserLeavedGroupEvent` are dispatched by `UserGroupManager` and `UserManager::create()`
+  for every membership change, group pages and group deletion included: `UserGroupController` no longer dispatches
+  them itself, and code calling the services must not dispatch them again.
+- Template overrides of `users/security.html.twig` must render the new `actions` variable to show the two-factor reset
+  button.
+
 ## Behaviour changes in 2.8
 
 These changes need no action unless your project relies on the previous behaviour.
@@ -922,6 +942,26 @@ Behaviour changes:
 [doc-config-controllers]: https://docs.roadiz.io/developer/site-configuration/application-services.html#back-office-controllers
 [doc-config-import]: https://docs.roadiz.io/developer/site-configuration/application-services.html#import-export
 
+### User and group services
+
+New services manage users, groups and two-factor resets for an `Actor`, with the `check()` then apply contract of the
+[node application services](#node-application-services): `UserManager` and `UserGroupManager` (Core),
+`TwoFactorResetter` (`roadiz/two-factor-bundle`). The back-office and the `users:*` commands use them
+([reference][doc-user-services]).
+
+- Only roles and groups the actor holds can be given or taken away; a chrooted manager can only invite new users
+  (no password, email or username set for others); a username cannot be another account's email, and conversely.
+- Nobody deletes their own account (the system actor can). A refused bulk action or `users:inactive --purge` changes
+  nothing.
+- A user granted `USER_EDIT_SECURITY` resets another user's two-factor authentication from the user security page
+  (`users:2fa:disable` too): logged, personal API tokens revoked, user emailed after the commit.
+- Changes are logged by the services, `users:*` commands included. The `user.%name%.role_removed` message now
+  receives the username (it received the role).
+
+[doc-user-services]: https://docs.roadiz.io/developer/security/user-services.html
+[doc-user-forms]: https://docs.roadiz.io/developer/security/user-services.html#back-office-forms
+[doc-user-controllers]: https://docs.roadiz.io/developer/security/user-services.html#back-office-controllers
+
 ### Deferred external effects
 
 Webhook messages, reverse proxy and Cloudflare URL purges of node-sources, Solr indexing, realm inheritance and
@@ -1141,6 +1181,7 @@ versions return both in `data`.
 | `TagTranslationDocumentType`, `TagTranslationDocumentsTransformer` | `TagTranslationType` bound to a `TagTranslationInput`, saved with `TagManager::updateTranslation($actor, $tag, $translation, $input)` |
 | Rozier `VersionedControllerTrait` (reverts the managed entity to preview a version) | `VersionReverter`, `DocumentTranslationVersionReverter` or `TagTranslationVersionReverter` |
 | `TranslationHandler::makeDefault()` (no access check, accepts an unavailable translation, no event) | `TranslationManager::makeDefault($actor, $translation)` |
+| `GroupHandler::diff()` | `UserGroupManager::updateGroup($actor, $group, $input)` and `setGroupRoles($actor, $group, $roles)` |
 | `SettingDocumentType` (stores the upload inside the form, without access check nor event, clears the value without file) | `SettingType` bound to a `SettingInput`, file uploaded with `DocumentUploader::upload()`, id saved with `SettingManager::update()` ([example][doc-config-document-settings]) |
 
 [doc-config-document-settings]: https://docs.roadiz.io/developer/site-configuration/application-services.html#document-settings
