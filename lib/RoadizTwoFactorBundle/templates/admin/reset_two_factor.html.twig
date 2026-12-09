@@ -1,0 +1,38 @@
+{% extends '@RoadizRozier/layout.html.twig' %}
+
+{%- block title -%}
+    {{ 'reset_two_factor_authentication'|trans }} | {{ user.username|u.truncate(25, '[…]', true) }}
+    |
+    {{ parent() -}}
+{%- endblock -%}
+
+{% block content %}
+<section class="content-global edit-user">
+    <header class="content-header header-user header-user-edit">
+        <h1 class="content-title user-add-title">{{ 'reset_two_factor_authentication'|trans }} | {{ user.username|u.truncate(25, '[…]', true) }}</h1>
+        <a class="content-header-nav-back uk-navbar-content" href="{{ path('usersSecurityPage', { userId: user.id }) }}" title="{% trans %}back_to.users{% endtrans %}" data-uk-tooltip="{animation:true}"><i class="uk-icon-rz-back-parent"></i></a>
+        {% include '@RoadizRozier/users/navBar.html.twig' with {'user':user, current:'security'} %}
+    </header>
+
+    <article class="content content-delete content-no-action-menu">
+        {% form_theme form '@RoadizRozier/forms.html.twig' %}
+        {{ form_start(form) }}
+        {{ form_widget(form) }}
+        {% for warning in warnings %}
+            <p class="uk-alert uk-alert-warning"><i class="uk-icon uk-icon-warning"></i> {{ warning }}</p>
+        {% endfor %}
+        <fieldset data-uk-margin>
+            <legend class="uk-alert uk-alert-danger"><i class="uk-icon uk-icon-warning"></i> {{ 'are_you_sure.reset.two_factor.%name%'|trans({'%name%': user.username}) }}</legend>
+            <div class="uk-button-group">
+                <a href="{{ path('usersSecurityPage', { userId: user.id }) }}"
+                   class="uk-button"><i class="uk-icon-rz-back-parent"></i> {% trans %}cancel{% endtrans %}</a>
+                <button class="uk-button uk-button-danger" type="submit">
+                    <span class="icon-container"><i class="uk-icon-unlock"></i></span>
+                    <span class="label"><span class="label-text">{% trans %}reset_two_factor_authentication{% endtrans %}</span></span>
+                </button>
+            </div>
+        </fieldset>
+        {{ form_end(form) }}
+    </article>
+</section>
+{% endblock %}

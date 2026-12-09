@@ -18,3 +18,10 @@
     path: /rz-admin/two-factor/qr/totp
     defaults:
         _controller: RZ\Roadiz\TwoFactorBundle\Controller\QrCodeController::totpQrCodeAction
+
+2fa_admin_user_two_factor_reset:
+    path: /rz-admin/users/edit/{userId}/two-factor/reset
+    requirements:
+        userId: '\d+'
+    defaults:
+        _controller: RZ\Roadiz\TwoFactorBundle\Controller\TwoFactorUserResetController::resetAction

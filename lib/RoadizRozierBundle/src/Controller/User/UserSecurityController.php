@@ -8,12 +8,14 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\RozierBundle\Event\UserSecurityActionsEvent;
 use RZ\Roadiz\RozierBundle\Form\UserSecurityType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
@@ -23,6 +25,7 @@ final class UserSecurityController extends AbstractController
         private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
         private readonly LogTrail $logTrail,
+        private readonly EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -61,6 +64,7 @@ final class UserSecurityController extends AbstractController
         return $this->render('@RoadizRozier/users/security.html.twig', [
             'user' => $user,
             'form' => $form->createView(),
+            'actions' => $this->eventDispatcher->dispatch(new UserSecurityActionsEvent($user))->getActions(),
         ]);
     }
 }
