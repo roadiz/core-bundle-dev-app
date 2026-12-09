@@ -17,6 +17,9 @@ The answer is saved in two entities:
 The CustomFormAnswer will store the IP and the submitted time.
 While question answer will be in CustomFormFieldAttribute with the CustomFormAnswer id and the CustomFormField id.
 
+To change custom forms, their fields and answers from your own code, use the
+[custom form and attribute services](./application-services.md).
+
 ## Overriding allowed file mime types
 
 *Documents* fields accept a default mime type list:

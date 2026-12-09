@@ -184,6 +184,10 @@ export default ({ mode }) => {
                         },
                         { text: "Attributes", link: "/developer/attributes/" },
                         {
+                            text: "Custom form and attribute services",
+                            link: "/developer/forms/application-services",
+                        },
+                        {
                             text: "Forms",
                             collapsed: true,
                             items: [

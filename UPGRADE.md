@@ -13,8 +13,8 @@
 
 Roadiz 2.8 is built from 2.7. It ships **Doctrine ORM 3**, **PHP 8.5** support, a built-in **`unpublishedAt`** field
 on node-sources, entity voters for back-office actions, node, node-source, document, folder, tag, site configuration,
-user and group application services acting for an explicit actor, deferred external effects, stateless services and
-the optional
+user, group, custom form and attribute application services acting for an explicit actor, deferred external effects,
+stateless services and the optional
 **`roadiz/api-bundle`**. The back-office interface is the same as in 2.7.
 
 - [Done by the bundles](#done-by-the-bundles)
@@ -574,6 +574,34 @@ value. **What to do**: save through `NodeAttributeManager::setValue()`, and trea
 - Template overrides of `users/security.html.twig` must render the new `actions` variable to show the two-factor reset
   button.
 
+### ⚠ Custom forms and attributes
+
+- ⚠ The technical `name` of a custom form, or of a custom form field, follows its display name, or label, only until
+  it is first saved: renaming a saved form or field keeps the name that answers, exports, webhook mappings and
+  front-ends use (call `setName()` to change it). A new field whose name is taken in its form gets a numeric suffix
+  (`email2`).
+- Two fields of a custom form cannot share a label (answers are exported by label) nor a name, whoever saves them:
+  `CustomFormManager` reports a violation (only the back-office form checked labels; a duplicate name was a database
+  error).
+- ⚠ Deleting a custom form that has answers requires `ROLE_ACCESS_CUSTOMFORMS_DELETE`
+  (`CustomFormAnswerVoter::DELETE_ANSWERS`), bulk deletion included: grant it to the groups that delete such forms.
+  Ordering fields now votes `EDIT` on the custom form (it required `ROLE_ACCESS_CUSTOMFORMS_DELETE`).
+- Setting or changing a retention time votes `CustomFormVoter::EDIT_RETENTION` in `CustomFormManager`, for every
+  caller (the back-office only hid the field).
+- ⚠ An attribute import, `AttributeImporter` and `bin/console app:install` included, saves everything or nothing
+  (`ValidationFailedException`): an unknown locale is a violation (it failed after saving the previous entries).
+  Translation `options` are now imported, and keys missing from the file keep the stored values. Fix the fixture files
+  the import refuses ([details][doc-cfa-import]).
+- ⚠ Code reusing `CustomFormType`, `CustomFormWebhookType`, `CustomFormFieldType`, `AttributeType`,
+  `AttributeTranslationType`, `AttributeGroupType` or `AttributeGroupTranslationType` binds the matching input (their
+  new default `data_class`, was the entity) and saves with `CustomFormManager` or `AttributeManager`;
+  pass the edited custom form in the `custom_form` option of `CustomFormWebhookType` ([details][doc-cfa-forms]).
+- Code dispatching `CustomFormAnswerSubmittedEvent` itself must flush the answer first: `CustomFormWebhookSubscriber`
+  no longer flushes to get its id, and sends the CRM webhook message after the commit.
+- In redefined custom form and attribute controllers, `AttributeImporter`, `custom-form-answer:prune` and
+  `CustomFormWebhookSubscriber`, update the constructor arguments; delete template overrides get a `warnings` variable
+  ([list][doc-cfa-controllers]).
+
 ## Behaviour changes in 2.8
 
 These changes need no action unless your project relies on the previous behaviour.
@@ -620,7 +648,7 @@ role checks until it votes these attributes.
 | `CustomFormVoter` (new) | `CustomForm` | `READ`, `CREATE`, `EDIT`, `DELETE`, `DUPLICATE` (`ROLE_ACCESS_CUSTOMFORMS`), `EDIT_WEBHOOK` (`ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS`), `EDIT_RETENTION` (`ROLE_ACCESS_CUSTOMFORMS_RETENTION`) | `CustomFormController`, retention field of `CustomFormType`, `custom-forms/navBar.html.twig` |
 | `CustomFormVoter` (new) | `CustomFormField` | `READ`, `CREATE`, `EDIT` (`ROLE_ACCESS_CUSTOMFORMS`), `DELETE` (`ROLE_ACCESS_CUSTOMFORMS_DELETE`) | `custom-form-fields/actionsMenu.html.twig` |
 | `CustomFormAnswerVoter` | `CustomFormAnswer` | `DELETE` (`ROLE_ACCESS_CUSTOMFORMS_DELETE`); `READ` unchanged | `CustomFormAnswerController`, `CustomFormFieldAttributeController`, `CustomFormUtilsController` |
-| `CustomFormAnswerVoter` | `CustomForm` | `EXPORT_ANSWERS` (`ROLE_ACCESS_CUSTOMFORMS`, all the answers of the form) | Same as above |
+| `CustomFormAnswerVoter` | `CustomForm` | `EXPORT_ANSWERS` (`ROLE_ACCESS_CUSTOMFORMS`, all the answers of the form), `DELETE_ANSWERS` (`ROLE_ACCESS_CUSTOMFORMS_DELETE`, deleting a form that has answers) | Same as above |
 | `AttributeVoter` (new) | `Attribute`, `AttributeGroup` | `READ`, `CREATE`, `EDIT`, `DELETE` (`ROLE_ACCESS_ATTRIBUTES`; `DELETE` on an `Attribute`: `ROLE_ACCESS_ATTRIBUTES_DELETE`) | `attributes/actionsMenu.html.twig`, `attributes/attribute_row.html.twig` |
 | `DocumentVoter`, `FolderVoter` | `Document`, `Folder` | Existing attributes, now decided on the subject; Rozier document and folder controllers vote on the subject | See the voting strategy note in [Voters and services in your PHP code](#voters-and-services-in-your-php-code) |
 
@@ -781,7 +809,7 @@ are dispatched after the flush, inside the transaction, unless stated otherwise.
 | `Node\NodeRealmManager` | `join()` a realm (`root` inheritance by default), `leave()` it; joining twice or an unknown inheritance type is a violation | `EDIT_REALMS` on the node | `NodeJoinedRealmEvent`; `NodeLeftRealmEvent` before the removal is flushed |
 | `Node\NodeSeoManager` | Adds, updates and removes the URL aliases of a node-source: slugified, not blank, at most 250 characters, not used by another alias or node name | `EDIT_BASE_CONTENT` on the node-source | `UrlAliasCreatedEvent`, `UrlAliasUpdatedEvent`, `UrlAliasDeletedEvent` |
 | `Redirection\RedirectionManager` | Creates, updates and removes redirections from a `RedirectionInput` (unique query, type `301` or `302`) | `EDIT_BASE_CONTENT` on the target node-source, else `RedirectionVoter` `CREATE`, `EDIT` (before and after the change) or `DELETE`, and `NodeVoter::READ` on the target node-source | `PostCreatedRedirectionEvent`, `PostUpdatedRedirectionEvent`, `PostDeletedRedirectionEvent` (after the removal flush) |
-| `Node\NodeAttributeManager` | Adds, sets (`AttributeValueInput`: value, realm), resets, removes and moves (`AttributeValuePlacement::first()`, `last()`, `before()`, `after()`) the attribute values of a node; checks values by type (at most 254 characters except dates, email, enum options); a node type that is not attributable or a placement next to another node's value is a violation | `EDIT_ATTRIBUTE` on the node | `NodesSourcesUpdatedEvent` when a value is set, nothing otherwise |
+| `Node\NodeAttributeManager` | Adds, sets (`AttributeValueInput`: value, realm), resets, removes and moves (`Model\PositionPlacement::first()`, `last()`, `before()`, `after()`) the attribute values of a node; checks values by type (at most 254 characters except dates, email, enum options); a node type that is not attributable or a placement next to another node's value is a violation | `EDIT_ATTRIBUTE` on the node | `NodesSourcesUpdatedEvent` when a value is set, nothing otherwise |
 | `NodeSource\VersionReverter` | `versionInput()` previews a node-source version without touching the entity; `revert()` saves it with `NodesSourcesUpdater` as one update and a new version | `ROLE_ACCESS_VERSIONS`, then `NodesSourcesUpdater` votes on the restored values (`EDIT_BASE_CONTENT` only when a base field changes) | Those of `NodesSourcesUpdater` |
 | `Node\NodeTranstyperService` | `transtype()` (`Actor`, `Node`, `NodeType`); the same node type or a node type without generated node-source class is a violation | `TRANSTYPE` | `NodesSourcesDeletedEvent` for each previous node-source before its removal, then `NodeUpdatedEvent` and `NodesSourcesUpdatedEvent` |
 | `Node\NodeTranslatorService` | `translate()` (`Actor`, `Node`, `NodeTranslationInput` with `from`, `to`, `offspring`, and an optional closure called on each new node-source before the flush) | `TRANSLATE` on every translated node | `NodesSourcesCreatedEvent` then `NodesSourcesUpdatedEvent` (Solr indexes the new node-source) for each new node-source |
@@ -961,6 +989,28 @@ New services manage users, groups and two-factor resets for an `Actor`, with the
 [doc-user-services]: https://docs.roadiz.io/developer/security/user-services.html
 [doc-user-forms]: https://docs.roadiz.io/developer/security/user-services.html#back-office-forms
 [doc-user-controllers]: https://docs.roadiz.io/developer/security/user-services.html#back-office-controllers
+
+### Custom form and attribute services
+
+New Core services manage custom forms and attributes for an `Actor`, with the `check()` then apply contract of the
+[node application services](#node-application-services). The back-office uses them ([reference][doc-cfa-services]).
+
+- `CustomFormManager` creates, edits, duplicates and deletes custom forms, configures their CRM webhook, creates, edits,
+  orders and deletes their fields, and deletes and exports their answers: votes `CustomFormVoter` and
+  `CustomFormAnswerVoter`.
+- `AttributeManager` creates, edits and deletes attributes and attribute groups, imports and exports attributes: votes
+  `AttributeVoter`, `READ` on a newly given group and `DocumentVoter::ATTACH` on each added document.
+- Neither dispatches events. Changes and answer exports (with their number of answers) are logged by the services;
+  logs and check results never hold answer values nor webhook configuration values.
+- Delete checks warn about what goes too: answers, private attachments (files removed after the commit) and nodes
+  losing a custom form, answer values of a field, node values of an attribute.
+- The answer list of an unknown custom form is a 404. `custom-form-answer:prune` purges each custom form in one
+  transaction.
+
+[doc-cfa-services]: https://docs.roadiz.io/developer/forms/application-services.html
+[doc-cfa-forms]: https://docs.roadiz.io/developer/forms/application-services.html#back-office-forms
+[doc-cfa-controllers]: https://docs.roadiz.io/developer/forms/application-services.html#back-office-controllers
+[doc-cfa-import]: https://docs.roadiz.io/developer/forms/application-services.html#import-export
 
 ### Deferred external effects
 
@@ -1183,6 +1233,8 @@ versions return both in `data`.
 | `TranslationHandler::makeDefault()` (no access check, accepts an unavailable translation, no event) | `TranslationManager::makeDefault($actor, $translation)` |
 | `GroupHandler::diff()` | `UserGroupManager::updateGroup($actor, $group, $input)` and `setGroupRoles($actor, $group, $roles)` |
 | `SettingDocumentType` (stores the upload inside the form, without access check nor event, clears the value without file) | `SettingType` bound to a `SettingInput`, file uploaded with `DocumentUploader::upload()`, id saved with `SettingManager::update()` ([example][doc-config-document-settings]) |
+| `AttributeDocumentType`, `AttributeDocumentsTransformer` | `AttributeType` bound to an `AttributeInput` (documents in its `attributeDocuments` field), saved with `AttributeManager::update($actor, $attribute, $input)` |
+| Denormalizing attributes with `AttributeNormalizer` or `AttributeGroupNormalizer`, `AttributeNormalizer::PERSIST_NEW_ENTITIES` | `AttributeManager::import($actor, $json)` |
 
 [doc-config-document-settings]: https://docs.roadiz.io/developer/site-configuration/application-services.html#document-settings
 

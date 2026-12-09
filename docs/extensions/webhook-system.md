@@ -107,9 +107,9 @@ Map your CustomForm field names to provider field names:
 ## How it works
 
 1. User submits a CustomForm
-2. `CustomFormAnswerSubmittedEvent` is dispatched
+2. The answer is flushed, then `CustomFormAnswerSubmittedEvent` is dispatched
 3. `CustomFormWebhookSubscriber` checks if webhooks are enabled
-4. If enabled, a `CustomFormWebhookMessage` is dispatched to Symfony Messenger
+4. If enabled, a `CustomFormWebhookMessage` is dispatched to Symfony Messenger once the transaction is committed
 5. `CustomFormWebhookMessageHandler` processes the message asynchronously:
    - Loads the CustomFormAnswer
    - Gets the configured webhook provider
