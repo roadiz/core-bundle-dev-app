@@ -9,39 +9,217 @@ use Doctrine\Persistence\ObjectManager;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
+use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
+use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Repository\UserRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\GroupVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
+use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Changes the account state (enabled, locked, expiration dates) and the chroot of users, and deletes them, on behalf
- * of an actor.
+ * Creates users, changes their identifiers, password, locale, details, account state (enabled, locked, expiration
+ * dates) and chroot, and deletes them, on behalf of an actor.
  *
- * Votes UserVoter (EDIT_SECURITY, EDIT_CHROOT, DELETE) on the user, and NodeVoter::READ on a new chroot. An operation
- * leaving no active superadmin account (enabled, not locked, not expired) is refused, whoever the actor, and only the
- * system deletes the account of the actor itself. Changes are saved in one transaction; user events are dispatched by
- * the Doctrine listeners during the flush, and personal tokens of a disabled or locked user are revoked there too.
+ * Votes ROLE_ACCESS_USERS and GroupVoter::ASSIGN on each group given at creation, UserVoter (EDIT, EDIT_DETAIL,
+ * EDIT_SECURITY, EDIT_CHROOT, DELETE) on the user, and NodeVoter::READ on a new chroot. A user created by a chrooted
+ * manager inherits its chroot, and a chrooted manager never sets the password, email or username of another user: new
+ * users without password are invited by email. Changing the email, username or password of its own account requires
+ * its current password, unless the account has none (SSO). An operation leaving no active superadmin account (enabled,
+ * not locked, not expired) is refused, whoever the actor, and only the system deletes the account of the actor itself.
+ *
+ * Values are validated on a detached copy; passwords are never part of a check result nor of a violation. Changes are
+ * saved in one transaction; user events are dispatched by the Doctrine listeners during the flush, personal tokens are
+ * revoked there too, and the invitation and notification emails are sent after the commit.
  */
 final readonly class UserManager
 {
     public function __construct(
+        private ValidatorInterface $validator,
         private ManagerRegistry $managerRegistry,
         private UserRepository $userRepository,
         private ActorAuthorizationChecker $authorizationChecker,
         private TransactionRunner $transactionRunner,
+        private NodeChrootResolver $chrootResolver,
+        private PasswordHasherFactoryInterface $passwordHasherFactory,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
+        private bool $useGravatar = false,
     ) {
+    }
+
+    /**
+     * @param list<Group> $groups
+     *
+     * @throws AccessDeniedException when the actor may not create users or assign one of the groups
+     */
+    public function checkCreate(Actor $actor, UserInput $input, array $groups = []): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, 'ROLE_ACCESS_USERS');
+        foreach ($groups as $group) {
+            $this->authorizationChecker->denyAccessUnlessGranted($actor, GroupVoter::ASSIGN, $group);
+        }
+
+        $violations = $this->validateIdentity(null, $input);
+        if ($input->hasPlainPassword() && !$this->canSetCredentialsOfOthers($actor)) {
+            $violations->add($this->violation('user.credentials.invitation_only', null, 'plainPassword'));
+        }
+        $changes = self::identityChanges(null, $input);
+        if ([] !== $groups) {
+            $changes['users/new/groups'] = ['from' => [], 'to' => array_map(fn (Group $group) => $group->getId(), $groups)];
+        }
+        if (null !== $chroot = $this->inheritedChroot($actor)) {
+            $changes['users/new/chroot'] = ['from' => null, 'to' => $chroot->getId()];
+        }
+        $warnings = $input->hasPlainPassword() ? [] : [$this->translator->trans('user.invitation.will_be_sent')];
+
+        return new CheckResult($violations, $changes, $warnings);
+    }
+
+    /**
+     * Without password, the new user is invited by email to set its own, after the commit.
+     *
+     * @param list<Group> $groups
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not create users or assign one of the groups
+     * @throws ValidationFailedException when a value is invalid
+     */
+    public function create(Actor $actor, UserInput $input, array $groups = []): User
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkCreate($actor, $input, $groups)->throwIfInvalid($input->username);
+
+        return $this->transactionRunner->run(function () use ($actor, $input, $groups): User {
+            $user = self::applyIdentity(new User(), $input);
+            $user->setChroot($this->inheritedChroot($actor));
+            foreach ($groups as $group) {
+                $user->addGroup($group);
+            }
+            // Hashed or invited by UserLifeCycleSubscriber when persisted.
+            $user->sendCreationConfirmationEmail(!$input->hasPlainPassword());
+            $this->manager()->persist($user);
+            $this->manager()->flush();
+            $this->log($actor, '%namespace%.%item%.was_created', $user);
+
+            return $user;
+        });
+    }
+
+    /**
+     * @throws AccessDeniedException when the actor may not edit the user
+     */
+    public function checkUpdate(Actor $actor, User $user, UserInput $input): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, UserVoter::EDIT, $user);
+
+        $violations = $this->validateIdentity($user, $input);
+        $changes = self::identityChanges($user, $input);
+        $credentialsChanged = $input->hasPlainPassword()
+            || \array_key_exists(self::path($user).'email', $changes)
+            || \array_key_exists(self::path($user).'username', $changes);
+        if ($credentialsChanged) {
+            if (!self::isOwnAccount($actor, $user)) {
+                if (!$this->canSetCredentialsOfOthers($actor)) {
+                    $violations->add($this->violation('user.credentials.invitation_only', $user));
+                }
+            } elseif (!$actor->isSystem() && '' !== $user->getPassword() && !$this->isCurrentPassword($user, $input->currentPassword)) {
+                // Accounts without password (SSO) cannot prove it.
+                $violations->add(new ConstraintViolation(
+                    $this->translator->trans('current.password.invalid', domain: 'validators'),
+                    'current.password.invalid',
+                    [],
+                    $user,
+                    'currentPassword',
+                    null,
+                ));
+            }
+        }
+        $warnings = \array_key_exists(self::path($user).'email', $changes)
+            ? [$this->translator->trans('user.email.change.warning')]
+            : [];
+
+        return new CheckResult($violations, $changes, $warnings);
+    }
+
+    /**
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not edit the user
+     * @throws ValidationFailedException when a value is invalid, or the current password is missing or wrong
+     */
+    public function update(Actor $actor, User $user, UserInput $input): User
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $result = $this->checkUpdate($actor, $user, $input);
+        $result->throwIfInvalid($user);
+        if ([] === $result->changes) {
+            return $user;
+        }
+
+        return $this->transactionRunner->run(function () use ($actor, $user, $input): User {
+            $this->withDefaultPicture(self::applyIdentity($user, $input));
+            $this->log($actor, '%namespace%.%item%.was_updated', $user);
+
+            return $user;
+        });
+    }
+
+    /**
+     * @throws AccessDeniedException when the actor may not edit the details of the user
+     */
+    public function checkUpdateDetails(Actor $actor, User $user, UserDetailsInput $input): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, UserVoter::EDIT_DETAIL, $user);
+
+        $copy = self::applyDetails(new User(), $input);
+        $violations = new ConstraintViolationList();
+        foreach (array_keys(self::detailsValues($input)) as $field) {
+            $violations->addAll($this->validator->validateProperty($copy, $field));
+        }
+        $from = self::detailsValues(UserDetailsInput::fromUser($user));
+        $changes = [];
+        foreach (self::detailsValues($input) as $field => $to) {
+            if ($from[$field] !== $to) {
+                $changes[self::path($user).$field] = ['from' => $from[$field], 'to' => $to];
+            }
+        }
+
+        return new CheckResult($violations, $changes);
+    }
+
+    /**
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not edit the details of the user
+     * @throws ValidationFailedException when a value is invalid
+     */
+    public function updateDetails(Actor $actor, User $user, UserDetailsInput $input): User
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $result = $this->checkUpdateDetails($actor, $user, $input);
+        $result->throwIfInvalid($user);
+        if ([] === $result->changes) {
+            return $user;
+        }
+
+        return $this->transactionRunner->run(function () use ($actor, $user, $input): User {
+            $this->withDefaultPicture(self::applyDetails($user, $input));
+            $this->log($actor, '%namespace%.%item%.was_updated', $user);
+
+            return $user;
+        });
     }
 
     /**
@@ -168,6 +346,146 @@ final readonly class UserManager
     }
 
     /**
+     * Entity constraints on a detached copy, without the uniqueness found on $stored itself, and identifiers already
+     * used by another account to log in (an email used as username, or the reverse). Password violations never hold
+     * the password.
+     */
+    private function validateIdentity(?User $stored, UserInput $input): ConstraintViolationList
+    {
+        $copy = self::applyIdentity(new User(), $input);
+        $validated = $this->validator->validate($copy);
+        $copy->setPlainPassword(null);
+
+        $violations = new ConstraintViolationList();
+        foreach (UniqueViolations::withoutOwnDuplicates($validated, $stored) as $violation) {
+            $violations->add('plainPassword' === $violation->getPropertyPath() ? self::withoutValue($violation) : $violation);
+        }
+        if ($input->username !== $stored?->getUsername() && self::isUsedByAnother($this->userRepository->findOneBy(['email' => $input->username]), $stored)) {
+            $violations->add($this->violation('user.identifier.already_used', $stored, 'username', $input->username));
+        }
+        if ($input->email !== $stored?->getEmail() && self::isUsedByAnother($this->userRepository->findOneBy(['username' => $input->email]), $stored)) {
+            $violations->add($this->violation('user.identifier.already_used', $stored, 'email', $input->email));
+        }
+
+        return $violations;
+    }
+
+    private static function isUsedByAnother(?User $found, ?User $stored): bool
+    {
+        return null !== $found && $found !== $stored;
+    }
+
+    private static function withoutValue(ConstraintViolationInterface $violation): ConstraintViolation
+    {
+        $parameters = $violation->getParameters();
+        unset($parameters['{{ value }}']);
+
+        return new ConstraintViolation(
+            $violation->getMessage(),
+            $violation->getMessageTemplate(),
+            $parameters,
+            null,
+            $violation->getPropertyPath(),
+            null,
+            $violation->getPlural(),
+            $violation->getCode(),
+        );
+    }
+
+    private function isCurrentPassword(User $user, #[\SensitiveParameter] ?string $password): bool
+    {
+        return null !== $password && '' !== $password
+            && $this->passwordHasherFactory->getPasswordHasher($user)->verify($user->getPassword(), $password);
+    }
+
+    /**
+     * The system, superadmins and unchrooted user managers set the password, email and username of other users.
+     */
+    private function canSetCredentialsOfOthers(Actor $actor): bool
+    {
+        return $actor->isSystem()
+            || $this->authorizationChecker->isGranted($actor, 'ROLE_SUPERADMIN')
+            || null === $this->chrootResolver->getChroot($actor->token->getUser());
+    }
+
+    /**
+     * A user manager creates users inside its own chroot, unless it is a superadmin.
+     */
+    private function inheritedChroot(Actor $actor): ?Node
+    {
+        if ($actor->isSystem() || $this->authorizationChecker->isGranted($actor, 'ROLE_SUPERADMIN')) {
+            return null;
+        }
+
+        return $this->chrootResolver->getChroot($actor->token->getUser());
+    }
+
+    private static function applyIdentity(User $user, UserInput $input): User
+    {
+        $user->setEmail($input->email);
+        $user->setUsername($input->username);
+        $user->setLocale($input->locale);
+        if ($input->hasPlainPassword()) {
+            $user->setPlainPassword($input->plainPassword);
+        }
+
+        return $user;
+    }
+
+    /**
+     * The password itself is never part of a check result: only whether one is set, before and after.
+     *
+     * @return array<string, array{from: mixed, to: mixed}>
+     */
+    private static function identityChanges(?User $user, UserInput $input): array
+    {
+        $from = null !== $user ? ['email' => $user->getEmail(), 'username' => $user->getUsername(), 'locale' => $user->getLocale()] : [];
+        $changes = [];
+        foreach (['email' => $input->email, 'username' => $input->username, 'locale' => $input->locale] as $field => $to) {
+            if (($from[$field] ?? null) !== $to) {
+                $changes[self::path($user).$field] = ['from' => $from[$field] ?? null, 'to' => $to];
+            }
+        }
+        if ($input->hasPlainPassword()) {
+            $changes[self::path($user).'password'] = ['from' => null !== $user && '' !== $user->getPassword(), 'to' => true];
+        }
+
+        return $changes;
+    }
+
+    private static function applyDetails(User $user, UserDetailsInput $input): User
+    {
+        $user->setPublicName($input->publicName);
+        $user->setFirstName($input->firstName);
+        $user->setLastName($input->lastName);
+        $user->setCompany($input->company);
+        $user->setPictureUrl($input->pictureUrl);
+
+        return $user;
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    private static function detailsValues(UserDetailsInput $input): array
+    {
+        return [
+            'publicName' => $input->publicName,
+            'firstName' => $input->firstName,
+            'lastName' => $input->lastName,
+            'company' => $input->company,
+            'pictureUrl' => $input->pictureUrl,
+        ];
+    }
+
+    private function withDefaultPicture(User $user): void
+    {
+        if ($this->useGravatar && empty($user->getPictureUrl())) {
+            $user->setPictureUrl($user->getGravatarUrl());
+        }
+    }
+
+    /**
      * The violation refusing to remove $user from the active superadmins, when no other one would be left.
      */
     private function lastSuperAdminViolation(User $user): ?ConstraintViolation
@@ -193,7 +511,13 @@ final readonly class UserManager
             return null !== $user->getId() && $tokenUser->getId() === $user->getId();
         }
 
-        return null !== $tokenUser && $tokenUser->getUserIdentifier() === $user->getUserIdentifier();
+        if (null === $tokenUser) {
+            return false;
+        }
+        $identifier = $tokenUser->getUserIdentifier();
+
+        // OpenID accounts are identified by email
+        return $identifier === $user->getUsername() || (null !== $user->getEmail() && $identifier === $user->getEmail());
     }
 
     /**
@@ -209,14 +533,14 @@ final readonly class UserManager
         ];
     }
 
-    private static function path(User $user): string
+    private static function path(?User $user): string
     {
-        return sprintf('users/%s/', $user->getId() ?? 'new');
+        return sprintf('users/%s/', $user?->getId() ?? 'new');
     }
 
-    private function violation(string $message, User $user): ConstraintViolation
+    private function violation(string $message, ?User $user, string $path = '', ?string $value = null): ConstraintViolation
     {
-        return new ConstraintViolation($this->translator->trans($message), $message, [], $user, '', null);
+        return new ConstraintViolation($this->translator->trans($message), $message, [], $user, $path, $value);
     }
 
     private function log(Actor $actor, string $message, User $user): void

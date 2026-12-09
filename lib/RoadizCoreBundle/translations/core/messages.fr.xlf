@@ -517,6 +517,22 @@
                 <source>user.cannot_delete_own_account</source>
                 <target state="final">Vous ne pouvez pas supprimer votre propre compte.</target>
             </trans-unit>
+      <trans-unit id="user.invitation.will_be_sent" xml:space="preserve" approved="yes">
+                <source>user.invitation.will_be_sent</source>
+                <target state="final">Aucun mot de passe n’est défini : un email d’invitation sera envoyé pour en choisir un.</target>
+            </trans-unit>
+      <trans-unit id="user.email.change.warning" xml:space="preserve" approved="yes">
+                <source>user.email.change.warning</source>
+                <target state="final">L’ancienne adresse email sera prévenue, et les jetons d’API personnels de cet utilisateur seront révoqués.</target>
+            </trans-unit>
+      <trans-unit id="user.identifier.already_used" xml:space="preserve" approved="yes">
+                <source>user.identifier.already_used</source>
+                <target state="final">Cette valeur est déjà utilisée par un autre compte pour se connecter.</target>
+            </trans-unit>
+      <trans-unit id="user.credentials.invitation_only" xml:space="preserve" approved="yes">
+                <source>user.credentials.invitation_only</source>
+                <target state="final">Un gestionnaire d’utilisateurs restreint à une arborescence ne peut pas définir le mot de passe, l’email ou l’identifiant d’un autre utilisateur : les nouveaux utilisateurs sont invités par email.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

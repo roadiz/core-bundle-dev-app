@@ -530,6 +530,22 @@
                 <source>user.cannot_delete_own_account</source>
                 <target />
             </trans-unit>
+            <trans-unit id="user.invitation.will_be_sent" xml:space="preserve">
+                <source>user.invitation.will_be_sent</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="user.email.change.warning" xml:space="preserve">
+                <source>user.email.change.warning</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="user.identifier.already_used" xml:space="preserve">
+                <source>user.identifier.already_used</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="user.credentials.invitation_only" xml:space="preserve">
+                <source>user.credentials.invitation_only</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>

@@ -20,6 +20,11 @@ trait FormViolationsTrait
         foreach ($check->violations as $violation) {
             $field = $violation->getPropertyPath();
             $target = '' !== $field && $form->has($field) ? $form->get($field) : $form;
+            // As the validator does: a repeated password shows its errors on its first input.
+            $mapped = $target->getConfig()->getOption('error_mapping')['.'] ?? null;
+            if (\is_string($mapped) && $target->has($mapped)) {
+                $target = $target->get($mapped);
+            }
             $target->addError(new FormError(
                 (string) $violation->getMessage(),
                 $violation->getMessageTemplate(),

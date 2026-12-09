@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Form;
 
-use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\User\UserDetailsInput;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -52,7 +52,7 @@ class UserDetailsType extends AbstractType
         $resolver->setDefaults([
             'compound' => true,
             'label' => false,
-            'data_class' => User::class,
+            'data_class' => UserDetailsInput::class,
             'attr' => [
                 'class' => 'uk-form user-form',
             ],
