@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Importer;
 
 use RZ\Roadiz\CoreBundle\Entity\Group;
-use RZ\Roadiz\CoreBundle\Serializer\Normalizer\GroupNormalizer;
-use Symfony\Component\Serializer\SerializerInterface;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\User\UserGroupManager;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
+/**
+ * Imports groups with UserGroupManager, as the system (installation fixtures).
+ */
 final readonly class GroupsImporter implements EntityImporterInterface
 {
-    public function __construct(private SerializerInterface $serializer)
+    public function __construct(private UserGroupManager $userGroupManager)
     {
     }
 
@@ -20,18 +24,13 @@ final readonly class GroupsImporter implements EntityImporterInterface
         return Group::class === $entityClass;
     }
 
+    /**
+     * @throws ValidationFailedException when the file or one of its groups is invalid: nothing is imported
+     */
     #[\Override]
     public function import(string $serializedData): bool
     {
-        $this->serializer->deserialize(
-            $serializedData,
-            Group::class.'[]',
-            'json',
-            [
-                'groups' => ['group:import'],
-                GroupNormalizer::PERSIST_NEW_ENTITIES => true,
-            ]
-        );
+        $this->userGroupManager->import(Actor::system(), $serializedData);
 
         return true;
     }

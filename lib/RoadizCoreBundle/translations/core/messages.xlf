@@ -530,6 +530,14 @@
                 <source>user.cannot_delete_own_account</source>
                 <target />
             </trans-unit>
+            <trans-unit id="role.%role%.unknown" xml:space="preserve">
+                <source>role.%role%.unknown</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="group.delete.members_lose_roles" xml:space="preserve">
+                <source>group.delete.members_lose_roles</source>
+                <target />
+            </trans-unit>
             <trans-unit id="user.invitation.will_be_sent" xml:space="preserve">
                 <source>user.invitation.will_be_sent</source>
                 <target />

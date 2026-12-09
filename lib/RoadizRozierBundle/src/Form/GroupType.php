@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Form;
 
-use RZ\Roadiz\CoreBundle\Entity\Group;
+use RZ\Roadiz\CoreBundle\User\GroupInput;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -25,7 +25,7 @@ class GroupType extends AbstractType
     public function configureOptions(OptionsResolver $resolver): void
     {
         $resolver->setDefaults([
-            'data_class' => Group::class,
+            'data_class' => GroupInput::class,
             'attr' => [
                 'class' => 'uk-form group-form',
             ],

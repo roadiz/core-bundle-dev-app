@@ -27,7 +27,6 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\SettingVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Serializer\SerializerInterface;
-use Symfony\Component\String\UnicodeString;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\ConstraintViolation;
@@ -349,7 +348,7 @@ final readonly class SettingManager
         $groupWrites = [];
         foreach ($entries as $i => $entry) {
             $data = $entry['settingGroup'] ?? null;
-            if (null === $data || isset($groups[$key = self::groupKey($data['name'])])) {
+            if (null === $data || isset($groups[$key = UniqueViolations::collationKey($data['name'])])) {
                 continue;
             }
             $stored = $this->settingGroupRepository->findOneByName($data['name']);
@@ -380,7 +379,7 @@ final readonly class SettingManager
                 \array_key_exists('description', $entry) ? $entry['description'] : $stored?->getDescription(),
                 $entry['visible'] ?? $stored?->isVisible() ?? true,
                 null !== $type ? FieldType::from($type) : $stored?->getType() ?? FieldType::STRING_T,
-                null !== $group ? $groups[self::groupKey($group['name'])] : $stored?->getSettingGroup(),
+                null !== $group ? $groups[UniqueViolations::collationKey($group['name'])] : $stored?->getSettingGroup(),
                 \array_key_exists('defaultValues', $entry) ? $entry['defaultValues'] : $stored?->getDefaultValues(),
                 // A file value only initializes a new setting: re-importing a file (e.g. on install) keeps stored values.
                 null === $stored ? $entry['value'] ?? null : $stored->getRawValue(),
@@ -619,13 +618,5 @@ final readonly class SettingManager
     {
         return $this->managerRegistry->getManagerForClass(Setting::class)
             ?? throw new \LogicException('No entity manager for settings.');
-    }
-
-    /**
-     * Group names as the database unique index compares them (case, accents and trailing spaces ignored).
-     */
-    private static function groupKey(string $name): string
-    {
-        return (new UnicodeString($name))->ascii()->trimEnd()->lower()->toString();
     }
 }

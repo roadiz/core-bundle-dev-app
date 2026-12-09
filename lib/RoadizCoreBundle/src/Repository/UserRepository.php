@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Repository;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -103,9 +104,10 @@ final class UserRepository extends EntityRepository
      * Superadmin accounts able to log in (enabled, not locked, not expired), holding ROLE_SUPERADMIN directly or
      * through a group. Never cached: it must see the changes flushed in the current transaction.
      *
-     * @param list<int|string|null> $excludedIds
+     * @param list<int|string|null> $excludedIds   users not counted
+     * @param Group|null            $excludedGroup group whose roles are not counted
      */
-    public function countActiveSuperAdmins(array $excludedIds = []): int
+    public function countActiveSuperAdmins(array $excludedIds = [], ?Group $excludedGroup = null): int
     {
         $qb = $this->createQueryBuilder('u');
         $qb->select($qb->expr()->countDistinct('u.id'))
@@ -119,12 +121,17 @@ final class UserRepository extends EntityRepository
             // Roles are JSON lists: the quoted name matches the role only, on MariaDB and MySQL alike.
             ->andWhere($qb->expr()->orX(
                 $qb->expr()->like('u.userRoles', ':role'),
-                $qb->expr()->like('g.roles', ':role'),
+                null !== $excludedGroup
+                    ? $qb->expr()->andX($qb->expr()->like('g.roles', ':role'), $qb->expr()->neq('g.id', ':excludedGroup'))
+                    : $qb->expr()->like('g.roles', ':role'),
             ))
             ->setParameter('enabled', true)
             ->setParameter('locked', false)
             ->setParameter('now', new \DateTime())
             ->setParameter('role', '%"ROLE_SUPERADMIN"%');
+        if (null !== $excludedGroup) {
+            $qb->setParameter('excludedGroup', $excludedGroup->getId());
+        }
         $excludedIds = array_values(array_filter($excludedIds, fn ($id) => null !== $id));
         if ([] !== $excludedIds) {
             $qb->andWhere($qb->expr()->notIn('u.id', ':excluded'))

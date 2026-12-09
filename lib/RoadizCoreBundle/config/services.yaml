@@ -89,6 +89,7 @@ services:
             - '../src/Security/Actor.php'
             - '../src/Serializer/Normalizer/'
             - '../src/Tests/'
+            - '../src/User/GroupInput.php'
             - '../src/User/UserDetailsInput.php'
             - '../src/User/UserInput.php'
             - '../src/User/UserSecurityInput.php'

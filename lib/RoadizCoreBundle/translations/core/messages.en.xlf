@@ -517,6 +517,14 @@
                 <source>user.cannot_delete_own_account</source>
                 <target state="final">You cannot delete your own account.</target>
             </trans-unit>
+      <trans-unit id="role.%role%.unknown" xml:space="preserve" approved="yes">
+                <source>role.%role%.unknown</source>
+                <target state="final">The role “%role%” is not defined in the role hierarchy.</target>
+            </trans-unit>
+      <trans-unit id="group.delete.members_lose_roles" xml:space="preserve" approved="yes">
+                <source>group.delete.members_lose_roles</source>
+                <target state="final">%count% member(s) will lose the roles of this group.</target>
+            </trans-unit>
       <trans-unit id="user.invitation.will_be_sent" xml:space="preserve" approved="yes">
                 <source>user.invitation.will_be_sent</source>
                 <target state="final">No password is set: an invitation email will be sent to choose one.</target>
