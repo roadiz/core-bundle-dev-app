@@ -553,6 +553,18 @@
                 <source>user.credentials.invitation_only</source>
                 <target state="final">A chrooted user manager cannot set the password, email or username of another user: new users are invited by email.</target>
             </trans-unit>
+            <trans-unit id="custom_form.delete.answers_deleted" xml:space="preserve" approved="yes">
+                <source>custom_form.delete.answers_deleted</source>
+                <target state="final">%count% answer(s) and %documents% attached document(s) will be deleted with this custom form.</target>
+            </trans-unit>
+            <trans-unit id="custom_form.delete.nodes_lose_it" xml:space="preserve" approved="yes">
+                <source>custom_form.delete.nodes_lose_it</source>
+                <target state="final">%count% node(s) will lose this custom form.</target>
+            </trans-unit>
+            <trans-unit id="custom_form.duplicate.webhook_enabled" xml:space="preserve" approved="yes">
+                <source>custom_form.duplicate.webhook_enabled</source>
+                <target state="final">The copy keeps the CRM webhook of this custom form, enabled.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

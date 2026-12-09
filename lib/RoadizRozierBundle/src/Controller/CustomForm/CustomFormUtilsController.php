@@ -6,11 +6,11 @@ namespace RZ\Roadiz\RozierBundle\Controller\CustomForm;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormAnswerSerializer;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormAnswerVoter;
-use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -29,7 +29,7 @@ final class CustomFormUtilsController extends AbstractController
         private readonly TranslatorInterface $translator,
         private readonly CustomFormAnswerSerializer $customFormAnswerSerializer,
         private readonly SerializerInterface $serializer,
-        private readonly LogTrail $logTrail,
+        private readonly CustomFormManager $customFormManager,
         private readonly array $csvEncoderOptions,
     ) {
     }
@@ -100,45 +100,18 @@ final class CustomFormUtilsController extends AbstractController
         if (null === $existingCustomForm) {
             throw $this->createNotFoundException();
         }
-        $this->denyAccessUnlessGranted(CustomFormVoter::DUPLICATE, $existingCustomForm);
-
-        try {
-            $newCustomForm = clone $existingCustomForm;
-            $newCustomForm->setCreatedAt(new \DateTime());
-            $newCustomForm->setUpdatedAt(new \DateTime());
-            $em = $this->managerRegistry->getManager();
-
-            foreach ($newCustomForm->getFields() as $field) {
-                $em->persist($field);
-            }
-
-            $em->persist($newCustomForm);
-            $em->flush();
-
-            $msg = $this->translator->trans('duplicated.custom.form.%name%', [
-                '%name%' => $existingCustomForm->getDisplayName(),
-            ]);
-
-            $this->logTrail->publishConfirmMessage($request, $msg, $newCustomForm);
-
-            return $this->redirectToRoute(
-                'customFormsEditPage',
-                ['id' => $newCustomForm->getId()]
-            );
-        } catch (\Exception $e) {
-            $this->logTrail->publishErrorMessage(
-                $request,
-                $this->translator->trans('impossible.duplicate.custom.form.%name%', [
-                    '%name%' => $existingCustomForm->getDisplayName(),
-                ]),
-                $newCustomForm
-            );
-            $this->logTrail->publishErrorMessage($request, $e->getMessage(), $existingCustomForm);
-
-            return $this->redirectToRoute(
-                'customFormsEditPage',
-                ['id' => $existingCustomForm->getId()]
-            );
+        $actor = Actor::fromToken($this->container->get('security.token_storage')->getToken()
+            ?? throw $this->createAccessDeniedException('An authenticated user is required.'));
+        $check = $this->customFormManager->checkDuplicate($actor, $existingCustomForm);
+        $newCustomForm = $this->customFormManager->duplicate($actor, $existingCustomForm);
+        // CustomFormManager logs the duplication: the messages are only shown.
+        $this->addFlash('confirm', $this->translator->trans('duplicated.custom.form.%name%', [
+            '%name%' => $existingCustomForm->getDisplayName(),
+        ]));
+        foreach ($check->warnings as $warning) {
+            $this->addFlash('warning', $warning);
         }
+
+        return $this->redirectToRoute('customFormsEditPage', ['id' => $newCustomForm->getId()]);
     }
 }

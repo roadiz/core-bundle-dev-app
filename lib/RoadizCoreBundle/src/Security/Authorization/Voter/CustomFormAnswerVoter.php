@@ -19,14 +19,17 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  * - EXPORT_ANSWERS on a custom form: ROLE_ACCESS_CUSTOMFORMS. The export covers every answer of
  *   the custom form, so it is voted once on the custom form; each exported answer stays readable
  *   with READ.
+ * - DELETE_ANSWERS on a custom form: ROLE_ACCESS_CUSTOMFORMS_DELETE, to delete every answer of the
+ *   custom form at once (deleting a custom form that has answers).
  *
- * @extends Voter<'READ'|'DELETE'|'EXPORT_ANSWERS', CustomFormAnswer|CustomForm>
+ * @extends Voter<'READ'|'DELETE'|'EXPORT_ANSWERS'|'DELETE_ANSWERS', CustomFormAnswer|CustomForm>
  */
 final class CustomFormAnswerVoter extends Voter
 {
     public const string READ = 'READ';
     public const string DELETE = 'DELETE';
     public const string EXPORT_ANSWERS = 'EXPORT_ANSWERS';
+    public const string DELETE_ANSWERS = 'DELETE_ANSWERS';
 
     public function __construct(
         private readonly AccessDecisionManagerInterface $accessDecisionManager,
@@ -36,7 +39,7 @@ final class CustomFormAnswerVoter extends Voter
     #[\Override]
     public function supportsAttribute(string $attribute): bool
     {
-        return \in_array($attribute, [self::READ, self::DELETE, self::EXPORT_ANSWERS], true);
+        return \in_array($attribute, [self::READ, self::DELETE, self::EXPORT_ANSWERS, self::DELETE_ANSWERS], true);
     }
 
     #[\Override]
@@ -50,7 +53,7 @@ final class CustomFormAnswerVoter extends Voter
     {
         return match (true) {
             $subject instanceof CustomFormAnswer => self::READ === $attribute || self::DELETE === $attribute,
-            $subject instanceof CustomForm => self::EXPORT_ANSWERS === $attribute,
+            $subject instanceof CustomForm => self::EXPORT_ANSWERS === $attribute || self::DELETE_ANSWERS === $attribute,
             default => false,
         };
     }
@@ -58,7 +61,7 @@ final class CustomFormAnswerVoter extends Voter
     #[\Override]
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
     {
-        $role = self::DELETE === $attribute ? 'ROLE_ACCESS_CUSTOMFORMS_DELETE' : 'ROLE_ACCESS_CUSTOMFORMS';
+        $role = \in_array($attribute, [self::DELETE, self::DELETE_ANSWERS], true) ? 'ROLE_ACCESS_CUSTOMFORMS_DELETE' : 'ROLE_ACCESS_CUSTOMFORMS';
 
         if (!$this->accessDecisionManager->decide($token, [$role])) {
             $vote?->addReason(\sprintf('You must be granted with %s.', $role));

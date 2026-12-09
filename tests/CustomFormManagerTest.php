@@ -1,0 +1,365 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests;
+
+use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormInput;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormRetentionTime;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormWebhookInput;
+use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
+use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\ConstraintViolationListInterface;
+
+/**
+ * CustomFormManager votes CustomFormVoter for an explicit actor, checks without any effect, keeps the technical name
+ * once saved, requires deleting the answers to delete a custom form that has some, duplicates without answers, and
+ * validates webhooks without reporting their configuration values.
+ */
+final class CustomFormManagerTest extends WebTestCase
+{
+    private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_CUSTOMFORMS'];
+    private const array DELETE_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_CUSTOMFORMS', 'ROLE_ACCESS_CUSTOMFORMS_DELETE'];
+
+    private KernelBrowser $client;
+    private string $prefix;
+
+    /** @var list<array{class-string, int}> */
+    private array $created = [];
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        $this->client = self::createClient();
+        $this->client->disableReboot();
+        $this->prefix = 'cfm-'.substr(md5(uniqid('', true)), 0, 10);
+    }
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        if (!$this->em()->isOpen()) {
+            static::getContainer()->get('doctrine')->resetManager();
+        }
+        $em = $this->em();
+        $em->clear();
+        // Custom forms created by the manager or the back-office are found by their name.
+        foreach ($em->getRepository(CustomForm::class)->findAll() as $customForm) {
+            if (str_starts_with($customForm->getName(), $this->prefix)) {
+                $this->created[] = [CustomForm::class, (int) $customForm->getId()];
+            }
+        }
+        foreach (array_reverse($this->created) as [$class, $id]) {
+            $entity = $em->find($class, $id);
+            if (null !== $entity) {
+                $em->remove($entity);
+                $em->flush();
+            }
+        }
+
+        parent::tearDown();
+    }
+
+    public function testReadOnlyAndUngrantedActorsAreRefused(): void
+    {
+        try {
+            $this->manager()->checkCreate($this->actor(['ROLE_BACKEND_USER']), $this->input());
+            self::fail('Creating a custom form requires ROLE_ACCESS_CUSTOMFORMS.');
+        } catch (AccessDeniedException) {
+            $this->addToAssertionCount(1);
+        }
+        try {
+            $this->manager()->create($this->actor(self::ROLES, readOnly: true), $this->input());
+            self::fail('A read-only actor only checks.');
+        } catch (ReadOnlyActorException) {
+            $this->addToAssertionCount(1);
+        }
+        self::assertTrue($this->manager()->checkCreate($this->actor(self::ROLES, readOnly: true), $this->input())->isValid());
+        try {
+            $this->manager()->checkCreate($this->actor(self::ROLES), $this->input(retentionTime: CustomFormRetentionTime::OneMonth));
+            self::fail('Setting a retention time requires ROLE_ACCESS_CUSTOMFORMS_RETENTION.');
+        } catch (AccessDeniedException) {
+            $this->addToAssertionCount(1);
+        }
+        self::assertSame(0, $this->em()->getRepository(CustomForm::class)->count(['name' => $this->prefix]));
+    }
+
+    public function testNameIsFixedOnceSavedAndValuesAreValidated(): void
+    {
+        $actor = $this->actor(self::ROLES);
+        $customForm = $this->manager()->create($actor, $this->input());
+        self::assertSame($this->prefix.'-contact', $customForm->getName());
+
+        // The display name of another custom form gives the same name: refused, not a database error.
+        self::assertSame(['name'], $this->paths($this->manager()->checkCreate($actor, $this->input())->violations));
+        self::assertSame(['color', 'email'], $this->paths($this->manager()->checkCreate(
+            $this->actor([...self::ROLES, 'ROLE_ACCESS_CUSTOMFORMS_RETENTION']),
+            $this->input($this->prefix.' other', email: 'valid@test.test, not-an-email', color: 'red'),
+        )->violations));
+
+        $check = $this->manager()->checkUpdate($actor, $customForm, $this->input($this->prefix.' Renamed'));
+        self::assertTrue($check->isValid());
+        self::assertArrayNotHasKey('custom_forms/'.$customForm->getId().'/name', $check->changes);
+        self::assertSame($this->prefix.' Contact', $this->reload($customForm)->getDisplayName(), 'check has no effect');
+
+        $customForm = $this->reload($customForm);
+        $this->manager()->update($actor, $customForm, $this->input($this->prefix.' Renamed'));
+        $customForm = $this->reload($customForm);
+        self::assertSame($this->prefix.' Renamed', $customForm->getDisplayName());
+        self::assertSame($this->prefix.'-contact', $customForm->getName());
+    }
+
+    public function testRetentionTimeChangesAreVoted(): void
+    {
+        $customForm = $this->manager()->create($this->actor([...self::ROLES, 'ROLE_ACCESS_CUSTOMFORMS_RETENTION']), $this->input(retentionTime: CustomFormRetentionTime::OneMonth));
+        $actor = $this->actor(self::ROLES);
+        // The retention time is kept: no retention vote.
+        self::assertTrue($this->manager()->checkUpdate($actor, $customForm, $this->input($this->prefix.' Kept', retentionTime: CustomFormRetentionTime::OneMonth))->isValid());
+        try {
+            $this->manager()->checkUpdate($actor, $customForm, $this->input(retentionTime: null));
+            self::fail('Changing the retention time requires ROLE_ACCESS_CUSTOMFORMS_RETENTION.');
+        } catch (AccessDeniedException) {
+            $this->addToAssertionCount(1);
+        }
+    }
+
+    public function testDeletingAnswersRequiresTheDeletionRole(): void
+    {
+        $empty = $this->manager()->create($this->actor(self::ROLES), $this->input($this->prefix.' empty'));
+        $answered = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $this->createAnswer($answered);
+        $this->createAnswer($answered);
+        $actor = $this->actor(self::ROLES);
+
+        self::assertSame([], $this->manager()->checkDelete($actor, $empty)->warnings);
+        try {
+            $this->manager()->checkDelete($actor, $answered);
+            self::fail('Deleting the answers of a custom form requires ROLE_ACCESS_CUSTOMFORMS_DELETE.');
+        } catch (AccessDeniedException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $check = $this->manager()->checkDelete($this->actor(self::DELETE_ROLES), $answered);
+        self::assertCount(1, $check->warnings);
+        self::assertStringContainsString('2', $check->warnings[0]);
+
+        $ids = [$empty->getId(), $answered->getId()];
+        $this->manager()->delete($actor, $empty);
+        $this->manager()->delete($this->actor(self::DELETE_ROLES), $this->reload($answered));
+        $this->em()->clear();
+        foreach ($ids as $id) {
+            self::assertNull($this->em()->find(CustomForm::class, $id));
+        }
+        self::assertSame(0, $this->em()->getRepository(CustomFormAnswer::class)->count(['customForm' => $ids[1]]));
+    }
+
+    public function testDuplicateCopiesFieldsAndWebhookButNoAnswer(): void
+    {
+        $source = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $this->createField($source, 'email');
+        $this->createAnswer($source);
+        $source = $this->reload($source);
+        $source->setWebhookEnabled(true)->setWebhookProvider('generic_http');
+        $this->em()->flush();
+
+        $actor = $this->actor(self::ROLES);
+        $count = $this->em()->getRepository(CustomForm::class)->count([]);
+        $check = $this->manager()->checkDuplicate($actor, $source);
+        self::assertTrue($check->isValid());
+        self::assertCount(1, $check->warnings, 'the enabled webhook is copied');
+        $this->em()->flush();
+        self::assertSame($count, $this->em()->getRepository(CustomForm::class)->count([]), 'check has no effect');
+
+        $copy = $this->manager()->duplicate($actor, $this->reload($source));
+        $copy = $this->reload($copy);
+        self::assertNotSame($source->getId(), $copy->getId());
+        self::assertStringStartsWith($this->prefix.'-contact-', $copy->getName());
+        self::assertSame(['email'], $copy->getFieldsNames());
+        self::assertSame(0, $this->em()->getRepository(CustomFormAnswer::class)->count(['customForm' => $copy->getId()]));
+        self::assertTrue($copy->isWebhookEnabled());
+    }
+
+    public function testWebhookIsValidatedAndItsConfigurationIsNeverReported(): void
+    {
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $this->createField($customForm, 'email');
+        $customForm = $this->reload($customForm);
+        $actor = $this->actor([...self::ROLES, 'ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS']);
+
+        try {
+            $this->manager()->checkUpdateWebhook($this->actor(self::ROLES), $customForm, new CustomFormWebhookInput());
+            self::fail('Configuring a webhook requires ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS.');
+        } catch (AccessDeniedException) {
+            $this->addToAssertionCount(1);
+        }
+        self::assertSame(['provider'], $this->paths($this->manager()->checkUpdateWebhook($actor, $customForm, new CustomFormWebhookInput(true))->violations));
+        self::assertSame(['provider'], $this->paths($this->manager()->checkUpdateWebhook($actor, $customForm, new CustomFormWebhookInput(false, 'unknown'))->violations));
+        self::assertSame(['extraConfig[url]', 'fieldMapping[email]', 'fieldMapping[phone]'], $this->paths($this->manager()->checkUpdateWebhook(
+            $actor,
+            $customForm,
+            new CustomFormWebhookInput(true, 'generic_http', ['phone' => 'phone', 'email' => 'e mail']),
+        )->violations));
+
+        $input = new CustomFormWebhookInput(true, 'generic_http', ['email' => 'email_address'], [
+            'url' => 'https://crm.test/hook',
+            'auth_header' => 'Bearer secret-token-'.$this->prefix,
+        ]);
+        $check = $this->manager()->checkUpdateWebhook($actor, $customForm, $input);
+        self::assertTrue($check->isValid());
+        self::assertSame(['from' => false, 'to' => true], $check->changes['custom_forms/'.$customForm->getId().'/webhookExtraConfig/auth_header']);
+        $serialized = (string) json_encode($check);
+        self::assertStringNotContainsString('secret-token', $serialized);
+        self::assertStringNotContainsString('crm.test', $serialized);
+        self::assertFalse($this->reload($customForm)->isWebhookEnabled(), 'check has no effect');
+
+        $this->manager()->updateWebhook($actor, $this->reload($customForm), $input);
+        $customForm = $this->reload($customForm);
+        self::assertTrue($customForm->isWebhookEnabled());
+        self::assertSame(['email' => 'email_address'], $customForm->getWebhookFieldMapping());
+        self::assertSame('https://crm.test/hook', $customForm->getWebhookExtraConfig()['url'] ?? null);
+
+        // A stored mapping of a field removed since is dropped on save, never refused.
+        $customForm->setWebhookFieldMapping(['email' => 'email_address', 'removed' => 'old']);
+        $this->em()->flush();
+        $stale = new CustomFormWebhookInput(false, 'generic_http', ['email' => 'email_address', 'removed' => 'old']);
+        self::assertTrue($this->manager()->checkUpdateWebhook($actor, $customForm, $stale)->isValid());
+        $this->manager()->updateWebhook($actor, $customForm, $stale);
+        $customForm = $this->reload($customForm);
+        self::assertFalse($customForm->isWebhookEnabled());
+        self::assertSame(['email' => 'email_address'], $customForm->getWebhookFieldMapping());
+    }
+
+    public function testBackofficeBulkDeletionIsAllOrNothing(): void
+    {
+        $empty = $this->manager()->create($this->actor(self::ROLES), $this->input($this->prefix.' empty'));
+        $answered = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $this->createAnswer($answered);
+        $this->client->loginUser($this->createUser(self::ROLES), 'main');
+
+        // Deleting a custom form that has answers requires the deletion role, from its page as in bulk.
+        $this->client->request('GET', '/rz-admin/custom-forms/delete/'.$answered->getId());
+        self::assertResponseStatusCodeSame(403);
+        $crawler = $this->client->request('GET', '/rz-admin/custom-forms');
+        $token = (string) $crawler->filter('input[name="bulk-delete[_token]"]')->attr('value');
+        $this->client->request('POST', '/rz-admin/custom-forms/bulk-delete', [
+            'bulk-delete' => ['id' => json_encode([$empty->getId(), $answered->getId()]), '_token' => $token],
+        ]);
+        self::assertResponseStatusCodeSame(403);
+        $this->em()->clear();
+        self::assertNotNull($this->em()->find(CustomForm::class, $empty->getId()));
+        self::assertNotNull($this->em()->find(CustomForm::class, $answered->getId()));
+
+        $this->client->loginUser($this->createUser(self::DELETE_ROLES), 'main');
+        $crawler = $this->client->request('GET', '/rz-admin/custom-forms/delete/'.$answered->getId());
+        self::assertSelectorExists('.uk-alert-warning');
+        $this->client->submit($crawler->filter('form[name="form"]')->form());
+        self::assertResponseRedirects('/rz-admin/custom-forms');
+        $this->em()->clear();
+        self::assertNull($this->em()->find(CustomForm::class, $answered->getId()));
+    }
+
+    private function input(?string $displayName = null, ?string $email = 'contact@test.test', ?string $color = '#000000', ?CustomFormRetentionTime $retentionTime = null): CustomFormInput
+    {
+        return new CustomFormInput($displayName ?? $this->prefix.' Contact', email: $email, retentionTime: $retentionTime, color: $color);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function paths(ConstraintViolationListInterface $violations): array
+    {
+        $paths = [];
+        foreach ($violations as $violation) {
+            $paths[] = $violation->getPropertyPath();
+        }
+        sort($paths);
+
+        return $paths;
+    }
+
+    private function reload(CustomForm $customForm): CustomForm
+    {
+        $this->em()->clear();
+        $reloaded = $this->em()->find(CustomForm::class, $customForm->getId());
+        self::assertInstanceOf(CustomForm::class, $reloaded);
+
+        return $reloaded;
+    }
+
+    private function createField(CustomForm $customForm, string $label): CustomFormField
+    {
+        $field = new CustomFormField();
+        $field->setLabel($label);
+        $field->setCustomForm($this->em()->find(CustomForm::class, $customForm->getId()) ?? $customForm);
+        $this->em()->persist($field);
+        $this->em()->flush();
+
+        return $field;
+    }
+
+    private function createAnswer(CustomForm $customForm): CustomFormAnswer
+    {
+        $answer = new CustomFormAnswer();
+        $answer->setCustomForm($this->em()->find(CustomForm::class, $customForm->getId()) ?? $customForm);
+        $answer->setIp('192.0.2.'.random_int(1, 254));
+        $answer->setSubmittedAt(new \DateTime());
+        $this->em()->persist($answer);
+        $this->em()->flush();
+
+        return $answer;
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    private function createUser(array $roles): User
+    {
+        $user = new User();
+        $user->setUsername($this->prefix.'-'.uniqid().'@test.test');
+        $user->setEmail($user->getUsername());
+        $user->setPassword('not-used');
+        $user->setUserRoles($roles);
+        $user->setEnabled(true);
+        $this->em()->persist($user);
+        $this->em()->flush();
+        $this->created[] = [User::class, (int) $user->getId()];
+
+        return $user;
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    private function actor(array $roles, bool $readOnly = false): Actor
+    {
+        $user = new User();
+        $user->setUsername($this->prefix.'-actor-'.uniqid());
+        $user->setUserRoles($roles);
+        $token = new UsernamePasswordToken($user, 'main', $user->getRoles());
+        if ($readOnly) {
+            $token->setAttribute(Actor::READ_ONLY_ATTRIBUTE, true);
+        }
+
+        return Actor::fromToken($token);
+    }
+
+    private function manager(): CustomFormManager
+    {
+        return static::getContainer()->get(CustomFormManager::class);
+    }
+
+    private function em(): EntityManagerInterface
+    {
+        return static::getContainer()->get(EntityManagerInterface::class);
+    }
+}

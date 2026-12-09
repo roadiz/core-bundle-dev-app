@@ -141,12 +141,17 @@ class CustomForm implements DateTimedInterface, PersistableInterface
     }
 
     /**
+     * The technical name follows the display name only until the custom form is saved: then it is fixed, as
+     * answers, exports and integrations refer to it. Rename it explicitly with setName().
+     *
      * @return $this
      */
     public function setDisplayName(?string $displayName): static
     {
         $this->displayName = $displayName ?? '';
-        $this->setName($displayName ?? '');
+        if (null === $this->id) {
+            $this->setName($displayName ?? '');
+        }
 
         return $this;
     }
@@ -418,8 +423,9 @@ class CustomForm implements DateTimedInterface, PersistableInterface
         if ($this->id) {
             $this->id = null;
             $suffix = '-'.uniqid();
-            $this->name .= $suffix;
-            $this->displayName .= $suffix;
+            // Both columns hold 250 characters.
+            $this->name = mb_substr($this->name, 0, 250 - mb_strlen($suffix)).$suffix;
+            $this->displayName = mb_substr($this->displayName, 0, 250 - mb_strlen($suffix)).$suffix;
             $this->customFormAnswers = new ArrayCollection();
             $fields = $this->getFields();
             $this->fields = new ArrayCollection();

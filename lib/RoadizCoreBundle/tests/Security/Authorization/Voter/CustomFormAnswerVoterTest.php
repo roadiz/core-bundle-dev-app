@@ -39,10 +39,10 @@ final class CustomFormAnswerVoterTest extends TestCase
     {
         yield 'backend user only' => [[], []];
         yield 'documents only' => [['ROLE_ACCESS_DOCUMENTS'], []];
-        yield 'custom forms delete only' => [['ROLE_ACCESS_CUSTOMFORMS_DELETE'], [V::DELETE]];
+        yield 'custom forms delete only' => [['ROLE_ACCESS_CUSTOMFORMS_DELETE'], [V::DELETE, V::DELETE_ANSWERS]];
         yield 'custom forms' => [['ROLE_ACCESS_CUSTOMFORMS'], [V::READ, V::EXPORT_ANSWERS]];
-        yield 'custom forms + delete' => [['ROLE_ACCESS_CUSTOMFORMS', 'ROLE_ACCESS_CUSTOMFORMS_DELETE'], [V::READ, V::DELETE, V::EXPORT_ANSWERS]];
-        yield 'superadmin' => [['ROLE_SUPERADMIN'], [V::READ, V::DELETE, V::EXPORT_ANSWERS]];
+        yield 'custom forms + delete' => [['ROLE_ACCESS_CUSTOMFORMS', 'ROLE_ACCESS_CUSTOMFORMS_DELETE'], [V::READ, V::DELETE, V::EXPORT_ANSWERS, V::DELETE_ANSWERS]];
+        yield 'superadmin' => [['ROLE_SUPERADMIN'], [V::READ, V::DELETE, V::EXPORT_ANSWERS, V::DELETE_ANSWERS]];
     }
 
     /**
@@ -57,6 +57,7 @@ final class CustomFormAnswerVoterTest extends TestCase
             V::READ => new CustomFormAnswer(),
             V::DELETE => new CustomFormAnswer(),
             V::EXPORT_ANSWERS => new CustomForm(),
+            V::DELETE_ANSWERS => new CustomForm(),
         ];
         foreach ($votes as $attribute => $subject) {
             self::assertSame(
@@ -69,13 +70,14 @@ final class CustomFormAnswerVoterTest extends TestCase
 
     public function testAbstainsOnUnsupportedSubject(): void
     {
-        foreach ([V::READ, V::DELETE, V::EXPORT_ANSWERS] as $attribute) {
+        foreach ([V::READ, V::DELETE, V::EXPORT_ANSWERS, V::DELETE_ANSWERS] as $attribute) {
             self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], $attribute, null), $attribute);
             self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], $attribute, new Document()), $attribute);
             self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], $attribute, CustomFormAnswer::class), $attribute);
         }
         // Answers are exported per custom form; reading or deleting a custom form is not decided here.
         self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], V::EXPORT_ANSWERS, new CustomFormAnswer()));
+        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], V::DELETE_ANSWERS, new CustomFormAnswer()));
         self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], V::READ, new CustomForm()));
         self::assertSame(VoterInterface::ACCESS_ABSTAIN, $this->vote(['ROLE_SUPERADMIN'], V::DELETE, new CustomForm()));
     }

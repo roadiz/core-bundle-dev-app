@@ -566,6 +566,18 @@
                 <source>user.credentials.invitation_only</source>
                 <target />
             </trans-unit>
-        </body>
+                <trans-unit id="custom_form.delete.answers_deleted" xml:space="preserve">
+                <source>custom_form.delete.answers_deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="custom_form.delete.nodes_lose_it" xml:space="preserve">
+                <source>custom_form.delete.nodes_lose_it</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="custom_form.duplicate.webhook_enabled" xml:space="preserve">
+                <source>custom_form.duplicate.webhook_enabled</source>
+                <target />
+            </trans-unit>
+    </body>
     </file>
 </xliff>

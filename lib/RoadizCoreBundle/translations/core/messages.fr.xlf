@@ -553,6 +553,18 @@
                 <source>user.credentials.invitation_only</source>
                 <target state="final">Un gestionnaire d’utilisateurs restreint à une arborescence ne peut pas définir le mot de passe, l’email ou l’identifiant d’un autre utilisateur : les nouveaux utilisateurs sont invités par email.</target>
             </trans-unit>
+            <trans-unit id="custom_form.delete.answers_deleted" xml:space="preserve" approved="yes">
+                <source>custom_form.delete.answers_deleted</source>
+                <target state="final">%count% réponse(s) et %documents% document(s) joint(s) seront supprimés avec ce formulaire.</target>
+            </trans-unit>
+            <trans-unit id="custom_form.delete.nodes_lose_it" xml:space="preserve" approved="yes">
+                <source>custom_form.delete.nodes_lose_it</source>
+                <target state="final">%count% nœud(s) perdront ce formulaire.</target>
+            </trans-unit>
+            <trans-unit id="custom_form.duplicate.webhook_enabled" xml:space="preserve" approved="yes">
+                <source>custom_form.duplicate.webhook_enabled</source>
+                <target state="final">La copie conserve le webhook CRM de ce formulaire, activé.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

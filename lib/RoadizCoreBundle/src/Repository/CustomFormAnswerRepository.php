@@ -22,6 +22,17 @@ final class CustomFormAnswerRepository extends EntityRepository
         parent::__construct($registry, CustomFormAnswer::class, $dispatcher);
     }
 
+    public function countByCustomForm(CustomForm $customForm): int
+    {
+        $qb = $this->createQueryBuilder('cfa');
+
+        return (int) $qb->select('COUNT(cfa.id)')
+            ->andWhere($qb->expr()->eq('cfa.customForm', ':customForm'))
+            ->setParameter('customForm', $customForm)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
+
     protected function getCustomFormSubmittedBeforeQueryBuilder(): QueryBuilder
     {
         $qb = $this->createQueryBuilder('cfa');

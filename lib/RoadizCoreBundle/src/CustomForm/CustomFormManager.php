@@ -1,0 +1,394 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\CoreBundle\CustomForm;
+
+use Doctrine\Persistence\ManagerRegistry;
+use Doctrine\Persistence\ObjectManager;
+use Psr\Log\LoggerInterface;
+use RZ\Roadiz\CoreBundle\CustomForm\Webhook\CustomFormWebhookProviderRegistry;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
+use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
+use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Repository\CustomFormAnswerRepository;
+use RZ\Roadiz\CoreBundle\Repository\CustomFormFieldAttributeRepository;
+use RZ\Roadiz\CoreBundle\Repository\NodesCustomFormsRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormAnswerVoter;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
+use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
+
+/**
+ * Creates, edits, duplicates and deletes custom forms, and configures their CRM webhook, on behalf of an actor.
+ *
+ * Votes CustomFormVoter: CREATE on the new custom form, EDIT, DELETE, DUPLICATE on the source and CREATE on the copy,
+ * EDIT_WEBHOOK, and EDIT_RETENTION when a retention time is set or changed. Deleting a custom form that has answers
+ * also votes CustomFormAnswerVoter::DELETE_ANSWERS. Values are validated on a detached copy. The technical name is
+ * derived from the display name on creation, then fixed. Changes are saved in one transaction; no event is dispatched.
+ * Deleting a custom form deletes its fields, its answers and their private attachments (files are removed after the
+ * commit). A check result never holds answer data nor webhook configuration values.
+ */
+final readonly class CustomFormManager
+{
+    public function __construct(
+        private ValidatorInterface $validator,
+        private ManagerRegistry $managerRegistry,
+        private CustomFormAnswerRepository $customFormAnswerRepository,
+        private CustomFormFieldAttributeRepository $customFormFieldAttributeRepository,
+        private NodesCustomFormsRepository $nodesCustomFormsRepository,
+        private CustomFormWebhookProviderRegistry $webhookProviderRegistry,
+        private ActorAuthorizationChecker $authorizationChecker,
+        private TransactionRunner $transactionRunner,
+        private TranslatorInterface $translator,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    /**
+     * @throws AccessDeniedException when the actor may not create the custom form or set its retention time
+     */
+    public function checkCreate(Actor $actor, CustomFormInput $input): CheckResult
+    {
+        return $this->plan($actor, null, $input);
+    }
+
+    /**
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not create the custom form or set its retention time
+     * @throws ValidationFailedException when a value is invalid or the name is already used
+     */
+    public function create(Actor $actor, CustomFormInput $input): CustomForm
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkCreate($actor, $input)->throwIfInvalid($input);
+
+        return $this->transactionRunner->run(function () use ($actor, $input): CustomForm {
+            $customForm = self::apply(new CustomForm(), $input);
+            $this->manager()->persist($customForm);
+            $this->manager()->flush();
+            $this->log($actor, '%namespace%.%item%.was_created', $customForm);
+
+            return $customForm;
+        });
+    }
+
+    /**
+     * The technical name is kept.
+     *
+     * @throws AccessDeniedException when the actor may not edit the custom form or change its retention time
+     */
+    public function checkUpdate(Actor $actor, CustomForm $customForm, CustomFormInput $input): CheckResult
+    {
+        return $this->plan($actor, $customForm, $input);
+    }
+
+    /**
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not edit the custom form or change its retention time
+     * @throws ValidationFailedException when a value is invalid
+     */
+    public function update(Actor $actor, CustomForm $customForm, CustomFormInput $input): CustomForm
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $result = $this->checkUpdate($actor, $customForm, $input);
+        $result->throwIfInvalid($input);
+        if ([] === $result->changes) {
+            return $customForm;
+        }
+
+        return $this->transactionRunner->run(function () use ($actor, $customForm, $input): CustomForm {
+            self::apply($customForm, $input);
+            $this->log($actor, '%namespace%.%item%.was_updated', $customForm);
+
+            return $customForm;
+        });
+    }
+
+    /**
+     * Fields, answers and their private attachments are deleted with the custom form, and nodes lose it: the check
+     * counts them as warnings.
+     *
+     * @throws AccessDeniedException when the actor may not delete the custom form, or its answers
+     */
+    public function checkDelete(Actor $actor, CustomForm $customForm): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::DELETE, $customForm);
+        $answers = $this->customFormAnswerRepository->countByCustomForm($customForm);
+        $warnings = [];
+        if ($answers > 0) {
+            $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormAnswerVoter::DELETE_ANSWERS, $customForm);
+            $warnings[] = $this->translator->trans('custom_form.delete.answers_deleted', [
+                '%count%' => $answers,
+                '%documents%' => $this->customFormFieldAttributeRepository->countDocumentsByCustomForm($customForm),
+            ]);
+        }
+        $nodes = $this->nodesCustomFormsRepository->countNodesByCustomForm($customForm);
+        if ($nodes > 0) {
+            $warnings[] = $this->translator->trans('custom_form.delete.nodes_lose_it', ['%count%' => $nodes]);
+        }
+
+        return new CheckResult(changes: [
+            self::path($customForm).'name' => ['from' => $customForm->getName(), 'to' => null],
+        ], warnings: $warnings);
+    }
+
+    /**
+     * @throws ReadOnlyActorException when the actor is read-only
+     * @throws AccessDeniedException  when the actor may not delete the custom form, or its answers
+     */
+    public function delete(Actor $actor, CustomForm $customForm): void
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkDelete($actor, $customForm);
+
+        $this->transactionRunner->run(function () use ($actor, $customForm): void {
+            $this->log($actor, '%namespace%.%item%.was_deleted', $customForm);
+            $this->manager()->remove($customForm);
+        });
+    }
+
+    /**
+     * The copy gets the fields, the retention time and the webhook of the custom form, not its answers; an enabled
+     * webhook is a warning.
+     *
+     * @throws AccessDeniedException when the actor may not duplicate the custom form or create the copy
+     */
+    public function checkDuplicate(Actor $actor, CustomForm $customForm): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::DUPLICATE, $customForm);
+        $copy = clone $customForm;
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::CREATE, $copy);
+
+        // The copy is not validated: a custom form saved before its constraints existed may still be duplicated.
+        return new CheckResult(
+            changes: [self::path(null).'name' => ['from' => null, 'to' => $copy->getName()]],
+            warnings: $copy->isWebhookEnabled() ? [$this->translator->trans('custom_form.duplicate.webhook_enabled')] : [],
+        );
+    }
+
+    /**
+     * @throws ReadOnlyActorException when the actor is read-only
+     * @throws AccessDeniedException  when the actor may not duplicate the custom form or create the copy
+     */
+    public function duplicate(Actor $actor, CustomForm $customForm): CustomForm
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkDuplicate($actor, $customForm);
+
+        return $this->transactionRunner->run(function () use ($actor, $customForm): CustomForm {
+            $copy = clone $customForm;
+            foreach ($copy->getFields() as $field) {
+                $this->manager()->persist($field);
+            }
+            $this->manager()->persist($copy);
+            $this->manager()->flush();
+            $this->logger->info($this->translator->trans('duplicated.custom.form.%name%', [
+                '%name%' => $customForm->getDisplayName(),
+            ]), $this->context($actor, $copy));
+
+            return $copy;
+        });
+    }
+
+    /**
+     * A webhook is enabled with a known provider and its required configuration; fields are mapped by name.
+     *
+     * @throws AccessDeniedException when the actor may not configure the webhook of the custom form
+     */
+    public function checkUpdateWebhook(Actor $actor, CustomForm $customForm, #[\SensitiveParameter] CustomFormWebhookInput $input): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::EDIT_WEBHOOK, $customForm);
+        $violations = new ConstraintViolationList();
+        $provider = null !== $input->provider ? $this->webhookProviderRegistry->getProvider($input->provider) : null;
+        if (null !== $input->provider && null === $provider) {
+            $violations->add($this->violation('The value you selected is not a valid choice.', $input, 'provider'));
+        }
+        if ($input->enabled && null === $input->provider) {
+            $violations->add($this->violation('This value should not be blank.', $input, 'provider'));
+        }
+        $fieldNames = $customForm->getFieldsNames();
+        $storedMapping = $customForm->getWebhookFieldMapping() ?? [];
+        foreach ($input->fieldMapping ?? [] as $fieldName => $providerField) {
+            if (!\in_array($fieldName, $fieldNames, true)) {
+                if (\array_key_exists($fieldName, $storedMapping)) {
+                    continue; // Mapping of a removed or renamed field: dropped on save.
+                }
+                $violations->add($this->violation('This field was not expected.', $input, sprintf('fieldMapping[%s]', $fieldName)));
+            } elseif (null !== $providerField && (mb_strlen($providerField) > 255 || 1 !== preg_match('/^[a-zA-Z0-9._-]*$/', $providerField))) {
+                $violations->add($this->violation('Provider field name can only contain alphanumeric characters, dots, hyphens, and underscores', $input, sprintf('fieldMapping[%s]', $fieldName)));
+            }
+        }
+        if ($input->enabled && null !== $provider) {
+            foreach ($provider->getConfigSchema() as $key => $field) {
+                if (($field['required'] ?? false) && \in_array($input->extraConfig[$key] ?? null, [null, ''], true)) {
+                    $violations->add($this->violation('This value should not be blank.', $input, sprintf('extraConfig[%s]', $key)));
+                }
+            }
+        }
+
+        $changes = [];
+        foreach ([
+            'webhookEnabled' => [$customForm->isWebhookEnabled(), $input->enabled],
+            'webhookProvider' => [$customForm->getWebhookProvider(), $input->provider],
+            'webhookFieldMapping' => [$storedMapping, self::currentFieldMapping($customForm, $input) ?? []],
+        ] as $field => [$from, $to]) {
+            if ($from !== $to) {
+                $changes[self::path($customForm).$field] = ['from' => $from, 'to' => $to];
+            }
+        }
+        // The configuration may hold provider credentials: only whether each changed key is set is reported.
+        $fromConfig = $customForm->getWebhookExtraConfig() ?? [];
+        $toConfig = $input->extraConfig ?? [];
+        foreach (array_keys([...$fromConfig, ...$toConfig]) as $key) {
+            if (($fromConfig[$key] ?? null) !== ($toConfig[$key] ?? null)) {
+                $changes[self::path($customForm).'webhookExtraConfig/'.$key] = [
+                    'from' => !\in_array($fromConfig[$key] ?? null, [null, ''], true),
+                    'to' => !\in_array($toConfig[$key] ?? null, [null, ''], true),
+                ];
+            }
+        }
+
+        return new CheckResult($violations, $changes);
+    }
+
+    /**
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not configure the webhook of the custom form
+     * @throws ValidationFailedException when the provider, a field mapping or a required configuration is invalid
+     */
+    public function updateWebhook(Actor $actor, CustomForm $customForm, #[\SensitiveParameter] CustomFormWebhookInput $input): CustomForm
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $result = $this->checkUpdateWebhook($actor, $customForm, $input);
+        $result->throwIfInvalid($customForm);
+        if ([] === $result->changes) {
+            return $customForm;
+        }
+
+        return $this->transactionRunner->run(function () use ($actor, $customForm, $input): CustomForm {
+            $customForm->setWebhookEnabled($input->enabled)
+                ->setWebhookProvider($input->provider)
+                ->setWebhookFieldMapping(self::currentFieldMapping($customForm, $input))
+                ->setWebhookExtraConfig($input->extraConfig);
+            $this->log($actor, '%namespace%.%item%.was_updated', $customForm);
+
+            return $customForm;
+        });
+    }
+
+    /**
+     * @return array<string, string|null>|null the mapping of the current fields only
+     */
+    private static function currentFieldMapping(CustomForm $customForm, CustomFormWebhookInput $input): ?array
+    {
+        if (null === $input->fieldMapping) {
+            return null;
+        }
+
+        return array_intersect_key($input->fieldMapping, array_flip($customForm->getFieldsNames()));
+    }
+
+    private function plan(Actor $actor, ?CustomForm $customForm, CustomFormInput $input): CheckResult
+    {
+        $copy = self::apply(new CustomForm(), $input);
+        if (null === $customForm) {
+            $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::CREATE, $copy);
+        } else {
+            $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::EDIT, $customForm);
+            $copy->setName($customForm->getName());
+        }
+        if ($input->retentionTime?->value !== $customForm?->getRetentionTime()) {
+            $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::EDIT_RETENTION, $customForm ?? $copy);
+        }
+
+        $violations = UniqueViolations::withoutOwnDuplicates($this->validator->validate($copy), $customForm);
+        $violations->addAll($this->validator->validate($input));
+
+        $from = null !== $customForm ? self::values($customForm) : [];
+        $changes = [];
+        foreach (self::values($copy) as $field => $to) {
+            if (($from[$field] ?? null) !== $to) {
+                $changes[self::path($customForm).$field] = ['from' => $from[$field] ?? null, 'to' => $to];
+            }
+        }
+
+        return new CheckResult($violations, $changes);
+    }
+
+    /**
+     * Sets the values of the input; the technical name follows the display name until the custom form is saved.
+     */
+    private static function apply(CustomForm $customForm, CustomFormInput $input): CustomForm
+    {
+        return $customForm->setDisplayName($input->displayName)
+            ->setDescription($input->description)
+            ->setEmail($input->email)
+            ->setRetentionTime($input->retentionTime?->value)
+            ->setOpen($input->open)
+            ->setCloseDate($input->closeDate)
+            ->setColor($input->color);
+    }
+
+    /**
+     * @return array<string, mixed> the values compared by a check
+     */
+    private static function values(CustomForm $customForm): array
+    {
+        return [
+            'name' => $customForm->getName(),
+            'displayName' => $customForm->getDisplayName(),
+            'description' => $customForm->getDescription(),
+            'email' => $customForm->getEmail(),
+            'retentionTime' => $customForm->getRetentionTime(),
+            'open' => $customForm->isOpen(),
+            'closeDate' => $customForm->getCloseDate()?->format(\DateTimeInterface::ATOM),
+            'color' => $customForm->getColor(),
+        ];
+    }
+
+    private static function path(?CustomForm $customForm): string
+    {
+        return sprintf('custom_forms/%s/', $customForm?->getId() ?? 'new');
+    }
+
+    private function violation(string $message, object $root, string $path): ConstraintViolation
+    {
+        return new ConstraintViolation($this->translator->trans($message, [], 'validators'), $message, [], $root, $path, null);
+    }
+
+    private function log(Actor $actor, string $message, CustomForm $customForm): void
+    {
+        $this->logger->info($this->translator->trans($message, [
+            '%item%' => $customForm->getName(),
+            '%namespace%' => $this->translator->trans('custom-form'),
+        ]), $this->context($actor, $customForm));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function context(Actor $actor, CustomForm $customForm): array
+    {
+        $context = ['entity' => $customForm];
+        if ($actor->isSystem()) {
+            $context['username'] = 'system';
+        }
+
+        return $context;
+    }
+
+    private function manager(): ObjectManager
+    {
+        return $this->managerRegistry->getManagerForClass(CustomForm::class)
+            ?? throw new \LogicException('No entity manager for custom forms.');
+    }
+}
