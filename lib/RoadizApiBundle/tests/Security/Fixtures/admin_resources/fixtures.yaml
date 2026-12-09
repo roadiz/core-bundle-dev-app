@@ -40,6 +40,9 @@ resources:
                 uriTemplate: /admin/test_fixtures/valid
                 security: "is_granted('SEARCH')"
                 provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
             admin_test_fixture_valid_aggregate:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/test_fixtures/valid_stats
@@ -121,6 +124,16 @@ resources:
                 class: ApiPlatform\Metadata\GetCollection
                 uriTemplate: /admin/test_fixtures/insecure
                 security: "is_granted('SEARCH')"
+            # A collection declaring an admin listing that is not registered.
+            admin_test_fixture_insecure_listing:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/insecure_listing
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+                        operation: unregistered_variant
             # A usage operation served by another provider than the generic one.
             admin_test_fixture_insecure_usage:
                 class: ApiPlatform\Metadata\Get
@@ -214,3 +227,6 @@ resources:
                 uriTemplate: /admin/test_fixtures/collection_only
                 security: "is_granted('SEARCH')"
                 provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node

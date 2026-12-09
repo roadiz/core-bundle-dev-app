@@ -1,0 +1,23 @@
+# Catalogue of the administration listings (AdminListingInterface services) the current user may
+# read (isGranted()), with the filters they accept.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminListing:
+        shortName: AdminListing
+        description: An administration listing the current user may read, identified by its resource class and operation, with the filters it accepts.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_listings_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/listings
+                description: |
+                    Listings the user may read (`resourceClass`, `operation`, `label`, `description`,
+                    `filters`), sorted by resource class then operation. `operation` is null for the main
+                    collection of the class.
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminListingProvider
+            # Listing definitions are no resources of their own: read them with /admin/listings.
+            admin_listings_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/listing_definitions/{key}
+                uriVariables: [key]

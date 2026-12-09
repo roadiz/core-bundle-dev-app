@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Tests\Security;
 
 use ApiPlatform\Metadata\CollectionOperationInterface;
+use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\HttpOperation;
 use ApiPlatform\Metadata\NotExposed;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use ApiPlatform\Metadata\Resource\Factory\ResourceNameCollectionFactoryInterface;
+use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminFilteredCollectionProviderInterface;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
@@ -47,6 +49,9 @@ use Symfony\Component\Routing\RouterInterface;
  *   AdminVersionProvider and declares its subject (`roadiz_api.versions.class`), which the
  *   provider votes on before reading any version: the version item `security` is then a
  *   subject-less role, as the collections';
+ * - a GetCollection operation, logs and versions (see below) excepted, declares the admin listing it serves
+ *   (`roadiz_api.listing: {class, operation}`), registered in AdminListingRegistry, or is listed in
+ *   $listingExceptions;
  * - an unsafe operation declares `roadiz_api.safe` or `roadiz_api.dry_run`, or is listed in
  *   $readOnlyRefusedOperations;
  * - a route under /api/admin/ or /api/cli/ is an API Platform operation (its
@@ -98,6 +103,29 @@ final class AdminSecurityMetaTest extends KernelTestCase
     ];
 
     /**
+     * GetCollection operations not served by an admin listing (AdminListingInterface): operation
+     * name => reason.
+     *
+     * @var array<string, string>
+     */
+    private static array $listingExceptions = [
+        'admin_documents_get_collection' => 'DocumentProvider still filters in its own query',
+        'admin_folders_get_collection' => 'FolderProvider still filters in its own query',
+        'admin_tags_get_collection' => 'TagProvider still filters in its own query',
+        'admin_report_rows_get_collection' => 'report items, one AdminReportInterface per key',
+        'admin_reports_get_collection' => 'catalogue of the reports, not entities',
+        'admin_listings_get_collection' => 'catalogue of the listings, not entities',
+        'admin_tree_get_collection' => 'node tree, depth-limited, not a filtered listing',
+        'admin_node_children_get_collection' => 'node tree, depth-limited, not a filtered listing',
+        'admin_folders_tree_get_collection' => 'folder tree, depth-limited, not a filtered listing',
+        'admin_tags_tree_get_collection' => 'tag tree, depth-limited, not a filtered listing',
+        'admin_node_type_field_candidates_get_collection' => 'values a relation field accepts, not a listing of one entity',
+        'admin_me_tokens_get_collection' => 'tokens of the current user only',
+        'admin_node_types_get_collection' => 'node-type schemas, not entities',
+        'admin_translations_get_collection' => 'site translations, no per-item right',
+    ];
+
+    /**
      * Unsafe operations without dryRun support, refused to readOnly tokens by the readOnly
      * listener: operation name => reason and the test that proves the refusal.
      *
@@ -136,6 +164,8 @@ final class AdminSecurityMetaTest extends KernelTestCase
             'security InsecureResource::admin_test_fixture_insecure_delete',
             'security InsecureResource::admin_test_fixture_insecure_post',
             'security InsecureResource::admin_test_fixture_insecure_collection',
+            'listing InsecureResource::admin_test_fixture_insecure_collection',
+            'listing InsecureResource::admin_test_fixture_insecure_listing',
             'security InsecureResource::admin_test_fixture_insecure_put',
             'security InsecureResource::admin_test_fixture_insecure_filtered_get',
             'security InsecureResource::admin_test_fixture_insecure_parent_vote',
@@ -315,6 +345,19 @@ final class AdminSecurityMetaTest extends KernelTestCase
 
         $extraProperties = $operation->getExtraProperties();
         if (
+            $operation instanceof GetCollection
+            && 1 !== preg_match('#/(logs|versions)(\{\._format\})?$#', $operation->getUriTemplate() ?? '')
+            && !isset(self::$listingExceptions[$operationName])
+        ) {
+            $listing = $extraProperties[AdminListingRegistry::EXTRA_PROPERTY] ?? null;
+            $class = \is_array($listing) ? $listing['class'] ?? null : null;
+            $variant = \is_array($listing) ? $listing['operation'] ?? null : null;
+            if (!\is_string($class) || (null !== $variant && !\is_string($variant)) || null === $this->getListingRegistry()->get($class, $variant)) {
+                yield ['listing', \sprintf('a collection declares extraProperties.%s.class (and operation) of a registered admin listing, or is listed in $listingExceptions.', AdminListingRegistry::EXTRA_PROPERTY)];
+            }
+        }
+
+        if (
             !$safeMethod
             && true !== ($extraProperties['roadiz_api.safe'] ?? null)
             && true !== ($extraProperties['roadiz_api.dry_run'] ?? null)
@@ -334,6 +377,14 @@ final class AdminSecurityMetaTest extends KernelTestCase
 
         return 1 === preg_match('/\bis_granted\(\s*([\'"])(?!ROLE_|IS_AUTHENTICATED|PUBLIC_ACCESS)[^\'"]+\1\s*,\s*'.$subjectPattern.'/', $expression)
             && 0 === preg_match('/\b(or|xor|not)\b|\|\||\?|!(?!=)/i', $withoutStrings);
+    }
+
+    private function getListingRegistry(): AdminListingRegistry
+    {
+        $registry = static::getContainer()->get(AdminListingRegistry::class);
+        self::assertInstanceOf(AdminListingRegistry::class, $registry);
+
+        return $registry;
     }
 
     private function getResourceNameCollectionFactory(): ResourceNameCollectionFactoryInterface

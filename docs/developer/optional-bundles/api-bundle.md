@@ -492,6 +492,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents and tags containing a text, as far as readable, see [Search](#search)          |
 | GET    | `/api/admin/reports`                                     | `ROLE_BACKEND_USER`                | Reports the user may run, with their parameters, see [Reports](#reports)                                |
 | GET    | `/api/admin/reports/{key}`                               | role of the report (else `403`)    | Paginated items of a report, as far as readable; unknown report `404`, invalid parameter `400`          |
+| GET    | `/api/admin/listings`                                    | `ROLE_BACKEND_USER`                | Listings the user may read, with the filters they accept, see [Listings](#listings)                    |
 | GET    | `/api/admin/nodes/{id}/usage`                            | `NodeVoter::READ` (else `404`)     | Nodes referencing the node in a `nodes` field, see [Usage](#usage)                                      |
 | GET    | `/api/admin/tags/{id}/usage`                             | `TagVoter::READ` (else `404`)      | Nodes tagged with the tag, see [Usage](#usage)                                                          |
 | GET    | `/api/admin/custom_forms/{id}/usage`                     | `ROLE_ACCESS_CUSTOMFORMS`          | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                            |
@@ -1460,6 +1461,61 @@ final readonly class EventsWithoutVenueReport implements AdminReportInterface
         return $this->eventRepository->findUpcomingWithoutVenue($offset, $limit);
     }
 }
+```
+
+### Listings
+
+A listing is the filtered list behind an administration collection, evaluated with the rights of a given user. It is
+identified by its **resource class** (FQCN of the listed entity, e.g. `RZ\Roadiz\CoreBundle\Entity\Node`) and an
+optional **operation** (variant name, `null` for the main collection of the class). `/api/admin/listings` lists the
+listings the user may read, sorted by resource class then operation:
+
+```json
+{
+    "@id": "/api/admin/listing_definitions/RZ%5CRoadiz%5CCoreBundle%5CEntity%5CNode",
+    "@type": "AdminListing",
+    "key": "RZ\\Roadiz\\CoreBundle\\Entity\\Node",
+    "resourceClass": "RZ\\Roadiz\\CoreBundle\\Entity\\Node",
+    "operation": null,
+    "label": "Nodes",
+    "description": "Nodes the user may read, all statuses but deleted by default, sorted by id.",
+    "filters": [
+        {"name": "status", "type": "enums", "description": "Statuses (all but deleted by default).", "required": false, "values": ["draft", "pending", "published", "archived", "deleted"]}
+    ]
+}
+```
+
+- A filter `type` is `string`, `strings`, `boolean`, `id`, `ids`, `locale`, `dateRange`, `map`, `enum` or `enums`.
+  `strings`, `ids` and `enums` accept `name[]`, `dateRange` accepts `name[after]` and `name[before]`, `map` accepts
+  `name[key]` with a key from `values`.
+- `/api/admin/nodes` is served by the `Node` listing.
+- **Security**: a listing the user may not read (missing role) is left out of the list, and its collection is a `403`.
+  Items the user may not read are left out and not counted, chroot included.
+
+#### Adding a listing
+
+::: warning Experimental
+`AdminListingInterface` may still change.
+:::
+
+A listing is a service implementing `AdminListingInterface` (autoconfigured): static `getResourceClass()` and
+`getOperation()` (a pair used twice makes the container fail to compile), `getLabel()`, `getDescription()`, the
+`getFilters()` it accepts (`AdminListingFilter`), `isGranted(Actor)` (the roles the whole listing needs),
+`count(Actor, $filters)` and `page(Actor, $filters, $offset, $limit)`, which returns one page of entities and their
+total. The listing receives the `Actor` it evaluates for: it votes with `ActorAuthorizationChecker` and resolves the
+chroot from `$actor->token`, **never** from the security token of the request, so that it can be evaluated for another
+user (a scheduled task, a worker). As reports, it filters every item in the query and never counts a hidden item; an
+invalid filter throws a `BadRequestHttpException`, a filter on an entity the actor cannot read a
+`NotFoundHttpException`.
+
+A collection served by a listing declares it in `extraProperties`, and its provider reads it with
+`AdminListingRegistry::forOperation()`:
+
+```yaml
+extraProperties:
+    roadiz_api.listing:
+        class: App\Entity\Event
+        # operation: without_venue (a variant)
 ```
 
 ## Configuration reference

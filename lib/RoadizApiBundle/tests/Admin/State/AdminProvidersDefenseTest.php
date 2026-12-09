@@ -8,6 +8,7 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\State\ProviderInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Security\Authenticator\Token\JWTPostAuthenticationToken;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminListingProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminReportProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminSearchProvider;
@@ -48,6 +49,7 @@ final class AdminProvidersDefenseTest extends KernelTestCase
     public static function providerProvider(): iterable
     {
         foreach ([
+            AdminListingProvider::class => true,
             AdminLogProvider::class => true,
             AdminReportProvider::class => true,
             AdminSearchProvider::class => false,

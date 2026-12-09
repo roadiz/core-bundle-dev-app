@@ -60,6 +60,16 @@ final readonly class AdminAuthentication
     }
 
     /**
+     * Actor of the current request, to pass to services that vote for an explicit actor.
+     *
+     * @throws UnauthorizedHttpException
+     */
+    public function getActor(): Actor
+    {
+        return Actor::fromToken($this->getToken());
+    }
+
+    /**
      * @throws UnauthorizedHttpException
      */
     public function getApiTokenId(): int

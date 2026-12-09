@@ -1,0 +1,15 @@
+meta {
+  name: Listings
+  type: http
+  seq: 52
+}
+
+get {
+  url: {{baseUrl}}/api/admin/listings
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{apiToken}}
+}

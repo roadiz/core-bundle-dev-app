@@ -18,6 +18,9 @@ resources:
                     `order[id|nodeName|position|createdAt|updatedAt]=asc|desc`.
                 security: "is_granted('SEARCH')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
             admin_nodes_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/nodes/{id}
