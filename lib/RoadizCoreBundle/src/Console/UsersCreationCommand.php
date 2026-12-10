@@ -9,6 +9,7 @@ use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\User\UserGroupManager;
 use RZ\Roadiz\CoreBundle\User\UserInput;
 use RZ\Roadiz\CoreBundle\User\UserManager;
 use RZ\Roadiz\Random\PasswordGeneratorInterface;
@@ -21,12 +22,14 @@ use Symfony\Component\Console\Question\Question;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Creates a user with UserManager, as the system, with the given password or a generated one, displayed once.
+ * Creates a user with UserManager and gives its roles with UserGroupManager, in one transaction, as the system, with the
+ * given password or a generated one, displayed once.
  */
 final class UsersCreationCommand extends UsersCommand
 {
     public function __construct(
         private readonly UserManager $userManager,
+        private readonly UserGroupManager $userGroupManager,
         private readonly TransactionRunner $transactionRunner,
         private readonly PasswordGeneratorInterface $passwordGenerator,
         ManagerRegistry $managerRegistry,
@@ -82,12 +85,10 @@ final class UsersCreationCommand extends UsersCommand
 
             return self::FAILURE;
         }
-        // ponytail: roles are set directly by the system; move to the user roles service once it exists.
         $user = $this->transactionRunner->run(function () use ($userInput, $roles): User {
             $user = $this->userManager->create(Actor::system(), $userInput);
-            $user->setUserRoles($roles);
 
-            return $user;
+            return $this->userGroupManager->setUserRoles(Actor::system(), $user, $roles);
         });
 
         $io->success(sprintf(
