@@ -160,6 +160,36 @@ When the surface is enabled, the bundle checks these firewalls while the contain
 Every issued token sends an email to its owner (asynchronous `ApiTokenIssuedMessage`, never carrying the secret).
 Run a worker on your `async` transport so these notifications are delivered.
 
+### Browser applications (CORS) {#cors}
+
+A browser application served from another origin (for example a back-office application calling several Roadiz
+sites) needs CORS on the administration surface. List its exact origins; this requires
+[nelmio/cors-bundle](https://github.com/nelmio/NelmioCorsBundle):
+
+```yaml
+# config/packages/roadiz_api.yaml
+roadiz_api:
+    admin:
+        enabled: true
+        cors_allow_origins:
+            - 'https://admin.example.com'
+            - 'http://localhost:5173'
+```
+
+- An origin is a lowercase `https://host[:port]`, without path. Plain `http://` is only accepted for `localhost`,
+  `127.0.0.1` and `[::1]`. Wildcards and regular expressions are not supported.
+- The bundle prepends a `nelmio_cors` path for `^/api/(admin|cli)/`, which takes precedence over the project paths:
+  only these origins are allowed there, with the `GET`, `POST`, `PUT`, `PATCH` and `DELETE` methods and the
+  `Authorization` and `Content-Type` headers. A preflight from another origin gets no `Access-Control-Allow-Origin`
+  header.
+- Empty by default: the project `nelmio_cors` configuration applies unchanged to these paths.
+- Like `enabled`, the list is read when the container is built: environment variables are not supported.
+- The prepended path inherits the project `nelmio_cors.defaults` it does not set. Do not set `defaults.hosts` nor
+  `defaults.forced_allow_origin_value` while using this option: the first can make the path skipped on other hosts,
+  the second replaces the allowed origin in responses.
+
+Tokens are sent in the `Authorization` header, never in cookies: these firewalls are stateless.
+
 ## Authentication
 
 The administration surface only accepts **personal API tokens**, sent as a bearer token:
@@ -1442,6 +1472,7 @@ roadiz_api:
         token_default_lifetime: 30
         token_max_lifetime: 90
         tree_max_nodes: 1000
+        cors_allow_origins: []
 ```
 
 | Option                                     | Default | Description                                                                                                                          |
@@ -1450,3 +1481,4 @@ roadiz_api:
 | `roadiz_api.admin.token_default_lifetime`  | `30`    | Lifetime of a personal token, in days, when none is requested. Cannot exceed `token_max_lifetime`                                     |
 | `roadiz_api.admin.token_max_lifetime`      | `90`    | Maximum lifetime of a personal token, in days                                                                                        |
 | `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded items of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`, `/nodes/{id}/export`, folder and tag trees, `/tags/{id}/export`, `/folders/{id}/export` with its documents): beyond, `422` |
+| `roadiz_api.admin.cors_allow_origins`      | `[]`    | Exact origins of browser applications allowed to call `/api/admin/*` and `/api/cli/*` from another origin, see [Browser applications (CORS)](#cors). Static value |

@@ -11,3 +11,5 @@ when@test:
             enabled: true
             # Lowered to test the bound with the fixtures (NodeTreeTest).
             tree_max_nodes: 30
+            # Cross-origin browser application (AdminCorsTest).
+            cors_allow_origins: ['https://admin.example.test']

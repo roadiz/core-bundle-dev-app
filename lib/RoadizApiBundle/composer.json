@@ -28,9 +28,13 @@
     },
     "require-dev": {
         "doctrine/doctrine-migrations-bundle": "^3.1",
+        "nelmio/cors-bundle": "^2.5",
         "phpstan/phpstan": "^2.1.36",
         "phpunit/phpunit": "^9.6",
         "symfony/phpunit-bridge": "^7.0"
+    },
+    "suggest": {
+        "nelmio/cors-bundle": "Required by roadiz_api.admin.cors_allow_origins (browser applications on another origin)"
     },
     "config": {
         "optimize-autoloader": true,

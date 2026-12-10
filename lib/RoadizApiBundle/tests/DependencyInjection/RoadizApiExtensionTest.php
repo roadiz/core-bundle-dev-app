@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Tests\DependencyInjection;
 
 use Doctrine\Bundle\MigrationsBundle\DependencyInjection\DoctrineMigrationsExtension;
+use Nelmio\CorsBundle\DependencyInjection\NelmioCorsExtension;
 use PHPUnit\Framework\TestCase;
 use RZ\Roadiz\ApiBundle\DependencyInjection\RoadizApiExtension;
 use RZ\Roadiz\ApiBundle\Routing\RoadizApiRouteLoader;
@@ -16,11 +17,14 @@ final class RoadizApiExtensionTest extends TestCase
     /**
      * @param array<string, mixed> $config
      */
-    private function prepend(array $config, bool $withMigrations = true): ContainerBuilder
+    private function prepend(array $config, bool $withMigrations = true, bool $withCors = true): ContainerBuilder
     {
         $container = new ContainerBuilder();
         if ($withMigrations) {
             $container->registerExtension(new DoctrineMigrationsExtension());
+        }
+        if ($withCors) {
+            $container->registerExtension(new NelmioCorsExtension());
         }
         $extension = new RoadizApiExtension();
         $container->registerExtension($extension);
@@ -72,5 +76,61 @@ final class RoadizApiExtensionTest extends TestCase
             self::assertSame($enabled, $container->getParameter('roadiz_api.admin.enabled'));
             self::assertTrue($container->getDefinition(RoadizApiRouteLoader::class)->hasTag('routing.loader'));
         }
+    }
+
+    public function testNoCorsOriginsPrependsNoCorsPath(): void
+    {
+        self::assertSame([], $this->prepend(['admin' => ['enabled' => true]])->getExtensionConfig('nelmio_cors'));
+        self::assertSame([], $this->prepend(['admin' => ['enabled' => true]], withCors: false)->getExtensionConfig('nelmio_cors'));
+        // Disabled surface: no CORS path either.
+        self::assertSame([], $this->prepend(['admin' => ['cors_allow_origins' => ['https://admin.example.com']]])->getExtensionConfig('nelmio_cors'));
+    }
+
+    public function testCorsOriginsPrependAnchoredAdminPath(): void
+    {
+        $container = $this->prepend(['admin' => [
+            'enabled' => true,
+            'cors_allow_origins' => ['https://admin.example.com', 'http://localhost:5173'],
+        ]]);
+
+        $path = $container->getExtensionConfig('nelmio_cors')[0]['paths']['^/api/(admin|cli)/'] ?? null;
+        self::assertIsArray($path);
+        self::assertTrue($path['origin_regex']);
+        self::assertSame(['^https\://admin\.example\.com$', '^http\://localhost\:5173$'], $path['allow_origin']);
+        foreach ($path['allow_origin'] as $pattern) {
+            self::assertSame(0, preg_match('{'.$pattern.'}i', 'https://admin.example.com.evil.test'));
+            self::assertSame(0, preg_match('{'.$pattern.'}i', 'https://adminxexample.com'));
+        }
+    }
+
+    public function testCorsOriginsRequireNelmioCors(): void
+    {
+        $this->expectException(\LogicException::class);
+
+        $this->prepend(['admin' => ['enabled' => true, 'cors_allow_origins' => ['https://admin.example.com']]], withCors: false);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function invalidOriginProvider(): iterable
+    {
+        yield 'wildcard' => ['*'];
+        yield 'plain http' => ['http://admin.example.com'];
+        yield 'path' => ['https://admin.example.com/'];
+        yield 'uppercase' => ['https://Admin.example.com'];
+        yield 'regex' => ['^https://.*\.example\.com$'];
+        yield 'null origin' => ['null'];
+        yield 'env placeholder' => ['%env(ADMIN_ORIGIN)%'];
+    }
+
+    /**
+     * @dataProvider invalidOriginProvider
+     */
+    public function testInvalidCorsOriginIsRejected(string $origin): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        $this->prepend(['admin' => ['enabled' => true, 'cors_allow_origins' => [$origin]]]);
     }
 }

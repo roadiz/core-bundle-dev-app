@@ -31,7 +31,8 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
             ]);
         }
 
-        if (!$this->isAdminEnabled($container)) {
+        $admin = $this->staticAdminConfig($container);
+        if (true !== $admin['enabled']) {
             return;
         }
 
@@ -65,6 +66,40 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
                 ],
             ],
         ]);
+
+        $this->prependCors($container, $admin['cors_allow_origins']);
+    }
+
+    /**
+     * Prepended, so this path comes before the project paths (nelmio_cors uses the first
+     * matching one). Path options cannot set a falsy value (nelmio_cors filters them out and
+     * falls back to its defaults): origins are therefore given as anchored regular expressions,
+     * which `origin_regex: true` matches whatever the project defaults are. No cookie
+     * authenticates these stateless firewalls: `allow_credentials` is irrelevant.
+     *
+     * @param list<string> $origins
+     */
+    private function prependCors(ContainerBuilder $container, array $origins): void
+    {
+        if ([] === $origins) {
+            return;
+        }
+        if (!$container->hasExtension('nelmio_cors')) {
+            throw new \LogicException('roadiz_api.admin.cors_allow_origins requires nelmio/cors-bundle: install and enable it, or leave the option empty.');
+        }
+
+        $container->prependExtensionConfig('nelmio_cors', [
+            'paths' => [
+                '^/api/(admin|cli)/' => [
+                    'origin_regex' => true,
+                    'allow_origin' => array_map(static fn (string $origin): string => '^'.preg_quote($origin).'$', $origins),
+                    'allow_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+                    'allow_headers' => ['Authorization', 'Content-Type'],
+                    'expose_headers' => ['Link', 'Retry-After', 'WWW-Authenticate'],
+                    'max_age' => 3600,
+                ],
+            ],
+        ]);
     }
 
     #[\Override]
@@ -80,15 +115,17 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
         $loader->load('services.yaml');
     }
 
-    private function isAdminEnabled(ContainerBuilder $container): bool
+    /**
+     * @return array{enabled: bool, cors_allow_origins: list<string>}
+     */
+    private function staticAdminConfig(ContainerBuilder $container): array
     {
         /*
          * Prepend runs before env placeholders are supported: an %env()% value is
-         * rejected here, which keeps the switch static.
+         * rejected here, which keeps these options static.
          */
         $configs = $container->getParameterBag()->resolveValue($container->getExtensionConfig($this->getAlias()));
-        $config = $this->processConfiguration(new Configuration(), $configs);
 
-        return true === $config['admin']['enabled'];
+        return $this->processConfiguration(new Configuration(), $configs)['admin'];
     }
 }
