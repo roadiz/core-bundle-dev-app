@@ -9,7 +9,9 @@ use Doctrine\Persistence\ObjectManager;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingFilter;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
 use RZ\Roadiz\ApiBundle\Entity\View;
+use RZ\Roadiz\ApiBundle\Inbox\InboxManager;
 use RZ\Roadiz\ApiBundle\Security\ViewVoter;
+use RZ\Roadiz\ApiBundle\Signal\SignalInboxProducer;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -47,6 +49,7 @@ final readonly class ViewManager
         private ActorAuthorizationChecker $authorizationChecker,
         private TransactionRunner $transactionRunner,
         private ValidatorInterface $validator,
+        private InboxManager $inboxManager,
     ) {
     }
 
@@ -144,10 +147,31 @@ final readonly class ViewManager
         $this->checkDelete($actor, $view);
 
         $this->transactionRunner->run(function () use ($view): void {
+            // Its signal goes with it (foreign key), and the inbox entries it raised.
+            $this->inboxManager->removeForSource(SignalInboxProducer::TYPE, $view);
             $manager = $this->manager();
             $manager->remove($view);
             $manager->flush();
         });
+    }
+
+    /**
+     * Number of items of the view's listing the actor may read (no vote on the view itself).
+     *
+     * @return int|null null when the listing is no longer registered, is not granted to the actor, or refuses the
+     *                  filters for the actor (e.g. a parent node out of their chroot)
+     */
+    public function count(Actor $actor, View $view): ?int
+    {
+        $listing = $this->listings->get($view->getResourceClass(), $view->getOperation());
+        if (null === $listing || !$listing->isGranted($actor)) {
+            return null;
+        }
+        try {
+            return $listing->count($actor, $view->getFilters());
+        } catch (BadRequestHttpException|NotFoundHttpException) {
+            return null;
+        }
     }
 
     private function define(View $view, ViewInput $input): void

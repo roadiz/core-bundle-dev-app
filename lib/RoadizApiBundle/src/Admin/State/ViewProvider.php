@@ -8,15 +8,12 @@ use ApiPlatform\Metadata\CollectionOperationInterface;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\TraversablePaginator;
-use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminView;
 use RZ\Roadiz\ApiBundle\Entity\View;
 use RZ\Roadiz\ApiBundle\Repository\ViewRepository;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\ApiBundle\Security\ViewVoter;
-use RZ\Roadiz\CoreBundle\Security\Actor;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use RZ\Roadiz\ApiBundle\View\ViewManager;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
@@ -33,7 +30,7 @@ final readonly class ViewProvider implements AdminFilteredCollectionProviderInte
         private AdminAuthentication $adminAuthentication,
         private AuthorizationCheckerInterface $authorizationChecker,
         private ViewRepository $viewRepository,
-        private AdminListingRegistry $listings,
+        private ViewManager $viewManager,
         private AdminPagination $pagination,
     ) {
     }
@@ -57,7 +54,7 @@ final readonly class ViewProvider implements AdminFilteredCollectionProviderInte
             if (!$operation instanceof Get) {
                 return AdminView::fromEntity($view, $userId);
             }
-            $count = $this->count($this->adminAuthentication->getActor(), $view);
+            $count = $this->viewManager->count($this->adminAuthentication->getActor(), $view);
 
             return AdminView::fromEntity($view, $userId, null !== $count ? AdminView::STATUS_AVAILABLE : AdminView::STATUS_UNAVAILABLE, $count);
         }
@@ -76,21 +73,5 @@ final readonly class ViewProvider implements AdminFilteredCollectionProviderInte
             $operation,
             $context,
         );
-    }
-
-    /**
-     * Items of the view's listing the actor may read, or null when the view is unavailable to the actor.
-     */
-    private function count(Actor $actor, View $view): ?int
-    {
-        $listing = $this->listings->get($view->getResourceClass(), $view->getOperation());
-        if (null === $listing || !$listing->isGranted($actor)) {
-            return null;
-        }
-        try {
-            return $listing->count($actor, $view->getFilters());
-        } catch (BadRequestHttpException|NotFoundHttpException) {
-            return null;
-        }
     }
 }

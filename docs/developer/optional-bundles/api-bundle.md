@@ -34,6 +34,8 @@ views and [bulk actions](#bulk-actions).
 - **Saved views**: filters of a listing saved as a personal or shared view, always evaluated with the rights of
   its reader
 - **Inbox**: entries raised for each user by inbox producers (extensible), marked as read, unread or archived
+- **Signals**: a saved view that should stay empty, evaluated on schedule for each recipient with their own rights,
+  which raises their inbox entry and dispatches a Messenger message for project notifiers
 - **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read and write rate limits
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
 
@@ -590,6 +592,11 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/nodes/bulk/{action}`                         | `NodeVoter::SEARCH`, each node voted | Node status transitions on selected nodes, `?dryRun=1`, see [Bulk actions](#bulk-actions)            |
 | POST   | `/api/admin/documents/bulk/{action}`                     | `ROLE_ACCESS_DOCUMENTS`, each document voted | Add documents to folders or remove them, `?dryRun=1`, see [Bulk actions](#bulk-actions)       |
 | GET    | `/api/admin/listings/{key}/facets?facets[]=`             | role of the listing (else `403`)   | Readable items of a listing counted by value, see [Facets](#facets)                                     |
+| GET    | `/api/admin/views/{id}/signal`                           | `ViewVoter::READ` (else `404`)     | Signal of the view, with the state of the current user (`recipient`, `muted`), see [Signals](#signals)  |
+| PUT    | `/api/admin/views/{id}/signal`                           | `ViewVoter::EDIT`                  | Create or redefine the signal of a view (`?dryRun=1` checks only)                                       |
+| DELETE | `/api/admin/views/{id}/signal`                           | `ViewVoter::EDIT`                  | Delete the signal and its inbox entries, the view is kept (`?dryRun=1` checks only)                     |
+| POST   | `/api/admin/views/{id}/signal/subscribe`, `…/mute`       | `ViewVoter::READ`, writable token  | Receive the signal, or stop receiving it; `200` with the signal                                         |
+| POST   | `/api/admin/views/{id}/signal/evaluate`                  | `ViewVoter::READ`, writable token  | Evaluate the signal for the current user only; `200` with the signal and its `count`                    |
 | GET    | `/api/admin/nodes/{id}/usage`                            | `NodeVoter::READ` (else `404`)     | Nodes referencing the node in a `nodes` field, see [Usage](#usage)                                      |
 | GET    | `/api/admin/tags/{id}/usage`                             | `TagVoter::READ` (else `404`)      | Nodes tagged with the tag, see [Usage](#usage)                                                          |
 | GET    | `/api/admin/custom_forms/{id}/usage`                     | `ROLE_ACCESS_CUSTOMFORMS`          | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                            |
@@ -1949,6 +1956,62 @@ An undeclared type, a source of another class or a source without an integer ide
 `UniqueConstraintViolationException`, which closes the EntityManager: call `raise()` outside of your business
 transaction (e.g. after it commits), or tolerate that exception. A migration renaming a source
 entity class must also update `api_inbox_entries.source_class`, as it updates `log.entity_class`.
+
+### Signals
+
+A **signal** is a [saved view](#saved-views) that should stay empty. It is evaluated for each of its recipients
+**with the recipient's own rights** (roles, chroot): while the listing of the view has items for a recipient, their
+[inbox](#inbox) holds an open entry of type `signal` (source: the view, `count`: their number of items, `priority`:
+the signal's); when it has none, the entry is resolved. A recipient who may not read the view or its listing, or whose
+account is disabled, locked or expired, or whose password expired, gets no entry. Two recipients of different chroots thus get different counts.
+
+```http
+PUT /api/admin/views/12/signal
+Content-Type: application/json
+
+{"frequency": "daily", "priority": "high", "users": [3, 7], "groups": [2]}
+```
+
+- **Recipients**: the targeted `users`, the members of the targeted `groups`, and the users who subscribed, minus
+  the users who muted it. With no user nor group, the signal targets the current user.
+- **Rights**: a signal is created, redefined or deleted by whoever may edit its view (`ViewVoter::EDIT`). The signal
+  of a personal view only targets its owner (`422` otherwise); targeting other users or groups needs a shared view
+  and `ROLE_ACCESS_SHARED_VIEWS` (`403` otherwise), checked before the targeted ids are looked up. Targeting grants
+  no right. Any reader of the view may read the signal (its `users` and `groups` only when they may edit the view),
+  `subscribe` to it, or `mute` it: muting resolves their open entry and holds when the targets change;
+  subscribing again unmutes it.
+- **Evaluation**: `api:signals:evaluate`, scheduled every 5 minutes with Symfony Scheduler, dispatches one
+  `EvaluateSignalMessage` (asynchronous) per signal due according to its `frequency` (`hourly`, `daily`, `weekly`),
+  which evaluates it for every recipient and resolves the entries of former recipients. When the evaluation of a
+  recipient fails, the recipients whose entry was opened are still notified, then the message fails and Messenger
+  retries it (an evaluation is idempotent).
+  `POST /api/admin/views/{id}/signal/evaluate` evaluates it at once for the current user only, and returns their
+  `count`. Deleting a signal, or its view, deletes its inbox entries.
+- **Read-only tokens**: `PUT` and `DELETE` accept `?dryRun=1` (`{"changes": …, "warnings": []}`); `subscribe`,
+  `mute` and `evaluate` are refused (`403`).
+
+#### Notifying recipients
+
+Roadiz sends no email. When an evaluation creates entries (an entry reopened within `reopen_window` is a bounce and is not notified), it dispatches a `SignalRaisedMessage`
+(asynchronous, after the entries are committed) with the view id, the signal name (the view name), the ids of the
+recipients whose entry was opened, and the API path of the view items. It carries no item nor count. The bundle only
+logs it; add your own handler to notify the recipients by the channel of your choice, for instance with Symfony
+Notifier. The name is user input: escape it.
+
+```php
+use RZ\Roadiz\ApiBundle\Message\SignalRaisedMessage;
+use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+
+#[AsMessageHandler]
+final readonly class SignalRaisedNotifier
+{
+    public function __invoke(SignalRaisedMessage $message): void
+    {
+        // Load the users of $message->recipientIds, check they are still enabled, then notify them that
+        // the signal "$message->signalName" has items to check.
+    }
+}
+```
 
 ## Configuration reference
 

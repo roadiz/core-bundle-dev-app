@@ -147,6 +147,9 @@ final class AdminSecurityMetaTest extends KernelTestCase
         'admin_me_inbox_read_all' => 'marks every inbox entry as read: tests/Api/Admin/MeInboxTest.php',
         'admin_me_preferences_put' => 'replaces the preferences as a whole, nothing to check without writing: '
             .'tests/Api/Admin/MePreferencesTest.php',
+        'admin_view_signal_subscribe' => 'subscribes the current user to a signal: tests/Api/Admin/SignalsTest.php',
+        'admin_view_signal_mute' => 'mutes a signal for the current user: tests/Api/Admin/SignalsTest.php',
+        'admin_view_signal_evaluate' => 'raises or resolves the inbox entry of the current user: tests/Api/Admin/SignalsTest.php',
     ];
 
     #[\Override]

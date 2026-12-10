@@ -1,0 +1,446 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Api\Admin;
+
+use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
+use App\Story\Persona;
+use App\Tests\Helper\PersonaClientTrait;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\OnFlushEventArgs;
+use Doctrine\ORM\Events;
+use Doctrine\ORM\Tools\SchemaTool;
+use RZ\Roadiz\ApiBundle\Command\SignalsEvaluateCommand;
+use RZ\Roadiz\ApiBundle\Entity\InboxEntry;
+use RZ\Roadiz\ApiBundle\Entity\Signal;
+use RZ\Roadiz\ApiBundle\Entity\View;
+use RZ\Roadiz\ApiBundle\Message\EvaluateSignalMessage;
+use RZ\Roadiz\ApiBundle\Message\Handler\EvaluateSignalMessageHandler;
+use RZ\Roadiz\ApiBundle\Message\SignalRaisedMessage;
+use RZ\Roadiz\ApiBundle\Repository\SignalRepository;
+use RZ\Roadiz\ApiBundle\Signal\SignalEvaluator;
+use RZ\Roadiz\CoreBundle\Entity\Node;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Zenstruck\Foundry\Test\Factories;
+
+/**
+ * `/api/admin/views/{id}/signal`: a signal is evaluated for each recipient with their own rights, raises or
+ * resolves their inbox entry, and dispatches SignalRaisedMessage on a new episode.
+ */
+final class SignalsTest extends ApiTestCase
+{
+    use PersonaClientTrait;
+    use Factories;
+
+    protected static ?bool $alwaysBootKernel = true;
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        parent::setUp();
+        self::bootKernel();
+        self::connection()->executeStatement('DELETE FROM api_inbox_entries');
+        self::connection()->executeStatement('DELETE FROM api_views');
+        self::transport()->reset();
+    }
+
+    /**
+     * Two recipients of different chroots get different counts; a recipient who may not read the listing gets no
+     * entry; one message lists the recipients whose entry was opened.
+     */
+    public function testEachRecipientIsEvaluatedWithTheirOwnRights(): void
+    {
+        $view = $this->createView(Persona::ADMIN, ['name' => 'All nodes', 'resourceClass' => Node::class, 'shared' => true]);
+        $editor = (int) self::persona(Persona::EDITOR)->getId();
+        $chrooted = (int) self::persona(Persona::EDITOR_CHROOTED)->getId();
+        $minimal = (int) self::persona(Persona::BACKEND_MINIMAL)->getId();
+        $this->request(Persona::ADMIN, 'PUT', $view['@id'].'/signal', ['users' => [$editor, $chrooted, $minimal], 'priority' => 'high']);
+        self::assertResponseIsSuccessful();
+
+        self::evaluator()->evaluate($this->signal($view['id']));
+
+        $counts = $this->counts($view['id']);
+        self::assertSame(4, $counts[$chrooted]);
+        self::assertGreaterThan(4, $counts[$editor]);
+        self::assertArrayNotHasKey($minimal, $counts);
+        self::assertSame('high', self::connection()->fetchOne('SELECT priority FROM api_inbox_entries WHERE user_id = ?', [$chrooted]));
+
+        $messages = array_values(array_filter(
+            array_map(fn ($envelope) => $envelope->getMessage(), self::transport()->getSent()),
+            fn (object $message) => $message instanceof SignalRaisedMessage,
+        ));
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(SignalRaisedMessage::class, $messages[0]);
+        self::assertEqualsCanonicalizing([$editor, $chrooted], $messages[0]->recipientIds);
+        self::assertSame('All nodes', $messages[0]->signalName);
+
+        // Evaluated again: counts updated, no new episode, no new message.
+        self::transport()->reset();
+        self::evaluator()->evaluate($this->signal($view['id']));
+        self::assertSame([], self::transport()->getSent());
+
+        $inbox = $this->request(Persona::EDITOR_CHROOTED, 'GET', '/api/admin/me/inbox?type[]=signal');
+        $entry = $inbox['hydra:member'][0];
+        self::assertSame('All nodes', $entry['label']);
+        self::assertSame($view['@id'].'/items', $entry['href']);
+        self::assertSame(4, $entry['count']);
+    }
+
+    public function testOnDemandEvaluationResolvesAtZeroAndMuteStopsTheSignal(): void
+    {
+        $view = $this->createView(Persona::EDITOR, ['name' => 'Mine', 'resourceClass' => Node::class]);
+        $editor = (int) self::persona(Persona::EDITOR)->getId();
+        $signal = $this->request(Persona::EDITOR, 'PUT', $view['@id'].'/signal', []);
+        self::assertSame([$editor], $signal['users']);
+        self::assertTrue($signal['recipient']);
+
+        $evaluated = $this->request(Persona::EDITOR, 'POST', $view['@id'].'/signal/evaluate');
+        self::assertGreaterThan(0, $evaluated['count']);
+        self::assertSame([1], $this->openFlags($view['id']));
+
+        self::connection()->update('api_views', ['filters' => '{"nodeName":"no-such-node-name"}'], ['id' => $view['id']]);
+        self::assertSame(0, $this->request(Persona::EDITOR, 'POST', $view['@id'].'/signal/evaluate')['count']);
+        self::assertSame([null], $this->openFlags($view['id']));
+
+        self::connection()->update('api_views', ['filters' => '{}'], ['id' => $view['id']]);
+        $muted = $this->request(Persona::EDITOR, 'POST', $view['@id'].'/signal/mute');
+        self::assertTrue($muted['muted']);
+        self::assertFalse($muted['recipient']);
+        self::evaluator()->evaluate($this->signal($view['id']));
+        self::assertSame([null], $this->openFlags($view['id']));
+
+        // Changing the targets keeps the user's choice.
+        $this->request(Persona::EDITOR, 'PUT', $view['@id'].'/signal', ['users' => [$editor], 'frequency' => 'hourly']);
+        self::assertTrue($this->request(Persona::EDITOR, 'GET', $view['@id'].'/signal')['muted']);
+
+        $subscribed = $this->request(Persona::EDITOR, 'POST', $view['@id'].'/signal/subscribe');
+        self::assertFalse($subscribed['muted']);
+        self::assertTrue($subscribed['recipient']);
+        self::evaluator()->evaluate($this->signal($view['id']));
+        self::assertSame([1], $this->openFlags($view['id']));
+    }
+
+    public function testRights(): void
+    {
+        $personal = $this->createView(Persona::EDITOR, ['name' => 'Mine', 'resourceClass' => Node::class]);
+        $shared = $this->createView(Persona::ADMIN, ['name' => 'Team', 'resourceClass' => Node::class, 'shared' => true]);
+        $publisher = (int) self::persona(Persona::PUBLISHER)->getId();
+
+        // A personal view only signals its owner, and the targeted ids are not looked up (no enumeration).
+        $this->request(Persona::EDITOR, 'PUT', $personal['@id'].'/signal', ['users' => [$publisher]], 422);
+        $refused = $this->request(Persona::EDITOR, 'PUT', $personal['@id'].'/signal?dryRun=1', ['users' => [\PHP_INT_MAX], 'groups' => [\PHP_INT_MAX]], 422);
+        self::assertCount(1, $refused['violations']);
+        self::assertSame('The signal of a personal view only targets its owner.', $refused['violations'][0]['message']);
+        // Another user's personal view is not revealed.
+        $this->request(Persona::ADMIN, 'PUT', $personal['@id'].'/signal', [], 404);
+        // A shared view is edited by its owner or ROLE_ACCESS_SHARED_VIEWS.
+        $this->request(Persona::EDITOR, 'PUT', $shared['@id'].'/signal', [], 403);
+        $this->request(Persona::ADMIN, 'PUT', $shared['@id'].'/signal', ['users' => [\PHP_INT_MAX]], 422);
+        $this->request(Persona::ADMIN, 'PUT', $shared['@id'].'/signal', ['frequency' => 'monthly'], 422);
+        $signal = $this->request(Persona::ADMIN, 'PUT', $shared['@id'].'/signal', ['users' => [$publisher]]);
+        self::assertSame([$publisher], $signal['users']);
+        self::assertSame('daily', $signal['frequency']);
+
+        // Readers of the view may read the signal (not its targets) and subscribe, not edit it.
+        $read = $this->request(Persona::EDITOR, 'GET', $shared['@id'].'/signal');
+        self::assertFalse($read['recipient']);
+        self::assertNull($read['users'] ?? null);
+        self::assertNull($read['groups'] ?? null);
+        self::assertSame([$publisher], $this->request(Persona::ADMIN, 'GET', $shared['@id'].'/signal')['users']);
+        self::assertTrue($this->request(Persona::EDITOR, 'POST', $shared['@id'].'/signal/subscribe')['recipient']);
+        $this->request(Persona::EDITOR, 'DELETE', $shared['@id'].'/signal', null, 403);
+        $this->request(Persona::BACKEND_MINIMAL, 'GET', $shared['@id'].'/signal', null, 404);
+        $this->request(Persona::EDITOR, 'GET', $personal['@id'].'/signal', null, 404);
+
+        self::evaluator()->evaluate($this->signal($shared['id']));
+        self::assertCount(2, $this->counts($shared['id']));
+
+        $this->request(Persona::ADMIN, 'DELETE', $shared['@id'].'/signal', null, 204);
+        self::assertSame([], $this->counts($shared['id']));
+        self::assertSame(1, (int) self::connection()->fetchOne('SELECT COUNT(*) FROM api_views WHERE id = ?', [$shared['id']]));
+    }
+
+    public function testDeletingTheViewDeletesItsSignalAndEntries(): void
+    {
+        $view = $this->createView(Persona::EDITOR, ['name' => 'Mine', 'resourceClass' => Node::class]);
+        $this->request(Persona::EDITOR, 'PUT', $view['@id'].'/signal', []);
+        $this->request(Persona::EDITOR, 'POST', $view['@id'].'/signal/evaluate');
+        self::assertCount(1, $this->counts($view['id']));
+
+        $this->request(Persona::EDITOR, 'DELETE', $view['@id'], null, 204);
+
+        self::assertSame([], $this->counts($view['id']));
+        self::assertSame(0, (int) self::connection()->fetchOne('SELECT COUNT(*) FROM api_signals'));
+    }
+
+    public function testReadOnlyTokenOnlyChecks(): void
+    {
+        $view = $this->createView(Persona::EDITOR, ['name' => 'Mine', 'resourceClass' => Node::class]);
+        $readOnly = self::personaApiToken(Persona::EDITOR, true)['secret'];
+        $client = self::createClient();
+
+        $client->request('PUT', $view['@id'].'/signal', ['auth_bearer' => $readOnly, 'json' => []]);
+        self::assertResponseStatusCodeSame(403);
+        $response = $client->request('PUT', $view['@id'].'/signal?dryRun=1', ['auth_bearer' => $readOnly, 'json' => ['frequency' => 'weekly']]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['from' => null, 'to' => 'weekly'], $response->toArray()['changes']['views/'.$view['id'].'/signal/frequency']);
+        self::assertSame(0, (int) self::connection()->fetchOne('SELECT COUNT(*) FROM api_signals'));
+
+        $this->request(Persona::EDITOR, 'PUT', $view['@id'].'/signal', []);
+        // A client of the previous kernel would keep its security state.
+        $client = self::createClient();
+        foreach (['subscribe', 'mute', 'evaluate'] as $action) {
+            $client->request('POST', $view['@id'].'/signal/'.$action, ['auth_bearer' => $readOnly]);
+            self::assertResponseStatusCodeSame(403);
+        }
+        $client->request('DELETE', $view['@id'].'/signal', ['auth_bearer' => $readOnly]);
+        self::assertResponseStatusCodeSame(403);
+        $client->request('DELETE', $view['@id'].'/signal?dryRun=1', ['auth_bearer' => $readOnly]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(1, (int) self::connection()->fetchOne('SELECT COUNT(*) FROM api_signals'));
+        self::assertSame([], $this->counts($view['id']));
+    }
+
+    public function testScheduledEvaluation(): void
+    {
+        $view = $this->createView(Persona::EDITOR, ['name' => 'Mine', 'resourceClass' => Node::class]);
+        $this->request(Persona::EDITOR, 'PUT', $view['@id'].'/signal', ['frequency' => 'hourly']);
+        $tester = new CommandTester((new Application(self::$kernel ?? throw new \LogicException()))->find('api:signals:evaluate'));
+
+        $tester->execute([]);
+        $tester->assertCommandIsSuccessful();
+        $messages = array_values(array_filter(
+            array_map(fn ($envelope) => $envelope->getMessage(), self::transport()->getSent()),
+            fn (object $message) => $message instanceof EvaluateSignalMessage,
+        ));
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(EvaluateSignalMessage::class, $messages[0]);
+        $signal = $this->signal($view['id']);
+        self::assertSame($signal->getId(), $messages[0]->signalId);
+        self::assertGreaterThan(new \DateTimeImmutable('+55 minutes'), $signal->getNextRunAt());
+
+        $handler = self::getContainer()->get(EvaluateSignalMessageHandler::class);
+        self::assertInstanceOf(EvaluateSignalMessageHandler::class, $handler);
+        $handler($messages[0]);
+        self::assertCount(1, $this->counts($view['id']));
+
+        // Not due anymore.
+        self::transport()->reset();
+        $tester->execute([]);
+        self::assertSame([], self::transport()->getSent());
+    }
+
+    /**
+     * A failing recipient does not lose the notification of the recipients whose entry was already created: the
+     * failure is thrown after it, for Messenger to retry.
+     */
+    public function testRecipientsRaisedBeforeAFailureAreNotified(): void
+    {
+        $view = $this->createView(Persona::ADMIN, ['name' => 'All nodes', 'resourceClass' => Node::class, 'shared' => true]);
+        $this->request(Persona::ADMIN, 'PUT', $view['@id'].'/signal', ['users' => [
+            (int) self::persona(Persona::EDITOR)->getId(),
+            (int) self::persona(Persona::PUBLISHER)->getId(),
+        ]]);
+        $signal = $this->signal($view['id']);
+        // The second entry created fails to flush (as a concurrent creation would), closing the entity manager.
+        self::entityManager()->getEventManager()->addEventListener([Events::onFlush], new class {
+            private int $created = 0;
+
+            public function onFlush(OnFlushEventArgs $args): void
+            {
+                foreach ($args->getObjectManager()->getUnitOfWork()->getScheduledEntityInsertions() as $entity) {
+                    if ($entity instanceof InboxEntry && 2 === ++$this->created) {
+                        throw new \RuntimeException('Concurrent creation.');
+                    }
+                }
+            }
+        });
+
+        try {
+            self::evaluator()->evaluate($signal);
+            self::fail('The failure is thrown.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Concurrent creation.', $exception->getMessage());
+        }
+
+        $created = array_keys($this->counts($view['id']));
+        self::assertCount(1, $created);
+        $messages = array_values(array_filter(
+            array_map(fn ($envelope) => $envelope->getMessage(), self::transport()->getSent()),
+            fn (object $message) => $message instanceof SignalRaisedMessage,
+        ));
+        self::assertCount(1, $messages);
+        self::assertInstanceOf(SignalRaisedMessage::class, $messages[0]);
+        self::assertSame($created, $messages[0]->recipientIds);
+    }
+
+    public function testRecipientWithAnExpiredPasswordGetsNoEntry(): void
+    {
+        $view = $this->createView(Persona::EDITOR, ['name' => 'Mine', 'resourceClass' => Node::class]);
+        $this->request(Persona::EDITOR, 'PUT', $view['@id'].'/signal', []);
+        $editor = (int) self::persona(Persona::EDITOR)->getId();
+        self::connection()->update('users', ['credentials_expires_at' => '2000-01-01 00:00:00'], ['id' => $editor]);
+        try {
+            self::evaluator()->evaluate($this->signal($view['id']));
+        } finally {
+            self::connection()->update('users', ['credentials_expires_at' => null], ['id' => $editor]);
+        }
+
+        self::assertSame([], $this->counts($view['id']));
+    }
+
+    /**
+     * A failed dispatch leaves its signal, and the next ones, due for the next run.
+     */
+    public function testScheduledEvaluationKeepsUndispatchedSignalsDue(): void
+    {
+        foreach (['First', 'Second'] as $name) {
+            $view = $this->createView(Persona::EDITOR, ['name' => $name, 'resourceClass' => Node::class]);
+            $this->request(Persona::EDITOR, 'PUT', $view['@id'].'/signal', ['frequency' => 'hourly']);
+        }
+        $bus = new class implements MessageBusInterface {
+            /** @var list<int> */
+            public array $dispatched = [];
+
+            #[\Override]
+            public function dispatch(object $message, array $stamps = []): Envelope
+            {
+                if ([] !== $this->dispatched || !$message instanceof EvaluateSignalMessage) {
+                    throw new \RuntimeException('Transport down.');
+                }
+                $this->dispatched[] = $message->signalId;
+
+                return new Envelope($message);
+            }
+        };
+        $repository = self::getContainer()->get(SignalRepository::class);
+        self::assertInstanceOf(SignalRepository::class, $repository);
+        $command = new SignalsEvaluateCommand($repository, self::entityManager(), $bus);
+
+        try {
+            (new CommandTester($command))->execute([]);
+            self::fail('The failure is thrown.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Transport down.', $exception->getMessage());
+        }
+
+        $nextRuns = self::connection()->fetchAllKeyValue('SELECT id, next_run_at FROM api_signals');
+        self::assertCount(2, $nextRuns);
+        self::assertCount(1, $bus->dispatched);
+        foreach ($nextRuns as $id => $nextRunAt) {
+            $due = new \DateTimeImmutable((string) $nextRunAt) <= new \DateTimeImmutable();
+            self::assertSame((int) $id !== $bus->dispatched[0], $due);
+        }
+    }
+
+    public function testMigrationMatchesTheMapping(): void
+    {
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $sql = (new SchemaTool($entityManager))->getUpdateSchemaSql($entityManager->getMetadataFactory()->getAllMetadata());
+
+        self::assertSame([], array_values(array_filter($sql, fn (string $statement) => str_contains($statement, 'api_signal'))));
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return array<string, mixed>
+     */
+    private function createView(Persona $persona, array $body): array
+    {
+        return $this->request($persona, 'POST', '/api/admin/views', $body, 201);
+    }
+
+    /**
+     * @param array<string, mixed>|null $body
+     *
+     * @return array<string, mixed>
+     */
+    private function request(Persona $persona, string $method, string $url, ?array $body = null, int $status = 200): array
+    {
+        $options = ['auth_bearer' => self::personaApiToken($persona)['secret']];
+        if (null !== $body) {
+            $options['json'] = (object) $body;
+        }
+        $response = self::createClient()->request($method, $url, $options);
+        self::assertResponseStatusCodeSame($status, $response->getContent(false));
+
+        return 204 === $status ? [] : $response->toArray(false);
+    }
+
+    private function signal(int $viewId): Signal
+    {
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $entityManager->clear();
+        $view = $entityManager->find(View::class, $viewId);
+        self::assertInstanceOf(View::class, $view);
+        $repository = self::getContainer()->get(SignalRepository::class);
+        self::assertInstanceOf(SignalRepository::class, $repository);
+
+        return $repository->findOneByView($view) ?? throw new \LogicException('No signal.');
+    }
+
+    /**
+     * @return array<int, int|null> count of the open entries by user id
+     */
+    private function counts(int $viewId): array
+    {
+        $rows = self::connection()->fetchAllKeyValue(
+            'SELECT user_id, count FROM api_inbox_entries WHERE type = ? AND source_class = ? AND source_id = ? AND is_open = 1',
+            ['signal', View::class, (string) $viewId],
+        );
+
+        return array_map(fn ($count) => null !== $count ? (int) $count : null, $rows);
+    }
+
+    /**
+     * @return list<int|null>
+     */
+    private function openFlags(int $viewId): array
+    {
+        return array_map(
+            fn ($flag) => null !== $flag ? (int) $flag : null,
+            self::connection()->fetchFirstColumn('SELECT is_open FROM api_inbox_entries WHERE source_id = ? ORDER BY id', [(string) $viewId]),
+        );
+    }
+
+    private static function entityManager(): EntityManagerInterface
+    {
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+
+        return $entityManager;
+    }
+
+    private static function evaluator(): SignalEvaluator
+    {
+        $evaluator = self::getContainer()->get(SignalEvaluator::class);
+        self::assertInstanceOf(SignalEvaluator::class, $evaluator);
+
+        return $evaluator;
+    }
+
+    private static function transport(): InMemoryTransport
+    {
+        $transport = self::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+
+        return $transport;
+    }
+
+    private static function connection(): Connection
+    {
+        $connection = self::getContainer()->get(Connection::class);
+        self::assertInstanceOf(Connection::class, $connection);
+
+        return $connection;
+    }
+}

@@ -17,10 +17,14 @@ services:
             - '../src/Inbox/InboxPriority.php'
             - '../src/Inbox/InboxRaise.php'
             - '../src/Message/ApiTokenIssuedMessage.php'
+            - '../src/Message/EvaluateSignalMessage.php'
+            - '../src/Message/SignalRaisedMessage.php'
             - '../src/Notifier/'
             - '../src/Token/ApiTokenOrigin.php'
             - '../src/Token/AuthorizationRequest.php'
             - '../src/View/ViewInput.php'
+            - '../src/Signal/SignalFrequency.php'
+            - '../src/Signal/SignalInput.php'
             - '../src/RoadizApiBundle.php'
 
     RZ\Roadiz\ApiBundle\Routing\RoadizApiRouteLoader:

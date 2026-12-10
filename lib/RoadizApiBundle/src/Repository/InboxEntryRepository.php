@@ -29,6 +29,16 @@ final class InboxEntryRepository extends ServiceEntityRepository
     }
 
     /**
+     * Open entries of every user for a source.
+     *
+     * @return list<InboxEntry>
+     */
+    public function findOpenBySource(string $type, string $sourceClass, string $sourceId): array
+    {
+        return array_values($this->findBy(['type' => $type, 'sourceClass' => $sourceClass, 'sourceId' => $sourceId, 'open' => true]));
+    }
+
+    /**
      * Latest entry of the source resolved since $resolvedSince, which may be opened again.
      */
     public function findReopenable(User $user, string $type, string $sourceClass, string $sourceId, \DateTimeImmutable $resolvedSince): ?InboxEntry
