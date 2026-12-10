@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Controller\User;
 
-use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
-use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\CoreBundle\User\UserDetailsInput;
 use RZ\Roadiz\CoreBundle\User\UserInput;
 use RZ\Roadiz\CoreBundle\User\UserManager;
@@ -21,14 +18,10 @@ use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
 use RZ\Roadiz\RozierBundle\Form\UserDetailsType;
 use RZ\Roadiz\RozierBundle\Form\UserType;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
-use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Users are created, edited, deleted, enabled and disabled by UserManager, which votes, validates and refuses to delete
@@ -38,22 +31,6 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 class UserController extends AbstractAdminWithBulkController
 {
     use FormViolationsTrait;
-
-    /**
-     * @param bool $useGravatar unused: UserManager sets the default picture
-     */
-    public function __construct(// @phpstan-ignore constructor.unusedParameter
-        FormFactoryInterface $formFactory,
-        UrlGeneratorInterface $urlGenerator,
-        EntityListManagerFactoryInterface $entityListManagerFactory,
-        ManagerRegistry $managerRegistry,
-        TranslatorInterface $translator,
-        LogTrail $logTrail,
-        EventDispatcherInterface $eventDispatcher,
-        bool $useGravatar = false,
-    ) {
-        parent::__construct($formFactory, $urlGenerator, $entityListManagerFactory, $managerRegistry, $translator, $logTrail, $eventDispatcher);
-    }
 
     #[\Override]
     protected function supports(PersistableInterface $item): bool
@@ -369,8 +346,6 @@ class UserController extends AbstractAdminWithBulkController
             '%namespace%.%item%.was_enabled',
             fn (PersistableInterface $item) => $this->setEnabled($item, true),
             'bulkEnableForm',
-            // No update event: it would also change the picture of each user.
-            fn () => null,
         );
     }
 
@@ -388,8 +363,6 @@ class UserController extends AbstractAdminWithBulkController
             '%namespace%.%item%.was_disabled',
             fn (PersistableInterface $item) => $this->setEnabled($item, false),
             'bulkDisableForm',
-            // No update event: it would also change the picture of each user.
-            fn () => null,
         ));
     }
 
