@@ -77,6 +77,7 @@ final readonly class NodeListing implements AdminListingInterface
             new AdminListingFilter('visible', 'boolean', 'Visible nodes.'),
             new AdminListingFilter('locked', 'boolean', 'Locked nodes.'),
             new AdminListingFilter('shadow', 'boolean', 'Shadow nodes.'),
+            new AdminListingFilter('container', 'boolean', 'Container nodes (children hidden from the tree, listed by `parent`).'),
             new AdminListingFilter('createdAt', 'dateRange', 'Creation date.'),
             new AdminListingFilter('updatedAt', 'dateRange', 'Last update date.'),
             new AdminListingFilter('order', 'map', 'Sort, `asc` or `desc` (then by id).', values: AdminNodeRepository::ORDER_FIELDS),
@@ -141,7 +142,7 @@ final readonly class NodeListing implements AdminListingInterface
             }
             $filters['parent'] = (int) $parentNode->getId();
         }
-        foreach (['visible', 'locked', 'shadow'] as $name) {
+        foreach (['visible', 'locked', 'shadow', 'container'] as $name) {
             if (null !== $value = AdminQueryFilters::boolean($query, $name)) {
                 $filters[$name] = $value;
             }

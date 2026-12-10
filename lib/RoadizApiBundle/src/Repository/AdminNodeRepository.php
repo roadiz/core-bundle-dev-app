@@ -59,6 +59,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
      *     visible?: bool,
      *     locked?: bool,
      *     shadow?: bool,
+     *     container?: bool,
      *     createdAfter?: \DateTimeImmutable,
      *     createdBefore?: \DateTimeImmutable,
      *     updatedAfter?: \DateTimeImmutable,
@@ -120,6 +121,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
             'visible' => 'n.visible = :visible',
             'locked' => 'n.locked = :locked',
             'shadow' => 'n.shadow = :shadow',
+            'container' => 'n.hideChildren = :container',
             'createdAfter' => 'n.createdAt >= :createdAfter',
             'createdBefore' => 'n.createdAt <= :createdBefore',
             'updatedAfter' => 'n.updatedAt >= :updatedAfter',
@@ -260,6 +262,37 @@ final class AdminNodeRepository extends ServiceEntityRepository
             ->innerJoin('ns.translation', 't');
 
         return $this->countGroupedBy($qb, 't.locale', 'ns.id');
+    }
+
+    /**
+     * Parent, node-type and shadow flag of the given nodes, missing ones omitted.
+     *
+     * @param list<int> $nodeIds
+     *
+     * @return array<int, array{parent: int|null, nodeType: string, shadow: bool}> by node id
+     */
+    public function findParentsAndNodeTypes(array $nodeIds): array
+    {
+        if ([] === $nodeIds) {
+            return [];
+        }
+        $rows = $this->createQueryBuilder('n')
+            ->select('n.id AS node', 'IDENTITY(n.parent) AS parent', 'n.nodeTypeName AS nodeType', 'n.shadow AS shadow')
+            ->andWhere('n.id IN (:nodes)')
+            ->setParameter('nodes', $nodeIds)
+            ->getQuery()
+            ->getScalarResult();
+
+        $nodes = [];
+        foreach ($rows as $row) {
+            $nodes[(int) $row['node']] = [
+                'parent' => null !== $row['parent'] ? (int) $row['parent'] : null,
+                'nodeType' => (string) $row['nodeType'],
+                'shadow' => (bool) $row['shadow'],
+            ];
+        }
+
+        return $nodes;
     }
 
     /**

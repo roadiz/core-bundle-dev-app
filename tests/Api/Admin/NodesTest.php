@@ -88,7 +88,7 @@ final class NodesTest extends ApiTestCase
         self::assertSame([
             '@id', '@type', 'id', 'nodeName', 'nodeType', 'status', 'visible', 'locked', 'shadow', 'home',
             'hideChildren', 'childrenOrder', 'childrenOrderDirection', 'ttl', 'position', 'parent',
-            'createdAt', 'updatedAt', 'sources',
+            'createdAt', 'updatedAt', 'sources', 'ancestors',
         ], array_keys($member));
         // Fields are only read on the item.
         self::assertNull($member['sources'][0]['fields']);

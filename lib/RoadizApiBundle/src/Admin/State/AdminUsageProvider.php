@@ -6,8 +6,10 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
+use RZ\Roadiz\ApiBundle\Admin\Node\ReachablePages;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage;
 use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributorInterface;
+use RZ\Roadiz\ApiBundle\Admin\Usage\NodeUsageScope;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
@@ -21,6 +23,9 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
  * contributor (readable items only, totals included), paged by AdminGroupPager: at most
  * `itemsPerPage` (default 50, 1 to 100) items per group, `next` links the next page of a group
  * (`?group={key}&page=`), which returns this group alone. An unknown group is a 400.
+ *
+ * An item with a `node` id gets its `page` (ReachablePages): the node, or the closest reachable
+ * ancestor of a block, null when there is none the actor may read.
  *
  * @implements ProviderInterface<AdminUsage>
  */
@@ -37,6 +42,8 @@ final readonly class AdminUsageProvider implements ProviderInterface
         private AdminAuthentication $adminAuthentication,
         private AdminSubject $adminSubject,
         private AdminGroupPager $groupPager,
+        private ReachablePages $reachablePages,
+        private NodeUsageScope $nodeUsageScope,
         #[AutowireIterator(AdminUsageContributorInterface::class)]
         private iterable $contributors,
     ) {
@@ -64,11 +71,31 @@ final readonly class AdminUsageProvider implements ProviderInterface
             $operation,
             $context['filters'] ?? [],
             $contributors,
-            fn (AdminUsageContributorInterface $contributor, int $offset, int $limit) => $contributor->getUsage($subject, $offset, $limit),
+            fn (AdminUsageContributorInterface $contributor, int $offset, int $limit) => $this->withPages($contributor->getUsage($subject, $offset, $limit)),
             ['id' => $id],
             'usage',
         );
 
         return new AdminUsage($subject, $id, $groups);
+    }
+
+    /**
+     * @param array{list<array<string, mixed>>, int} $usage
+     *
+     * @return array{list<array<string, mixed>>, int}
+     */
+    private function withPages(array $usage): array
+    {
+        [$items, $total] = $usage;
+        $nodeIds = array_values(array_filter(array_column($items, 'node'), \is_int(...)));
+        if ([] === $nodeIds) {
+            return $usage;
+        }
+        $pages = $this->reachablePages->forNodes($nodeIds, $this->nodeUsageScope->nodeIds());
+
+        return [
+            array_map(fn (array $item) => \is_int($item['node'] ?? null) ? [...$item, 'page' => $pages[$item['node']] ?? null] : $item, $items),
+            $total,
+        ];
     }
 }

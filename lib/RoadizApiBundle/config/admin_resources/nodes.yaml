@@ -14,7 +14,8 @@ resources:
                     Nodes the current user may read, sorted by id. Filters: `search` (titles and node names),
                     `nodeType[]`, `status[]` (all but `deleted` by default), `parent` (id, 404 outside the
                     chroot), `tags[]` (ids, any), `nodeName`, `path` (as in public URLs, drafts included),
-                    `visible`, `locked`, `shadow`, `createdAt[after|before]`, `updatedAt[after|before]`;
+                    `visible`, `locked`, `shadow`, `container` (whether the node is a container: its children are
+                    hidden from the tree and listed by `parent`), `createdAt[after|before]`, `updatedAt[after|before]`;
                     `order[id|nodeName|position|createdAt|updatedAt]=asc|desc`.
                 security: "is_granted('SEARCH')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider

@@ -494,6 +494,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/capabilities`                                | `ROLE_BACKEND_USER`                | `?node={id}` for node attributes                                                                        |
 | GET    | `/api/admin/translations`, `/api/admin/translations/{id}` | `ROLE_BACKEND_USER`               | Available or not, default translation first                                                             |
 | GET    | `/api/admin/node_types`, `/api/admin/node_types/{name}`  | `ROLE_ACCESS_NODES`                | Node-type schemas, decorators applied, fields filtered by `NodeTypeFieldVoter::VIEW`                    |
+| GET    | `/api/admin/node_types/{name}/parents`                   | `ROLE_ACCESS_NODES`                | Node-types proposing it as children, and whether the user may create at the root, see [Creation places](#creation-places) |
 | GET    | `/api/admin/node_types/{name}/fields/{field}/candidates` | `ROLE_ACCESS_NODES`                | Values a relation field accepts (`id`, `label`), `?search=`                                             |
 | GET    | `/api/admin/nodes`                                       | `NodeVoter::SEARCH`                | Readable nodes of any status but `deleted`, sorted by id, see [filters](#node-filters)                 |
 | GET    | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`)     | Node, node-sources and their field values                                                               |
@@ -540,6 +541,10 @@ A node exposes its settings (`nodeName`, `nodeType`, `status`, `visible`, `locke
   and `imageCropAlignment` being those of the node-source. A document the user cannot read (see
   [Documents](#documents-folders-and-tags)) has a `null` label and `accessible: false`.
 - `parent` is `null` at root or when the parent is outside the user's chroot.
+- `ancestors` (item only, `null` in collections and exports) lists the ancestors for a breadcrumb, root first, as
+  `{id, nodeName, nodeType, title}`. It starts at the user's chroot: ancestors the user may not read are left out.
+  `title` is the node-source title in `?locale=` (an unknown locale is a `400`), else in the default translation, else
+  `null`.
 
 #### Node filters
 
@@ -553,6 +558,7 @@ A node exposes its settings (`nodeName`, `nodeType`, `status`, `visible`, `locke
 | `nodeName`                                        | Exact node name                                                             |
 | `path`                                            | Path as in public URLs (`/en/about`, `/` for the home), drafts included     |
 | `visible`, `locked`, `shadow`                     | `true`/`1` or `false`/`0`                                                   |
+| `container`                                       | `true`/`1` or `false`/`0`: whether the node is a container (`hideChildren`: its children are not shown in the tree, list them with `parent`) |
 | `createdAt[after\|before]`, `updatedAt[after\|before]` | Dates                                                                   |
 | `order[id\|nodeName\|position\|createdAt\|updatedAt]` | `asc` or `desc`                                                         |
 
@@ -562,6 +568,19 @@ An invalid filter value answers `400`.
 curl 'https://example.com/api/admin/nodes?nodeType[]=Page&status[]=draft&status[]=pending&order[updatedAt]=desc' \
     -H "Authorization: Bearer $API_TOKEN"
 ```
+
+### Creation places
+
+`/api/admin/node_types/{name}/parents` tells where a node of a type may be created, e.g. from a list filtered by type:
+
+```json
+{ "name": "BasicBlock", "parents": ["Article", "GroupBlock", "Page"], "root": false }
+```
+
+- `parents`: node-types whose `children-nodes` fields (those the user may view) propose this type, sorted by name,
+  as `proposedChildTypes` in the tree. Stack types set on single nodes are not listed.
+- `root`: whether the user may create a node at the root (`NodeVoter::CREATE_AT_ROOT`), `false` for a read-only
+  token. The right to create under a given node is in `/api/admin/capabilities?node={id}`.
 
 ### Node tree
 
@@ -867,7 +886,12 @@ read. The entity itself must be readable, else `404`.
 | custom form   | `nodes`               | `node`, `nodeName`, `title`, `field`   | Nodes holding it in a `custom-forms` field                               |
 | any entity    | `node_relations`      | `node`, `locale`, `title`, `field`     | Node-sources referencing it in a `many-to-many` or `many-to-one` field   |
 
-`title` is the node-source title, or the title in the default translation for node-level relations. The
+`title` is the node-source title, or the title in the default translation for node-level relations.
+
+Every item with a `node` adds its `page`: the node itself when it is reachable (reachable node-type, not a `shadow`
+node), else its closest reachable ancestor, e.g. the page holding a block, so that a client can open it. `page` is
+`null` when there is none, or when it is outside the user's chroot. Your own usage groups get it too when their items
+have a `node` id. The
 `node_relations` group appears for every entity class configured as the `classname` of a `many-to-many` or
 `many-to-one` node-type field (proxied fields included), so your own entities get it without code once they have a
 usage operation.

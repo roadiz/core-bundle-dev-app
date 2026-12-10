@@ -52,10 +52,11 @@ final readonly class AdminNodeNormalizer
     }
 
     /**
-     * @param bool              $withFields whether node-type fields are read (item only: relations cost queries)
-     * @param list<string>|null $locales    locales of the node-sources to keep, null for all of them
+     * @param bool                                                                              $withFields whether node-type fields are read (item only: relations cost queries)
+     * @param list<string>|null                                                                 $locales    locales of the node-sources to keep, null for all of them
+     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null}>|null $ancestors  see ancestors()
      */
-    public function toResource(Node $node, bool $withFields, ?array $locales = null): AdminNode
+    public function toResource(Node $node, bool $withFields, ?array $locales = null, ?array $ancestors = null): AdminNode
     {
         $parent = $node->getParent();
 
@@ -78,7 +79,39 @@ final readonly class AdminNodeNormalizer
             $node->getCreatedAt(),
             $node->getUpdatedAt(),
             $this->sources($node, $withFields, $locales),
+            $ancestors,
         );
+    }
+
+    /**
+     * Ancestors of a node the actor may read (NodeVoter::READ), root first: the walk stops at the
+     * first unreadable one, above the actor's chroot. Title in `$locale`, else in the default
+     * translation, else null.
+     *
+     * @return list<array{id: int, nodeName: string, nodeType: string, title: string|null}>
+     */
+    public function ancestors(Node $node, ?string $locale): array
+    {
+        $ancestors = [];
+        // ponytail: one query per ancestor (parent, then its node-sources); trees are shallow.
+        for ($parent = $node->getParent(); $parent instanceof Node && $this->authorizationChecker->isGranted(NodeVoter::READ, $parent); $parent = $parent->getParent()) {
+            $titles = [];
+            foreach ($parent->getNodeSources() as $source) {
+                $translation = $source->getTranslation();
+                $titles[$translation->getLocale()] = $source->getTitle();
+                if ($translation->isDefaultTranslation()) {
+                    $titles[''] = $source->getTitle();
+                }
+            }
+            $ancestors[] = [
+                'id' => (int) $parent->getId(),
+                'nodeName' => $parent->getNodeName(),
+                'nodeType' => $parent->getNodeTypeName(),
+                'title' => (null !== $locale ? $titles[$locale] ?? null : null) ?? $titles[''] ?? null,
+            ];
+        }
+
+        return array_reverse($ancestors);
     }
 
     /**

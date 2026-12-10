@@ -10,12 +10,15 @@ use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNode;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
+use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * `GET /api/admin/nodes/{id}`: a node of any status with its node-type fields, or null (404) when
  * NodeVoter::READ is refused (chroot included): a node outside the actor's scope is not revealed.
+ * With its readable ancestors, titled in `?locale=` (an unknown locale is a 400).
  *
  * @implements ProviderInterface<AdminNode>
  */
@@ -26,6 +29,7 @@ final readonly class NodeItemProvider implements ProviderInterface
         private AuthorizationCheckerInterface $authorizationChecker,
         private AdminNodeRepository $nodeRepository,
         private AdminNodeNormalizer $normalizer,
+        private TranslationRepository $translationRepository,
     ) {
     }
 
@@ -41,6 +45,11 @@ final readonly class NodeItemProvider implements ProviderInterface
             return null;
         }
 
-        return $this->normalizer->toResource($node, true);
+        $locale = AdminQueryFilters::string($context['filters'] ?? [], 'locale');
+        if (null !== $locale && !\in_array($locale, $this->translationRepository->getAllLocales(), true)) {
+            throw new BadRequestHttpException(\sprintf('Unknown locale "%s", see /api/admin/translations.', $locale));
+        }
+
+        return $this->normalizer->toResource($node, true, null, $this->normalizer->ancestors($node, $locale));
     }
 }

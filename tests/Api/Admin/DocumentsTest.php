@@ -417,7 +417,7 @@ final class DocumentsTest extends ApiTestCase
         $tagId = $this->useInTag($document, 'backend');
 
         self::assertSame(
-            ['total' => 1, 'items' => [['node' => $this->nodeId('Page level 3'), 'locale' => 'en', 'title' => 'Page level 3', 'field' => 'images']]],
+            ['total' => 1, 'items' => [['node' => $this->nodeId('Page level 3'), 'locale' => 'en', 'title' => 'Page level 3', 'field' => 'images', 'page' => $this->nodeId('Page level 3')]]],
             array_intersect_key($this->usageGroup($document, 'nodes', Persona::EDITOR_CHROOTED), ['total' => 0, 'items' => 0]),
         );
         self::assertSame([['id' => $tagId, 'label' => $this->tagLabel($tagId)]], $this->usageGroup($document, 'tags', Persona::EDITOR_CHROOTED)['items']);

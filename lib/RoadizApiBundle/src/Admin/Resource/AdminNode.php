@@ -15,7 +15,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 readonly class AdminNode implements AdminResourceInterface
 {
     /**
-     * @param list<AdminNodeSource> $sources
+     * @param list<AdminNodeSource>                                                             $sources
+     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null}>|null $ancestors
      */
     public function __construct(
         private Node $node,
@@ -47,6 +48,12 @@ readonly class AdminNode implements AdminResourceInterface
         /** Node-sources, default translation first. */
         #[ApiProperty(genId: false)]
         public array $sources,
+        /**
+         * Item only (null in collections and exports): readable ancestors, root first, as `{id, nodeName,
+         * nodeType, title}`, title in the `locale` query parameter (default translation otherwise). They stop
+         * below the first ancestor the user may not read (above its chroot).
+         */
+        public ?array $ancestors = null,
     ) {
     }
 

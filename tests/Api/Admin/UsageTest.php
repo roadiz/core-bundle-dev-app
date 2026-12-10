@@ -110,7 +110,7 @@ final class UsageTest extends ApiTestCase
         self::assertSame('Node-sources', $nodes['label']);
         self::assertSame(3, $nodes['total']);
         self::assertCount(2, $nodes['items']);
-        self::assertSame(['node', 'locale', 'title', 'field'], array_keys($nodes['items'][0]));
+        self::assertSame(['node', 'locale', 'title', 'field', 'page'], array_keys($nodes['items'][0]));
         self::assertSame('/api/admin/documents/'.$document->getId().'/usage?group=nodes&page=2&itemsPerPage=2', $nodes['next']);
         self::assertSame(['key' => 'tags', 'label' => 'Tags', 'total' => 0, 'items' => [], 'next' => null], self::group($usage, 'tags'));
 
@@ -168,7 +168,7 @@ final class UsageTest extends ApiTestCase
         self::assertSame(\count($references), $nodes['total']);
         self::assertContains('node_references', array_column($nodes['items'], 'field'));
         self::assertEqualsCanonicalizing(array_column($references, 'field_name'), array_column($nodes['items'], 'field'));
-        self::assertSame(['node', 'nodeName', 'title', 'field'], array_keys($nodes['items'][0]));
+        self::assertSame(['node', 'nodeName', 'title', 'field', 'page'], array_keys($nodes['items'][0]));
         self::assertSame(['key' => 'markdown_links', 'label' => 'Markdown links', 'total' => 0, 'items' => [], 'next' => null], self::group($usage, 'markdown_links'));
 
         self::assertSame(0, self::group($this->get($uri, Persona::EDITOR_CHROOTED), 'nodes')['total']);
@@ -197,7 +197,7 @@ final class UsageTest extends ApiTestCase
                     'key' => 'markdown_links',
                     'label' => 'Markdown links',
                     'total' => 1,
-                    'items' => [['node' => $this->nodeId('Page level 3'), 'locale' => 'en', 'title' => 'Page level 3', 'field' => 'content']],
+                    'items' => [['node' => $this->nodeId('Page level 3'), 'locale' => 'en', 'title' => 'Page level 3', 'field' => 'content', 'page' => $this->nodeId('Page level 3')]],
                     'next' => null,
                 ]], $this->get($this->uris()['node'].'?group=markdown_links', Persona::EDITOR_CHROOTED)['groups'], $linking);
             }
@@ -216,7 +216,7 @@ final class UsageTest extends ApiTestCase
         $usage = $this->get($uri, Persona::EDITOR);
         self::assertSame(['nodes'], array_column($usage['groups'], 'key'));
         self::assertSame(1, $usage['groups'][0]['total']);
-        self::assertSame(['node', 'nodeName', 'title'], array_keys($usage['groups'][0]['items'][0]));
+        self::assertSame(['node', 'nodeName', 'title', 'page'], array_keys($usage['groups'][0]['items'][0]));
 
         self::assertSame(0, $this->get($uri, Persona::EDITOR_CHROOTED)['groups'][0]['total']);
     }
@@ -239,7 +239,7 @@ final class UsageTest extends ApiTestCase
             'key' => 'nodes',
             'label' => 'Nodes',
             'total' => 1,
-            'items' => [['node' => $node->getId(), 'nodeName' => 'page-level-3', 'title' => 'Page level 3', 'field' => 'custom_form']],
+            'items' => [['node' => $node->getId(), 'nodeName' => 'page-level-3', 'title' => 'Page level 3', 'field' => 'custom_form', 'page' => $node->getId()]],
             'next' => null,
         ]], $usage['groups']);
     }
