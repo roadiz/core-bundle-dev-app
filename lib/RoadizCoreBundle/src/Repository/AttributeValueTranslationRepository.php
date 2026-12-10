@@ -29,7 +29,7 @@ final class AttributeValueTranslationRepository extends EntityRepository
             ->andWhere('avt.translation = :translation')
             ->setParameter('attributeValue', $attributeValue)
             ->setParameter('translation', $translation)
-            // Duplicates are not prevented by the schema: the first one wins, as before.
+            // Duplicates may remain until the unique index migration has run: the first one wins, as before.
             ->orderBy('avt.id', 'ASC')
             ->setMaxResults(1)
             ->getQuery()

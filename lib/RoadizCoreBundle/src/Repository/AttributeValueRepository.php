@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Repository;
 
+use Doctrine\DBAL\LockMode;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
@@ -21,6 +22,21 @@ final class AttributeValueRepository extends EntityRepository
         EventDispatcherInterface $dispatcher,
     ) {
         parent::__construct($registry, AttributeValue::class, $dispatcher);
+    }
+
+    /**
+     * Locks the attribute value row until the end of the current transaction, serializing the writers of its
+     * translations.
+     */
+    public function lockForUpdate(AttributeValue $attributeValue): void
+    {
+        $this->createQueryBuilder('av')
+            ->select('av.id')
+            ->andWhere('av.id = :id')
+            ->setParameter('id', $attributeValue->getId())
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getResult();
     }
 
     /**

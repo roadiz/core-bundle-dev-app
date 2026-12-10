@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\Tests\Helper\EffectsCollectorTrait;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Handler\TestHandler;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
@@ -182,7 +183,7 @@ final class NodeAttributeManagerTest extends WebTestCase
         self::assertSame([null, null, 'blue', null], $this->storedValues($source->getNode(), $translation));
     }
 
-    public function testDuplicatedValueTranslationsStayEditable(): void
+    public function testSchemaRefusesASecondValueTranslation(): void
     {
         $source = $this->createSource('duplicate');
         $translation = $source->getTranslation();
@@ -191,14 +192,10 @@ final class NodeAttributeManagerTest extends WebTestCase
             ->setAttributeValue($value)
             ->setTranslation($translation)
             ->setValue('second');
-        $value->getAttributeValueTranslations()->add($duplicate);
         $this->em()->persist($duplicate);
-        $this->em()->flush();
 
-        self::assertTrue($this->manager()->checkValue(Actor::system(), $value, $translation, new AttributeValueInput('edited'))->isValid());
-        $this->manager()->setValue(Actor::system(), $value, $translation, new AttributeValueInput('edited'));
-        self::assertTrue($this->manager()->checkReset(Actor::system(), $value, $translation)->isValid());
-        $this->manager()->reset(Actor::system(), $value, $translation);
+        $this->expectException(UniqueConstraintViolationException::class);
+        $this->em()->flush();
     }
 
     public function testNotAttributableTypeAndForeignReferenceAreViolations(): void

@@ -20,6 +20,7 @@ use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Model\AttributeInterface;
 use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
+use RZ\Roadiz\CoreBundle\Repository\AttributeValueRepository;
 use RZ\Roadiz\CoreBundle\Repository\AttributeValueTranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
@@ -59,6 +60,7 @@ final readonly class NodeAttributeManager
         private NodeTypes $nodeTypesBag,
         private AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
         private AttributeValueTranslationRepository $attributeValueTranslationRepository,
+        private AttributeValueRepository $attributeValueRepository,
     ) {
     }
 
@@ -146,6 +148,10 @@ final readonly class NodeAttributeManager
 
         return $this->transactionRunner->run(function () use ($actor, $attributeValue, $translation, $input): AttributeValue {
             $manager = $this->manager();
+            if (null !== $attributeValue->getId()) {
+                // A concurrent request (double submit) waits here, then finds the translation this one creates.
+                $this->attributeValueRepository->lockForUpdate($attributeValue);
+            }
             $attributeValueTranslation = $this->findTranslation($attributeValue, $translation);
             if (null === $attributeValueTranslation) {
                 $attributeValueTranslation = (new AttributeValueTranslation())
