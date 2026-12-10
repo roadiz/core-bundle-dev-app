@@ -49,7 +49,7 @@ final class MeTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         $me = $response->toArray();
         // Exact key set: no email, password, 2FA, confirmation token nor security dates.
-        self::assertSame(['@context', '@id', '@type', 'apiVersion', 'id', 'username', 'roles', 'chroot', 'token'], array_keys($me));
+        self::assertSame(['@context', '@id', '@type', 'apiVersion', 'id', 'username', 'roles', 'chroot', 'token', 'inbox'], array_keys($me));
         self::assertSame('/api/admin/me', $me['@id']);
         self::assertSame(RoadizApiBundle::API_VERSION, $me['apiVersion']);
         self::assertSame($user->getId(), $me['id']);

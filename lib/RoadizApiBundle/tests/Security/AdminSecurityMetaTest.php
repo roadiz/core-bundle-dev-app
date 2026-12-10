@@ -126,6 +126,7 @@ final class AdminSecurityMetaTest extends KernelTestCase
         'admin_tags_tree_get_collection' => 'tag tree, depth-limited, not a filtered listing',
         'admin_node_type_field_candidates_get_collection' => 'values a relation field accepts, not a listing of one entity',
         'admin_me_tokens_get_collection' => 'tokens of the current user only',
+        'admin_me_inbox_get_collection' => 'inbox entries of the current user only',
         'admin_node_types_get_collection' => 'node-type schemas, not entities',
         'admin_translations_get_collection' => 'site translations, no per-item right',
         'admin_views_get_collection' => 'saved views of the current user, not entities of a listing',
@@ -140,6 +141,10 @@ final class AdminSecurityMetaTest extends KernelTestCase
      * @var array<string, string>
      */
     private static array $readOnlyRefusedOperations = [
+        'admin_me_inbox_read' => 'marks an inbox entry as read: tests/Api/Admin/MeInboxTest.php',
+        'admin_me_inbox_unread' => 'marks an inbox entry as unread: tests/Api/Admin/MeInboxTest.php',
+        'admin_me_inbox_archive' => 'archives an inbox entry: tests/Api/Admin/MeInboxTest.php',
+        'admin_me_inbox_read_all' => 'marks every inbox entry as read: tests/Api/Admin/MeInboxTest.php',
         'admin_me_preferences_put' => 'replaces the preferences as a whole, nothing to check without writing: '
             .'tests/Api/Admin/MePreferencesTest.php',
     ];

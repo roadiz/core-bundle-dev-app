@@ -19,6 +19,7 @@ final readonly class AdminMe implements AdminResourceInterface
      * @param list<string>                                                    $roles  effective roles (role hierarchy applied)
      * @param array{id: int, nodeName: string}|null                           $chroot
      * @param array{id: int, name: string, readOnly: bool, expiresAt: string} $token
+     * @param array{unread: int}                                              $inbox
      */
     public function __construct(
         private ApiToken $currentToken,
@@ -34,6 +35,8 @@ final readonly class AdminMe implements AdminResourceInterface
         public ?array $chroot,
         /** Personal token authenticating the request: id, name, readOnly, expiresAt. */
         public array $token,
+        /** Inbox of the current user: unread entries, archived ones excluded. */
+        public array $inbox,
     ) {
     }
 

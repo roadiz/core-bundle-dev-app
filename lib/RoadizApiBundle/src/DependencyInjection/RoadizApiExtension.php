@@ -118,6 +118,8 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
         $container->setParameter('roadiz_api.admin.web_redirect_uris', $config['admin']['web_redirect_uris']);
         $container->setParameter('roadiz_api.admin.web_token_lifetime', $config['admin']['web_token_lifetime']);
         $container->setParameter('roadiz_api.admin.preferences_max_size', $config['admin']['preferences_max_size']);
+        $container->setParameter('roadiz_api.inbox.retention_days', $config['inbox']['retention_days']);
+        $container->setParameter('roadiz_api.inbox.reopen_window', $config['inbox']['reopen_window']);
 
         $loader = new YamlFileLoader($container, new FileLocator(\dirname(__DIR__, 2).'/config'));
         $loader->load('services.yaml');

@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminMe;
+use RZ\Roadiz\ApiBundle\Inbox\InboxManager;
 use RZ\Roadiz\ApiBundle\Repository\ApiTokenRepository;
 use RZ\Roadiz\ApiBundle\RoadizApiBundle;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
@@ -25,6 +26,7 @@ final readonly class MeProvider implements ProviderInterface
         private ApiTokenRepository $apiTokenRepository,
         private RoleHierarchyInterface $roleHierarchy,
         private NodeChrootResolver $nodeChrootResolver,
+        private InboxManager $inboxManager,
     ) {
     }
 
@@ -53,6 +55,7 @@ final readonly class MeProvider implements ProviderInterface
                 'readOnly' => $this->adminAuthentication->isReadOnly(),
                 'expiresAt' => $token->getExpiresAt()->format(\DATE_ATOM),
             ],
+            ['unread' => $this->inboxManager->countUnread($user)],
         );
     }
 }

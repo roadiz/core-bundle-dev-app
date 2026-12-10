@@ -33,6 +33,7 @@ views and [bulk actions](#bulk-actions).
 - **History and versions**: global history, logs of nodes, documents, folders, tags and translations, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
 - **Saved views**: filters of a listing saved as a personal or shared view, always evaluated with the rights of
   its reader
+- **Inbox**: entries raised for each user by inbox producers (extensible), marked as read, unread or archived
 - **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read and write rate limits
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
 
@@ -545,11 +546,15 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | Method | Path                                                     | Required right                     | Notes                                                                                                   |
 |--------|----------------------------------------------------------|------------------------------------|---------------------------------------------------------------------------------------------------------|
 | POST   | `/api/cli/token`                                         | password (+ 2FA code)              | Issues a personal token, see [Password login](#password-login)                      |
-| GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, current `token` (id, name, readOnly, expiresAt) |
+| GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, current `token` (id, name, readOnly, expiresAt), `inbox` (unread) |
 | GET    | `/api/admin/me/tokens`                                   | `ROLE_BACKEND_USER`                | Active tokens of the current user                                                                       |
 | GET    | `/api/admin/me/tokens/{id}`                              | owner                              | `404` for another user's, revoked or expired token                                                     |
 | DELETE | `/api/admin/me/tokens/{id}`                              | owner                              | `204`; a read-only token may only revoke itself                                                         |
 | GET    | `/api/admin/capabilities`                                | `ROLE_BACKEND_USER`                | `?node={id}` for node attributes; `creatable` node-types and entities                                  |
+| GET    | `/api/admin/me/inbox`, `/api/admin/me/inbox/{id}`        | owner (else `404`)                 | Inbox entries of the current user, see [Inbox](#inbox)                                                  |
+| GET    | `/api/admin/me/inbox/summary`                            | any token                          | `unread` count of the current user, also in `/api/admin/me` (`inbox.unread`)                            |
+| POST   | `/api/admin/me/inbox/{id}/read`, `…/unread`, `…/archive` | owner (else `404`), writable token | `200` with the entry; refused to read-only tokens (`403`)                                               |
+| POST   | `/api/admin/me/inbox/read-all`                           | writable token                     | Marks every entry of the current user as read; `200` with the summary                                   |
 | GET    | `/api/admin/me/preferences`                              | any token                          | Back-office preferences of the current user, see [Preferences](#preferences)                            |
 | PUT    | `/api/admin/me/preferences`                              | writable token                     | Replaces them; `422` beyond `roadiz_api.admin.preferences_max_size`                                     |
 | GET    | `/api/admin/translations`, `/api/admin/translations/{id}` | `ROLE_BACKEND_USER`               | Available or not, default translation first                                                             |
@@ -1878,6 +1883,73 @@ resources:
                         class: App\Entity\Event
 ```
 
+### Inbox
+
+The inbox holds entries raised for **one** user by *inbox producers*: services that watch something and tell
+the user it needs attention. An entry has a `type` declared by its producer (for instance `signal` or `assignment`),
+a reference to its source entity (`sourceId`), an optional `count`, a `priority` (`low`, `normal`, `high`, copied
+from the source when the entry is opened) and dates. It holds **no item data**: its `label` and `href` are computed
+by its producer when the entry is read, with the reader's rights. An entry whose source the user may no longer read is
+left out of the collection and answers `404`.
+
+```shell
+# Unread, high-priority entries of the current user, newest first
+curl 'https://example.com/api/admin/me/inbox?unread=true&priority[]=high' -H "Authorization: Bearer $API_TOKEN"
+# Mark one as read (200 with the entry), or all of them
+curl -X POST https://example.com/api/admin/me/inbox/42/read -H "Authorization: Bearer $API_TOKEN"
+curl -X POST https://example.com/api/admin/me/inbox/read-all -H "Authorization: Bearer $API_TOKEN"
+```
+
+| Filter        | Values                         | Effect                                                                      |
+|---------------|--------------------------------|-----------------------------------------------------------------------------|
+| `archived`    | `true`, `false` (default)      | Archived entries are only listed with `archived=true`                       |
+| `unread`      | `true`, `false`                | Entries without or with `readAt`                                            |
+| `resolved`    | `true`, `false`                | Entries whose producer resolved them (`resolvedAt`), or still open          |
+| `type[]`      | entry types                    | Entries of these types                                                      |
+| `priority[]`  | `low`, `normal`, `high`        | Entries of these priorities; another value is a `400`                      |
+| `sourceId`    | source identifier              | Entries of one source; needs a single `type` (else `400`)                   |
+
+A user only ever sees and marks their own entries: another user's entry answers `404`. Marking is a write, refused to
+read-only tokens (`403`).
+
+An entry is an *episode*: at most one entry is open per user, type and source (a unique key in the database). Raised
+again while open, only its count changes; resolved then raised again within `roadiz_api.inbox.reopen_window` hours,
+the same entry is reopened (back from the archive, read state kept); later, a new entry is opened. The
+`inbox:purge` command, scheduled daily, deletes entries resolved for more than
+`roadiz_api.inbox.retention_days` days (archived or not) and entries whose source no
+longer exists.
+
+Only entries of a declared type and source class are listed and counted. The `unread` count also includes entries
+whose producer hides them from the reader (source no longer readable), which the collection leaves out.
+
+#### Adding an inbox producer
+
+A producer is a service implementing `InboxProducerInterface` (autoconfigured, experimental): a unique `getType()`
+(at most 64 characters), the `getSourceClass()` of its sources (a Doctrine entity with a single integer identifier), and
+`describe()`, which returns the `label` and `href` of an entry for the reading actor, or `null` when the actor may no
+longer read the source. The producer decides who receives an entry and writes through `InboxManager`:
+
+```php
+use RZ\Roadiz\ApiBundle\Inbox\InboxManager;
+use RZ\Roadiz\ApiBundle\Inbox\InboxPriority;
+use RZ\Roadiz\ApiBundle\Inbox\InboxRaise;
+
+// Opens an entry, or updates the count of the open one
+if (InboxRaise::CREATED === $inboxManager->raise($user, 'event_review', $event, count: 3, priority: InboxPriority::HIGH)) {
+    // New episode: notify the user by the channel of your choice
+}
+// Closes the open entry of the user
+$inboxManager->resolve($user, 'event_review', $event);
+// In the transaction deleting $event: deletes the entries of every user
+$inboxManager->removeForSource('event_review', $event);
+```
+
+An undeclared type, a source of another class or a source without an integer identifier (e.g. a UUID) throws an
+`\InvalidArgumentException`. Two concurrent `raise()` calls creating the same entry make the second one throw a
+`UniqueConstraintViolationException`, which closes the EntityManager: call `raise()` outside of your business
+transaction (e.g. after it commits), or tolerate that exception. A migration renaming a source
+entity class must also update `api_inbox_entries.source_class`, as it updates `log.entity_class`.
+
 ## Configuration reference
 
 ```yaml
@@ -1892,6 +1964,9 @@ roadiz_api:
         cors_allow_origins: []
         web_redirect_uris: []
         web_token_lifetime: 8
+    inbox:
+        retention_days: 90
+        reopen_window: 24
 ```
 
 | Option                                     | Default | Description                                                                                                                          |
@@ -1904,3 +1979,5 @@ roadiz_api:
 | `roadiz_api.admin.cors_allow_origins`      | `[]`    | Exact origins of browser applications allowed to call `/api/admin/*` and `/api/cli/*` from another origin, see [Browser applications (CORS)](#cors). Static value |
 | `roadiz_api.admin.web_redirect_uris`       | `[]`    | Exact redirect URIs of browser applications using the [browser application login](#web-login); their origins must be listed in `cors_allow_origins`. Static value |
 | `roadiz_api.admin.web_token_lifetime`      | `8`     | Lifetime, in hours (1 to 24), of a token issued to a browser application |
+| `roadiz_api.inbox.retention_days`          | `90`    | Inbox entries resolved for longer than this number of days are deleted by `inbox:purge`                                    |
+| `roadiz_api.inbox.reopen_window`           | `24`    | Hours during which a resolved inbox entry raised again is reopened instead of a new one                                              |

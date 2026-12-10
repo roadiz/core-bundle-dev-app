@@ -30,6 +30,7 @@ final class AdminHistoryCoverageTest extends KernelTestCase
      */
     private const array LOGS_EXEMPTIONS = [
         '/admin/me/tokens/{id}' => 'personal tokens of the current user: never logged (their issue is notified by email)',
+        '/admin/me/inbox/{id}' => 'inbox entries of the current user: personal read state, raised and resolved by producers, never logged',
         '/admin/views/{id}' => 'saved views: listing settings of their owner, like preferences, not content',
     ];
 
