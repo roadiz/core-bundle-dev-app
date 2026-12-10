@@ -14,7 +14,7 @@ use Zenstruck\Foundry\Test\Factories;
 
 /**
  * Conventions of the administration surface: problem+json errors (API Platform or not),
- * `Cache-Control: no-store, private`, pagination, translations, read rate limit.
+ * `Cache-Control: no-store, private`, pagination, translations, read and write rate limits.
  */
 final class AdminConventionsTest extends ApiTestCase
 {
@@ -117,6 +117,47 @@ final class AdminConventionsTest extends ApiTestCase
             self::assertResponseIsSuccessful();
         } finally {
             $limiter->reset();
+        }
+    }
+
+    /**
+     * Writes have their own budget: exhausting it refuses writes (dryRun included) with 429 and
+     * Retry-After, while reads of the same user keep working.
+     */
+    public function testWritesAreRateLimitedIndependentlyOfReads(): void
+    {
+        $user = self::persona(Persona::PUBLISHER);
+        $container = self::getContainer();
+        $readFactory = $container->get('limiter.'.AdminRateLimitListener::LIMITER);
+        $writeFactory = $container->get('limiter.'.AdminRateLimitListener::WRITE_LIMITER);
+        self::assertInstanceOf(RateLimiterFactoryInterface::class, $readFactory);
+        self::assertInstanceOf(RateLimiterFactoryInterface::class, $writeFactory);
+        $readLimiter = $readFactory->create('user_'.$user->getUserIdentifier());
+        $writeLimiter = $writeFactory->create('user_'.$user->getUserIdentifier());
+        $readLimiter->reset();
+        $writeLimiter->reset();
+        $secret = self::personaApiToken(Persona::PUBLISHER)['secret'];
+
+        try {
+            // A write consumes the write budget only.
+            $readBefore = $readLimiter->consume(0)->getRemainingTokens();
+            $writeBefore = $writeLimiter->consume(0)->getRemainingTokens();
+            self::createClient()->request('DELETE', '/api/admin/me/tokens/999999999', ['auth_bearer' => $secret]);
+            self::assertResponseStatusCodeSame(404);
+            self::assertSame($readBefore, $readLimiter->consume(0)->getRemainingTokens());
+            self::assertSame($writeBefore - 1, $writeLimiter->consume(0)->getRemainingTokens());
+
+            self::assertTrue($writeLimiter->consume($writeLimiter->consume(0)->getRemainingTokens())->isAccepted());
+            $response = self::createClient()->request('DELETE', '/api/admin/me/tokens/999999999?dryRun=1', ['auth_bearer' => $secret]);
+            self::assertProblemJson(429);
+            self::assertGreaterThanOrEqual(1, (int) ($response->getHeaders(false)['retry-after'][0] ?? 0));
+
+            // Reads are not affected.
+            self::createClient()->request('GET', '/api/admin/me', ['auth_bearer' => $secret]);
+            self::assertResponseIsSuccessful();
+        } finally {
+            $readLimiter->reset();
+            $writeLimiter->reset();
         }
     }
 }

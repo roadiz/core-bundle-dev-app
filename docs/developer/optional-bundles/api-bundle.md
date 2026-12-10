@@ -29,7 +29,7 @@ This page describes contract version **`0.15.0`**, which is read-only apart from
   required content, missing SEO metadata, broken references and Markdown links, documents without description or
   copyright), extensible by bundles and projects
 - **History and versions**: logs of nodes, documents, folders, tags and translations, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
-- **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read rate limit
+- **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read and write rate limits
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
 
 ## Installation
@@ -398,11 +398,14 @@ are looked up and checked on every request; the startup guard enforces it.
   rules apply to item endpoints (`/nodes/{id}`, `/documents/{id}`, `…/usage` subjects) but not to lists: items your
   voter refuses can still be listed and counted.
 - **Stateless**: no session, no cookie. Each request carries its token.
-- **Rate limited**: reads are limited per user (whatever the token or IP) by the `roadiz_api_admin_read` limiter,
-  a sliding window of 600 requests per minute. Beyond, a `429` with a `Retry-After` header.
+- **Rate limited**: requests are limited per user (whatever the token or IP), with separate budgets. Reads
+  (`GET`, `HEAD`, `OPTIONS`) use the `roadiz_api_admin_read` limiter, a sliding window of 600 requests per minute.
+  Writes (`POST`, `PUT`, `PATCH`, `DELETE`) use the `roadiz_api_admin_write` limiter, a sliding window of 60
+  requests per minute; a `dryRun=1` request counts as a write, since it runs the same checks. Beyond, a `429` with a
+  `Retry-After` header. Exhausting one budget does not affect the other.
 
-The limiter uses the `cache.rate_limiter` pool (`cache.app` by default): share it between servers and workers.
-Override it in your own configuration if needed:
+The limiters use the `cache.rate_limiter` pool (`cache.app` by default): share it between servers and workers.
+Override them in your own configuration if needed:
 
 ```yaml
 # config/packages/framework.yaml
@@ -411,6 +414,10 @@ framework:
         roadiz_api_admin_read:
             policy: sliding_window
             limit: 1200
+            interval: '1 minute'
+        roadiz_api_admin_write:
+            policy: sliding_window
+            limit: 120
             interval: '1 minute'
 ```
 

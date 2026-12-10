@@ -9,6 +9,7 @@ use Nelmio\CorsBundle\DependencyInjection\NelmioCorsExtension;
 use PHPUnit\Framework\TestCase;
 use RZ\Roadiz\ApiBundle\DependencyInjection\RoadizApiExtension;
 use RZ\Roadiz\ApiBundle\Routing\RoadizApiRouteLoader;
+use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
@@ -39,6 +40,16 @@ final class RoadizApiExtensionTest extends TestCase
         $container = $this->prepend([]);
 
         self::assertSame([], $container->getExtensionConfig('api_platform'));
+        self::assertSame([], $container->getExtensionConfig('framework'));
+    }
+
+    public function testEnabledPrependsReadAndWriteLimiters(): void
+    {
+        $limiters = $this->prepend(['admin' => ['enabled' => true]])->getExtensionConfig('framework')[0]['rate_limiter'] ?? null;
+
+        self::assertIsArray($limiters);
+        self::assertSame(600, $limiters[AdminRateLimitListener::LIMITER]['limit'] ?? null);
+        self::assertSame(60, $limiters[AdminRateLimitListener::WRITE_LIMITER]['limit'] ?? null);
     }
 
     public function testEnabledPrependsAdminResourcesMapping(): void

@@ -52,6 +52,11 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
                     'limit' => 600,
                     'interval' => '1 minute',
                 ],
+                AdminRateLimitListener::WRITE_LIMITER => [
+                    'policy' => 'sliding_window',
+                    'limit' => 60,
+                    'interval' => '1 minute',
+                ],
                 // Exchanges of browser login codes, per IP.
                 CliTokenExchangeController::LIMITER => [
                     'policy' => 'sliding_window',

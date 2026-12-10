@@ -28,6 +28,7 @@ services:
     RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener:
         arguments:
             $readLimiter: '@?limiter.roadiz_api_admin_read'
+            $writeLimiter: '@?limiter.roadiz_api_admin_write'
 
     RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController:
         arguments:
