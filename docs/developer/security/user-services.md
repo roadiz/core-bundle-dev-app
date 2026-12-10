@@ -106,9 +106,10 @@ email changed and password changed emails are sent after the commit, never for a
 | `checkImport()`, `import()` | `string $json` | `ROLE_ACCESS_GROUPS`, each imported role held, `GroupVoter::EDIT_ROLES` on an existing group gaining roles | None |
 | `export()` | `?Group` | `ROLE_ACCESS_GROUPS` | None |
 
-- **Held roles**: only roles the actor holds can be given or taken away (superadmins hold them all). Giving a group,
-  changing its roles or deleting it requires holding every role it reaches, and changing its roles or deleting it
-  requires `UserVoter::EDIT_GROUPS` on each of its other members.
+- **Held roles**: only roles the actor holds can be given or taken away (superadmins hold them all): the others are
+  listed in one violation on `roles`, as for an import. Giving a group, changing its roles or deleting it requires
+  holding every role it reaches, and changing its roles or deleting it requires `UserVoter::EDIT_GROUPS` on each of its
+  other members.
 - **Unknown roles**: `setGroupRoles()` and `setUserRoles()` refuse a role missing from the role hierarchy, unless the
   group or user already has it; the system actor may give any role.
 - **Deletion**: the check warns how many members lose the roles of the group.

@@ -174,8 +174,7 @@ final readonly class UserGroupManager
     /**
      * @param list<string> $roles the roles of the group, replacing its current ones
      *
-     * @throws AccessDeniedException when the actor may not change the roles of the group, or give or take away one of
-     *                               the changed roles
+     * @throws AccessDeniedException when the actor may not change the roles of the group
      */
     public function checkSetGroupRoles(Actor $actor, Group $group, array $roles): CheckResult
     {
@@ -184,13 +183,11 @@ final readonly class UserGroupManager
         $current = $group->getRoles();
         $added = array_values(array_diff($roles, $current));
         $removed = array_values(array_diff($current, $roles));
-        foreach ([...$added, ...$removed] as $role) {
-            if (!$this->holdsRole($actor, $role)) {
-                throw new AccessDeniedException(sprintf('You cannot give or take away the role "%s".', $role));
-            }
-        }
 
         $violations = new ConstraintViolationList();
+        if (null !== $violation = $this->notHeldRolesViolation($actor, [...$added, ...$removed], $group)) {
+            $violations->add($violation);
+        }
         foreach ($this->unknownRoles($actor, $added) as $role) {
             $violations->add($this->violation('role.%role%.unknown', $group, 'roles', ['%role%' => $role]));
         }
@@ -208,9 +205,9 @@ final readonly class UserGroupManager
      * @param list<string> $roles the roles of the group, replacing its current ones
      *
      * @throws ReadOnlyActorException    when the actor is read-only
-     * @throws AccessDeniedException     when the actor may not change the roles of the group, or give or take away one
-     *                                   of the changed roles
-     * @throws ValidationFailedException when a new role is unknown, or no active superadmin would be left
+     * @throws AccessDeniedException     when the actor may not change the roles of the group
+     * @throws ValidationFailedException when a changed role is not held by the actor, a new role is unknown, or no
+     *                                   active superadmin would be left
      */
     public function setGroupRoles(Actor $actor, Group $group, array $roles): Group
     {
@@ -299,8 +296,7 @@ final readonly class UserGroupManager
     /**
      * @param list<string> $roles the specific roles of the user, replacing its current ones (group roles are kept)
      *
-     * @throws AccessDeniedException when the actor may not change the roles of the user, or give or take away one of
-     *                               the changed roles
+     * @throws AccessDeniedException when the actor may not change the roles of the user
      */
     public function checkSetUserRoles(Actor $actor, User $user, array $roles): CheckResult
     {
@@ -309,13 +305,11 @@ final readonly class UserGroupManager
         $current = $user->getUserRoles();
         $added = array_values(array_diff($roles, $current));
         $removed = array_values(array_diff($current, $roles));
-        foreach ([...$added, ...$removed] as $role) {
-            if (!$this->holdsRole($actor, $role)) {
-                throw new AccessDeniedException(sprintf('You cannot give or take away the role "%s".', $role));
-            }
-        }
 
         $violations = new ConstraintViolationList();
+        if (null !== $violation = $this->notHeldRolesViolation($actor, [...$added, ...$removed], $user)) {
+            $violations->add($violation);
+        }
         foreach ($this->unknownRoles($actor, $added) as $role) {
             $violations->add($this->violation('role.%role%.unknown', $user, 'roles', ['%role%' => $role]));
         }
@@ -333,9 +327,9 @@ final readonly class UserGroupManager
      * @param list<string> $roles the specific roles of the user, replacing its current ones (group roles are kept)
      *
      * @throws ReadOnlyActorException    when the actor is read-only
-     * @throws AccessDeniedException     when the actor may not change the roles of the user, or give or take away one
-     *                                   of the changed roles
-     * @throws ValidationFailedException when a new role is unknown, or no active superadmin would be left
+     * @throws AccessDeniedException     when the actor may not change the roles of the user
+     * @throws ValidationFailedException when a changed role is not held by the actor, a new role is unknown, or no
+     *                                   active superadmin would be left
      */
     public function setUserRoles(Actor $actor, User $user, array $roles): User
     {
@@ -537,6 +531,21 @@ final readonly class UserGroupManager
     {
         return $this->authorizationChecker->isGranted($actor, 'ROLE_SUPERADMIN')
             || $this->authorizationChecker->isGranted($actor, $role);
+    }
+
+    /**
+     * The violation listing the given or taken away roles the actor does not hold.
+     *
+     * @param list<string> $roles
+     */
+    private function notHeldRolesViolation(Actor $actor, array $roles, Group|User $root): ?ConstraintViolation
+    {
+        $notHeld = array_filter($roles, fn (string $role) => !$this->holdsRole($actor, $role));
+        if ([] === $notHeld) {
+            return null;
+        }
+
+        return $this->violation('role.%roles%.not_held', $root, 'roles', ['%roles%' => implode(', ', $notHeld)]);
     }
 
     /**

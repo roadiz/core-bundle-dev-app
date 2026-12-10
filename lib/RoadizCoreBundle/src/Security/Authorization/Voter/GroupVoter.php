@@ -6,6 +6,7 @@ namespace RZ\Roadiz\CoreBundle\Security\Authorization\Voter;
 
 use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Repository\GroupRepository;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
@@ -36,11 +37,13 @@ class GroupVoter extends Voter
     /**
      * @param string                              $prefix                unused, kept for backward compatibility
      * @param AccessDecisionManagerInterface|null $accessDecisionManager without it, GROUP_EDIT_ROLES and GROUP_DELETE are denied
+     * @param GroupRepository|null                $groupRepository       members as stored; without it, Group::$users is read
      */
     public function __construct(// @phpstan-ignore constructor.unusedParameter
         private readonly RoleHierarchyInterface $roleHierarchy,
         string $prefix = 'ROLE_',
         private readonly ?AccessDecisionManagerInterface $accessDecisionManager = null,
+        private readonly ?GroupRepository $groupRepository = null,
     ) {
     }
 
@@ -142,7 +145,11 @@ class GroupVoter extends Voter
             return false;
         }
         $identifier = $token->getUser()?->getUserIdentifier();
-        foreach ($group->getUsers() as $member) {
+        // Group::$users is the inverse side: not updated when a user gains or loses the group.
+        $members = null !== $this->groupRepository && null !== $group->getId()
+            ? $this->groupRepository->findMembers($group)
+            : $group->getUsers();
+        foreach ($members as $member) {
             if ($member->getUserIdentifier() === $identifier) {
                 continue;
             }

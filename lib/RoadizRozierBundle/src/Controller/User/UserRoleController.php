@@ -74,7 +74,7 @@ final class UserRoleController extends AbstractController
         $this->denyAccessUnlessGranted('ROLE_ACCESS_USERS');
         $user = $this->findUser($userId);
         $roles = array_values(array_filter($user->getUserRoles(), fn (string $userRole) => $userRole !== $role));
-        // Votes USER_EDIT_ROLES and the role itself before showing the page.
+        // Votes USER_EDIT_ROLES before showing the page; a role the actor does not hold is refused on submit.
         $check = $this->userGroupManager->checkSetUserRoles($actor, $user, $roles);
 
         $form = $this->createForm(FormType::class);

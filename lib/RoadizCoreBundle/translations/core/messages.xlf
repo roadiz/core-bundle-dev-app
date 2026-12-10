@@ -534,6 +534,10 @@
                 <source>role.%role%.unknown</source>
                 <target />
             </trans-unit>
+            <trans-unit id="role.%roles%.not_held" xml:space="preserve">
+                <source>role.%roles%.not_held</source>
+                <target />
+            </trans-unit>
             <trans-unit id="group.delete.members_lose_roles" xml:space="preserve">
                 <source>group.delete.members_lose_roles</source>
                 <target />

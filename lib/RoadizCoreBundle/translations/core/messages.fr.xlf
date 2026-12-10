@@ -521,6 +521,10 @@
                 <source>role.%role%.unknown</source>
                 <target state="final">Le rôle « %role% » n’est pas défini dans la hiérarchie des rôles.</target>
             </trans-unit>
+      <trans-unit id="role.%roles%.not_held" xml:space="preserve" approved="yes">
+                <source>role.%roles%.not_held</source>
+                <target state="final">Vous ne possédez pas les rôles suivants, vous ne pouvez donc ni les donner ni les retirer : %roles%.</target>
+            </trans-unit>
       <trans-unit id="group.delete.members_lose_roles" xml:space="preserve" approved="yes">
                 <source>group.delete.members_lose_roles</source>
                 <target state="final">%count% membre(s) perdront les rôles de ce groupe.</target>

@@ -66,12 +66,8 @@ final class UserGroupMembershipTest extends WebTestCase
         $target = $this->createUser(['ROLE_BACKEND_USER']);
         $actor = $this->actor([...self::USER_MANAGER_ROLES, 'ROLE_ACCESS_NODES']);
 
-        try {
-            $this->manager()->checkSetUserRoles($actor, $target, ['ROLE_BACKEND_USER', 'ROLE_ACCESS_SETTINGS']);
-            self::fail('A role the actor lacks is not given.');
-        } catch (AccessDeniedException) {
-            $this->addToAssertionCount(1);
-        }
+        // A role the actor lacks is a violation, not a denial.
+        self::assertSame(['roles'], $this->paths($this->manager()->checkSetUserRoles($actor, $target, ['ROLE_BACKEND_USER', 'ROLE_ACCESS_SETTINGS'])->violations));
 
         $check = $this->manager()->checkSetUserRoles($actor, $target, ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES']);
         self::assertSame(['from' => ['ROLE_BACKEND_USER'], 'to' => ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES']], $check->changes['users/'.$target->getId().'/roles']);

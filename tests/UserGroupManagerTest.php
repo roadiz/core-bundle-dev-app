@@ -127,12 +127,8 @@ final class UserGroupManagerTest extends WebTestCase
         $group = $this->createGroup(['ROLE_BACKEND_USER']);
         $actor = $this->actor([...self::GROUP_MANAGER_ROLES, 'ROLE_ACCESS_NODES']);
 
-        try {
-            $this->manager()->checkSetGroupRoles($actor, $group, ['ROLE_BACKEND_USER', 'ROLE_ACCESS_SETTINGS']);
-            self::fail('A role the actor lacks is not given.');
-        } catch (AccessDeniedException) {
-            $this->addToAssertionCount(1);
-        }
+        // A role the actor lacks is a violation, not a denial.
+        self::assertSame(['roles'], $this->paths($this->manager()->checkSetGroupRoles($actor, $group, ['ROLE_BACKEND_USER', 'ROLE_ACCESS_SETTINGS'])->violations));
 
         $check = $this->manager()->checkSetGroupRoles($actor, $group, ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES']);
         self::assertSame(['from' => ['ROLE_BACKEND_USER'], 'to' => ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES']], $check->changes['groups/'.$group->getId().'/roles']);
@@ -174,6 +170,18 @@ final class UserGroupManagerTest extends WebTestCase
                 $this->addToAssertionCount(1);
             }
         }
+    }
+
+    public function testMembersAreVotedAsStoredWhateverTheLoadedGroup(): void
+    {
+        $group = $this->createGroup(['ROLE_BACKEND_USER']);
+        $this->createUser(['ROLE_BACKEND_USER', 'ROLE_ACCESS_SETTINGS'], $group);
+        // Group::$users, the inverse side, is not updated by User::addGroup().
+        self::assertCount(0, $group->getUsers());
+        $actor = $this->actor([...self::GROUP_MANAGER_ROLES, 'ROLE_ACCESS_USERS', 'ROLE_ACCESS_NODES']);
+
+        $this->expectException(AccessDeniedException::class);
+        $this->manager()->checkDeleteGroup($actor, $group);
     }
 
     public function testUnknownRolesAreRefusedUnlessKeptOrGivenByTheSystem(): void
