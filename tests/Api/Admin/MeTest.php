@@ -6,9 +6,12 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Story\PersonaStory;
 use App\Tests\Helper\PersonaClientTrait;
 use RZ\Roadiz\ApiBundle\RoadizApiBundle;
+use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -74,32 +77,36 @@ final class MeTest extends ApiTestCase
     }
 
     /**
-     * Persona × token mode ⇒ subject-less node attributes.
+     * Persona × token mode ⇒ subject-less node attributes, whether the visible node-types are
+     * creatable at the root, and the creatable entities.
      *
-     * @return iterable<string, array{Persona, bool, array<string, bool>}>
+     * @return iterable<string, array{Persona, bool, array<string, bool>, bool, list<string>}>
      */
     public static function capabilitiesProvider(): iterable
     {
         $none = ['SEARCH' => false, 'READ_AT_ROOT' => false, 'CREATE_AT_ROOT' => false];
         $all = ['SEARCH' => true, 'READ_AT_ROOT' => true, 'CREATE_AT_ROOT' => true];
         $readOnly = array_merge($all, ['CREATE_AT_ROOT' => false]);
+        $editor = ['documents', 'folders', 'tags'];
+        $entities = ['custom_forms', 'documents', 'folders', 'groups', 'settings', 'tags', 'users', 'webhooks'];
 
-        yield 'backend_minimal' => [Persona::BACKEND_MINIMAL, false, $none];
-        yield 'user_manager' => [Persona::USER_MANAGER, false, $none];
-        yield 'editor' => [Persona::EDITOR, false, $all];
-        yield 'editor read-only' => [Persona::EDITOR, true, $readOnly];
-        yield 'editor_chrooted' => [Persona::EDITOR_CHROOTED, false, ['SEARCH' => true, 'READ_AT_ROOT' => false, 'CREATE_AT_ROOT' => false]];
-        yield 'admin' => [Persona::ADMIN, false, $all];
-        yield 'superadmin' => [Persona::SUPERADMIN, false, $all];
-        yield 'superadmin read-only' => [Persona::SUPERADMIN, true, $readOnly];
+        yield 'backend_minimal' => [Persona::BACKEND_MINIMAL, false, $none, false, []];
+        yield 'user_manager' => [Persona::USER_MANAGER, false, $none, false, ['groups', 'users']];
+        yield 'editor' => [Persona::EDITOR, false, $all, true, $editor];
+        yield 'editor read-only' => [Persona::EDITOR, true, $readOnly, false, []];
+        yield 'editor_chrooted' => [Persona::EDITOR_CHROOTED, false, ['SEARCH' => true, 'READ_AT_ROOT' => false, 'CREATE_AT_ROOT' => false], false, $editor];
+        yield 'admin' => [Persona::ADMIN, false, $all, true, $entities];
+        yield 'superadmin' => [Persona::SUPERADMIN, false, $all, true, $entities];
+        yield 'superadmin read-only' => [Persona::SUPERADMIN, true, $readOnly, false, []];
     }
 
     /**
      * @dataProvider capabilitiesProvider
      *
      * @param array<string, bool> $attributes
+     * @param list<string>        $entities
      */
-    public function testCapabilities(Persona $persona, bool $readOnly, array $attributes): void
+    public function testCapabilities(Persona $persona, bool $readOnly, array $attributes, bool $rootNodeTypes, array $entities): void
     {
         $user = self::persona($persona);
 
@@ -109,13 +116,35 @@ final class MeTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         $capabilities = $response->toArray();
-        self::assertSame(['@context', '@id', '@type', 'apiVersion', 'roles', 'node', 'attributes'], array_keys($capabilities));
+        self::assertSame(['@context', '@id', '@type', 'apiVersion', 'roles', 'node', 'attributes', 'creatable'], array_keys($capabilities));
         self::assertNull($capabilities['node']);
         self::assertSame(RoadizApiBundle::API_VERSION, $capabilities['apiVersion']);
         self::assertSame($attributes, $capabilities['attributes']);
+        $visible = array_map(fn (NodeType $nodeType) => $nodeType->getName(), self::getContainer()->get(DecoratedNodeTypes::class)->allVisible());
+        sort($visible);
+        self::assertNotContains('BasicBlock', $visible);
+        self::assertSame(['nodeTypes' => $rootNodeTypes ? $visible : [], 'entities' => $entities], $capabilities['creatable']);
         self::assertEqualsCanonicalizing(
             self::getContainer()->get('security.role_hierarchy')->getReachableRoleNames($user->getRoles()),
             $capabilities['roles'],
         );
+    }
+
+    /**
+     * Under a node: the node-types proposed for its children (`children` field of Page), with
+     * CREATE on the node; no entity.
+     */
+    public function testNodeCapabilitiesListProposedChildTypes(): void
+    {
+        $nodeId = self::getContainer()->get('doctrine')->getConnection()
+            ->fetchOne('SELECT id FROM nodes WHERE node_name = ?', [PersonaStory::CHROOT_NODE_NAME]);
+        $creatable = fn (Persona $persona, bool $readOnly = false) => self::createClient()->request('GET', '/api/admin/capabilities?node='.$nodeId, [
+            'auth_bearer' => self::personaApiToken($persona, $readOnly)['secret'],
+        ])->toArray()['creatable'];
+
+        $blocks = ['nodeTypes' => ['AliasBlock', 'ArticleFeedBlock', 'BasicBlock', 'GroupBlock'], 'entities' => []];
+        self::assertSame($blocks, $creatable(Persona::EDITOR));
+        self::assertSame($blocks, $creatable(Persona::EDITOR_CHROOTED));
+        self::assertSame(['nodeTypes' => [], 'entities' => []], $creatable(Persona::EDITOR, true));
     }
 }

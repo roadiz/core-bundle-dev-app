@@ -24,7 +24,8 @@ This page describes contract version **`0.15.0`**, which is read-only apart from
 - **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, subtree
   export, translation diff, relation field candidates, documents, folders and tags (with their trees and exports), content statistics
 - **Usage**: where a document, node, tag or custom form is used, extensible to project entities
-- **Search**: text search across node-sources (every text field), documents and tags, extensible to project entities
+- **Search**: text search across node-sources (every text field), documents, folders, tags, custom forms, node-types,
+  settings and users, extensible to project entities
 - **Reports**: editorial worklists (missing translations, published nodes under an unpublished parent, missing
   required content, missing SEO metadata, broken references and Markdown links, documents without description or
   copyright), extensible by bundles and projects
@@ -469,6 +470,16 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
   `0.14.0` `EDIT_BASE_CONTENT`, `PUBLISH`, `UNPUBLISH`, `ARCHIVE`, `UNDELETE`, `MOVE`, `EDIT_HOME`, `TRANSTYPE`, `TRANSLATE`), or a `404`
   when the node is not readable. Moving a node also needs `CREATE` on its destination.
 
+`creatable` lists what the token may create, to offer "Create…" actions (both lists are empty for a read-only token):
+
+- `nodeTypes`: without parameter, the visible node-types if `CREATE_AT_ROOT` is granted (as the back-office creation
+  form); with `?node={id}`, the node-types proposed for its children (`children-nodes` fields the user may view, and
+  stack types, as the back-office tree) if `CREATE` is granted on the node. Sorted by name.
+- `entities`: without parameter, the entities created without a parent whose creation role the user holds:
+  `custom_forms` (`ROLE_ACCESS_CUSTOMFORMS`), `documents` and `folders` (`ROLE_ACCESS_DOCUMENTS`), `groups`
+  (`ROLE_ACCESS_GROUPS`), `settings` (`ROLE_ACCESS_SETTINGS`), `tags` (`ROLE_ACCESS_TAGS`), `users`
+  (`ROLE_ACCESS_USERS`) and `webhooks` (`ROLE_ACCESS_WEBHOOKS`); empty with `?node={id}`.
+
 ```json
 {
     "apiVersion": "0.15.0",
@@ -478,6 +489,10 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
         "SEARCH": true,
         "READ_AT_ROOT": true,
         "CREATE_AT_ROOT": false
+    },
+    "creatable": {
+        "nodeTypes": [],
+        "entities": ["documents", "folders", "tags"]
     }
 }
 ```
@@ -496,9 +511,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/me/tokens`                                   | `ROLE_BACKEND_USER`                | Active tokens of the current user                                                                       |
 | GET    | `/api/admin/me/tokens/{id}`                              | owner                              | `404` for another user's, revoked or expired token                                                     |
 | DELETE | `/api/admin/me/tokens/{id}`                              | owner                              | `204`; a read-only token may only revoke itself                                                         |
+| GET    | `/api/admin/capabilities`                                | `ROLE_BACKEND_USER`                | `?node={id}` for node attributes; `creatable` node-types and entities                                  |
 | GET    | `/api/admin/me/preferences`                              | any token                          | Back-office preferences of the current user, see [Preferences](#preferences)                            |
 | PUT    | `/api/admin/me/preferences`                              | writable token                     | Replaces them; `422` beyond `roadiz_api.admin.preferences_max_size`                                     |
-| GET    | `/api/admin/capabilities`                                | `ROLE_BACKEND_USER`                | `?node={id}` for node attributes                                                                        |
 | GET    | `/api/admin/translations`, `/api/admin/translations/{id}` | `ROLE_BACKEND_USER`               | Available or not, default translation first                                                             |
 | GET    | `/api/admin/node_types`, `/api/admin/node_types/{name}`  | `ROLE_ACCESS_NODES`                | Node-type schemas, decorators applied, fields filtered by `NodeTypeFieldVoter::VIEW`                    |
 | GET    | `/api/admin/node_types/{name}/parents`                   | `ROLE_ACCESS_NODES`                | Node-types proposing it as children, and whether the user may create at the root, see [Creation places](#creation-places) |
@@ -520,7 +535,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
-| GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents and tags containing a text, as far as readable, see [Search](#search)          |
+| GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents, folders, tags, custom forms, node-types, settings and users containing a text, as far as readable, see [Search](#search) |
 | GET    | `/api/admin/reports`                                     | `ROLE_BACKEND_USER`                | Reports the user may run, with their parameters, see [Reports](#reports)                                |
 | GET    | `/api/admin/reports/{key}`                               | role of the report (else `403`)    | Paginated items of a report, as far as readable; unknown report `404`, invalid parameter `400`          |
 | GET    | `/api/admin/listings`                                    | `ROLE_BACKEND_USER`                | Listings the user may read, with the filters they accept, see [Listings](#listings)                    |
@@ -1025,7 +1040,8 @@ read, one group per kind of content, with the grouped shape and paging of [Usage
             "next": "/api/admin/search?search=billetterie&group=nodes_sources&page=2"
         },
         { "key": "documents", "label": "Documents", "total": 0, "items": [], "next": null },
-        { "key": "tags", "label": "Tags", "total": 0, "items": [], "next": null }
+        { "key": "tags", "label": "Tags", "total": 0, "items": [], "next": null },
+        …
     ]
 }
 ```
@@ -1035,15 +1051,23 @@ read, one group per kind of content, with the grouped shape and paging of [Usage
 | `nodes_sources` | `node`, `nodeSource`, `locale`, `title`, `nodeType`, `status`, `matches` | Titles and `string`, `text`, `markdown`, `rich-text` and `email` fields (`ROLE_ACCESS_NODES`) |
 | `documents`     | `id`, `label`, `filename`, `mimeType`, `private`                       | As `/api/admin/documents?search=` (`ROLE_ACCESS_DOCUMENTS`)                                  |
 | `tags`          | `id`, `tagName`, `name`                                                | As `/api/admin/tags?search=` (`ROLE_ACCESS_TAGS`)                                            |
+| `folders`       | `id`, `folderName`, `name`                                             | As `/api/admin/folders?search=` (`ROLE_ACCESS_DOCUMENTS`)                                    |
+| `custom_forms`  | `id`, `name`, `displayName`                                            | Names and display names, never answers (`ROLE_ACCESS_CUSTOMFORMS`)                           |
+| `node_types`    | `name`, `displayName`, `color`                                         | Names and display names (`ROLE_ACCESS_NODES`)                                                |
+| `settings`      | `id`, `name`, `settingGroup`                                           | Names and descriptions, never values (`ROLE_ACCESS_SETTINGS`)                                |
+| `users`         | `id`, `username`, `publicName`                                         | Usernames, emails, public, first and last names (`ROLE_ACCESS_USERS`)                        |
 
 - **Security**: as for usage, items the user may not read are left out and not counted, and a group needing a role
   the user lacks is empty. Node-sources are filtered as `/api/admin/nodes` (node chroot, every status but `deleted`),
   and only the fields the user may view (`NodeTypeFieldVoter::VIEW`) are searched: `matches` lists the matching
-  ones, `title` included. Documents and tags are filtered as their collections.
+  ones, `title` included. Documents, folders and tags are filtered as their collections. Users are filtered as
+  `UserVoter::VIEW`: super admins are listed to super admins only, and a chrooted user only finds users chrooted
+  inside its own chroot.
 - Node-source filters: `nodeType[]`, `locale` (exact translation locale), `status[]` (`deleted` included only when
-  asked) and `under` (node id: its subtree, the node included; a node the user cannot read answers `404`). Documents
-  and tags ignore them.
-- Items are sorted by update date, newest first (node update date for node-sources), then by id. A missing or too
+  asked) and `under` (node id: its subtree, the node included; a node the user cannot read answers `404`). The other
+  groups ignore them.
+- Items are sorted by update date, newest first (node update date for node-sources), then by id; node-types and
+  settings by name. A missing or too
   short `search`, an unknown group or status, or an invalid number is a `400`.
 
 The search runs in SQL (`LIKE`), with the database collation. A full-text engine can replace a group by decorating

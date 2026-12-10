@@ -3,7 +3,7 @@
 resources:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminCapabilities:
         shortName: AdminCapabilities
-        description: Rights of the current personal token (roles and node attributes), subject-less or on a node (`?node={id}`).
+        description: Rights of the current personal token (roles, node attributes and creatable node-types and entities), subject-less or on a node (`?node={id}`).
         extraProperties:
             roadiz_api.admin: true
         operations:

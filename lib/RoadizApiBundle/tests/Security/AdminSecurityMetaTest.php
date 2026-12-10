@@ -94,7 +94,7 @@ final class AdminSecurityMetaTest extends KernelTestCase
     private static array $subjectlessOperations = [
         'admin_custom_form_usage_get' => 'custom forms have no voter: ROLE_ACCESS_CUSTOMFORMS, as the back-office usage page; '
             .'the provider answers 404 for an unknown custom form (tests/Api/Admin/UsageTest.php)',
-        'admin_capabilities_get' => 'subject-less node attributes of the current token: ROLE_BACKEND_USER; '
+        'admin_capabilities_get' => 'subject-less node attributes and creations of the current token: ROLE_BACKEND_USER; '
             .'with ?node=, the provider answers 404 unless NodeVoter::READ is granted on the node (tests/Api/Admin/NodesTest.php)',
         'admin_node_types_get_collection' => 'node-type schemas, fields filtered by NodeTypeFieldVoter::VIEW: ROLE_ACCESS_NODES',
         'admin_node_types_get' => 'node-type schema, fields filtered by NodeTypeFieldVoter::VIEW: ROLE_ACCESS_NODES',

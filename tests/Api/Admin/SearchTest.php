@@ -14,13 +14,17 @@ use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Entity\Folder;
+use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
- * `GET /api/admin/search?search=`: groups `nodes_sources`, `documents` and `tags`, each limited to
+ * `GET /api/admin/search?search=`: groups `nodes_sources`, `documents`, `tags`, `folders`,
+ * `custom_forms`, `node_types`, `settings` and `users`, each limited to
  * the items the actor may read (totals included) with the same SQL filtering as the collections,
  * at most `itemsPerPage` items per group; `?group=&page=` pages one group.
  */
@@ -34,7 +38,7 @@ final class SearchTest extends ApiTestCase
 
     private string $token;
     /** @var array<string, list<int>> ids to delete by table */
-    private array $created = ['documents' => [], 'tags' => []];
+    private array $created = ['documents' => [], 'tags' => [], 'folders' => [], 'custom_forms' => [], 'settings' => []];
     /** @var list<array{string, mixed, int}> original values to restore: SQL, value, id */
     private array $restore = [];
 
@@ -112,7 +116,7 @@ final class SearchTest extends ApiTestCase
         self::assertSame('/api/admin/search', $search['@id']);
         self::assertSame('AdminSearch', $search['@type']);
         self::assertSame($this->token, $search['search']);
-        self::assertEqualsCanonicalizing(['nodes_sources', 'documents', 'tags'], array_column($search['groups'], 'key'));
+        self::assertEqualsCanonicalizing(['nodes_sources', 'documents', 'tags', 'folders', 'custom_forms', 'node_types', 'settings', 'users'], array_column($search['groups'], 'key'));
         $group = self::group($search, 'nodes_sources');
         self::assertSame(['key', 'label', 'total', 'items', 'next'], array_keys($group));
         self::assertSame('Node-sources', $group['label']);
@@ -263,6 +267,66 @@ final class SearchTest extends ApiTestCase
     }
 
     /**
+     * Folders, custom forms and settings need their roles (ROLE_ACCESS_DOCUMENTS,
+     * _CUSTOMFORMS, _SETTINGS); setting values are never searched.
+     */
+    public function testFoldersCustomFormsAndSettingsAreSearched(): void
+    {
+        [$folder, $customForm, $setting] = $this->createFolderCustomFormAndSetting();
+        $hidden = (new Setting())->setName('apisearch_hidden_'.uniqid())->setValue($this->token);
+        $this->em()->persist($hidden);
+        $this->em()->flush();
+        $this->created['settings'][] = (int) $hidden->getId();
+
+        $admin = $this->get('/api/admin/search?search='.$this->token, Persona::ADMIN);
+        self::assertSame(
+            ['key' => 'folders', 'label' => 'Folders', 'total' => 1, 'items' => [['id' => $folder->getId(), 'folderName' => $folder->getFolderName(), 'name' => $folder->getFolderName()]], 'next' => null],
+            self::group($admin, 'folders'),
+        );
+        self::assertSame([['id' => $customForm->getId(), 'name' => $customForm->getName(), 'displayName' => 'Form '.$this->token]], self::group($admin, 'custom_forms')['items']);
+        self::assertSame([['id' => $setting->getId(), 'name' => $setting->getName(), 'settingGroup' => null]], self::group($admin, 'settings')['items']);
+
+        $editor = $this->get('/api/admin/search?search='.$this->token, Persona::EDITOR);
+        self::assertSame(1, self::group($editor, 'folders')['total']);
+        self::assertSame(0, self::group($editor, 'custom_forms')['total']);
+        self::assertSame(0, self::group($editor, 'settings')['total']);
+    }
+
+    public function testNodeTypesAreSearched(): void
+    {
+        $group = self::group($this->get('/api/admin/search?search=articleCONT', Persona::EDITOR), 'node_types');
+
+        self::assertSame(['ArticleContainer'], array_column($group['items'], 'name'));
+        self::assertSame(['name', 'displayName', 'color'], array_keys($group['items'][0]));
+        self::assertSame(0, self::group($this->get('/api/admin/search?search=articleCONT', Persona::USER_MANAGER), 'node_types')['total']);
+    }
+
+    /**
+     * Users as UserVoter::VIEW: ROLE_ACCESS_USERS, super admins to super admins only, chroot scope.
+     */
+    public function testUsersAreFilteredAsUserVoterView(): void
+    {
+        $usernames = fn (Persona $persona) => array_column(self::group($this->get('/api/admin/search?search=persona_&group=users&itemsPerPage=100', $persona), 'users')['items'], 'username');
+
+        $manager = $usernames(Persona::USER_MANAGER);
+        self::assertContains(Persona::EDITOR->username(), $manager);
+        self::assertContains(Persona::ADMIN->username(), $manager);
+        self::assertNotContains(Persona::SUPERADMIN->username(), $manager);
+        self::assertNotContains(Persona::SUPERADMIN->username(), $usernames(Persona::ADMIN));
+        self::assertContains(Persona::SUPERADMIN->username(), $usernames(Persona::SUPERADMIN));
+
+        // Chrooted: only users chrooted inside its own chroot (itself included).
+        self::assertEqualsCanonicalizing(
+            [Persona::EDITOR_CHROOTED->username(), Persona::USER_MANAGER_CHROOTED->username()],
+            $usernames(Persona::USER_MANAGER_CHROOTED),
+        );
+
+        $user = self::group($this->get('/api/admin/search?search='.Persona::EDITOR->username().'&group=users', Persona::USER_MANAGER), 'users')['items'][0];
+        self::assertSame(['id', 'username', 'publicName'], array_keys($user));
+        self::assertSame(0, self::group($this->get('/api/admin/search?search=persona_', Persona::EDITOR), 'users')['total']);
+    }
+
+    /**
      * A group needing a role the user lacks is empty: nothing listed nor counted.
      */
     public function testGroupsNeedTheirRoles(): void
@@ -274,11 +338,36 @@ final class SearchTest extends ApiTestCase
         $em->persist($tag);
         $em->flush();
         $this->created['tags'][] = (int) $tag->getId();
+        $this->createFolderCustomFormAndSetting();
 
-        $search = $this->get('/api/admin/search?search='.$this->token, Persona::BACKEND_MINIMAL);
+        foreach ([$this->token, 'persona_', 'page'] as $text) {
+            $search = $this->get('/api/admin/search?search='.$text, Persona::BACKEND_MINIMAL);
 
-        self::assertSame([0, 0, 0], array_column($search['groups'], 'total'));
-        self::assertSame([[], [], []], array_column($search['groups'], 'items'));
+            self::assertCount(8, $search['groups']);
+            self::assertSame(array_fill(0, 8, 0), array_column($search['groups'], 'total'), $text);
+            self::assertSame(array_fill(0, 8, []), array_column($search['groups'], 'items'), $text);
+        }
+    }
+
+    /**
+     * @return array{Folder, CustomForm, Setting} named after the token
+     */
+    private function createFolderCustomFormAndSetting(): array
+    {
+        $em = $this->em();
+        $folder = (new Folder())->setFolderName($this->token.'-folder');
+        $customForm = (new CustomForm())->setDisplayName('Form '.$this->token);
+        // Setting names keep letters only: found by their description.
+        $setting = (new Setting())->setName($this->token.'_setting')->setDescription('About '.$this->token);
+        $em->persist($folder);
+        $em->persist($customForm);
+        $em->persist($setting);
+        $em->flush();
+        $this->created['folders'][] = (int) $folder->getId();
+        $this->created['custom_forms'][] = (int) $customForm->getId();
+        $this->created['settings'][] = (int) $setting->getId();
+
+        return [$folder, $customForm, $setting];
     }
 
     /**

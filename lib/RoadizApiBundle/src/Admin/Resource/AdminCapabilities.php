@@ -9,13 +9,14 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * Rights of the current actor (`GET /api/admin/capabilities`): subject-less ones, or rights on a
- * node with `?node={id}`.
+ * node with `?node={id}`, and what it may create there.
  */
 final readonly class AdminCapabilities implements AdminResourceInterface
 {
     /**
-     * @param list<string>        $roles
-     * @param array<string, bool> $attributes
+     * @param list<string>                                           $roles
+     * @param array<string, bool>                                    $attributes
+     * @param array{nodeTypes: list<string>, entities: list<string>} $creatable
      */
     public function __construct(
         private User $user,
@@ -31,6 +32,15 @@ final readonly class AdminCapabilities implements AdminResourceInterface
          * a read-only token. The list is versioned by `apiVersion`.
          */
         public array $attributes,
+        /**
+         * What this token may create, both lists empty for a read-only token. `nodeTypes`:
+         * names of the node-types creatable at the root (visible ones, CREATE_AT_ROOT), or under
+         * `node` (the ones proposed for its children, CREATE), sorted by name. `entities`: keys of
+         * the entities created without a parent (`custom_forms`, `documents`, `folders`, `groups`,
+         * `settings`, `tags`, `users`, `webhooks`) whose creation role is granted, empty with
+         * `node`.
+         */
+        public array $creatable,
     ) {
     }
 

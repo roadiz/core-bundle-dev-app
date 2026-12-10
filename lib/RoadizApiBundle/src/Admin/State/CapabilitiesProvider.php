@@ -6,11 +6,14 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
+use RZ\Roadiz\ApiBundle\Admin\Node\ProposedChildTypes;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminCapabilities;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
 use RZ\Roadiz\ApiBundle\RoadizApiBundle;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
+use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -19,7 +22,8 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 
 /**
  * `GET /api/admin/capabilities[?node={id}]`: subject-less attributes, or node attributes on a
- * node, voted for the current token. A node the actor cannot read is a 404 (not revealed).
+ * node, voted for the current token, and what it may create there. A node the actor cannot read
+ * is a 404 (not revealed).
  *
  * @implements ProviderInterface<AdminCapabilities>
  */
@@ -56,11 +60,28 @@ final readonly class CapabilitiesProvider implements ProviderInterface
         NodeVoter::TRANSLATE => true,
     ];
 
+    /**
+     * Entities created without a parent => role required by their creation (the managers of
+     * Core, at root for tags and folders).
+     */
+    private const array CREATABLE_ENTITIES = [
+        'custom_forms' => 'ROLE_ACCESS_CUSTOMFORMS',
+        'documents' => 'ROLE_ACCESS_DOCUMENTS',
+        'folders' => 'ROLE_ACCESS_DOCUMENTS',
+        'groups' => 'ROLE_ACCESS_GROUPS',
+        'settings' => 'ROLE_ACCESS_SETTINGS',
+        'tags' => 'ROLE_ACCESS_TAGS',
+        'users' => 'ROLE_ACCESS_USERS',
+        'webhooks' => 'ROLE_ACCESS_WEBHOOKS',
+    ];
+
     public function __construct(
         private AdminAuthentication $adminAuthentication,
         private AuthorizationCheckerInterface $authorizationChecker,
         private RoleHierarchyInterface $roleHierarchy,
         private AdminNodeRepository $nodeRepository,
+        private DecoratedNodeTypes $nodeTypes,
+        private ProposedChildTypes $proposedChildTypes,
     ) {
     }
 
@@ -81,7 +102,32 @@ final readonly class CapabilitiesProvider implements ProviderInterface
             array_values($this->roleHierarchy->getReachableRoleNames($user->getRoles())),
             $node?->getId(),
             $attributes,
+            $readOnly ? ['nodeTypes' => [], 'entities' => []] : $this->creatable($node),
         );
+    }
+
+    /**
+     * Node-types and entities the actor may create: at the root, the visible node-types (as the
+     * back-office creation form) and the entities of CREATABLE_ENTITIES; under a node, the
+     * node-types proposed for its children (as the back-office tree).
+     *
+     * @return array{nodeTypes: list<string>, entities: list<string>}
+     */
+    private function creatable(?Node $node): array
+    {
+        $nodeTypes = match (true) {
+            null !== $node => $this->authorizationChecker->isGranted(NodeVoter::CREATE, $node)
+                ? $this->proposedChildTypes->forNodes([(int) $node->getId() => $node->getNodeTypeName()])[(int) $node->getId()]
+                : [],
+            $this->authorizationChecker->isGranted(NodeVoter::CREATE_AT_ROOT) => array_map(fn (NodeType $nodeType) => $nodeType->getName(), $this->nodeTypes->allVisible()),
+            default => [],
+        };
+        sort($nodeTypes);
+
+        return [
+            'nodeTypes' => $nodeTypes,
+            'entities' => null !== $node ? [] : array_keys(array_filter(self::CREATABLE_ENTITIES, fn (string $role) => $this->authorizationChecker->isGranted($role))),
+        ];
     }
 
     private function getNode(mixed $id): ?Node

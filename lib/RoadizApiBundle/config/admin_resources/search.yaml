@@ -4,7 +4,7 @@
 resources:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminSearch:
         shortName: AdminSearch
-        description: Text search across node-sources, documents and tags, limited to what the current user may read.
+        description: Text search across node-sources, documents, folders, tags, custom forms, node-types, settings and users, limited to what the current user may read.
         extraProperties:
             roadiz_api.admin: true
         operations:
@@ -16,8 +16,13 @@ resources:
                     text fields the user may view of readable nodes, chroot, deleted excluded unless
                     `status[]`; filters `nodeType[]`, `locale`, `status[]`, `under` (node id, 404 unless
                     readable); with ROLE_ACCESS_NODES), `documents` (as `/api/admin/documents?search=`,
-                    with ROLE_ACCESS_DOCUMENTS) and `tags` (as `/api/admin/tags?search=`, with
-                    ROLE_ACCESS_TAGS), at most `itemsPerPage` (default 50, 1 to 100) items per group;
+                    with ROLE_ACCESS_DOCUMENTS), `tags` (as `/api/admin/tags?search=`, with
+                    ROLE_ACCESS_TAGS), `folders` (as `/api/admin/folders?search=`, with
+                    ROLE_ACCESS_DOCUMENTS), `custom_forms` (names, with ROLE_ACCESS_CUSTOMFORMS),
+                    `node_types` (names, with ROLE_ACCESS_NODES), `settings` (names and descriptions,
+                    never values, with ROLE_ACCESS_SETTINGS) and `users` (usernames, emails and names,
+                    with ROLE_ACCESS_USERS, as UserVoter::VIEW: super admins to super admins only,
+                    chroot scope), at most `itemsPerPage` (default 50, 1 to 100) items per group;
                     `?group={key}&page=` pages one group.
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\AdminSearchProvider
