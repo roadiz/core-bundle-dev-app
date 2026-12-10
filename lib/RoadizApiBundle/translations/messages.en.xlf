@@ -26,6 +26,10 @@
                 <source>api_token.origin.browser</source>
                 <target state="final">Browser login (CLI)</target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.web" approved="yes">
+                <source>api_token.origin.web</source>
+                <target state="final">Browser application</target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.origin.backoffice" approved="yes">
                 <source>api_token.origin.backoffice</source>
                 <target state="final">Back-office</target>
@@ -62,6 +66,10 @@
                 <source>api_token.cli.authorize.title</source>
                 <target state="final">Authorize a command-line client</target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.title_web" approved="yes">
+                <source>api_token.cli.authorize.title_web</source>
+                <target state="final">Authorize a browser application</target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.authorize.intro.%client%.%host%" approved="yes">
                 <source>api_token.cli.authorize.intro.%client%.%host%</source>
                 <target state="final">“%client%” asks for a personal API token for your account on %host%.</target>
@@ -69,6 +77,10 @@
             <trans-unit xml:space="preserve" id="api_token.cli.authorize.warning.%port%" approved="yes">
                 <source>api_token.cli.authorize.warning.%port%</source>
                 <target state="final">Only continue if you have just started this login from a command-line client on this computer: the token is handed over to port %port% of this computer.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.warning_web.%origin%" approved="yes">
+                <source>api_token.cli.authorize.warning_web.%origin%</source>
+                <target state="final">Only continue if you have just started this login from the application at %origin%: the token is handed over to it.</target>
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.authorize.allow" approved="yes">
                 <source>api_token.cli.authorize.allow</source>
@@ -89,6 +101,10 @@
             <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%days%" approved="yes">
                 <source>api_token.cli.lifetime.%days%</source>
                 <target state="final">%days% days</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%hours%" approved="yes">
+                <source>api_token.cli.lifetime.%hours%</source>
+                <target state="final">%hours% hours</target>
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.title" approved="yes">
                 <source>api_token.cli.reauthenticate.title</source>

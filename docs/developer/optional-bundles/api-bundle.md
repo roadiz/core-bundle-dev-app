@@ -291,6 +291,37 @@ authorization code flow for native applications (RFC 8252) with PKCE `S256` (RFC
 
 Pending codes are deleted, like the user's tokens, when their credentials or account state change.
 
+### Browser application login {#web-login}
+
+A browser application (for example a back-office application served from another origin) uses the same flow as a
+public client, without client secret. Declare its exact redirect URIs; their origins must be listed in
+[`cors_allow_origins`](#cors):
+
+```yaml
+# config/packages/roadiz_api.yaml
+roadiz_api:
+    admin:
+        enabled: true
+        cors_allow_origins: ['https://admin.example.com']
+        web_redirect_uris: ['https://admin.example.com/auth/callback']
+        web_token_lifetime: 8 # hours, 24 at most
+```
+
+- `redirect_uri` must be one of `web_redirect_uris`, character for character: no prefix, other path, query or
+  fragment is accepted. A declared redirect URI is an allowed origin followed by a path, without query nor fragment.
+  `127.0.0.1` and `[::1]` callbacks are reserved to command-line clients: serve a local browser application on
+  `localhost`.
+- `expires_in` is refused: the token lives `web_token_lifetime` hours (8 by default, 24 at most). There is no refresh
+  token: once expired, the application runs the flow again (the consent page requires a login of less than 15
+  minutes, like for command-line clients).
+- The consent page shows the application origin. `read_only` and `client_name` work as above.
+- The exchange (`POST /api/cli/token/exchange`, called from the application origin) returns a token with
+  `"createdFrom": "web"`. It is revoked like any other token (`DELETE /api/admin/me/tokens/{id}` to log out, and
+  automatically on credential changes).
+- Keep the token in memory, or at most in `sessionStorage`, never in `localStorage` or a cookie: any script running on
+  the application origin can read it. Generate the `code_verifier` and `state` with `crypto.getRandomValues()` and
+  check `state` on the callback.
+
 ### Token creation page
 
 `/rz-admin/cli/tokens` issues a token from the back-office, for a client or an agent that cannot open a browser on
@@ -342,7 +373,7 @@ curl https://example.com/api/admin/me/tokens -H "Authorization: Bearer $API_TOKE
 curl -X DELETE https://example.com/api/admin/me/tokens/42 -H "Authorization: Bearer $API_TOKEN"
 ```
 
-Each token exposes `id`, `name`, `readOnly`, `createdFrom` (`password`, `console`…), `createdAt`, `expiresAt`,
+Each token exposes `id`, `name`, `readOnly`, `createdFrom` (`password`, `browser`, `web`, `backoffice`, `console`), `createdAt`, `expiresAt`,
 `lastUsedAt` and `current` (whether it authenticates the request). Revoked and expired tokens are not listed, and
 tokens of other users answer `404`. Revoking the current token logs the client out: its next request gets a `401`.
 
@@ -501,6 +532,9 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 `/api/admin/me`: check it from your scripts. The attribute list is versioned by it.
 
 ## Endpoint reference
+
+To map the screens of a back-office application to these endpoints, see
+[Building a back-office client](./api-bundle-backoffice-client.md).
 
 All endpoints are `GET` unless stated otherwise and require a personal token, except `POST /api/cli/token`.
 
@@ -1608,6 +1642,8 @@ roadiz_api:
         tree_max_nodes: 1000
         preferences_max_size: 65536
         cors_allow_origins: []
+        web_redirect_uris: []
+        web_token_lifetime: 8
 ```
 
 | Option                                     | Default | Description                                                                                                                          |
@@ -1618,3 +1654,5 @@ roadiz_api:
 | `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded items of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`, `/nodes/{id}/export`, folder and tag trees, `/tags/{id}/export`, `/folders/{id}/export` with its documents): beyond, `422` |
 | `roadiz_api.admin.preferences_max_size`    | `65536` | Maximum size, in bytes, of the JSON preferences of a user (`/api/admin/me/preferences`): beyond, `422` |
 | `roadiz_api.admin.cors_allow_origins`      | `[]`    | Exact origins of browser applications allowed to call `/api/admin/*` and `/api/cli/*` from another origin, see [Browser applications (CORS)](#cors). Static value |
+| `roadiz_api.admin.web_redirect_uris`       | `[]`    | Exact redirect URIs of browser applications using the [browser application login](#web-login); their origins must be listed in `cors_allow_origins`. Static value |
+| `roadiz_api.admin.web_token_lifetime`      | `8`     | Lifetime, in hours (1 to 24), of a token issued to a browser application |

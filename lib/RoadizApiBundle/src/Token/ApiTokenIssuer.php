@@ -48,7 +48,8 @@ final readonly class ApiTokenIssuer
     }
 
     /**
-     * @param int|null $lifetime in days, defaults to `roadiz_api.admin.token_default_lifetime`
+     * @param int|null $lifetime      in days, defaults to `roadiz_api.admin.token_default_lifetime`
+     * @param int|null $lifetimeHours in hours, replaces $lifetime (browser applications)
      *
      * @return array{token: ApiToken, secret: string} the secret is never stored: show it once
      *
@@ -61,6 +62,7 @@ final readonly class ApiTokenIssuer
         ApiTokenOrigin $origin,
         bool $readOnly = false,
         ?int $lifetime = null,
+        ?int $lifetimeHours = null,
     ): array {
         $name = trim($name);
         if ('' === $name || mb_strlen($name) > 255) {
@@ -69,6 +71,9 @@ final readonly class ApiTokenIssuer
         $lifetime ??= $this->defaultLifetime;
         if ($lifetime < 1 || $lifetime > $this->maxLifetime) {
             throw new \InvalidArgumentException(\sprintf('Token lifetime must be between 1 and %d days.', $this->maxLifetime));
+        }
+        if (null !== $lifetimeHours && ($lifetimeHours < 1 || $lifetimeHours > 24 * $this->maxLifetime)) {
+            throw new \InvalidArgumentException(\sprintf('Token lifetime must be between 1 and %d hours.', 24 * $this->maxLifetime));
         }
         if (!\in_array('ROLE_BACKEND_USER', $this->roleHierarchy->getReachableRoleNames($user->getRoles()), true)) {
             throw new CustomUserMessageAccountStatusException('API tokens are only issued to back-office users.');
@@ -82,7 +87,7 @@ final readonly class ApiTokenIssuer
             $name,
             self::hashSecret($secret),
             $readOnly,
-            new \DateTimeImmutable(\sprintf('+%d days', $lifetime)),
+            new \DateTimeImmutable(null !== $lifetimeHours ? \sprintf('+%d hours', $lifetimeHours) : \sprintf('+%d days', $lifetime)),
             $origin,
         );
         $this->entityManager->persist($token);

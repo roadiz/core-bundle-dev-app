@@ -6,7 +6,10 @@ namespace RZ\Roadiz\ApiBundle\Token;
 
 /**
  * Validated authorization request of the browser login flow (RFC 6749 authorization code,
- * RFC 7636 PKCE S256, RFC 8252 loopback redirection for a native client).
+ * RFC 7636 PKCE S256), for a public client without secret: a native client (RFC 8252 loopback
+ * redirection) or a browser application whose redirect URI is declared in
+ * `roadiz_api.admin.web_redirect_uris` (exact match). A browser application gets a token of
+ * `roadiz_api.admin.web_token_lifetime` hours and cannot choose it.
  */
 final readonly class AuthorizationRequest
 {
@@ -25,6 +28,7 @@ final readonly class AuthorizationRequest
         public string $state,
         public bool $readOnly,
         public ?int $lifetime,
+        public bool $web,
     ) {
     }
 
@@ -34,12 +38,13 @@ final readonly class AuthorizationRequest
     }
 
     /**
-     * @param array<string|int, mixed> $parameters  query (or consent form) parameters
-     * @param int                      $maxLifetime in days
+     * @param array<string|int, mixed> $parameters      query (or consent form) parameters
+     * @param int                      $maxLifetime     in days
+     * @param list<string>             $webRedirectUris redirect URIs of browser applications
      *
      * @throws \InvalidArgumentException with a message safe to display
      */
-    public static function fromParameters(array $parameters, int $maxLifetime): self
+    public static function fromParameters(array $parameters, int $maxLifetime, array $webRedirectUris = []): self
     {
         $get = static fn (string $name): ?string => \is_string($parameters[$name] ?? null) ? $parameters[$name] : null;
 
@@ -54,8 +59,9 @@ final readonly class AuthorizationRequest
             throw new \InvalidArgumentException('Invalid code_challenge: a base64url-encoded SHA-256 hash is expected.');
         }
         $redirectUri = $get('redirect_uri') ?? '';
-        if (!self::isLoopbackRedirectUri($redirectUri)) {
-            throw new \InvalidArgumentException('Invalid redirect_uri: only http://127.0.0.1:{port}/callback or http://[::1]:{port}/callback is allowed.');
+        $web = \in_array($redirectUri, $webRedirectUris, true);
+        if (!$web && !self::isLoopbackRedirectUri($redirectUri)) {
+            throw new \InvalidArgumentException('Invalid redirect_uri: only http://127.0.0.1:{port}/callback, http://[::1]:{port}/callback or a redirect URI declared by the site is allowed.');
         }
         $state = $get('state') ?? '';
         if (1 !== preg_match('#^[\x21-\x7E]{1,255}$#D', $state)) {
@@ -70,11 +76,14 @@ final readonly class AuthorizationRequest
             throw new \InvalidArgumentException('Invalid read_only: "0" or "1" is expected.');
         }
         $lifetime = $get('expires_in');
+        if ($web && null !== $lifetime) {
+            throw new \InvalidArgumentException('Invalid expires_in: the lifetime of a browser application token is set by the site.');
+        }
         if (null !== $lifetime && (1 !== preg_match('#^[1-9][0-9]{0,3}$#D', $lifetime) || (int) $lifetime > $maxLifetime)) {
             throw new \InvalidArgumentException(\sprintf('Invalid expires_in: a number of days between 1 and %d is expected.', $maxLifetime));
         }
 
-        return new self($clientName, $redirectUri, $codeChallenge, $state, '1' === $readOnly, null !== $lifetime ? (int) $lifetime : null);
+        return new self($clientName, $redirectUri, $codeChallenge, $state, '1' === $readOnly, null !== $lifetime ? (int) $lifetime : null, $web);
     }
 
     /**
@@ -94,6 +103,16 @@ final readonly class AuthorizationRequest
             'read_only' => $this->readOnly ? '1' : '0',
             'expires_in' => null !== $this->lifetime ? (string) $this->lifetime : null,
         ], static fn (?string $value): bool => null !== $value);
+    }
+
+    /**
+     * Scheme, host and port of the redirect URI, shown on the consent page.
+     */
+    public function getOrigin(): string
+    {
+        $port = parse_url($this->redirectUri, \PHP_URL_PORT);
+
+        return parse_url($this->redirectUri, \PHP_URL_SCHEME).'://'.parse_url($this->redirectUri, \PHP_URL_HOST).(null !== $port ? ':'.$port : '');
     }
 
     public function getPort(): int

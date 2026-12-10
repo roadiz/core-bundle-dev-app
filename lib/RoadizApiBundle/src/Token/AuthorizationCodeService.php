@@ -9,11 +9,14 @@ use RZ\Roadiz\ApiBundle\Entity\ApiAuthorizationCode;
 use RZ\Roadiz\ApiBundle\Entity\ApiToken;
 use RZ\Roadiz\ApiBundle\Repository\ApiAuthorizationCodeRepository;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
 
 /**
  * Authorization codes of the browser login flow: issued on consent, exchanged once, within
- * CODE_LIFETIME seconds, for a personal API token (ApiTokenIssuer, origin BROWSER).
+ * CODE_LIFETIME seconds, for a personal API token (ApiTokenIssuer). A command-line client
+ * (loopback redirect URI) gets a BROWSER token of the lifetime it asked for; a browser application
+ * (declared redirect URI) gets a WEB token of `roadiz_api.admin.web_token_lifetime` hours.
  */
 final readonly class AuthorizationCodeService
 {
@@ -23,6 +26,8 @@ final readonly class AuthorizationCodeService
         private EntityManagerInterface $entityManager,
         private ApiAuthorizationCodeRepository $repository,
         private ApiTokenIssuer $issuer,
+        #[Autowire('%roadiz_api.admin.web_token_lifetime%')]
+        private int $webTokenLifetime,
     ) {
     }
 
@@ -73,14 +78,17 @@ final readonly class AuthorizationCodeService
             return null;
         }
 
+        // Only declared redirect URIs of browser applications are not loopback ones.
+        $web = !AuthorizationRequest::isLoopbackRedirectUri($authorizationCode->getRedirectUri());
         try {
             // Checks again ROLE_BACKEND_USER and the UserChecker: the account may have changed.
             return $this->issuer->issue(
                 $authorizationCode->getUser(),
                 $authorizationCode->getClientName(),
-                ApiTokenOrigin::BROWSER,
+                $web ? ApiTokenOrigin::WEB : ApiTokenOrigin::BROWSER,
                 $authorizationCode->isReadOnly(),
-                $authorizationCode->getLifetime(),
+                $web ? null : $authorizationCode->getLifetime(),
+                $web ? $this->webTokenLifetime : null,
             );
         } catch (\InvalidArgumentException|AuthenticationException) {
             return null;

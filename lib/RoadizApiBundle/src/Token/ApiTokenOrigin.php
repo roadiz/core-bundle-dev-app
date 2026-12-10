@@ -11,6 +11,7 @@ enum ApiTokenOrigin: string
 {
     case PASSWORD = 'password';
     case BROWSER = 'browser';
+    case WEB = 'web';
     case BACKOFFICE = 'backoffice';
     case CONSOLE = 'console';
 }

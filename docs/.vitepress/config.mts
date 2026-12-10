@@ -222,6 +222,10 @@ export default ({ mode }) => {
                                     link: "/developer/optional-bundles/api-bundle",
                                 },
                                 {
+                                    text: "Building a back-office client",
+                                    link: "/developer/optional-bundles/api-bundle-backoffice-client",
+                                },
+                                {
                                     text: "Solr Bundle",
                                     link: "/developer/optional-bundles/solr-bundle",
                                 },

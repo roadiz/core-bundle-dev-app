@@ -82,4 +82,34 @@ final class AuthorizationCodeServiceTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         AuthorizationRequest::fromParameters(['expires_in' => '8'] + $parameters, 7);
     }
+
+    public function testWebRequestMatchesDeclaredRedirectUriExactly(): void
+    {
+        $parameters = [
+            'response_type' => 'code',
+            'redirect_uri' => 'https://admin.example.com/auth/callback',
+            'code_challenge' => self::CHALLENGE,
+            'code_challenge_method' => 'S256',
+            'state' => 'abc',
+        ];
+        $declared = ['https://admin.example.com/auth/callback'];
+
+        $request = AuthorizationRequest::fromParameters($parameters, 90, $declared);
+        self::assertTrue($request->web);
+        self::assertNull($request->lifetime);
+        self::assertSame('https://admin.example.com', $request->getOrigin());
+        self::assertFalse(AuthorizationRequest::fromParameters(['redirect_uri' => 'http://127.0.0.1:53682/callback'] + $parameters, 90, $declared)->web);
+
+        foreach (['https://admin.example.com/auth/callback/', 'https://admin.example.com/auth/callback?a=b', 'https://Admin.example.com/auth/callback'] as $redirectUri) {
+            try {
+                AuthorizationRequest::fromParameters(['redirect_uri' => $redirectUri] + $parameters, 90, $declared);
+                self::fail($redirectUri.' must be refused.');
+            } catch (\InvalidArgumentException) {
+            }
+        }
+
+        // The site sets the lifetime of a browser application token.
+        $this->expectException(\InvalidArgumentException::class);
+        AuthorizationRequest::fromParameters(['expires_in' => '1'] + $parameters, 90, $declared);
+    }
 }

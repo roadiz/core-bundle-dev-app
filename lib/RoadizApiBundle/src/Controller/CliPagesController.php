@@ -27,7 +27,8 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
  * Back-office pages (firewall `main`) issuing personal API tokens to a command-line client:
  *
  * - `/rz-admin/cli/authorize`: consent page of the browser login flow (authorization code with
- *   PKCE S256, loopback redirection), the code is exchanged on `POST /api/cli/token/exchange`;
+ *   PKCE S256, loopback redirection or declared redirect URI of a browser application), the code
+ *   is exchanged on `POST /api/cli/token/exchange`;
  * - `/rz-admin/cli/tokens`: creation page for a client without local browser, the secret is shown
  *   once; requires the password again (or, for an account without password, a login of less
  *   than SUDO_AUTHENTICATION_AGE seconds).
@@ -56,6 +57,11 @@ final class CliPagesController extends AbstractController
         private readonly int $defaultLifetime,
         #[Autowire('%roadiz_api.admin.token_max_lifetime%')]
         private readonly int $maxLifetime,
+        /** @var list<string> */
+        #[Autowire('%roadiz_api.admin.web_redirect_uris%')]
+        private readonly array $webRedirectUris,
+        #[Autowire('%roadiz_api.admin.web_token_lifetime%')]
+        private readonly int $webTokenLifetime,
         private readonly ?RateLimiterFactoryInterface $sudoLimiter = null,
     ) {
     }
@@ -65,7 +71,7 @@ final class CliPagesController extends AbstractController
         $user = $this->backOfficeUser();
         $parameters = $request->isMethod('POST') ? $request->request->all() : $request->query->all();
         try {
-            $authorizationRequest = AuthorizationRequest::fromParameters($parameters, $this->maxLifetime);
+            $authorizationRequest = AuthorizationRequest::fromParameters($parameters, $this->maxLifetime, $this->webRedirectUris);
         } catch (\InvalidArgumentException $exception) {
             // Never redirect to an unchecked redirect_uri (RFC 6749, 4.1.2.1).
             return $this->page('authorize', ['error' => $exception->getMessage()], Response::HTTP_BAD_REQUEST);
@@ -84,6 +90,7 @@ final class CliPagesController extends AbstractController
                 'authorization' => $authorizationRequest,
                 'host' => $request->getHost(),
                 'lifetime' => $authorizationRequest->lifetime ?? $this->defaultLifetime,
+                'lifetime_hours' => $authorizationRequest->web ? $this->webTokenLifetime : null,
                 'csrf_token_id' => self::AUTHORIZE_CSRF,
             ]);
         }

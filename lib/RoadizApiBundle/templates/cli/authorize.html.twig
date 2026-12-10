@@ -1,6 +1,6 @@
 {% extends ['@RoadizRozier/admin/base.html.twig', '@RoadizApi/cli/base.html.twig'] %}
 
-{%- block content_title -%}{% trans %}api_token.cli.authorize.title{% endtrans %}{%- endblock -%}
+{%- block content_title -%}{{ (authorization.web|default(false) ? 'api_token.cli.authorize.title_web' : 'api_token.cli.authorize.title')|trans }}{%- endblock -%}
 
 {%- block content_body -%}
     <article class="content content-cli-authorize">
@@ -12,9 +12,13 @@
                 <dt>{% trans %}api_token.access{% endtrans %}</dt>
                 <dd>{{ (authorization.readOnly ? 'api_token.read_only' : 'api_token.read_write')|trans }}</dd>
                 <dt>{% trans %}api_token.cli.lifetime{% endtrans %}</dt>
-                <dd>{{ 'api_token.cli.lifetime.%days%'|trans({'%days%': lifetime}) }}</dd>
+                <dd>{{ lifetime_hours ? 'api_token.cli.lifetime.%hours%'|trans({'%hours%': lifetime_hours}) : 'api_token.cli.lifetime.%days%'|trans({'%days%': lifetime}) }}</dd>
             </dl>
-            <p class="uk-alert uk-alert-warning">{{ 'api_token.cli.authorize.warning.%port%'|trans({'%port%': authorization.port}) }}</p>
+            {% if authorization.web %}
+                <p class="uk-alert uk-alert-warning">{{ 'api_token.cli.authorize.warning_web.%origin%'|trans({'%origin%': authorization.origin}) }}</p>
+            {% else %}
+                <p class="uk-alert uk-alert-warning">{{ 'api_token.cli.authorize.warning.%port%'|trans({'%port%': authorization.port}) }}</p>
+            {% endif %}
             <form method="post" action="{{ path('roadiz_api_cli_authorize') }}" class="uk-form">
                 {% for name, value in authorization.toParameters %}
                     <input type="hidden" name="{{ name }}" value="{{ value }}">

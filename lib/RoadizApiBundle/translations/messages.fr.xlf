@@ -26,6 +26,10 @@
                 <source>api_token.origin.browser</source>
                 <target state="final">Connexion par navigateur (CLI)</target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.web" approved="yes">
+                <source>api_token.origin.web</source>
+                <target state="final">Application web</target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.origin.backoffice" approved="yes">
                 <source>api_token.origin.backoffice</source>
                 <target state="final">Back-office</target>
@@ -62,6 +66,10 @@
                 <source>api_token.cli.authorize.title</source>
                 <target state="final">Autoriser un client en ligne de commande</target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.title_web" approved="yes">
+                <source>api_token.cli.authorize.title_web</source>
+                <target state="final">Autoriser une application web</target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.authorize.intro.%client%.%host%" approved="yes">
                 <source>api_token.cli.authorize.intro.%client%.%host%</source>
                 <target state="final">« %client% » demande un jeton d’API personnel pour votre compte sur %host%.</target>
@@ -69,6 +77,10 @@
             <trans-unit xml:space="preserve" id="api_token.cli.authorize.warning.%port%" approved="yes">
                 <source>api_token.cli.authorize.warning.%port%</source>
                 <target state="final">Ne continuez que si vous venez de lancer cette connexion depuis un client en ligne de commande sur cet ordinateur : le jeton est remis au port %port% de cet ordinateur.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.warning_web.%origin%" approved="yes">
+                <source>api_token.cli.authorize.warning_web.%origin%</source>
+                <target state="final">Ne continuez que si vous venez de lancer cette connexion depuis l’application %origin% : le jeton lui est remis.</target>
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.authorize.allow" approved="yes">
                 <source>api_token.cli.authorize.allow</source>
@@ -89,6 +101,10 @@
             <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%days%" approved="yes">
                 <source>api_token.cli.lifetime.%days%</source>
                 <target state="final">%days% jours</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%hours%" approved="yes">
+                <source>api_token.cli.lifetime.%hours%</source>
+                <target state="final">%hours% heures</target>
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.title" approved="yes">
                 <source>api_token.cli.reauthenticate.title</source>

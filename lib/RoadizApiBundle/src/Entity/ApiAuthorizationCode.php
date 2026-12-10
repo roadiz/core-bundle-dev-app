@@ -11,7 +11,7 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 
 /**
  * Single-use authorization code of the browser login flow (OAuth 2.0 authorization code with
- * PKCE S256 for a native client), exchanged for a personal API token.
+ * PKCE S256 for a native client or a browser application), exchanged for a personal API token.
  *
  * Only the SHA-256 hash of the code is stored. The token options (name, read-only, lifetime)
  * are those the user consented to.
@@ -33,7 +33,7 @@ class ApiAuthorizationCode
         private string $codeHash,
         #[ORM\Column(type: Types::STRING, length: 255)]
         private string $clientName,
-        #[ORM\Column(type: Types::STRING, length: 64)]
+        #[ORM\Column(type: Types::STRING, length: 255)]
         private string $redirectUri,
         #[ORM\Column(type: Types::STRING, length: 64)]
         private string $codeChallenge,

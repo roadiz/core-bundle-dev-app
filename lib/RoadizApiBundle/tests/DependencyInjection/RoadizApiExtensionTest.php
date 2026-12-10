@@ -144,4 +144,46 @@ final class RoadizApiExtensionTest extends TestCase
 
         $this->prepend(['admin' => ['enabled' => true, 'cors_allow_origins' => [$origin]]]);
     }
+
+    public function testWebRedirectUrisAndLifetimeAreLoaded(): void
+    {
+        $container = new ContainerBuilder();
+        (new RoadizApiExtension())->load([['admin' => [
+            'cors_allow_origins' => ['https://admin.example.com'],
+            'web_redirect_uris' => ['https://admin.example.com/auth/callback'],
+        ]]], $container);
+
+        self::assertSame(['https://admin.example.com/auth/callback'], $container->getParameter('roadiz_api.admin.web_redirect_uris'));
+        self::assertSame(8, $container->getParameter('roadiz_api.admin.web_token_lifetime'));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function invalidWebClientProvider(): iterable
+    {
+        $origins = ['cors_allow_origins' => ['https://admin.example.com']];
+        yield 'origin not allowed for CORS' => [['web_redirect_uris' => ['https://other.example.com/auth/callback']] + $origins];
+        yield 'no CORS origin' => [['web_redirect_uris' => ['https://admin.example.com/auth/callback']]];
+        yield 'query' => [['web_redirect_uris' => ['https://admin.example.com/auth/callback?x=1']] + $origins];
+        yield 'fragment' => [['web_redirect_uris' => ['https://admin.example.com/auth/callback#x']] + $origins];
+        yield 'no path' => [['web_redirect_uris' => ['https://admin.example.com']] + $origins];
+        yield 'user info' => [['web_redirect_uris' => ['https://user@admin.example.com/auth/callback']] + $origins];
+        yield 'loopback native callback' => [['web_redirect_uris' => ['http://127.0.0.1:5173/callback'], 'cors_allow_origins' => ['http://127.0.0.1:5173']]];
+        yield 'plain http' => [['web_redirect_uris' => ['http://admin.example.com/auth/callback']] + $origins];
+        yield 'lifetime above a day' => [['web_token_lifetime' => 25]];
+        yield 'zero lifetime' => [['web_token_lifetime' => 0]];
+    }
+
+    /**
+     * @param array<string, mixed> $admin
+     *
+     * @dataProvider invalidWebClientProvider
+     */
+    public function testInvalidWebClientIsRejected(array $admin): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        (new RoadizApiExtension())->load([['admin' => $admin]], new ContainerBuilder());
+    }
 }

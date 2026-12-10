@@ -26,6 +26,10 @@
                 <source>api_token.origin.browser</source>
                 <target></target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.web">
+                <source>api_token.origin.web</source>
+                <target></target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.origin.backoffice">
                 <source>api_token.origin.backoffice</source>
                 <target></target>
@@ -62,12 +66,20 @@
                 <source>api_token.cli.authorize.title</source>
                 <target></target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.title_web">
+                <source>api_token.cli.authorize.title_web</source>
+                <target></target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.authorize.intro.%client%.%host%">
                 <source>api_token.cli.authorize.intro.%client%.%host%</source>
                 <target></target>
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.authorize.warning.%port%">
                 <source>api_token.cli.authorize.warning.%port%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.warning_web.%origin%">
+                <source>api_token.cli.authorize.warning_web.%origin%</source>
                 <target></target>
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.authorize.allow">
@@ -88,6 +100,10 @@
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%days%">
                 <source>api_token.cli.lifetime.%days%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%hours%">
+                <source>api_token.cli.lifetime.%hours%</source>
                 <target></target>
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.title">

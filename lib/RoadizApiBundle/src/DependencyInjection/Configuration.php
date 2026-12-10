@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\DependencyInjection;
 
+use RZ\Roadiz\ApiBundle\Token\AuthorizationRequest;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
 
@@ -13,7 +14,12 @@ final class Configuration implements ConfigurationInterface
      * An origin as browsers send it: lowercase scheme and host, optional port, nothing else.
      * Plain HTTP only for loopback hosts (local development).
      */
-    private const string ORIGIN_PATTERN = '#^(?:https://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?|http://(?:localhost|127\.0\.0\.1|\[::1\]))(?::[1-9][0-9]{0,4})?$#D';
+    private const string ORIGIN = '(?:https://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?|http://(?:localhost|127\.0\.0\.1|\[::1\]))(?::[1-9][0-9]{0,4})?';
+    private const string ORIGIN_PATTERN = '#^'.self::ORIGIN.'$#D';
+    /**
+     * An allowed origin followed by an absolute path: no query, fragment nor user info.
+     */
+    private const string WEB_REDIRECT_URI_PATTERN = '#^('.self::ORIGIN.')/[A-Za-z0-9._~!$&\'()*+,;=:@%/-]*$#D';
 
     #[\Override]
     public function getConfigTreeBuilder(): TreeBuilder
@@ -66,10 +72,37 @@ EOT)
                                 ->end()
                             ->end()
                         ->end()
+                        ->arrayNode('web_redirect_uris')
+                            ->info(<<<EOT
+Redirect URIs of browser applications using the browser login flow (authorization code with
+PKCE, no client secret), matched exactly. Each one is an origin of cors_allow_origins followed
+by a path, without query nor fragment. Empty by default: only command-line clients (loopback
+redirection) can use the flow. Static value, like "enabled".
+EOT)
+                            ->scalarPrototype()
+                                ->validate()
+                                    ->ifTrue(fn (mixed $uri) => !\is_string($uri) || \strlen($uri) > 255 || 1 !== preg_match(self::WEB_REDIRECT_URI_PATTERN, $uri) || AuthorizationRequest::isLoopbackRedirectUri($uri))
+                                    ->thenInvalid('%s is not an allowed redirect URI: expected an allowed origin followed by a path, without query nor fragment, 255 characters at most. 127.0.0.1 and [::1] callbacks are native clients: use localhost for a local browser application.')
+                                ->end()
+                            ->end()
+                        ->end()
+                        ->integerNode('web_token_lifetime')
+                            ->defaultValue(8)
+                            ->min(1)
+                            ->max(24)
+                            ->info('Lifetime, in hours, of a personal API token issued to a browser application (web_redirect_uris). Not negotiable by the application.')
+                        ->end()
                     ->end()
                     ->validate()
                         ->ifTrue(fn (array $admin) => $admin['token_default_lifetime'] > $admin['token_max_lifetime'])
                         ->thenInvalid('roadiz_api.admin.token_default_lifetime cannot exceed token_max_lifetime.')
+                    ->end()
+                    ->validate()
+                        ->ifTrue(fn (array $admin) => [] !== array_diff(
+                            array_map(static fn (string $uri): string => preg_match(self::WEB_REDIRECT_URI_PATTERN, $uri, $matches) ? $matches[1] : '', $admin['web_redirect_uris']),
+                            $admin['cors_allow_origins'],
+                        ))
+                        ->thenInvalid('The origin of every roadiz_api.admin.web_redirect_uris entry must be listed in roadiz_api.admin.cors_allow_origins.')
                     ->end()
                 ->end()
             ->end();
