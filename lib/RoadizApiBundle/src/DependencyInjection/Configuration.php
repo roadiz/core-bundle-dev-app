@@ -47,6 +47,11 @@ EOT)
                             ->min(1)
                             ->info('Maximum number of items of a tree response (/api/admin/tree, /api/admin/nodes/{id}/tree, /api/admin/nodes/{id}/children, /api/admin/nodes/{id}/export, folder and tag trees, /api/admin/tags/{id}/export, /api/admin/folders/{id}/export with its documents): beyond, 422.')
                         ->end()
+                        ->integerNode('preferences_max_size')
+                            ->defaultValue(65536)
+                            ->min(1)
+                            ->info('Maximum size, in bytes, of the JSON preferences of a user (/api/admin/me/preferences): beyond, 422.')
+                        ->end()
                         ->arrayNode('cors_allow_origins')
                             ->info(<<<EOT
 Exact origins (e.g. https://admin.example.com) of browser applications allowed to call

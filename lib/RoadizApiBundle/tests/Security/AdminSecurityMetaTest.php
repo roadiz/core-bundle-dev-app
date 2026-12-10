@@ -131,7 +131,10 @@ final class AdminSecurityMetaTest extends KernelTestCase
      *
      * @var array<string, string>
      */
-    private static array $readOnlyRefusedOperations = [];
+    private static array $readOnlyRefusedOperations = [
+        'admin_me_preferences_put' => 'replaces the preferences as a whole, nothing to check without writing: '
+            .'tests/Api/Admin/MePreferencesTest.php',
+    ];
 
     #[\Override]
     protected static function getKernelClass(): string

@@ -345,6 +345,27 @@ Each token exposes `id`, `name`, `readOnly`, `createdFrom` (`password`, `console
 `lastUsedAt` and `current` (whether it authenticates the request). Revoked and expired tokens are not listed, and
 tokens of other users answer `404`. Revoking the current token logs the client out: its next request gets a `401`.
 
+### Preferences
+
+`/api/admin/me/preferences` stores one opaque JSON object per user for administration clients (list or grid display
+per type, visible filters, theme…). The server never reads it: clients own its keys.
+
+```bash
+curl https://example.com/api/admin/me/preferences -H "Authorization: Bearer $API_TOKEN"
+# {"preferences": {}, "updatedAt": null}
+
+curl -X PUT https://example.com/api/admin/me/preferences -H "Authorization: Bearer $API_TOKEN" \
+    -H "Content-Type: application/json" -d '{"preferences": {"theme": "dark"}}'
+```
+
+`PUT` replaces the whole document: send `{"preferences": {}}` to clear it. A document that is not a JSON object, or
+whose encoded size exceeds `roadiz_api.admin.preferences_max_size` bytes (64 KiB), gets a `422`. Read-only tokens may
+read the preferences, not write them. Preferences are deleted with their user.
+
+Keep values JSON-friendly: nested empty objects come back as empty arrays (`{"filters": {}}` is read as
+`{"filters": []}`), and an object whose keys are `0`, `1`, `2`… is read as a list, so it is refused at the top level.
+Writes are last-write-wins: two tabs saving at the same time keep the second document.
+
 ### Automatic revocation
 
 Every token of a user is revoked when the `User` entity's **password**, **email**, `enabled` (disabling) or `locked`
@@ -468,6 +489,8 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/me/tokens`                                   | `ROLE_BACKEND_USER`                | Active tokens of the current user                                                                       |
 | GET    | `/api/admin/me/tokens/{id}`                              | owner                              | `404` for another user's, revoked or expired token                                                     |
 | DELETE | `/api/admin/me/tokens/{id}`                              | owner                              | `204`; a read-only token may only revoke itself                                                         |
+| GET    | `/api/admin/me/preferences`                              | any token                          | Back-office preferences of the current user, see [Preferences](#preferences)                            |
+| PUT    | `/api/admin/me/preferences`                              | writable token                     | Replaces them; `422` beyond `roadiz_api.admin.preferences_max_size`                                     |
 | GET    | `/api/admin/capabilities`                                | `ROLE_BACKEND_USER`                | `?node={id}` for node attributes                                                                        |
 | GET    | `/api/admin/translations`, `/api/admin/translations/{id}` | `ROLE_BACKEND_USER`               | Available or not, default translation first                                                             |
 | GET    | `/api/admin/node_types`, `/api/admin/node_types/{name}`  | `ROLE_ACCESS_NODES`                | Node-type schemas, decorators applied, fields filtered by `NodeTypeFieldVoter::VIEW`                    |
@@ -1528,6 +1551,7 @@ roadiz_api:
         token_default_lifetime: 30
         token_max_lifetime: 90
         tree_max_nodes: 1000
+        preferences_max_size: 65536
         cors_allow_origins: []
 ```
 
@@ -1537,4 +1561,5 @@ roadiz_api:
 | `roadiz_api.admin.token_default_lifetime`  | `30`    | Lifetime of a personal token, in days, when none is requested. Cannot exceed `token_max_lifetime`                                     |
 | `roadiz_api.admin.token_max_lifetime`      | `90`    | Maximum lifetime of a personal token, in days                                                                                        |
 | `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded items of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`, `/nodes/{id}/export`, folder and tag trees, `/tags/{id}/export`, `/folders/{id}/export` with its documents): beyond, `422` |
+| `roadiz_api.admin.preferences_max_size`    | `65536` | Maximum size, in bytes, of the JSON preferences of a user (`/api/admin/me/preferences`): beyond, `422` |
 | `roadiz_api.admin.cors_allow_origins`      | `[]`    | Exact origins of browser applications allowed to call `/api/admin/*` and `/api/cli/*` from another origin, see [Browser applications (CORS)](#cors). Static value |
