@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Form;
 
+use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Captcha\CaptchaServiceInterface;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
@@ -39,7 +40,7 @@ final class CustomFormsType extends AbstractType
             } elseif (is_array($field)) {
                 $groupCanonical = StringHandler::slugify($group);
                 $subBuilder = $builder->create($groupCanonical, FormType::class, [
-                    'label' => $group,
+                    'label' => $options['customForm']->getGroupLabelFor((string) $group, $options['translation']),
                     'inherit_data' => true,
                     'attr' => [
                         'data-group-wrapper' => $groupCanonical,
@@ -106,16 +107,19 @@ final class CustomFormsType extends AbstractType
      */
     protected function getOptionsForField(CustomFormField $field, array $formOptions): array
     {
+        $translation = $formOptions['translation'] ?? null;
+        $placeholder = $field->getPlaceholderFor($translation);
         $option = [
-            'label' => $field->getLabel(),
-            'help' => $field->getDescription(),
+            'label' => $field->getLabelFor($translation),
+            'help' => $field->getDescriptionFor($translation),
             'attr' => [
+                // The default translation group name: a technical key for front-ends.
                 'data-group' => $field->getGroupName(),
             ],
         ];
 
-        if (!empty($field->getPlaceholder())) {
-            $option['attr']['placeholder'] = $field->getPlaceholder();
+        if (!empty($placeholder)) {
+            $option['attr']['placeholder'] = $placeholder;
         }
 
         if (null !== $field->getAutocomplete()) {
@@ -141,10 +145,10 @@ final class CustomFormsType extends AbstractType
                 $option['format'] = DateType::HTML5_FORMAT;
                 break;
             case FieldType::ENUM_T:
-                if (!empty($field->getPlaceholder())) {
-                    $option['placeholder'] = $field->getPlaceholder();
+                if (!empty($placeholder)) {
+                    $option['placeholder'] = $placeholder;
                 }
-                $option['choices'] = $this->getChoices($field);
+                $option['choices'] = $this->getChoices($field, $translation);
                 $option['expanded'] = $field->isExpanded();
 
                 if ($formOptions['forceExpanded']) {
@@ -155,10 +159,10 @@ final class CustomFormsType extends AbstractType
                 }
                 break;
             case FieldType::MULTIPLE_T:
-                if (!empty($field->getPlaceholder())) {
-                    $option['placeholder'] = $field->getPlaceholder();
+                if (!empty($placeholder)) {
+                    $option['placeholder'] = $placeholder;
                 }
-                $option['choices'] = $this->getChoices($field);
+                $option['choices'] = $this->getChoices($field, $translation);
                 $option['multiple'] = true;
                 $option['expanded'] = $field->isExpanded();
 
@@ -197,8 +201,8 @@ final class CustomFormsType extends AbstractType
                 break;
             case FieldType::COUNTRY_T:
                 $option['expanded'] = $field->isExpanded();
-                if (!empty($field->getPlaceholder())) {
-                    $option['placeholder'] = $field->getPlaceholder();
+                if (!empty($placeholder)) {
+                    $option['placeholder'] = $placeholder;
                 }
                 if (!empty($field->getDefaultValues())) {
                     $countries = $field->getDefaultValuesAsArray();
@@ -216,11 +220,12 @@ final class CustomFormsType extends AbstractType
         return $option;
     }
 
-    protected function getChoices(CustomFormField $field): array
+    /**
+     * Choices as label => key: the submitted and stored value is always the default translation choice.
+     */
+    protected function getChoices(CustomFormField $field, ?TranslationInterface $translation = null): array
     {
-        $choices = $field->getDefaultValuesAsArray();
-
-        return array_combine(array_values($choices), array_values($choices));
+        return $field->getChoicesFor($translation);
     }
 
     #[\Override]
@@ -232,12 +237,16 @@ final class CustomFormsType extends AbstractType
             // You may reduce this value when you have multiple files upload fields
             // to avoid hitting email server upload limit.
             'fileUploadMaxSize' => '10m',
+            // Labels, descriptions, placeholders and choices are rendered in this translation, falling back to the
+            // default translation values.
+            'translation' => null,
         ]);
 
         $resolver->setRequired('customForm');
         $resolver->setAllowedTypes('customForm', [CustomForm::class]);
         $resolver->setAllowedTypes('forceExpanded', ['boolean']);
         $resolver->setAllowedTypes('fileUploadMaxSize', ['string']);
+        $resolver->setAllowedTypes('translation', ['null', TranslationInterface::class]);
     }
 
     #[\Override]

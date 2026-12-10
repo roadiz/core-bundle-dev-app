@@ -7,6 +7,7 @@ namespace RZ\Roadiz\CoreBundle\CustomForm;
 use Doctrine\Persistence\ObjectManager;
 use League\Flysystem\FilesystemException;
 use Psr\Log\LoggerInterface;
+use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
@@ -55,9 +56,13 @@ final readonly class CustomFormHelper
             $name = '';
         }
 
+        // The request translation, resolved from _locale: the form is rendered in it, and answers record it.
+        $translation = $request->attributes->get('_translation');
+
         return $this->formFactory->createNamed($name, CustomFormsType::class, $defaults, [
             'customForm' => $this->customForm,
             'forceExpanded' => $forceExpanded,
+            'translation' => $translation instanceof TranslationInterface ? $translation : null,
         ]);
     }
 
@@ -89,6 +94,8 @@ final readonly class CustomFormHelper
         }
         $answer->setSubmittedAt(new \DateTime());
         $answer->setIp($ipAddress);
+        $translation = $form->getRoot()->getConfig()->getOption('translation');
+        $answer->setLocale($translation instanceof TranslationInterface ? $translation->getLocale() : null);
         $documentsUploaded = [];
 
         /** @var CustomFormField $customFormField */

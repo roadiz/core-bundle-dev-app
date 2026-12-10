@@ -23,6 +23,24 @@ final class CustomFormRepository extends EntityRepository
     }
 
     /**
+     * The custom form with its fields and every translation, in one query, to render it in any translation.
+     */
+    public function findOneForRendering(int $id): ?CustomForm
+    {
+        return $this->getEntityManager()->createQuery('
+            SELECT cf, t, tt, f, ft, ftt FROM RZ\Roadiz\CoreBundle\Entity\CustomForm cf
+            LEFT JOIN cf.translations t
+            LEFT JOIN t.translation tt
+            LEFT JOIN cf.fields f
+            LEFT JOIN f.translations ft
+            LEFT JOIN ft.translation ftt
+            WHERE cf.id = :id
+            ORDER BY f.position ASC')
+            ->setParameter('id', $id)
+            ->getOneOrNullResult();
+    }
+
+    /**
      * @return CustomForm[]
      */
     public function findAllWithRetentionTime(): array
