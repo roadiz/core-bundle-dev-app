@@ -577,6 +577,14 @@
                 <source>custom_form_field.update.type_changed</source>
                 <target state="final">This field already has %count% answer value(s): they are kept as they are with the new type.</target>
             </trans-unit>
+      <trans-unit id="custom_form_field.update.choice_translations_unused" xml:space="preserve" approved="yes">
+                <source>custom_form_field.update.choice_translations_unused</source>
+                <target state="final">%count% translated choice label(s) will no longer be used: they are kept in case the choice comes back.</target>
+            </trans-unit>
+      <trans-unit id="custom_form_field.translation.choice_labels_removed" xml:space="preserve" approved="yes">
+                <source>custom_form_field.translation.choice_labels_removed</source>
+                <target state="final">%count% translated choice label(s) no longer match any choice: saving removes them.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

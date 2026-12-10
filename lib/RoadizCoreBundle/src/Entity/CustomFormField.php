@@ -246,16 +246,22 @@ class CustomFormField extends AbstractField implements \Stringable
 
     /**
      * Choices as label => key, in the default values order. The key is the default translation choice, which answers
-     * store whatever the submission translation; labels of unknown keys are ignored.
+     * store whatever the submission translation; labels of unknown keys are ignored. When two translated labels collide,
+     * the default translation choices are used, so that no choice is lost.
      *
      * @return array<array-key, string>
      */
     public function getChoicesFor(?TranslationInterface $translation): array
     {
+        $keys = $this->getDefaultValuesAsArray();
         $labels = $this->getTranslationFor($translation)?->getChoiceLabels() ?? [];
         $choices = [];
-        foreach ($this->getDefaultValuesAsArray() as $key) {
-            $choices[self::filled($labels[$key] ?? null) ?? $key] = $key;
+        foreach ($keys as $key) {
+            $label = self::filled($labels[$key] ?? null) ?? $key;
+            if (isset($choices[$label])) {
+                return array_combine($keys, $keys);
+            }
+            $choices[$label] = $key;
         }
 
         return $choices;

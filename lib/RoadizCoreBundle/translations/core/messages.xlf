@@ -590,6 +590,14 @@
                 <source>custom_form_field.update.type_changed</source>
                 <target />
             </trans-unit>
+            <trans-unit id="custom_form_field.update.choice_translations_unused" xml:space="preserve">
+                <source>custom_form_field.update.choice_translations_unused</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="custom_form_field.translation.choice_labels_removed" xml:space="preserve">
+                <source>custom_form_field.translation.choice_labels_removed</source>
+                <target />
+            </trans-unit>
     </body>
     </file>
 </xliff>

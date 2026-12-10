@@ -58,6 +58,10 @@
                 <source>node_type_field.name.%name%.is.reserved.for.node.source</source>
                 <target state="final">The "%name%" field name is reserved: it collides with a built-in node-source property. Please choose another name.</target>
             </trans-unit>
+      <trans-unit id="The default translation is edited on the custom form itself." xml:space="preserve" approved="yes">
+                <source>The default translation is edited on the custom form itself.</source>
+                <target state="final">The default translation is edited on the custom form itself.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

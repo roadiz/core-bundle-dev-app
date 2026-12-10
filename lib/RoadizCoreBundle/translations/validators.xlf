@@ -51,6 +51,10 @@
                 <source>current.password.invalid</source>
                 <target />
             </trans-unit>
+            <trans-unit id="The default translation is edited on the custom form itself." xml:space="preserve">
+                <source>The default translation is edited on the custom form itself.</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>

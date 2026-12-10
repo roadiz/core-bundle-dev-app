@@ -58,6 +58,10 @@
                 <source>node_type_field.name.%name%.is.reserved.for.node.source</source>
                 <target state="final">Le nom de champ « %name% » est réservé : il entre en conflit avec une propriété interne de la source de nœud. Veuillez choisir un autre nom.</target>
             </trans-unit>
+      <trans-unit id="The default translation is edited on the custom form itself." xml:space="preserve" approved="yes">
+                <source>The default translation is edited on the custom form itself.</source>
+                <target state="final">La langue par défaut se modifie sur le formulaire lui-même.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

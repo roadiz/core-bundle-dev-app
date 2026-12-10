@@ -47,7 +47,15 @@ final class CustomFormInput
     #[Assert\Callback]
     public function validateEmails(ExecutionContextInterface $context): void
     {
-        foreach (array_filter(array_map(trim(...), explode(',', $this->email ?? ''))) as $email) {
+        self::validateEmailList($this->email, $context);
+    }
+
+    /**
+     * @internal also validates translated notification emails
+     */
+    public static function validateEmailList(?string $emails, ExecutionContextInterface $context): void
+    {
+        foreach (array_filter(array_map(trim(...), explode(',', $emails ?? ''))) as $email) {
             if (false === filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 $context->buildViolation('{{ value }} is not a valid email address.')
                     ->atPath('email')

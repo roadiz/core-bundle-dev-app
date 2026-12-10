@@ -6,9 +6,11 @@ namespace App\Tests;
 
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormFieldInput;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormFieldTranslationInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormRetentionTime;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormTranslationInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormWebhookInput;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
@@ -32,8 +34,9 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
  * CustomFormManager votes CustomFormVoter for an explicit actor, checks without any effect, keeps the technical name
  * once saved, requires deleting the answers to delete a custom form that has some, duplicates without answers,
  * validates webhooks without reporting their configuration values, and manages fields: unique names fixed once saved,
- * warnings about answer values, and ordering within the custom form. Translations are duplicated and deleted with their
- * custom form or field.
+ * warnings about answer values, and ordering within the custom form. Translations are voted like their custom form,
+ * refused for the default translation, trimmed, deleted when empty, keep their choice labels distinct, and are
+ * duplicated and deleted with their custom form or field.
  */
 final class CustomFormManagerTest extends WebTestCase
 {
@@ -208,6 +211,124 @@ final class CustomFormManagerTest extends WebTestCase
         self::assertInstanceOf(CustomFormField::class, $copyField);
         self::assertSame('Translated email', $copyField->getLabelFor($translation));
         self::assertCount(1, $this->reload($source)->getTranslations(), 'the source keeps its translation');
+    }
+
+    public function testTranslationsAreVotedAndRefusedForTheDefaultTranslation(): void
+    {
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $field = $this->createField($customForm, 'email');
+        $translation = $this->createTranslation();
+        $ungranted = $this->actor(['ROLE_BACKEND_USER']);
+        foreach ([
+            fn () => $this->manager()->checkTranslation($ungranted, $customForm, $translation, new CustomFormTranslationInput('Contact')),
+            fn () => $this->manager()->checkFieldTranslation($ungranted, $field, $translation, new CustomFormFieldTranslationInput('Email')),
+        ] as $check) {
+            try {
+                $check();
+                self::fail('Translations are voted like their custom form.');
+            } catch (AccessDeniedException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $readOnly = $this->actor(self::ROLES, readOnly: true);
+        foreach ([
+            fn () => $this->manager()->updateTranslation($readOnly, $customForm, $translation, new CustomFormTranslationInput('Contact')),
+            fn () => $this->manager()->updateFieldTranslation($readOnly, $field, $translation, new CustomFormFieldTranslationInput('Email')),
+        ] as $update) {
+            try {
+                $update();
+                self::fail('A read-only actor only checks.');
+            } catch (ReadOnlyActorException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $default = $this->em()->getRepository(Translation::class)->findDefault();
+        self::assertNotNull($default);
+        $actor = $this->actor(self::ROLES);
+        self::assertSame(['translation'], $this->paths($this->manager()->checkTranslation($actor, $customForm, $default, new CustomFormTranslationInput('Contact'))->violations));
+        self::assertSame(['translation'], $this->paths($this->manager()->checkFieldTranslation($actor, $field, $default, new CustomFormFieldTranslationInput('Email'))->violations));
+        self::assertSame(0, $this->em()->getRepository(CustomFormTranslation::class)->count(['customForm' => $customForm->getId()]));
+    }
+
+    public function testTranslationIsTrimmedValidatedAndDeletedWhenEmpty(): void
+    {
+        $actor = $this->actor(self::ROLES);
+        $customForm = $this->manager()->create($actor, $this->input());
+        $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('Email', groupName: 'Identité'));
+        $translation = $this->createTranslation();
+        $path = sprintf('custom_forms/%s/translations/%s/', $customForm->getId(), $translation->getLocale());
+
+        self::assertSame(['displayName', 'email', 'groupLabels[Unknown]'], $this->paths($this->manager()->checkTranslation(
+            $actor,
+            $this->reload($customForm),
+            $translation,
+            new CustomFormTranslationInput(str_repeat('a', 251), email: 'team@test.test, not-an-email', groupLabels: ['Unknown' => 'Other']),
+        )->violations));
+
+        $input = new CustomFormTranslationInput('  Contact us ', ' ', 'team@test.test', ['Identité' => ' Identity', 'Autre' => '']);
+        $check = $this->manager()->checkTranslation($actor, $this->reload($customForm), $translation, $input);
+        self::assertTrue($check->isValid());
+        self::assertSame([
+            $path.'displayName' => ['from' => null, 'to' => 'Contact us'],
+            $path.'email' => ['from' => null, 'to' => 'team@test.test'],
+            $path.'groupLabels' => ['from' => null, 'to' => ['Identité' => 'Identity']],
+        ], $check->changes);
+        self::assertSame(0, $this->em()->getRepository(CustomFormTranslation::class)->count(['customForm' => $customForm->getId()]), 'check has no effect');
+
+        // The entity manager is cleared on reload: the translation is found again, managed.
+        $saved = $this->manager()->updateTranslation($actor, $this->reload($customForm), $this->managed($translation), $input);
+        self::assertNotNull($saved);
+        $reloaded = $this->reload($customForm);
+        self::assertSame('Contact us', $reloaded->getDisplayNameFor($translation));
+        self::assertNull($reloaded->getTranslationFor($translation)?->getDescription());
+        self::assertSame('Identity', $reloaded->getGroupLabelFor('Identité', $translation));
+        self::assertSame([], $this->manager()->checkTranslation($actor, $reloaded, $translation, $input)->changes, 'nothing to change');
+
+        self::assertNull($this->manager()->updateTranslation($actor, $reloaded, $translation, new CustomFormTranslationInput(' ', groupLabels: ['Identité' => ''])));
+        self::assertSame(0, $this->em()->getRepository(CustomFormTranslation::class)->count(['customForm' => $customForm->getId()]), 'empty input deletes');
+        self::assertFalse($this->reload($customForm)->isTranslated());
+    }
+
+    public function testFieldTranslationKeepsChoicesDistinctAndWarnsAboutUnusedLabels(): void
+    {
+        $actor = $this->actor(self::ROLES);
+        $customForm = $this->manager()->create($actor, $this->input());
+        $field = $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('Couleur', type: FieldType::ENUM_T, defaultValues: 'Rouge, Vert'));
+        $translation = $this->createTranslation();
+
+        $paths = fn (array $labels) => $this->paths($this->manager()->checkFieldTranslation($actor, $this->reloadField($field), $translation, new CustomFormFieldTranslationInput('Colour', choiceLabels: $labels))->violations);
+        self::assertSame(['choiceLabels[Bleu]'], $paths(['Bleu' => 'Blue']));
+        self::assertSame(['choiceLabels[Rouge]', 'choiceLabels[Vert]'], $paths(['Rouge' => 'Same', 'Vert' => 'Same']));
+        self::assertSame(['choiceLabels[Rouge]'], $paths(['Rouge' => 'Vert']), 'a label equal to another untranslated choice');
+        self::assertSame(['choiceLabels[Rouge]'], $this->paths($this->manager()->checkFieldTranslation(
+            $actor,
+            $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('Nom', defaultValues: 'Rouge')),
+            $translation,
+            new CustomFormFieldTranslationInput(choiceLabels: ['Rouge' => 'Red']),
+        )->violations), 'only choice fields have choice labels');
+
+        $this->manager()->updateFieldTranslation($actor, $this->reloadField($field), $this->managed($translation), new CustomFormFieldTranslationInput(' Colour ', choiceLabels: ['Rouge' => 'Red', 'Vert' => 'Green']));
+        self::assertSame(['Red' => 'Rouge', 'Green' => 'Vert'], $this->reloadField($field)->getChoicesFor($translation));
+
+        // Renaming a translated choice keeps its label, unused, with a warning.
+        $rename = new CustomFormFieldInput('Couleur', type: FieldType::ENUM_T, defaultValues: 'Rouge, Verte');
+        $check = $this->manager()->checkUpdateField($actor, $this->reloadField($field), $rename);
+        self::assertCount(1, $check->warnings);
+        self::assertStringContainsString('1', $check->warnings[0]);
+        $this->manager()->updateField($actor, $this->reloadField($field), $rename);
+        self::assertSame(['Red' => 'Rouge', 'Verte' => 'Verte'], $this->reloadField($field)->getChoicesFor($translation));
+
+        // An input prefilled from the stored translation leaves the unused label out, so it can be saved.
+        $prefilled = CustomFormFieldTranslationInput::fromTranslation($this->reloadField($field)->getTranslations()->first() ?: null);
+        self::assertSame(['Rouge' => 'Red'], $prefilled->choiceLabels);
+        self::assertCount(0, $this->manager()->checkFieldTranslation($actor, $this->reloadField($field), $translation, $prefilled)->violations);
+
+        // Saving the translation again removes the unused label, with a warning.
+        $input = new CustomFormFieldTranslationInput('Colour', choiceLabels: ['Rouge' => 'Red', 'Verte' => 'Green']);
+        self::assertCount(1, $this->manager()->checkFieldTranslation($actor, $this->reloadField($field), $translation, $input)->warnings);
+        $this->manager()->updateFieldTranslation($actor, $this->reloadField($field), $this->managed($translation), $input);
+        self::assertSame(['Rouge' => 'Red', 'Verte' => 'Green'], $this->reloadField($field)->getTranslations()->first()?->getChoiceLabels());
     }
 
     public function testTranslationsAndAnswerLocaleArePersisted(): void
@@ -474,6 +595,11 @@ final class CustomFormManagerTest extends WebTestCase
         $this->em()->flush();
 
         return $answer;
+    }
+
+    private function managed(Translation $translation): Translation
+    {
+        return $this->em()->find(Translation::class, $translation->getId()) ?? throw new \LogicException('Translation not found.');
     }
 
     private function createTranslation(): Translation

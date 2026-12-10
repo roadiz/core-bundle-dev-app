@@ -7,6 +7,7 @@ namespace RZ\Roadiz\CoreBundle\CustomForm;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use Psr\Log\LoggerInterface;
+use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\CustomFormWebhookProviderRegistry;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
@@ -14,7 +15,10 @@ use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldTranslation;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormTranslation;
 use RZ\Roadiz\CoreBundle\EntityHandler\CustomFormHandler;
+use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormAnswerRepository;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormFieldAttributeRepository;
@@ -48,6 +52,10 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * Answers: deleting one votes CustomFormAnswerVoter::DELETE, exporting them EXPORT_ANSWERS on the custom form. Logs
  * and check results only hold answer identifiers and counts, never values, IP addresses nor emails.
+ *
+ * Translations: editing the values of a custom form or a field in a non-default translation votes EDIT on it. The
+ * default translation values are the custom form and field own values. A translation without any value is deleted.
+ * Translated choice labels are keyed by the default translation choice, which answers store.
  */
 final readonly class CustomFormManager
 {
@@ -311,6 +319,78 @@ final readonly class CustomFormManager
     }
 
     /**
+     * Group labels are keyed by a group name of the custom form fields.
+     *
+     * @throws AccessDeniedException when the actor may not edit the custom form
+     */
+    public function checkTranslation(Actor $actor, CustomForm $customForm, TranslationInterface $translation, CustomFormTranslationInput $input): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::EDIT, $customForm);
+        $values = $input->normalized();
+        $violations = $this->translationViolations($translation, $input, $values);
+        $groupNames = array_filter($customForm->getFields()->map(fn (CustomFormField $field) => $field->getGroupName())->toArray());
+        foreach (array_keys($values->groupLabels) as $groupName) {
+            if (!\in_array((string) $groupName, $groupNames, true)) {
+                $violations->add($this->violation('This field was not expected.', $input, sprintf('groupLabels[%s]', $groupName)));
+            }
+        }
+
+        $stored = $customForm->getTranslationFor($translation);
+
+        return new CheckResult($violations, self::translationChanges(
+            sprintf('%stranslations/%s/', self::path($customForm), $translation->getLocale()),
+            [
+                'displayName' => [$stored?->getDisplayName(), $values->displayName],
+                'description' => [$stored?->getDescription(), $values->description],
+                'email' => [$stored?->getEmail(), $values->email],
+                'groupLabels' => [$stored?->getGroupLabels(), $values->groupLabels ?: null],
+            ],
+        ));
+    }
+
+    /**
+     * Creates the translation when missing; returns null when the input has no value, as the translation is deleted.
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not edit the custom form
+     * @throws ValidationFailedException when the translation is the default one, or a value is invalid
+     */
+    public function updateTranslation(Actor $actor, CustomForm $customForm, TranslationInterface $translation, CustomFormTranslationInput $input): ?CustomFormTranslation
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $result = $this->checkTranslation($actor, $customForm, $translation, $input);
+        $result->throwIfInvalid($input);
+        if ([] === $result->changes) {
+            return $customForm->getTranslationFor($translation);
+        }
+
+        return $this->transactionRunner->run(function () use ($actor, $customForm, $translation, $input): ?CustomFormTranslation {
+            $values = $input->normalized();
+            $customFormTranslation = $customForm->getTranslationFor($translation);
+            if ($values->isEmpty()) {
+                if (null !== $customFormTranslation) {
+                    $customForm->getTranslations()->removeElement($customFormTranslation);
+                    $this->manager()->remove($customFormTranslation);
+                }
+                $customFormTranslation = null;
+            } else {
+                if (null === $customFormTranslation) {
+                    $customFormTranslation = new CustomFormTranslation($customForm, $translation);
+                    $this->manager()->persist($customFormTranslation);
+                }
+                $customFormTranslation->setDisplayName($values->displayName)
+                    ->setDescription($values->description)
+                    ->setEmail($values->email)
+                    ->setGroupLabels(CustomFormFieldTranslationInput::cleanMap($values->groupLabels) ?: null);
+            }
+            $this->manager()->flush();
+            $this->log($actor, '%namespace%.%item%.was_updated', $customForm);
+
+            return $customFormTranslation;
+        });
+    }
+
+    /**
      * @throws AccessDeniedException when the actor may not delete the answer
      */
     public function checkDeleteAnswer(Actor $actor, CustomFormAnswer $answer): CheckResult
@@ -379,7 +459,8 @@ final readonly class CustomFormManager
     }
 
     /**
-     * Changing the type of a field that has answer values is a warning.
+     * Changing the type of a field that has answer values is a warning, as is removing or renaming a choice that has
+     * translated labels: they are kept, but no longer used.
      *
      * @throws AccessDeniedException when the actor may not edit the field
      */
@@ -387,13 +468,20 @@ final readonly class CustomFormManager
     {
         $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::EDIT, $field);
         $result = $this->planField($field->getCustomForm(), $field, $input);
+        $warnings = [];
         if ($input->type !== $field->getType() && ($values = $this->customFormFieldAttributeRepository->countByField($field)) > 0) {
-            return new CheckResult($result->violations, $result->changes, [
-                $this->translator->trans('custom_form_field.update.type_changed', ['%count%' => $values]),
-            ]);
+            $warnings[] = $this->translator->trans('custom_form_field.update.type_changed', ['%count%' => $values]);
+        }
+        $removedChoices = array_diff(self::choiceKeys($field), self::choiceKeys(self::applyField(new CustomFormField(), $input)));
+        $unused = 0;
+        foreach ($field->getTranslations() as $fieldTranslation) {
+            $unused += \count(array_intersect_key($fieldTranslation->getChoiceLabels() ?? [], array_flip($removedChoices)));
+        }
+        if ($unused > 0) {
+            $warnings[] = $this->translator->trans('custom_form_field.update.choice_translations_unused', ['%count%' => $unused]);
         }
 
-        return $result;
+        return [] === $warnings ? $result : new CheckResult($result->violations, $result->changes, $warnings);
     }
 
     /**
@@ -522,6 +610,139 @@ final readonly class CustomFormManager
 
             return $field;
         });
+    }
+
+    /**
+     * Choice labels are keyed by a choice of the field, and stay distinct. Stored labels of choices that no longer exist
+     * are a warning: saving removes them.
+     *
+     * @throws AccessDeniedException when the actor may not edit the field
+     */
+    public function checkFieldTranslation(Actor $actor, CustomFormField $field, TranslationInterface $translation, CustomFormFieldTranslationInput $input): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::EDIT, $field);
+        $values = $input->normalized();
+        $violations = $this->translationViolations($translation, $input, $values);
+        $choices = self::choiceKeys($field);
+        $labels = [];
+        foreach ($choices as $choice) {
+            $labels[$choice] = $values->choiceLabels[$choice] ?? $choice;
+        }
+        foreach ($values->choiceLabels as $choice => $label) {
+            $choice = (string) $choice;
+            if (!\in_array($choice, $choices, true)) {
+                $violations->add($this->violation('This field was not expected.', $input, sprintf('choiceLabels[%s]', $choice)));
+            } elseif (\count(array_keys($labels, $label, true)) > 1) {
+                // Choices are rendered as label => key: two equal labels would hide one choice.
+                $violations->add($this->violation('This value is already used.', $input, sprintf('choiceLabels[%s]', $choice)));
+            }
+        }
+
+        $stored = $field->getTranslationFor($translation);
+        $orphans = array_diff(array_map(strval(...), array_keys($stored?->getChoiceLabels() ?? [])), $choices);
+
+        return new CheckResult($violations, self::translationChanges(
+            sprintf('%stranslations/%s/', self::fieldPath($field), $translation->getLocale()),
+            [
+                'label' => [$stored?->getLabel(), $values->label],
+                'description' => [$stored?->getDescription(), $values->description],
+                'placeholder' => [$stored?->getPlaceholder(), $values->placeholder],
+                'choiceLabels' => [$stored?->getChoiceLabels(), $values->choiceLabels ?: null],
+            ],
+        ), [] !== $orphans ? [$this->translator->trans('custom_form_field.translation.choice_labels_removed', ['%count%' => \count($orphans)])] : []);
+    }
+
+    /**
+     * Creates the translation when missing; returns null when the input has no value, as the translation is deleted.
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not edit the field
+     * @throws ValidationFailedException when the translation is the default one, or a value is invalid
+     */
+    public function updateFieldTranslation(Actor $actor, CustomFormField $field, TranslationInterface $translation, CustomFormFieldTranslationInput $input): ?CustomFormFieldTranslation
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $result = $this->checkFieldTranslation($actor, $field, $translation, $input);
+        $result->throwIfInvalid($input);
+        if ([] === $result->changes) {
+            return $field->getTranslationFor($translation);
+        }
+
+        return $this->transactionRunner->run(function () use ($actor, $field, $translation, $input): ?CustomFormFieldTranslation {
+            $values = $input->normalized();
+            $fieldTranslation = $field->getTranslationFor($translation);
+            if ($values->isEmpty()) {
+                if (null !== $fieldTranslation) {
+                    $field->getTranslations()->removeElement($fieldTranslation);
+                    $this->manager()->remove($fieldTranslation);
+                }
+                $fieldTranslation = null;
+            } else {
+                if (null === $fieldTranslation) {
+                    $fieldTranslation = new CustomFormFieldTranslation($field, $translation);
+                    $this->manager()->persist($fieldTranslation);
+                }
+                $fieldTranslation->setLabel($values->label)
+                    ->setDescription($values->description)
+                    ->setPlaceholder($values->placeholder)
+                    ->setChoiceLabels(CustomFormFieldTranslationInput::cleanMap($values->choiceLabels) ?: null);
+            }
+            $this->manager()->flush();
+            $this->logField($actor, 'customFormField.%name%.updated', $field);
+
+            return $fieldTranslation;
+        });
+    }
+
+    /**
+     * Values of the default translation are the custom form and field own values.
+     */
+    private function translationViolations(TranslationInterface $translation, object $input, object $values): ConstraintViolationList
+    {
+        $violations = new ConstraintViolationList();
+        if ($translation->isDefaultTranslation()) {
+            $violations->add($this->violation('The default translation is edited on the custom form itself.', $input, 'translation'));
+        }
+        // Constraints are checked on trimmed values, and reported on the given input.
+        foreach ($this->validator->validate($values) as $violation) {
+            $violations->add(new ConstraintViolation(
+                $violation->getMessage(),
+                $violation->getMessageTemplate(),
+                $violation->getParameters(),
+                $input,
+                $violation->getPropertyPath(),
+                $violation->getInvalidValue(),
+                $violation->getPlural(),
+                $violation->getCode(),
+            ));
+        }
+
+        return $violations;
+    }
+
+    /**
+     * @param array<string, array{mixed, mixed}> $values from and to, by property
+     *
+     * @return array<string, array{from: mixed, to: mixed}>
+     */
+    private static function translationChanges(string $path, array $values): array
+    {
+        $changes = [];
+        foreach ($values as $property => [$from, $to]) {
+            if ($from !== $to) {
+                $changes[$path.$property] = ['from' => $from, 'to' => $to];
+            }
+        }
+
+        return $changes;
+    }
+
+    /**
+     * @return list<string> the choices answers store; only single and multiple choice fields have some
+     */
+    private static function choiceKeys(CustomFormField $field): array
+    {
+        return \in_array($field->getType(), [FieldType::ENUM_T, FieldType::MULTIPLE_T], true) ? array_values($field->getDefaultValuesAsArray()) : [];
     }
 
     private function planField(CustomForm $customForm, ?CustomFormField $field, CustomFormFieldInput $input): CheckResult

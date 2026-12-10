@@ -83,6 +83,17 @@ final class CustomFormTranslationTest extends TestCase
         self::assertSame(['Rouge' => 'Rouge', 'Green' => 'Vert'], $field->getChoicesFor($english), 'ordered, orphan label ignored');
     }
 
+    public function testCollidingChoiceLabelsFallBackToTheDefaultChoices(): void
+    {
+        $field = $this->field($this->customForm());
+        $english = $this->translation('en');
+        $fieldTranslation = (new CustomFormFieldTranslation($field, $english))->setChoiceLabels(['Rouge' => 'Same', 'Vert' => 'Same']);
+        self::assertSame(['Rouge' => 'Rouge', 'Vert' => 'Vert'], $field->getChoicesFor($english), 'duplicate translated labels');
+
+        $fieldTranslation->setChoiceLabels(['Rouge' => 'Vert']);
+        self::assertSame(['Rouge' => 'Rouge', 'Vert' => 'Vert'], $field->getChoicesFor($english), 'translated label equal to another choice');
+    }
+
     public function testCloneCopiesTranslations(): void
     {
         $customForm = $this->customForm();
