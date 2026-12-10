@@ -49,7 +49,13 @@ final class LegacySecurityKernel extends Kernel
         foreach (glob($configDir.'/packages/*.{php,yaml}', \GLOB_BRACE) ?: [] as $file) {
             $container->import('security.yaml' === basename($file) ? __DIR__.'/Fixtures/legacy_security.yaml' : $file);
         }
-        $container->import($configDir.'/{packages}/'.$this->environment.'/*.{php,yaml}');
+        foreach (glob($configDir.'/packages/'.$this->environment.'/*.{php,yaml}', \GLOB_BRACE) ?: [] as $file) {
+            // Tunes the administration limiters, which a disabled surface does not define.
+            if (!$this->adminSurfaceEnabled && 'roadiz_api_rate_limiter.yaml' === basename($file)) {
+                continue;
+            }
+            $container->import($file);
+        }
         $container->import($configDir.'/services.yaml');
         $container->import($configDir.'/{services}_'.$this->environment.'.yaml');
 
