@@ -14,7 +14,10 @@ use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
 use RZ\Roadiz\Documents\Models\BaseDocumentInterface;
+use RZ\Roadiz\Documents\UrlGenerators\DocumentUrlGeneratorInterface;
+use Symfony\Component\HttpFoundation\UriSigner;
 use Symfony\Component\HttpFoundation\UrlHelper;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
@@ -22,14 +25,35 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * DocumentVoter::READ, and READ_PRIVATE when it is private (custom form answer attachments
  * also need CustomFormAnswerVoter::READ, voted by DocumentVoter). A reference to an unreadable
  * document is opaque (`label: null, accessible: false`).
+ *
+ * The thumbnail URL of a private document is a short-lived signed URL of
+ * DocumentPreviewController: it is only issued in the resource of a readable document.
  */
 final readonly class AdminDocumentNormalizer
 {
+    /** Bounding box of thumbnails and previews, in pixels. */
+    public const int THUMBNAIL_SIZE = 320;
+    /** Lifetime of a signed preview URL, in seconds. */
+    public const int PREVIEW_TTL = 600;
+    public const string PREVIEW_ROUTE = 'roadiz_api_admin_document_preview';
+
     public function __construct(
         private AuthorizationCheckerInterface $authorizationChecker,
         private FilesystemOperator $documentsStorage,
         private UrlHelper $urlHelper,
+        private DocumentUrlGeneratorInterface $documentUrlGenerator,
+        private UrlGeneratorInterface $urlGenerator,
+        private UriSigner $uriSigner,
     ) {
+    }
+
+    /**
+     * Whether DocumentPreviewController renders a preview of this private document: a raster
+     * image with a file (an SVG is never rendered).
+     */
+    public static function hasPreview(Document $document): bool
+    {
+        return $document->isPrivate() && $document->isImage() && !$document->isSvg() && $document->isLocal();
     }
 
     public function canRead(Document $document): bool
@@ -102,6 +126,7 @@ final readonly class AdminDocumentNormalizer
             $document->getCopyrightValidSince(),
             $document->getCopyrightValidUntil(),
             $this->publicUrl($document),
+            $this->thumbnailUrl($document),
             $original instanceof Document && $this->canRead($original) ? $original->getId() : null,
             array_values(array_map(
                 fn (Folder $folder) => ['id' => $folder->getId(), 'label' => AdminFolder::nameOf($folder)],
@@ -118,6 +143,40 @@ final readonly class AdminDocumentNormalizer
             $document->getCreatedAt(),
             $document->getUpdatedAt(),
         );
+    }
+
+    /**
+     * Absolute URL of a small image of the document (see THUMBNAIL_SIZE): its own processed
+     * image when public, else its first public thumbnail (video, PDF…), else a signed preview URL
+     * when it is a private image, else null.
+     */
+    private function thumbnailUrl(Document $document): ?string
+    {
+        if (!$document->isPrivate() && $document->isImage() && $document->isLocal()) {
+            return $this->processedUrl($document);
+        }
+        // Public thumbnails only.
+        foreach ($document->getThumbnails() as $thumbnail) {
+            if ($thumbnail->isImage() && $thumbnail->isLocal()) {
+                return $this->processedUrl($thumbnail);
+            }
+        }
+        if (!self::hasPreview($document)) {
+            return null;
+        }
+
+        return $this->uriSigner->sign(
+            $this->urlGenerator->generate(self::PREVIEW_ROUTE, ['id' => $document->getId()], UrlGeneratorInterface::ABSOLUTE_URL),
+            new \DateInterval('PT'.self::PREVIEW_TTL.'S'),
+        );
+    }
+
+    private function processedUrl(BaseDocumentInterface $document): string
+    {
+        return $this->documentUrlGenerator
+            ->setDocument($document)
+            ->setOptions(['width' => self::THUMBNAIL_SIZE, 'height' => self::THUMBNAIL_SIZE, 'quality' => 80])
+            ->getUrl(true);
     }
 
     /**

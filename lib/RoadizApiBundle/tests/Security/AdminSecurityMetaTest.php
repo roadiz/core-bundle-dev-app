@@ -75,6 +75,9 @@ final class AdminSecurityMetaTest extends KernelTestCase
         'roadiz_api_cli_token_exchange' => 'browser login code exchange of the api_cli firewall (PUBLIC_ACCESS on the exact '
             .'path, single-use PKCE code, rate limited, ApiTokenIssuer conditions): tests/Api/Cli/CliBrowserAuthorizationTest.php, '
             .'CliAccessControlTest.php',
+        'roadiz_api_admin_document_preview' => 'image of a private document for an <img> (PUBLIC_ACCESS on the exact path): '
+            .'signed and expiring URL issued only in the resource of a readable document, re-encoded small image: '
+            .'tests/Api/Admin/DocumentsTest.php',
     ];
 
     /**

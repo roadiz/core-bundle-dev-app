@@ -134,6 +134,8 @@ security:
         - { path: ^/api/cli/token$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/token/exchange$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/, roles: ROLE_BACKEND_USER }
+        # Signed preview URLs of private images (see Documents)
+        - { path: ^/api/admin/documents/[0-9]+/preview$, roles: PUBLIC_ACCESS }
         - { path: ^/api/admin/, roles: ROLE_BACKEND_USER }
         # …^/api rules
 ```
@@ -449,6 +451,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/nodes/{id}/translation_diff`                 | `NodeVoter::READ` (else `404`)     | State of each field between the node-sources of `?from=` and `?to=`, see [Translation diff](#translation-diff) |
 | GET    | `/api/admin/documents`                                   | `ROLE_ACCESS_DOCUMENTS`            | Readable documents, private ones included, sorted by id, see [filters](#document-filters)               |
 | GET    | `/api/admin/documents/{id}`                              | `DocumentVoter::READ` (else `404`) | Document, its translated metadata and folders; `READ_PRIVATE` too for a private document                |
+| GET    | `/api/admin/documents/{id}/preview`                      | signed URL (else `403`), no token  | WebP preview of a private image, from its `thumbnailUrl`, see [Documents](#documents-folders-and-tags) |
 | GET    | `/api/admin/documents/{id}/usage`                        | `DocumentVoter::READ` (else `404`) | Node-sources, tags, attributes and custom form answers holding the document, see [Usage](#usage)       |
 | GET    | `/api/admin/folders`, `/api/admin/folders/{id}`          | `FolderVoter::READ`                | Document folders, `?search=`, `?parent=`                                                                |
 | GET    | `/api/admin/tags`, `/api/admin/tags/{id}`                | `TagVoter::READ`                   | Tags, `?search=`, `?parent=`; the item holds the documents of its translations                          |
@@ -642,6 +645,13 @@ A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageW
   ordinary document.
 - `url` is the public URL of the original file. It is always `null` for a private document (and for an embed without
   file): the administration API does not serve files.
+- `thumbnailUrl` is a small image (320 px bounding box) for grids and cards: the processed image of a public image or
+  embed, else the first public thumbnail of the document (video, PDF…), else `null`. For a **private image** (SVG
+  excepted), it is a signed preview URL, `/api/admin/documents/{id}/preview?_expiration=…&_hash=…`, valid for
+  10 minutes and usable without bearer token (e.g. in an `<img>`): it serves a re-encoded WebP image, never the file,
+  and is only issued in the resource of a document you may read. Fetch the document again for a fresh URL. The
+  preview is cached by the browser only, until the URL expires (`ETag` on the file hash); an image above 40 megapixels
+  (or, with unknown dimensions, a file above 10 MB) has no preview (`404`).
 - Raw copies (the full-size original of a downscaled image) are never listed and answer `404`.
 
 ```json
@@ -654,6 +664,7 @@ A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageW
     "type": "image",
     "private": false,
     "url": "https://example.com/files/a1b2c3d4/poster.jpg",
+    "thumbnailUrl": "https://example.com/assets/w320-h320-q80/a1b2c3d4/poster.jpg",
     "original": null,
     "folders": [{ "id": 3, "label": "Season 2026" }],
     "translations": [
@@ -672,6 +683,7 @@ A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageW
 | `mimeType`                                          | A family (`image`, `video`…) or an exact type (`image/png`, `application/pdf`)      |
 | `embedPlatform`                                     | Embed platform, e.g. `youtube`                                                      |
 | `folder`                                            | Folder id, its sub-folders included (`404` when unknown)                            |
+| `exists[folder]`                                    | `true`: documents filed in at least one folder; `false`: documents filed in none    |
 | `orphan`                                            | `true`: documents used by no node-source, tag, attribute, setting nor custom form answer, thumbnails excluded; `false`: the others |
 | `duplicate`                                         | `true`: documents sharing their file with another document you may read; `false`: the others |
 | `order[id\|filename\|filesize\|createdAt\|updatedAt]` | `asc` or `desc`                                                                |

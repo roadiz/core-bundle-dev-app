@@ -43,6 +43,11 @@ final readonly class AdminDocument implements AdminResourceInterface
         public ?\DateTime $copyrightValidUntil,
         /** Public URL of the original file, null for a private document or an embed without file. */
         public ?string $url,
+        /**
+         * Small image (320 px bounding box) of an image, or of the thumbnail of a video or an
+         * embed; for a private image, a signed URL valid for 10 minutes. Null when there is none.
+         */
+        public ?string $thumbnailUrl,
         /** Id of the document this one is a thumbnail of, when readable. */
         public ?int $original,
         /** Folders the document is filed in. */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Security;
 
+use RZ\Roadiz\ApiBundle\Admin\Document\AdminDocumentNormalizer;
 use RZ\Roadiz\ApiBundle\Http\ProblemJsonResponse;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -16,7 +17,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * firewall such as an unknown route):
  *
  * - is never stored by a cache: `Cache-Control: no-store, private` (`POST /api/cli/token`
- *   returns a secret);
+ *   returns a secret), except a successful document preview, kept in the browser cache until its
+ *   signature expires (DocumentPreviewController);
  * - is an `application/problem+json` document when it is an error: a JSON error body rendered
  *   outside API Platform (router, Symfony error renderer) gets the problem content type, and an
  *   empty one (e.g. the `access_token` authenticator failure, which keeps its
@@ -49,6 +51,12 @@ final readonly class AdminResponseHeadersListener
             }
         }
 
+        if (
+            $response->getStatusCode() < 400
+            && AdminDocumentNormalizer::PREVIEW_ROUTE === $event->getRequest()->attributes->get('_route')
+        ) {
+            return;
+        }
         $response->headers->set('Cache-Control', 'no-store, private');
         // Keep it when a session cookie came along: the session listener would replace it.
         $response->headers->set(AbstractSessionListener::NO_AUTO_CACHE_CONTROL_HEADER, 'true');

@@ -57,6 +57,7 @@ final class AdminDocumentRepository extends ServiceEntityRepository
      *     mimeType?: string,
      *     embedPlatform?: string,
      *     folders?: non-empty-array<int>,
+     *     hasFolder?: bool,
      *     orphan?: bool,
      *     duplicate?: bool,
      * } $filters
@@ -95,6 +96,10 @@ final class AdminDocumentRepository extends ServiceEntityRepository
                 ->innerJoin('f.documents', 'fd')
                 ->andWhere('f.id IN (:folders)');
             $qb->andWhere($qb->expr()->in('d.id', $inFolders->getDQL()))->setParameter('folders', $filters['folders']);
+        }
+
+        if (isset($filters['hasFolder'])) {
+            $qb->andWhere($filters['hasFolder'] ? 'd.folders IS NOT EMPTY' : 'd.folders IS EMPTY');
         }
 
         if (isset($filters['orphan'])) {

@@ -65,6 +65,10 @@ final readonly class DocumentProvider implements AdminFilteredCollectionProvider
                 $filters[$name] = $value;
             }
         }
+        // exists[folder]: filed in at least one folder, or in none.
+        if (null !== $value = AdminQueryFilters::boolean(AdminQueryFilters::map($query, 'exists'), 'folder')) {
+            $filters['hasFolder'] = $value;
+        }
         if (null !== $folderId = AdminQueryFilters::string($query, 'folder')) {
             $folder = $this->folderRepository->find(AdminQueryFilters::id($folderId));
             if (null === $folder || !$this->authorizationChecker->isGranted(FolderVoter::READ, $folder)) {

@@ -12,6 +12,7 @@ use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
@@ -25,6 +26,7 @@ use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use Symfony\Component\HttpFoundation\UriSigner;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -46,6 +48,8 @@ final class DocumentsTest extends ApiTestCase
     private string $token;
     /** @var array<string, list<int>> ids to delete by table */
     private array $created = ['documents' => [], 'folders' => [], 'custom_forms' => []];
+    /** @var list<string> files written in the documents storage */
+    private array $files = [];
 
     #[\Override]
     protected function setUp(): void
@@ -62,6 +66,9 @@ final class DocumentsTest extends ApiTestCase
         // Raw copies first (raw_document is SET NULL, but keep the order explicit).
         foreach (['custom_forms', 'documents', 'folders'] as $table) {
             $connection->executeStatement(\sprintf('DELETE FROM %s WHERE id IN (:ids)', $table), ['ids' => [0, ...$this->created[$table]]], $types);
+        }
+        foreach ($this->files as $file) {
+            $this->storage()->delete($file);
         }
 
         parent::tearDown();
@@ -124,7 +131,8 @@ final class DocumentsTest extends ApiTestCase
         self::assertSame([
             '@id', '@type', 'id', 'filename', 'mimeType', 'type', 'private', 'embedId', 'embedPlatform', 'imageWidth',
             'imageHeight', 'mediaDuration', 'imageAverageColor', 'filesize', 'hotspot', 'imageCropAlignment',
-            'copyrightValidSince', 'copyrightValidUntil', 'url', 'original', 'folders', 'translations', 'createdAt', 'updatedAt',
+            'copyrightValidSince', 'copyrightValidUntil', 'url', 'thumbnailUrl', 'original', 'folders', 'translations', 'createdAt',
+            'updatedAt',
         ], array_keys($member));
         // `id`: /api/admin/document_translations/{id}/versions.
         $translationId = $this->connection()->fetchOne('SELECT id FROM documents_translations WHERE document_id = ?', [$public->getId()]);
@@ -164,6 +172,96 @@ final class DocumentsTest extends ApiTestCase
         self::assertSame('pdf', $item['type']);
     }
 
+    public function testThumbnailUrls(): void
+    {
+        $image = $this->createDocument('image.jpg', mimeType: 'image/jpeg');
+        $pdf = $this->createDocument('file.pdf');
+        $video = $this->createDocument('video.mp4', mimeType: 'video/mp4');
+        $this->createDocument('poster.png', mimeType: 'image/png', original: $video);
+        $privateVideo = $this->createDocument('private.mp4', mimeType: 'video/mp4', private: true);
+        $this->createDocument('private-poster.png', mimeType: 'image/png', private: true, original: $privateVideo);
+        $privateImage = $this->createDocument('private.png', mimeType: 'image/png', private: true);
+        $privateSvg = $this->createDocument('private.svg', mimeType: 'image/svg+xml', private: true);
+        $this->em()->clear();
+
+        $urls = array_column($this->list('', Persona::EDITOR)['hydra:member'], 'thumbnailUrl', 'id');
+
+        self::assertMatchesRegularExpression('#^http://localhost/assets/[^/]+/apitest/'.$this->token.'_image\.jpg$#', $urls[$image->getId()]);
+        self::assertNull($urls[$pdf->getId()]);
+        // A public thumbnail stands for its original, a private one never does.
+        self::assertMatchesRegularExpression('#^http://localhost/assets/[^/]+/apitest/'.$this->token.'_poster\.png$#', $urls[$video->getId()]);
+        self::assertNull($urls[$privateVideo->getId()]);
+        self::assertNull($urls[$privateSvg->getId()]);
+        self::assertStringStartsWith('http://localhost/api/admin/documents/'.$privateImage->getId().'/preview?_expiration=', $urls[$privateImage->getId()]);
+        self::assertSame($urls[$image->getId()], $this->get('/api/admin/documents/'.$image->getId(), Persona::EDITOR)['thumbnailUrl']);
+    }
+
+    /**
+     * A private image is previewed through a signed, expiring URL, without bearer token; the URL
+     * is only issued in the resource of a readable document.
+     */
+    public function testPrivateImagePreview(): void
+    {
+        $document = $this->createDocument('preview.png', mimeType: 'image/png', private: true, hash: 'preview-'.$this->token);
+        $this->writeFile($document, self::png());
+        $pdf = $this->createDocument('preview.pdf', private: true);
+        $url = $this->get('/api/admin/documents/'.$document->getId(), Persona::EDITOR)['thumbnailUrl'];
+        self::assertIsString($url);
+
+        $response = self::createClient()->request('GET', $url);
+        self::assertResponseStatusCodeSame(200);
+        self::assertResponseHeaderSame('Content-Type', 'image/webp');
+        self::assertStringStartsWith('RIFF', $response->getContent());
+        // Browser cache only, until the signature expires.
+        $cacheControl = (string) $response->getHeaders()['cache-control'][0];
+        self::assertStringContainsString('private', $cacheControl);
+        self::assertStringNotContainsString('no-store', $cacheControl);
+        self::assertMatchesRegularExpression('/max-age=(5[0-9]{2}|600)\b/', $cacheControl);
+        self::assertResponseHeaderSame('ETag', '"preview-'.$this->token.'"');
+        self::createClient()->request('GET', $url, ['headers' => ['If-None-Match' => '"preview-'.$this->token.'"']]);
+        self::assertResponseStatusCodeSame(304);
+
+        $signer = self::getContainer()->get(UriSigner::class);
+        self::assertInstanceOf(UriSigner::class, $signer);
+        $previewUrl = fn (Document $document) => 'http://localhost/api/admin/documents/'.$document->getId().'/preview';
+        // Unsigned, tampered, expired.
+        foreach ([
+            $previewUrl($document),
+            str_replace('/'.$document->getId().'/', '/'.$pdf->getId().'/', $url),
+            $signer->sign($previewUrl($document), new \DateTimeImmutable('-1 second')),
+        ] as $invalid) {
+            self::createClient()->request('GET', $invalid);
+            self::assertProblemJson(403);
+        }
+        // Not an image: no preview, even signed.
+        self::createClient()->request('GET', $signer->sign($previewUrl($pdf), new \DateTimeImmutable('+1 minute')));
+        self::assertProblemJson(404);
+    }
+
+    /**
+     * Private images are not downscaled at upload: a too large one is refused before decoding
+     * (the file itself is a valid 1×1 PNG, a decoded one would answer 200).
+     */
+    public function testTooLargePrivateImageHasNoPreview(): void
+    {
+        $tooManyPixels = $this->createDocument('huge.png', mimeType: 'image/png', private: true);
+        $tooManyPixels->setImageWidth(10000)->setImageHeight(5000);
+        $tooHeavy = $this->createDocument('heavy.png', mimeType: 'image/png', private: true);
+        $tooHeavy->setFilesize(50_000_000);
+        $this->em()->flush();
+        $signer = self::getContainer()->get(UriSigner::class);
+        self::assertInstanceOf(UriSigner::class, $signer);
+
+        foreach ([$tooManyPixels, $tooHeavy] as $document) {
+            $this->writeFile($document, self::png());
+            $url = $this->get('/api/admin/documents/'.$document->getId(), Persona::EDITOR)['thumbnailUrl'];
+            self::assertIsString($url);
+            self::createClient()->request('GET', $url);
+            self::assertProblemJson(404);
+            self::assertStringContainsString('no-store', (string) self::getClient()->getResponse()?->headers->get('Cache-Control'));
+        }
+    }
+
     /**
      * @return iterable<string, array{string, list<string>}>
      */
@@ -175,6 +273,8 @@ final class DocumentsTest extends ApiTestCase
         yield 'exact mime type' => ['mimeType=image/jpeg', ['image.jpg']];
         yield 'embed platform' => ['embedPlatform=youtube', ['embed']];
         yield 'folder and its sub-folders' => ['folder={folder}', ['image.jpg', 'private.pdf']];
+        yield 'filed in a folder' => ['exists[folder]=true', ['image.jpg', 'private.pdf']];
+        yield 'filed in no folder' => ['exists[folder]=false', ['public.pdf', 'twina.pdf', 'twinb.pdf', 'thumbnail.png', 'embed']];
         // Replaces the default search on the test token.
         yield 'search in names' => ['search=Holiday%20{token}', ['image.jpg']];
         yield 'duplicates' => ['duplicate=true', ['twina.pdf', 'twinb.pdf']];
@@ -580,6 +680,24 @@ final class DocumentsTest extends ApiTestCase
     private function em(): EntityManagerInterface
     {
         return self::getContainer()->get(EntityManagerInterface::class);
+    }
+
+    /** A valid 1×1 PNG image. */
+    private static function png(): string
+    {
+        return (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', true);
+    }
+
+    private function writeFile(Document $document, string $content): void
+    {
+        $path = (string) $document->getMountPath();
+        $this->storage()->write($path, $content);
+        $this->files[] = $path;
+    }
+
+    private function storage(): FilesystemOperator
+    {
+        return self::getContainer()->get('documents.storage');
     }
 
     private function connection(): Connection

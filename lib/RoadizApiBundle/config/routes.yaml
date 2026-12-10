@@ -14,6 +14,14 @@ roadiz_api_cli_token_exchange:
     methods: [POST]
     controller: RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController
 
+# Preview of a private image for an <img> (no bearer token): signed, short-lived URL issued in
+# the resource of a readable document; PUBLIC_ACCESS on this exact path (security.yaml).
+roadiz_api_admin_document_preview:
+    path: /api/admin/documents/{id}/preview
+    methods: [GET]
+    requirements: { id: '[1-9][0-9]*' }
+    controller: RZ\Roadiz\ApiBundle\Controller\DocumentPreviewController
+
 # Back-office pages (firewall `main`) issuing personal API tokens to a command-line client.
 roadiz_api_cli_authorize:
     path: /rz-admin/cli/authorize
