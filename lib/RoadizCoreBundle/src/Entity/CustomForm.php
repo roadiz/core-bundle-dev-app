@@ -12,6 +12,7 @@ use RZ\Roadiz\Core\AbstractEntities\DateTimedInterface;
 use RZ\Roadiz\Core\AbstractEntities\DateTimedTrait;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\Core\AbstractEntities\SequentialIdTrait;
+use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Api\Filter as RoadizFilter;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormRepository;
 use RZ\Roadiz\Utils\StringHandler;
@@ -127,9 +128,22 @@ class CustomForm implements DateTimedInterface, PersistableInterface
         SymfonySerializer\Ignore]
     private Collection $nodes;
 
+    /**
+     * @var Collection<int, CustomFormTranslation>
+     */
+    #[ORM\OneToMany(
+        mappedBy: 'customForm',
+        targetEntity: CustomFormTranslation::class,
+        cascade: ['ALL'],
+        orphanRemoval: true
+    ),
+        SymfonySerializer\Ignore]
+    private Collection $translations;
+
     public function __construct()
     {
         $this->fields = new ArrayCollection();
+        $this->translations = new ArrayCollection();
         $this->customFormAnswers = new ArrayCollection();
         $this->nodes = new ArrayCollection();
         $this->initDateTimedTrait();
@@ -418,6 +432,73 @@ class CustomForm implements DateTimedInterface, PersistableInterface
         return $this->nodes;
     }
 
+    /**
+     * Values in non-default translations. The custom form's own values hold the default translation.
+     *
+     * @return Collection<int, CustomFormTranslation>
+     */
+    public function getTranslations(): Collection
+    {
+        return $this->translations;
+    }
+
+    /**
+     * Never reads the translations collection for the default translation, nor without translation.
+     */
+    public function getTranslationFor(?TranslationInterface $translation): ?CustomFormTranslation
+    {
+        if (null === $translation || $translation->isDefaultTranslation()) {
+            return null;
+        }
+
+        return $this->translations->findFirst(
+            fn (int $key, CustomFormTranslation $customFormTranslation) => $customFormTranslation->getTranslation()->getLocale() === $translation->getLocale()
+        );
+    }
+
+    public function getDisplayNameFor(?TranslationInterface $translation): string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getDisplayName()) ?? $this->getDisplayName();
+    }
+
+    public function getDescriptionFor(?TranslationInterface $translation): ?string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getDescription()) ?? $this->getDescription();
+    }
+
+    /**
+     * Notification recipients for answers submitted in a translation.
+     */
+    public function getEmailFor(?TranslationInterface $translation): ?string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getEmail()) ?? $this->getEmail();
+    }
+
+    /**
+     * @param string $groupName group name in the default translation, as stored on fields
+     */
+    public function getGroupLabelFor(string $groupName, ?TranslationInterface $translation): string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getGroupLabels()[$groupName] ?? null) ?? $groupName;
+    }
+
+    /**
+     * Whether the custom form or one of its fields holds at least one translation.
+     */
+    public function isTranslated(): bool
+    {
+        return !$this->translations->isEmpty()
+            || $this->fields->exists(fn (int $key, CustomFormField $field) => !$field->getTranslations()->isEmpty());
+    }
+
+    /**
+     * An empty translated value falls back to the default translation one.
+     */
+    private static function filled(?string $value): ?string
+    {
+        return null === $value || '' === $value ? null : $value;
+    }
+
     public function __clone()
     {
         if ($this->id) {
@@ -434,6 +515,12 @@ class CustomForm implements DateTimedInterface, PersistableInterface
                 $cloneField = clone $field;
                 $this->fields->add($cloneField);
                 $cloneField->setCustomForm($this);
+            }
+            $translations = $this->translations;
+            $this->translations = new ArrayCollection();
+            foreach ($translations as $translation) {
+                // Only the default translation names have to differ from the original.
+                (clone $translation)->setCustomForm($this);
             }
             $this->nodes = new ArrayCollection();
             $this->setCreatedAt(new \DateTime());

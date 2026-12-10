@@ -14,6 +14,9 @@ use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldTranslation;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormTranslation;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
@@ -29,7 +32,8 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
  * CustomFormManager votes CustomFormVoter for an explicit actor, checks without any effect, keeps the technical name
  * once saved, requires deleting the answers to delete a custom form that has some, duplicates without answers,
  * validates webhooks without reporting their configuration values, and manages fields: unique names fixed once saved,
- * warnings about answer values, and ordering within the custom form.
+ * warnings about answer values, and ordering within the custom form. Translations are duplicated and deleted with their
+ * custom form or field.
  */
 final class CustomFormManagerTest extends WebTestCase
 {
@@ -170,11 +174,18 @@ final class CustomFormManagerTest extends WebTestCase
 
     public function testDuplicateCopiesFieldsAndWebhookButNoAnswer(): void
     {
+        $translation = $this->createTranslation();
         $source = $this->manager()->create($this->actor(self::ROLES), $this->input());
         $this->createField($source, 'email');
         $this->createAnswer($source);
         $source = $this->reload($source);
         $source->setWebhookEnabled(true)->setWebhookProvider('generic_http');
+        $translation = $this->em()->find(Translation::class, $translation->getId());
+        self::assertInstanceOf(Translation::class, $translation);
+        (new CustomFormTranslation($source, $translation))->setDisplayName('Translated');
+        $sourceField = $source->getFields()->first();
+        self::assertInstanceOf(CustomFormField::class, $sourceField);
+        (new CustomFormFieldTranslation($sourceField, $translation))->setLabel('Translated email');
         $this->em()->flush();
 
         $actor = $this->actor(self::ROLES);
@@ -192,6 +203,41 @@ final class CustomFormManagerTest extends WebTestCase
         self::assertSame(['email'], $copy->getFieldsNames());
         self::assertSame(0, $this->em()->getRepository(CustomFormAnswer::class)->count(['customForm' => $copy->getId()]));
         self::assertTrue($copy->isWebhookEnabled());
+        self::assertSame('Translated', $copy->getDisplayNameFor($translation));
+        $copyField = $copy->getFields()->first();
+        self::assertInstanceOf(CustomFormField::class, $copyField);
+        self::assertSame('Translated email', $copyField->getLabelFor($translation));
+        self::assertCount(1, $this->reload($source)->getTranslations(), 'the source keeps its translation');
+    }
+
+    public function testTranslationsAndAnswerLocaleArePersisted(): void
+    {
+        $translation = $this->createTranslation();
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $field = $this->createField($customForm, 'color');
+        $customForm = $this->reload($customForm);
+        $translation = $this->em()->find(Translation::class, $translation->getId());
+        self::assertInstanceOf(Translation::class, $translation);
+        self::assertFalse($customForm->isTranslated());
+        $fieldTranslation = new CustomFormFieldTranslation($customForm->getFields()->first() ?: throw new \LogicException(), $translation);
+        $fieldTranslation->setChoiceLabels(['Rouge' => 'Red']);
+        $answer = $this->createAnswer($customForm);
+        $answer->setLocale($translation->getLocale());
+        $this->em()->flush();
+
+        $customForm = $this->reload($customForm);
+        self::assertTrue($customForm->isTranslated(), 'a field translation is enough');
+        $answerId = $answer->getId();
+        self::assertSame($translation->getLocale(), $this->em()->find(CustomFormAnswer::class, $answerId)?->getLocale());
+
+        // Deleting the field deletes its translations; deleting the translation keeps the answers.
+        $this->em()->remove($this->reloadField($field));
+        $this->em()->flush();
+        self::assertSame(0, $this->em()->getRepository(CustomFormFieldTranslation::class)->count(['translation' => $translation->getId()]));
+        $this->em()->remove($this->em()->find(Translation::class, $translation->getId()) ?? throw new \LogicException());
+        $this->em()->flush();
+        $this->em()->clear();
+        self::assertSame($translation->getLocale(), $this->em()->find(CustomFormAnswer::class, $answerId)?->getLocale());
     }
 
     public function testWebhookIsValidatedAndItsConfigurationIsNeverReported(): void
@@ -428,6 +474,22 @@ final class CustomFormManagerTest extends WebTestCase
         $this->em()->flush();
 
         return $answer;
+    }
+
+    private function createTranslation(): Translation
+    {
+        $used = array_map(
+            static fn (Translation $translation): string => $translation->getLocale(),
+            $this->em()->getRepository(Translation::class)->findAll(),
+        );
+        $locale = array_values(array_diff(array_keys(Translation::$availableLocales), $used))[0] ?? null;
+        self::assertNotNull($locale);
+        $translation = (new Translation())->setName($this->prefix.'-'.uniqid())->setLocale((string) $locale)->setAvailable(true);
+        $this->em()->persist($translation);
+        $this->em()->flush();
+        $this->created[] = [Translation::class, (int) $translation->getId()];
+
+        return $translation;
     }
 
     /**

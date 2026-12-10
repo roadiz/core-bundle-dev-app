@@ -32,6 +32,15 @@ class CustomFormAnswer implements \Stringable, PersistableInterface
     private \DateTime $submittedAt;
 
     /**
+     * Locale of the translation the answer was submitted in, null for older answers or answers created by code.
+     * A string, not a relation: deleting a translation keeps its answers.
+     */
+    #[ORM\Column(name: 'locale', type: 'string', length: 10, nullable: true),
+        SymfonySerializer\Groups(['custom_form_answer']),
+        Assert\Length(max: 10)]
+    private ?string $locale = null;
+
+    /**
      * @var Collection<int, CustomFormFieldAttribute>
      */
     #[ORM\OneToMany(
@@ -136,6 +145,21 @@ class CustomFormAnswer implements \Stringable, PersistableInterface
     public function setSubmittedAt(\DateTime $submittedAt): static
     {
         $this->submittedAt = $submittedAt;
+
+        return $this;
+    }
+
+    public function getLocale(): ?string
+    {
+        return $this->locale;
+    }
+
+    /**
+     * @return $this
+     */
+    public function setLocale(?string $locale): static
+    {
+        $this->locale = $locale;
 
         return $this;
     }
