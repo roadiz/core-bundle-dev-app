@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Admin\Report;
 
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
 /**
  * An editorial report (`GET /api/admin/reports/{key}`, served by AdminReportProvider), e.g. the
  * nodes missing a translation. Listed by `GET /api/admin/reports` when isGranted().
  *
- * Security contract: the report returns and counts only the items the current actor may read,
+ * Security contract: the report returns and counts only the items the given actor may read,
  * filtered in the query: an unreadable item is neither returned nor counted, a total never
  * reveals a hidden item. isGranted() checks the roles the whole report needs: without them, the
  * report is left out of the list and running it is a 403.
@@ -38,18 +39,20 @@ interface AdminReportInterface
     public function getParameters(): array;
 
     /**
-     * Whether the current actor may run the report (roles, not per-item rights).
+     * Whether the actor may run the report (roles, not per-item rights). Votes go through
+     * ActorAuthorizationChecker: a report never reads the security token of the request.
      */
-    public function isGranted(): bool;
+    public function isGranted(Actor $actor): bool;
 
     /**
-     * One page of the readable items, and their total. The items are sorted deterministically
-     * and counted and sliced in the query. An invalid parameter is a 400
-     * (BadRequestHttpException, see AdminQueryFilters).
+     * One page of the items the actor may read, and their total. The items are sorted deterministically
+     * and counted and sliced in the query. With a `$limit` of 0, only the total is computed (no item
+     * fetched): `GET /api/admin/reports?counts=true` counts every report so. An invalid parameter is
+     * a 400 (BadRequestHttpException, see AdminQueryFilters).
      *
      * @param array<string, mixed> $filters query parameters
      *
      * @return array{list<array<string, mixed>>, int}
      */
-    public function run(array $filters, int $offset, int $limit): array;
+    public function run(Actor $actor, array $filters, int $offset, int $limit): array;
 }

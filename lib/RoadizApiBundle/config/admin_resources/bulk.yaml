@@ -1,0 +1,49 @@
+# Bulk actions on the items of a listing (AdminBulkActionInterface services): the listing must be
+# granted, every selected item is voted by the action, unreadable items are never disclosed.
+# A read-only token may only dry run (roadiz_api.dry_run).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminBulkResult:
+        shortName: AdminBulkResult
+        description: Outcome of a bulk action on items of a listing, run or dry run.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_nodes_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Applies a node workflow transition (`publish`, `reject`, `review`, `archive`,
+                    `unarchive`, `delete` with descendants, `undelete`) to nodes selected by `ids` or by
+                    the `filters` of `/api/admin/nodes`, each one voted. `?dryRun=1` writes nothing.
+                security: "is_granted('SEARCH')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+            admin_documents_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/documents/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Adds documents to folders (`link_folders`) or removes them (`unlink_folders`),
+                    `parameters.folders` listing folder ids, for documents selected by `ids` or by the
+                    `filters` of `/api/admin/documents`, each one voted. `?dryRun=1` writes nothing.
+                security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Document
+            # Bulk results are no resources of their own.
+            admin_bulk_results_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/bulk_results/{action}
+                uriVariables: [action]

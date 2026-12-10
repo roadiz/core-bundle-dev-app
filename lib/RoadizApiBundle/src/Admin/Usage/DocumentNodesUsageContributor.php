@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Admin\Usage;
 
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
+use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 
@@ -15,6 +16,7 @@ use RZ\Roadiz\CoreBundle\Enum\FieldType;
 final readonly class DocumentNodesUsageContributor implements AdminUsageContributorInterface
 {
     public function __construct(
+        private AdminAuthentication $adminAuthentication,
         private NodeUsageScope $scope,
         private AdminNodeRepository $nodeRepository,
     ) {
@@ -45,8 +47,8 @@ final readonly class DocumentNodesUsageContributor implements AdminUsageContribu
 
         return $this->nodeRepository->findDocumentUsage(
             (int) $subject->getId(),
-            $this->scope->nodeIds(),
-            $this->scope->viewableFieldNames(FieldType::DOCUMENTS_T),
+            $this->scope->nodeIds($this->adminAuthentication->getActor()),
+            $this->scope->viewableFieldNames($this->adminAuthentication->getActor(), FieldType::DOCUMENTS_T),
             $offset,
             $limit,
         );

@@ -10,6 +10,7 @@ use ApiPlatform\State\Pagination\TraversablePaginator;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminFolder;
 use RZ\Roadiz\ApiBundle\Repository\AdminFolderRepository;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
+use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
@@ -25,7 +26,7 @@ final readonly class FolderProvider implements AdminFilteredCollectionProviderIn
         private AdminAuthentication $adminAuthentication,
         private AuthorizationCheckerInterface $authorizationChecker,
         private AdminFolderRepository $folderRepository,
-        private AdminPagination $pagination,
+        private AdminListingCollection $collection,
     ) {
     }
 
@@ -45,20 +46,10 @@ final readonly class FolderProvider implements AdminFilteredCollectionProviderIn
             return null !== $folder && $this->authorizationChecker->isGranted(FolderVoter::READ, $folder) ? AdminFolder::fromEntity($folder) : null;
         }
 
-        $query = $context['filters'] ?? [];
-        $filters = [];
-        if (null !== $search = AdminQueryFilters::string($query, 'search')) {
-            $filters['search'] = $search;
-        }
-        if (null !== $parent = AdminQueryFilters::string($query, 'parent')) {
-            $filters['parent'] = AdminQueryFilters::id($parent);
-        }
+        return $this->collection->provide($operation, $context, function (object|array $folder): AdminFolder {
+            \assert($folder instanceof Folder);
 
-        return $this->pagination->paginateQuery(
-            $this->folderRepository->createAdminListQueryBuilder($filters, AdminQueryFilters::order($query, AdminFolderRepository::ORDER_FIELDS, 'Folders')),
-            AdminFolder::fromEntity(...),
-            $operation,
-            $context,
-        );
+            return AdminFolder::fromEntity($folder);
+        });
     }
 }

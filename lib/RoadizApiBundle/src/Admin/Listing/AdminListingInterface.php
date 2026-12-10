@@ -72,7 +72,16 @@ interface AdminListingInterface
      *
      * @param array<string, mixed> $filters query parameters
      *
-     * @return array{list<object>, int}
+     * @return array{list<object|array<string, mixed>>, int} entities, or rows each describing one entity (report variants)
      */
     public function page(Actor $actor, array $filters, int $offset, int $limit): array;
+
+    /**
+     * Identifier and label of an item returned by page(), as served by `GET /api/admin/views/{id}/items`.
+     *
+     * @param object|array<string, mixed> $item
+     *
+     * @return array{id: int|string, label: string}
+     */
+    public function row(object|array $item): array;
 }

@@ -6,7 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\TraversablePaginator;
-use Monolog\Level;
+use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
 use RZ\Roadiz\ApiBundle\Admin\Log\AdminLogScopeInterface;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog;
 use RZ\Roadiz\ApiBundle\Repository\AdminLogRepository;
@@ -28,6 +28,9 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * (the node-sources of a node…), newest first. The IP address and the raw additional data (user
  * email…) are null without ROLE_ACCESS_LOGS.
  *
+ * Also serves `GET /api/admin/logs`, the global history, from the LogListing its operation declares
+ * (`roadiz_api.listing`), without the IP address, which the back-office never shows.
+ *
  * @implements AdminFilteredCollectionProviderInterface<AdminLog>
  */
 final readonly class AdminLogProvider implements AdminFilteredCollectionProviderInterface
@@ -44,6 +47,7 @@ final readonly class AdminLogProvider implements AdminFilteredCollectionProvider
         private AdminSubject $adminSubject,
         private AdminLogRepository $logRepository,
         private AdminPagination $pagination,
+        private AdminListingCollection $listingCollection,
         #[AutowireIterator(AdminLogScopeInterface::class)]
         private iterable $scopes,
     ) {
@@ -55,6 +59,14 @@ final readonly class AdminLogProvider implements AdminFilteredCollectionProvider
     #[\Override]
     public function provide(Operation $operation, array $uriVariables = [], array $context = []): TraversablePaginator
     {
+        if (isset($operation->getExtraProperties()[AdminListingRegistry::EXTRA_PROPERTY])) {
+            return $this->listingCollection->provide($operation, $context, function (object|array $log): AdminLog {
+                \assert($log instanceof Log);
+
+                return AdminLog::fromEntity($log, false, true);
+            });
+        }
+
         // Defense in depth: only a personal token of the api_admin firewall (401 otherwise).
         $this->adminAuthentication->getUser();
 
@@ -68,21 +80,7 @@ final readonly class AdminLogProvider implements AdminFilteredCollectionProvider
 
         return $this->pagination->paginateQuery(
             $this->logRepository->createEntityLogsQueryBuilder($this->entities($subject)),
-            fn (Log $log) => new AdminLog(
-                $log,
-                (int) $log->getId(),
-                $log->getDatetime(),
-                $log->getLevel(),
-                Level::tryFrom($log->getLevel())?->getName(),
-                $log->getMessage(),
-                $log->getChannel(),
-                $log->getUsername(),
-                $log->getUserId(),
-                null !== $log->getEntityClass() ? self::realClass($log->getEntityClass()) : null,
-                null !== $log->getEntityId() ? (string) $log->getEntityId() : null,
-                $full ? $log->getClientIp() : null,
-                $full ? $log->getAdditionalData() : null,
-            ),
+            fn (Log $log) => AdminLog::fromEntity($log, $full, $full),
             $operation,
             $context,
         );

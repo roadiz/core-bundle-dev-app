@@ -7,9 +7,10 @@ namespace RZ\Roadiz\ApiBundle\Admin\Report;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminQueryFilters;
 use RZ\Roadiz\ApiBundle\Admin\Usage\NodeUsageScope;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * Nodes a node report may list, as `/api/admin/nodes`: NodeVoter::READ (ROLE_ACCESS_NODES, inside
@@ -25,13 +26,13 @@ final readonly class NodeReportScope
     public function __construct(
         private NodeUsageScope $scope,
         private AdminNodeRepository $nodeRepository,
-        private AuthorizationCheckerInterface $authorizationChecker,
+        private ActorAuthorizationChecker $authorizationChecker,
     ) {
     }
 
-    public function isGranted(): bool
+    public function isGranted(Actor $actor): bool
     {
-        return $this->authorizationChecker->isGranted(NodeVoter::SEARCH);
+        return $this->authorizationChecker->isGranted($actor, NodeVoter::SEARCH);
     }
 
     /**
@@ -42,16 +43,16 @@ final readonly class NodeReportScope
      *
      * @return array{list<int>|null, non-empty-list<string>|null}
      */
-    public function resolve(array $filters): array
+    public function resolve(Actor $actor, array $filters): array
     {
         $under = null;
         if (null !== $underId = AdminQueryFilters::string($filters, 'under')) {
             $under = $this->nodeRepository->find(AdminQueryFilters::id($underId));
-            if (null === $under || !$this->authorizationChecker->isGranted(NodeVoter::READ, $under)) {
+            if (null === $under || !$this->authorizationChecker->isGranted($actor, NodeVoter::READ, $under)) {
                 throw new NotFoundHttpException('Node not found.');
             }
         }
 
-        return [$this->scope->nodeIds($under), AdminQueryFilters::strings($filters, 'nodeType')];
+        return [$this->scope->nodeIds($actor, $under), AdminQueryFilters::strings($filters, 'nodeType')];
     }
 }

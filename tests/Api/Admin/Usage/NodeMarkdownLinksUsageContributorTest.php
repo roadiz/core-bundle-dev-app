@@ -13,10 +13,11 @@ use RZ\Roadiz\ApiBundle\Tests\Admin\Usage\AdminUsageContributorTestCase;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeFieldVoter;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\AccessDecision;
-use Symfony\Component\Security\Core\Authorization\AuthorizationChecker;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
 
 /**
  * Node-sources whose Markdown fields link to a node (root-relative path resolved as public paths:
@@ -115,21 +116,22 @@ final class NodeMarkdownLinksUsageContributorTest extends AdminUsageContributorT
     private function denyViewOn(string $fieldName): void
     {
         $container = static::getContainer();
-        $inner = new AuthorizationChecker($container->get('security.token_storage'), $container->get('security.access.decision_manager'));
-        $container->set('security.authorization_checker', new readonly class($inner, $fieldName) implements AuthorizationCheckerInterface {
-            public function __construct(private AuthorizationCheckerInterface $inner, private string $fieldName)
+        $inner = $container->get('security.access.decision_manager');
+        \assert($inner instanceof AccessDecisionManagerInterface);
+        $container->set(ActorAuthorizationChecker::class, new ActorAuthorizationChecker(new readonly class($inner, $fieldName) implements AccessDecisionManagerInterface {
+            public function __construct(private AccessDecisionManagerInterface $inner, private string $fieldName)
             {
             }
 
             #[\Override]
-            public function isGranted(mixed $attribute, mixed $subject = null, ?AccessDecision $accessDecision = null): bool
+            public function decide(TokenInterface $token, array $attributes, mixed $object = null, ?AccessDecision $accessDecision = null, bool $allowMultipleAttributes = false): bool
             {
-                if (NodeTypeFieldVoter::VIEW === $attribute && $subject instanceof NodeTypeField && $subject->getName() === $this->fieldName) {
+                if ([NodeTypeFieldVoter::VIEW] === $attributes && $object instanceof NodeTypeField && $object->getName() === $this->fieldName) {
                     return false;
                 }
 
-                return $this->inner->isGranted($attribute, $subject, $accessDecision);
+                return $this->inner->decide($token, $attributes, $object, $accessDecision, $allowMultipleAttributes);
             }
-        });
+        }));
     }
 }

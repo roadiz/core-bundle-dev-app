@@ -91,7 +91,7 @@ final readonly class AdminUsageProvider implements ProviderInterface
         if ([] === $nodeIds) {
             return $usage;
         }
-        $pages = $this->reachablePages->forNodes($nodeIds, $this->nodeUsageScope->nodeIds());
+        $pages = $this->reachablePages->forNodes($nodeIds, $this->nodeUsageScope->nodeIds($this->adminAuthentication->getActor()));
 
         return [
             array_map(fn (array $item) => \is_int($item['node'] ?? null) ? [...$item, 'page' => $pages[$item['node']] ?? null] : $item, $items),

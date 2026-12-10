@@ -6,12 +6,9 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\TraversablePaginator;
-use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNode;
-use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Entity\Node;
-use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * `GET /api/admin/nodes`: one page of the node listing declared by the operation (see
@@ -22,10 +19,8 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 final readonly class NodeCollectionProvider implements AdminFilteredCollectionProviderInterface
 {
     public function __construct(
-        private AdminAuthentication $adminAuthentication,
-        private AdminListingRegistry $listings,
+        private AdminListingCollection $collection,
         private AdminNodeNormalizer $normalizer,
-        private AdminPagination $pagination,
     ) {
     }
 
@@ -35,24 +30,12 @@ final readonly class NodeCollectionProvider implements AdminFilteredCollectionPr
     #[\Override]
     public function provide(Operation $operation, array $uriVariables = [], array $context = []): TraversablePaginator
     {
-        // Defense in depth: only a personal token of the api_admin firewall (401 otherwise).
-        $actor = $this->adminAuthentication->getActor();
-        $listing = $this->listings->forOperation($operation);
-        if (!$listing->isGranted($actor)) {
-            throw new AccessDeniedHttpException('Access denied to this listing.');
-        }
-        $filters = $context['filters'] ?? [];
-
-        return $this->pagination->paginate(function (int $offset, int $limit) use ($listing, $actor, $filters): array {
-            [$nodes, $total] = $listing->page($actor, $filters, $offset, $limit);
-
-            return [array_map($this->toResource(...), $nodes), $total];
-        }, $operation, $context);
+        return $this->collection->provide($operation, $context, $this->toResource(...));
     }
 
     // ponytail: node-sources are lazy-loaded per node (one query per member); fetch-join them if
     // collections get slow.
-    private function toResource(object $node): AdminNode
+    private function toResource(object|array $node): AdminNode
     {
         \assert($node instanceof Node);
 

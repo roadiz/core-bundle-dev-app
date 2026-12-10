@@ -13,6 +13,7 @@ use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInter
 use ApiPlatform\Metadata\Resource\Factory\ResourceNameCollectionFactoryInterface;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminFilteredCollectionProviderInterface;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
@@ -43,13 +44,16 @@ use Symfony\Component\Routing\RouterInterface;
  *   disjunction;
  * - a usage operation (path ending with `/usage`) is served by AdminUsageProvider, which votes
  *   on the subject and lets contributors filter their items;
- * - a logs operation (path ending with `/logs`) is served by AdminLogProvider and declares its
+ * - a logs operation (path with a URI variable ending with `/logs`) is served by AdminLogProvider and declares its
  *   subject (`roadiz_api.logs.class`), which the provider votes on before reading any log;
  * - a versions operation (path ending with `/versions` or `/versions/{version}`) is served by
  *   AdminVersionProvider and declares its subject (`roadiz_api.versions.class`), which the
  *   provider votes on before reading any version: the version item `security` is then a
  *   subject-less role, as the collections';
- * - a GetCollection operation, logs and versions (see below) excepted, declares the admin listing it serves
+ * - a bulk operation (path ending with `/bulk/{action}`) is served by AdminBulkProcessor, which votes every
+ *   selected item, sets `security` (subject-less attribute or role, the processor also checks the listing) and
+ *   declares the admin listing it selects from (`roadiz_api.listing`), registered in AdminListingRegistry;
+ * - a GetCollection operation, logs and versions of an entity (see below) excepted, declares the admin listing it serves
  *   (`roadiz_api.listing: {class, operation}`), registered in AdminListingRegistry, or is listed in
  *   $listingExceptions;
  * - an unsafe operation declares `roadiz_api.safe` or `roadiz_api.dry_run`, or is listed in
@@ -96,6 +100,9 @@ final class AdminSecurityMetaTest extends KernelTestCase
             .'the provider answers 404 for an unknown custom form (tests/Api/Admin/UsageTest.php)',
         'admin_capabilities_get' => 'subject-less node attributes and creations of the current token: ROLE_BACKEND_USER; '
             .'with ?node=, the provider answers 404 unless NodeVoter::READ is granted on the node (tests/Api/Admin/NodesTest.php)',
+        'admin_listing_facets_get' => 'counts of a listing, not an entity: ROLE_BACKEND_USER; the provider answers 404 for an '
+            .'unknown listing and 403 unless the listing isGranted() the actor, as its collection, and counts only the items the '
+            .'listing lets the actor read (tests/Api/Admin/ListingFacetsTest.php, AdminReadAccessTest.php)',
         'admin_node_types_get_collection' => 'node-type schemas, fields filtered by NodeTypeFieldVoter::VIEW: ROLE_ACCESS_NODES',
         'admin_node_types_get' => 'node-type schema, fields filtered by NodeTypeFieldVoter::VIEW: ROLE_ACCESS_NODES',
         'admin_node_type_parents_get' => 'node-types proposing a node-type, fields filtered by NodeTypeFieldVoter::VIEW: ROLE_ACCESS_NODES',
@@ -110,11 +117,8 @@ final class AdminSecurityMetaTest extends KernelTestCase
      * @var array<string, string>
      */
     private static array $listingExceptions = [
-        'admin_documents_get_collection' => 'DocumentProvider still filters in its own query',
-        'admin_folders_get_collection' => 'FolderProvider still filters in its own query',
-        'admin_tags_get_collection' => 'TagProvider still filters in its own query',
         'admin_report_rows_get_collection' => 'report items, one AdminReportInterface per key',
-        'admin_reports_get_collection' => 'catalogue of the reports, not entities',
+        'admin_reports_get_collection' => 'catalogue of the reports, not entities; `counts=true` counts each granted report for the actor (AdminReportInterface::run())',
         'admin_listings_get_collection' => 'catalogue of the listings, not entities',
         'admin_tree_get_collection' => 'node tree, depth-limited, not a filtered listing',
         'admin_node_children_get_collection' => 'node tree, depth-limited, not a filtered listing',
@@ -124,6 +128,9 @@ final class AdminSecurityMetaTest extends KernelTestCase
         'admin_me_tokens_get_collection' => 'tokens of the current user only',
         'admin_node_types_get_collection' => 'node-type schemas, not entities',
         'admin_translations_get_collection' => 'site translations, no per-item right',
+        'admin_views_get_collection' => 'saved views of the current user, not entities of a listing',
+        'admin_view_items_get_collection' => 'items of the listing of a view, which the provider votes on (ViewVoter::READ, 404) '
+            .'before its listing (isGranted(), 403): tests/Api/Admin/ViewsTest.php',
     ];
 
     /**
@@ -182,6 +189,8 @@ final class AdminSecurityMetaTest extends KernelTestCase
             'admin_path OutsideAdminPathResource::admin_test_fixture_outside_get',
             'admin_path UnmarkedResource::admin_test_fixture_unmarked_get',
             'read_only WriteWithoutReadOnlyPolicyResource::admin_test_fixture_write_patch',
+            'bulk InsecureResource::admin_test_fixture_insecure_bulk',
+            'bulk InsecureResource::admin_test_fixture_insecure_bulk_listing',
             'admin_path CollectionOnlyResource::<generated NotExposed>',
             'not_exposed CollectionOnlyResource::<generated NotExposed>',
             'route '.AdminSurfaceKernel::FIXTURE_ROUTE_PREFIX.'admin_plain_route',
@@ -301,6 +310,7 @@ final class AdminSecurityMetaTest extends KernelTestCase
         $safeMethod = \in_array($operation->getMethod(), ['GET', 'HEAD', 'OPTIONS'], true);
         $provider = $operation->getProvider();
         $filteredProvider = \is_string($provider) && is_a($provider, AdminFilteredCollectionProviderInterface::class, true);
+        $bulk = 1 === preg_match('#/bulk/\{action\}(\{\._format\})?$#', $operation->getUriTemplate() ?? '');
         $versionItem = 1 === preg_match('#/versions/\{version\}(\{\._format\})?$#', $operation->getUriTemplate() ?? '');
 
         if (isset(self::$subjectlessOperations[$operationName])) {
@@ -321,6 +331,19 @@ final class AdminSecurityMetaTest extends KernelTestCase
             if (!$this->votesOn($operation->getSecurityPostDenormalize(), 'object\b')) {
                 yield ['security', 'a creation must vote on the denormalized target: securityPostDenormalize: "is_granted(\'<ATTR>\', object…)".'];
             }
+        } elseif ($bulk) {
+            $listing = $operation->getExtraProperties()[AdminListingRegistry::EXTRA_PROPERTY] ?? null;
+            $class = \is_array($listing) ? $listing['class'] ?? null : null;
+            $variant = \is_array($listing) ? $listing['operation'] ?? null : null;
+            if (
+                '' === $security
+                || !$operation instanceof Post
+                || true !== ($operation->getExtraProperties()['roadiz_api.dry_run'] ?? null)
+                || AdminBulkProcessor::class !== $operation->getProcessor()
+                || !\is_string($class) || (null !== $variant && !\is_string($variant)) || null === $this->getListingRegistry()->get($class, $variant)
+            ) {
+                yield ['bulk', \sprintf('a bulk operation is a Post that sets security and extraProperties.roadiz_api.dry_run: true, is processed by AdminBulkProcessor and declares extraProperties.%s.class of a registered admin listing.', AdminListingRegistry::EXTRA_PROPERTY)];
+            }
         } elseif ($versionItem) {
             if ('' === $security) {
                 yield ['security', 'a version item needs a subject-less attribute or a role in security (the provider votes on the subject).'];
@@ -333,7 +356,7 @@ final class AdminSecurityMetaTest extends KernelTestCase
             yield ['usage', 'a usage operation is served by AdminUsageProvider.'];
         }
 
-        if (1 === preg_match('#/logs(\{\._format\})?$#', $operation->getUriTemplate() ?? '')) {
+        if (1 === preg_match('#\{\w+\}.*/logs(\{\._format\})?$#', $operation->getUriTemplate() ?? '')) {
             $logsClass = $operation->getExtraProperties()[AdminLogProvider::EXTRA_PROPERTY]['class'] ?? null;
             if (AdminLogProvider::class !== $provider || !\is_string($logsClass) || !class_exists($logsClass)) {
                 yield ['logs', \sprintf('a logs operation is served by AdminLogProvider and declares extraProperties.%s.class.', AdminLogProvider::EXTRA_PROPERTY)];
@@ -350,7 +373,7 @@ final class AdminSecurityMetaTest extends KernelTestCase
         $extraProperties = $operation->getExtraProperties();
         if (
             $operation instanceof GetCollection
-            && 1 !== preg_match('#/(logs|versions)(\{\._format\})?$#', $operation->getUriTemplate() ?? '')
+            && 1 !== preg_match('#\{\w+\}.*/(logs|versions)(\{\._format\})?$#', $operation->getUriTemplate() ?? '')
             && !isset(self::$listingExceptions[$operationName])
         ) {
             $listing = $extraProperties[AdminListingRegistry::EXTRA_PROPERTY] ?? null;

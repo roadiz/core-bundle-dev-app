@@ -36,9 +36,24 @@ final class AdminNodeRepository extends ServiceEntityRepository
     /** Sortable node fields. */
     public const array ORDER_FIELDS = ['id', 'nodeName', 'position', 'createdAt', 'updatedAt'];
 
+    /** Node properties counted by value (countFacetValues()). */
+    public const array FACET_FIELDS = ['status', 'visible'];
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Node::class);
+    }
+
+    /**
+     * Nodes with these ids, whatever their status, sorted by id.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<Node>
+     */
+    public function findByIds(array $ids): array
+    {
+        return $this->findBy(['id' => $ids], ['id' => 'ASC']);
     }
 
     /**
@@ -64,7 +79,9 @@ final class AdminNodeRepository extends ServiceEntityRepository
      *     createdBefore?: \DateTimeImmutable,
      *     updatedAfter?: \DateTimeImmutable,
      *     updatedBefore?: \DateTimeImmutable,
-     * } $filters
+     *     fields?: array{class: class-string<NodesSources>, conditions: non-empty-list<array{property: string, operator: 'eq'|'in'|'lt'|'gt'|'between'|'contains', value: mixed}>},
+     * } $filters `fields`: node-type field conditions, met together by one node-source of
+     *            the node (any translation), on the generated class of the node-type
      * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order
      */
     public function createAdminListQueryBuilder(?array $scope, bool $publishedOutsideScope, array $filters, array $order = []): QueryBuilder
@@ -132,6 +149,10 @@ final class AdminNodeRepository extends ServiceEntityRepository
             }
         }
 
+        if (isset($filters['fields'])) {
+            $this->filterByFieldValues($qb, $filters['fields']['class'], $filters['fields']['conditions']);
+        }
+
         foreach ($order as $field => $direction) {
             $qb->addOrderBy('n.'.$field, $direction);
         }
@@ -140,6 +161,83 @@ final class AdminNodeRepository extends ServiceEntityRepository
         }
 
         return $qb;
+    }
+
+    /**
+     * Keeps the nodes with a node-source of the class meeting every condition. Properties are
+     * checked against the Doctrine mapping, values are bound: a property the class does not map
+     * (node-type not regenerated yet) matches nothing.
+     *
+     * @param class-string<NodesSources>                                                                                $class
+     * @param non-empty-list<array{property: string, operator: 'eq'|'in'|'lt'|'gt'|'between'|'contains', value: mixed}> $conditions
+     */
+    private function filterByFieldValues(QueryBuilder $qb, string $class, array $conditions): void
+    {
+        $metadata = class_exists($class) ? $this->getEntityManager()->getClassMetadata($class) : null;
+        $where = [];
+        foreach ($conditions as $index => ['property' => $property, 'operator' => $operator, 'value' => $value]) {
+            if (null === $metadata || !$metadata->hasField($property)) {
+                $qb->andWhere('1 = 0');
+
+                return;
+            }
+            $column = 'fv.'.$property;
+            $parameter = 'fieldValue'.$index;
+            $where[] = match ($operator) {
+                'eq' => $column.' = :'.$parameter,
+                'in' => $column.' IN (:'.$parameter.')',
+                'lt' => $column.' < :'.$parameter,
+                'gt' => $column.' > :'.$parameter,
+                'between' => \sprintf('%1$s BETWEEN :%2$sFrom AND :%2$sTo', $column, $parameter),
+                'contains' => \sprintf('LOWER(%s) LIKE :%s', $column, $parameter),
+            };
+            if ('between' === $operator && \is_array($value)) {
+                $qb->setParameter($parameter.'From', $value[0])->setParameter($parameter.'To', $value[1]);
+            } elseif ('contains' === $operator && \is_string($value)) {
+                $qb->setParameter($parameter, '%'.addcslashes(mb_strtolower($value), '%_\\').'%');
+            } else {
+                $qb->setParameter($parameter, $value);
+            }
+        }
+        $qb->andWhere($qb->expr()->in('n.id', \sprintf('SELECT IDENTITY(fv.node) FROM %s fv WHERE %s', $class, implode(' AND ', $where))));
+    }
+
+    /**
+     * Number of distinct nodes of a createAdminListQueryBuilder() query by value of a node
+     * property (FACET_FIELDS), or of a node-source property of the class (a node counted once
+     * per distinct value of its node-sources), the most frequent first, then by value. A property
+     * the class does not map (node-type not regenerated yet) has no value.
+     *
+     * @param class-string<NodesSources>|null $sourceClass null for a node property
+     *
+     * @return list<array{value: mixed, count: int}>
+     */
+    public function countFacetValues(QueryBuilder $listQueryBuilder, string $property, ?string $sourceClass, int $limit): array
+    {
+        $qb = (clone $listQueryBuilder)->resetDQLPart('orderBy');
+        if (null === $sourceClass) {
+            if (!\in_array($property, self::FACET_FIELDS, true)) {
+                throw new \InvalidArgumentException(\sprintf('"%s" is not a node facet.', $property));
+            }
+            $value = 'n.'.$property;
+        } else {
+            if (!class_exists($sourceClass) || !$this->getEntityManager()->getClassMetadata($sourceClass)->hasField($property)) {
+                return [];
+            }
+            $qb->innerJoin($sourceClass, 'facet', 'WITH', 'facet.node = n');
+            $value = 'facet.'.$property;
+        }
+
+        /** @var list<array{facetValue: mixed, facetCount: int|string}> $rows */
+        $rows = $qb->select($value.' AS facetValue', 'COUNT(DISTINCT n.id) AS facetCount')
+            ->groupBy($value)
+            ->orderBy('facetCount', 'DESC')
+            ->addOrderBy($value, 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getScalarResult();
+
+        return array_map(fn (array $row) => ['value' => $row['facetValue'], 'count' => (int) $row['facetCount']], $rows);
     }
 
     /**
@@ -555,7 +653,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
 
     /**
      * Nodes of the scope (all statuses but deleted) without node-source in the translation, or
-     * among `$nodeIds`, sorted by id: `{node, nodeType, status, title, defaultSource}`, title and
+     * among `$nodeIds`, sorted by id: `{node, nodeName, nodeType, status, title, defaultSource}`, title and
      * node-source id (null without one) of the default translation.
      *
      * @param list<int>|null              $scope     ids of the readable nodes, null for every node
@@ -634,7 +732,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
 
     /**
      * Published nodes of the scope whose parent, inside the scope too, is not published (any
-     * other status, deleted included), sorted by id: `{node, nodeType, status, title, parent,
+     * other status, deleted included), sorted by id: `{node, nodeName, nodeType, status, title, parent,
      * parentStatus}`, title of the default translation.
      *
      * @param list<int>|null              $scope     ids of the readable nodes, null for every node
@@ -666,7 +764,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
 
     /**
      * Nodes of the scope (all statuses but deleted) of the given node-types whose node-type is not
-     * proposed by their parent, inside the scope too, sorted by id: `{node, nodeType, status,
+     * proposed by their parent, inside the scope too, sorted by id: `{node, nodeName, nodeType, status,
      * title, parent, parentStatus, parentNodeType}`, title of the default translation. A parent
      * proposes the defaults of its node-type (`$proposed`) then its stack types; a parent proposing
      * nothing is not checked (kept in line with ProposedChildTypes).
@@ -1091,7 +1189,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
     }
 
     /**
-     * Report rows `{node, nodeType, status, title}` of the nodes listed by
+     * Report rows `{node, nodeName, nodeType, status, title}` of the nodes listed by
      * createAdminListQueryBuilder(), title of the default translation.
      *
      * @param array<int>|null                                              $scope
@@ -1100,7 +1198,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
     private function createReportQueryBuilder(?array $scope, array $filters): QueryBuilder
     {
         return $this->joinDefaultSource($this->createAdminListQueryBuilder($scope, false, $filters))
-            ->select('n.id AS node', 'n.nodeTypeName AS nodeType', 'n.status AS status', 'dns.title AS title');
+            ->select('n.id AS node', 'n.nodeName AS nodeName', 'n.nodeTypeName AS nodeType', 'n.status AS status', 'dns.title AS title');
     }
 
     /**

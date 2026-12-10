@@ -15,6 +15,9 @@ resources:
                     the documents of a folder with `/api/admin/documents?folder={id}`.
                 security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\FolderProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Folder
             admin_folders_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/folders/{id}

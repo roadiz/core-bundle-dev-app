@@ -19,10 +19,12 @@ use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\NodeType\NodeTypeClassLocator;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeFieldVoter;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
+use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
 use Symfony\Component\Security\Http\Authenticator\Token\PostAuthenticationToken;
 
 /**
@@ -92,19 +94,20 @@ final class NodesSourcesSearchContributorTest extends KernelTestCase
     private function contributor(?string $hiddenField): NodesSourcesSearchContributor
     {
         $container = static::getContainer();
-        $authorizationChecker = $container->get(AuthorizationCheckerInterface::class);
-        $checker = $this->createMock(AuthorizationCheckerInterface::class);
-        $checker->method('isGranted')->willReturnCallback(fn (mixed $attribute, mixed $subject = null) => !(
-            NodeTypeFieldVoter::VIEW === $attribute
+        $accessDecisionManager = $container->get('security.access.decision_manager');
+        \assert($accessDecisionManager instanceof AccessDecisionManagerInterface);
+        $decisions = $this->createMock(AccessDecisionManagerInterface::class);
+        $decisions->method('decide')->willReturnCallback(fn (TokenInterface $token, array $attributes, mixed $subject = null) => !(
+            [NodeTypeFieldVoter::VIEW] === $attributes
             && $subject instanceof NodeTypeField
             && 'Page' === $subject->getNodeTypeName()
             && $hiddenField === $subject->getName()
-        ) && $authorizationChecker->isGranted($attribute, $subject));
+        ) && $accessDecisionManager->decide($token, $attributes, $subject));
 
         return new NodesSourcesSearchContributor(
+            $container->get(AdminAuthentication::class),
             new NodeUsageScope(
-                $container->get(AdminAuthentication::class),
-                $checker,
+                new ActorAuthorizationChecker($decisions),
                 $container->get(NodeChrootResolver::class),
                 $container->get(NodeOffspringResolverInterface::class),
                 $container->get(DecoratedNodeTypes::class),

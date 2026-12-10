@@ -4,6 +4,8 @@
 # `is_granted('READ', object)`) grants it, then 403 unless `roadiz_api.logs.logs_security` (default
 # `is_granted('ROLE_ACCESS_LOGS')`) does; the IP address and raw data need ROLE_ACCESS_LOGS too.
 # Every admin item `/admin/{resource}/{id}` of an entity has its logs (AdminHistoryCoverageTest).
+# The global history `/admin/logs` is served by the LogListing (ROLE_ACCESS_LOGS), which leaves out
+# the entries about entities the user may not read; never the IP address.
 resources:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog:
         shortName: AdminLog
@@ -11,6 +13,20 @@ resources:
         extraProperties:
             roadiz_api.admin: true
         operations:
+            admin_logs_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/logs
+                description: |
+                    Global history, newest first (id as tiebreaker), as the back-office history: entries
+                    about nodes or node-sources outside the chroot (or on the chroot node itself), about raw
+                    documents and custom form attachments, and deleted documents (without ROLE_ACCESS_CUSTOMFORMS) are left out and
+                    not counted. Filters: `day` (`YYYY-MM-DD`), `loggedAt[after|before]`, `user[]` (ids),
+                    `entityClass[]`, `level[]` (`info`, `warning`…), `channel[]`. `clientIp` is always null.
+                security: "is_granted('ROLE_ACCESS_LOGS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Logger\Entity\Log
             admin_node_logs_get_collection:
                 class: ApiPlatform\Metadata\GetCollection
                 uriTemplate: /admin/nodes/{id}/logs

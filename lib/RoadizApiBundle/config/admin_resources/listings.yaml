@@ -21,3 +21,21 @@ resources:
                 class: ApiPlatform\Metadata\NotExposed
                 uriTemplate: /admin/listing_definitions/{key}
                 uriVariables: [key]
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminListingFacets:
+        shortName: AdminListingFacets
+        description: Items of a listing the current user may read, counted by value of some facets.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_listing_facets_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/listings/{key}/facets
+                uriVariables: [key]
+                description: |
+                    Readable items of the listing (`key` as in `/api/admin/listings`, URL-encoded) counted
+                    by value of each `facets[]` (see the listing `facets`), with the listing filters, the
+                    most frequent first, at most 50 values per facet (`capped` lists the facets holding
+                    more). 404 for an unknown or unfaceted listing, 403 for a listing the user may not
+                    read, 400 for an unknown facet or an invalid filter.
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminListingFacetsProvider

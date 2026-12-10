@@ -11,7 +11,12 @@ resources:
             admin_reports_get_collection:
                 class: ApiPlatform\Metadata\GetCollection
                 uriTemplate: /admin/reports
-                description: Reports the user may run (`key`, `label`, `description`, `parameters`), sorted by key.
+                description: |
+                    Reports the user may run (`key`, `label`, `description`, `parameters`), sorted by key. With
+                    `counts=true`, `count` is the number of items each report would list for the user with the
+                    other query parameters (e.g. `locale`), capped at 999 (`capped: true` beyond), null when the
+                    report cannot run with them; `count` and `capped` are null otherwise. One count query per
+                    report of the page.
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\AdminReportProvider
             # Report definitions are no resources of their own: run them with /admin/reports/{key}.

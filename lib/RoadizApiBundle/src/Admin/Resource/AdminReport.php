@@ -26,6 +26,10 @@ final readonly class AdminReport implements AdminResourceInterface
         public string $description,
         /** Accepted query parameters (`name`, `required`, `description`), pagination excepted. */
         public array $parameters,
+        /** Items the user may read with the query parameters, at most 999 (`counts=true` only, else null; null too when the report cannot run with them). */
+        public ?int $count = null,
+        /** Whether the count exceeds 999 (`counts=true` only, else null). */
+        public ?bool $capped = null,
     ) {
     }
 

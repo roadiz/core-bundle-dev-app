@@ -19,6 +19,9 @@ resources:
                     `order[id|filename|filesize|createdAt|updatedAt]=asc|desc`.
                 security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Document
             admin_documents_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/documents/{id}

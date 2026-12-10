@@ -9,6 +9,7 @@ use RZ\Roadiz\ApiBundle\Admin\State\AdminQueryFilters;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
@@ -71,13 +72,13 @@ final readonly class BrokenMarkdownLinksReport implements AdminReportInterface
     }
 
     #[\Override]
-    public function isGranted(): bool
+    public function isGranted(Actor $actor): bool
     {
-        return $this->scope->isGranted();
+        return $this->scope->isGranted($actor);
     }
 
     #[\Override]
-    public function run(array $filters, int $offset, int $limit): array
+    public function run(Actor $actor, array $filters, int $offset, int $limit): array
     {
         $unavailable = [];
         $translationId = null;
@@ -94,11 +95,11 @@ final readonly class BrokenMarkdownLinksReport implements AdminReportInterface
         if (null !== $locale && null === $translationId) {
             throw new BadRequestHttpException(\sprintf('Unknown locale "%s", see /api/admin/translations.', $locale));
         }
-        [$nodeIds, $nodeTypes] = $this->scope->resolve($filters);
+        [$nodeIds, $nodeTypes] = $this->scope->resolve($actor, $filters);
 
         $sources = $this->nodeRepository->findSourcesWithMarkdownLinks(
             $nodeIds,
-            $this->links->viewableFields($nodeTypes),
+            $this->links->viewableFields($actor, $nodeTypes),
             [AdminNodeRepository::MARKDOWN_LINK_PATTERNS],
             $translationId,
             false,

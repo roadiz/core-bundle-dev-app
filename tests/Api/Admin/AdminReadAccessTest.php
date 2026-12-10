@@ -78,6 +78,7 @@ final class AdminReadAccessTest extends ApiTestCase
         'search_under' => '/api/admin/search?search=page&under={chrootNodeId}',
         // Reports the user may not run are left out.
         'reports' => '/api/admin/reports',
+        'listing_facets' => '/api/admin/listings/RZ%5CRoadiz%5CCoreBundle%5CEntity%5CNode/facets?facets[]=status&facets[]=visible',
         'report_missing_translations' => '/api/admin/reports/missing_translations?locale=fr&under={chrootNodeId}',
         'report_unpublished_parents' => '/api/admin/reports/unpublished_parents',
         'report_documents_without_metadata' => '/api/admin/reports/documents_without_metadata?locale=en',
@@ -114,6 +115,7 @@ final class AdminReadAccessTest extends ApiTestCase
         'tag_export' => 404,
         'stats_under' => 404,
         'search_under' => 404,
+        'listing_facets' => 403,
         'report_missing_translations' => 403,
         'report_unpublished_parents' => 403,
         'report_documents_without_metadata' => 403,

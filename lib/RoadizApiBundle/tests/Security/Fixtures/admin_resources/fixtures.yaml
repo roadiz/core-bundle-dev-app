@@ -43,6 +43,17 @@ resources:
                 extraProperties:
                     roadiz_api.listing:
                         class: RZ\Roadiz\CoreBundle\Entity\Node
+            admin_test_fixture_valid_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/test_fixtures/valid/bulk/{action}
+                uriVariables: [action]
+                security: "is_granted('SEARCH')"
+                read: false
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
             admin_test_fixture_valid_aggregate:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/test_fixtures/valid_stats
@@ -124,6 +135,29 @@ resources:
                 class: ApiPlatform\Metadata\GetCollection
                 uriTemplate: /admin/test_fixtures/insecure
                 security: "is_granted('SEARCH')"
+            # A bulk operation without security, not processed by AdminBulkProcessor.
+            admin_test_fixture_insecure_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/test_fixtures/insecure/bulk/{action}
+                uriVariables: [action]
+                read: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+            # A bulk operation selecting from an admin listing that is not registered.
+            admin_test_fixture_insecure_bulk_listing:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/test_fixtures/insecure_listing/bulk/{action}
+                uriVariables: [action]
+                security: "is_granted('SEARCH')"
+                read: false
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+                        operation: not_registered
             # A collection declaring an admin listing that is not registered.
             admin_test_fixture_insecure_listing:
                 class: ApiPlatform\Metadata\GetCollection

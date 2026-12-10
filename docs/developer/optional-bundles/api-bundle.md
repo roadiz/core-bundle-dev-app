@@ -10,7 +10,8 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.15.0`**, which is read-only apart from personal token management.
+This page describes contract version **`0.15.0`**, which is read-only apart from personal token management, saved
+views and [bulk actions](#bulk-actions).
 :::
 
 ## Features
@@ -29,7 +30,9 @@ This page describes contract version **`0.15.0`**, which is read-only apart from
 - **Reports**: editorial worklists (missing translations, published nodes under an unpublished parent, missing
   required content, missing SEO metadata, broken references and Markdown links, documents without description or
   copyright), extensible by bundles and projects
-- **History and versions**: logs of nodes, documents, folders, tags and translations, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
+- **History and versions**: global history, logs of nodes, documents, folders, tags and translations, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
+- **Saved views**: filters of a listing saved as a personal or shared view, always evaluated with the rights of
+  its reader
 - **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read and write rate limits
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
 
@@ -353,7 +356,8 @@ The secret is printed once, on its own line after the success message: copy it i
 ### Read-only tokens
 
 A read-only token is refused (`403 This API token is read-only.`) on every unsafe request (`POST`, `PUT`, `PATCH`,
-`DELETE`), with one exception: it may revoke itself (`DELETE /api/admin/me/tokens/{id}` on its own id).
+`DELETE`), with two exceptions: it may revoke itself (`DELETE /api/admin/me/tokens/{id}` on its own id), and it may
+run the check of an operation that accepts `dryRun=1` (see [Saved views](#saved-views)), which writes nothing.
 `/api/admin/capabilities` reports write attributes as `false` for a read-only token.
 
 ### Expiry and lifetime
@@ -570,12 +574,21 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
 | GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents, folders, tags, custom forms, node-types, settings and users containing a text, as far as readable, see [Search](#search) |
-| GET    | `/api/admin/reports`                                     | `ROLE_BACKEND_USER`                | Reports the user may run, with their parameters, see [Reports](#reports)                                |
+| GET    | `/api/admin/reports`                                     | `ROLE_BACKEND_USER`                | Reports the user may run, with their parameters (and their counts with `?counts=true`), see [Reports](#reports) |
 | GET    | `/api/admin/reports/{key}`                               | role of the report (else `403`)    | Paginated items of a report, as far as readable; unknown report `404`, invalid parameter `400`          |
 | GET    | `/api/admin/listings`                                    | `ROLE_BACKEND_USER`                | Listings the user may read, with the filters they accept, see [Listings](#listings)                    |
+| GET    | `/api/admin/views`                                       | `ROLE_BACKEND_USER`                | Own views and shared views of granted listings, `?resourceClass=`, `?operation=`, `?shared=`, see [Saved views](#saved-views) |
+| GET    | `/api/admin/views/{id}`                                  | `ViewVoter::READ` (else `404`)     | View, with its `count` and `status` for the current user                                                |
+| POST   | `/api/admin/views`                                       | `ViewVoter::CREATE`                | Save a view (`?dryRun=1` checks only)                                                                   |
+| PUT    | `/api/admin/views/{id}`                                  | `ViewVoter::EDIT`                  | Replace the definition of a view (`?dryRun=1` checks only)                                              |
+| DELETE | `/api/admin/views/{id}`                                  | `ViewVoter::DELETE`                | Delete a view (`?dryRun=1` checks only)                                                                 |
+| POST   | `/api/admin/nodes/bulk/{action}`                         | `NodeVoter::SEARCH`, each node voted | Node status transitions on selected nodes, `?dryRun=1`, see [Bulk actions](#bulk-actions)            |
+| POST   | `/api/admin/documents/bulk/{action}`                     | `ROLE_ACCESS_DOCUMENTS`, each document voted | Add documents to folders or remove them, `?dryRun=1`, see [Bulk actions](#bulk-actions)       |
+| GET    | `/api/admin/listings/{key}/facets?facets[]=`             | role of the listing (else `403`)   | Readable items of a listing counted by value, see [Facets](#facets)                                     |
 | GET    | `/api/admin/nodes/{id}/usage`                            | `NodeVoter::READ` (else `404`)     | Nodes referencing the node in a `nodes` field, see [Usage](#usage)                                      |
 | GET    | `/api/admin/tags/{id}/usage`                             | `TagVoter::READ` (else `404`)      | Nodes tagged with the tag, see [Usage](#usage)                                                          |
 | GET    | `/api/admin/custom_forms/{id}/usage`                     | `ROLE_ACCESS_CUSTOMFORMS`          | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                            |
+| GET    | `/api/admin/logs`                                        | `ROLE_ACCESS_LOGS`                 | Global history, newest first, entries about unreadable entities left out, see [Global history](#global-history) |
 | GET    | `/api/admin/nodes/{id}/logs`                             | `NodeVoter::READ` (else `404`), `READ_LOGS` (else `403`) | Logs of the node and its node-sources, newest first, see [History and versions](#history-and-versions) |
 | GET    | `/api/admin/documents/{id}/logs`, `/api/admin/folders/{id}/logs`, `/api/admin/tags/{id}/logs` | `ROLE_ACCESS_DOCUMENTS` or `ROLE_ACCESS_TAGS` (else `403`), readable entity (else `404`), `ROLE_ACCESS_LOGS` (else `403`) | Logs of the entity, see [History and versions](#history-and-versions) |
 | GET    | `/api/admin/translations/{id}/logs`                      | `ROLE_BACKEND_USER`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the translation                                                                 |
@@ -617,8 +630,30 @@ A node exposes its settings (`nodeName`, `nodeType`, `status`, `visible`, `locke
 | `container`                                       | `true`/`1` or `false`/`0`: whether the node is a container (`hideChildren`: its children are not shown in the tree, list them with `parent`) |
 | `createdAt[after\|before]`, `updatedAt[after\|before]` | Dates                                                                   |
 | `order[id\|nodeName\|position\|createdAt\|updatedAt]` | `asc` or `desc`                                                         |
+| `fields.{field}[operator]`                        | Value of a node-type field, with a single `nodeType` (see below)            |
 
 An invalid filter value answers `400`.
+
+`fields.{field}[operator]` filters on a field of the single `nodeType` given (`{field}` being its name, as in
+`/api/admin/node_types`) stored in a column of the node-sources:
+
+| Field type                                | Operators                                                                           |
+|-------------------------------------------|-------------------------------------------------------------------------------------|
+| `string`, `email`, `colour`, `country`    | `eq`, `in` (`[in][]=a&[in][]=b`, at most 100 values), `contains` (case insensitive) |
+| `integer`, `decimal`, `date`, `date-time` | `eq`, `lt`, `gt`, `between` (`from..to`, inclusive instants: a date alone is midnight)                                 |
+| `boolean`                                 | `eq` (`true`/`1` or `false`/`0`)                                                    |
+| `single-choice`                           | `eq`, `in`                                                                          |
+
+- A node matches when one of its node-sources (any translation) meets every field condition.
+- Dates accept any date PHP parses (`2025-01-31`, `2025-01-31T12:00:00+01:00`, `now`, `-7 days`); `eq` on a date is an
+  exact match.
+- Other fields (long texts, markdown, JSON, relations…), unknown fields and fields the user may not view
+  (`NodeTypeFieldVoter::VIEW`) answer the same `400`.
+
+```bash
+curl 'https://example.com/api/admin/nodes?nodeType=Event&fields.sold_out[eq]=false&fields.start_date[between]=2025-01-01..2025-06-30' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
 
 ```bash
 curl 'https://example.com/api/admin/nodes?nodeType[]=Page&status[]=draft&status[]=pending&order[updatedAt]=desc' \
@@ -1186,6 +1221,31 @@ curl 'https://example.com/api/admin/nodes/12/logs?itemsPerPage=20' \
     -H 'Authorization: Bearer rzp_…'
 ```
 
+#### Global history
+
+`/api/admin/logs` lists every log entry, newest first (`id` as tiebreaker), as the back-office history: it needs
+`ROLE_ACCESS_LOGS` (`403` otherwise). Entries about an entity the user may not read are left out and not counted:
+
+- nodes and node-sources (whatever their class) outside the user's chroot or on the chroot node itself
+  (`NodeVoter::READ_LOGS`), and those of a deleted node for a chrooted user;
+- raw documents, and custom form attachments without `ROLE_ACCESS_CUSTOMFORMS` (as `/api/admin/documents`).
+
+Entries have the shape of the entity logs, `clientIp` being always `null`. Filters:
+
+| Filter                         | Description                                                        |
+|--------------------------------|--------------------------------------------------------------------|
+| `day`                          | Day of the entries, `YYYY-MM-DD` (server time zone)                |
+| `loggedAt[after\|before]`      | Date range, bounds included                                        |
+| `user[]`                       | Author user ids                                                    |
+| `entityClass[]`                | Class of the entity the entries are about (Doctrine proxies match) |
+| `level[]`                      | Monolog levels: `debug`, `info`, `notice`, `warning`, `error`…     |
+| `channel[]`                    | Monolog channels                                                   |
+
+```bash
+curl 'https://example.com/api/admin/logs?day=2026-12-10&level[]=warning&level[]=error' \
+    -H 'Authorization: Bearer rzp_…'
+```
+
 #### Adding logs to your entity
 
 The Doctrine log handler records the entity of a log when you pass it as `entity` in the log context
@@ -1421,8 +1481,8 @@ report.
 
 | Report                       | Role                    | Parameters                              | Items                                                                 |
 |------------------------------|-------------------------|-----------------------------------------|-----------------------------------------------------------------------|
-| `missing_translations`       | `ROLE_ACCESS_NODES`     | `locale` (required), `compareFields`, `under`, `nodeType[]` | Nodes without node-source in `locale` (or, with `compareFields=true`, with untranslated fields): `node`, `nodeType`, `status`, `title`, `locales`, `nodeSource`, `emptyFields`, `identicalFields`, `updatedAt`, `defaultUpdatedAt` |
-| `unpublished_parents`        | `ROLE_ACCESS_NODES`     | `under`, `nodeType[]`                   | Published nodes whose parent is not published: `node`, `nodeType`, `title`, `status`, `parent` (`id`, `status`) |
+| `missing_translations`       | `ROLE_ACCESS_NODES`     | `locale` (required), `compareFields`, `under`, `nodeType[]` | Nodes without node-source in `locale` (or, with `compareFields=true`, with untranslated fields): `node`, `nodeName`, `nodeType`, `status`, `title`, `locales`, `nodeSource`, `emptyFields`, `identicalFields`, `updatedAt`, `defaultUpdatedAt` |
+| `unpublished_parents`        | `ROLE_ACCESS_NODES`     | `under`, `nodeType[]`                   | Published nodes whose parent is not published: `node`, `nodeName`, `nodeType`, `title`, `status`, `parent` (`id`, `status`) |
 | `documents_without_metadata` | `ROLE_ACCESS_DOCUMENTS` | `locale` (default: default translation) | Documents without description or copyright in `locale`: `id`, `label`, `filename`, `missing` |
 | `missing_required_content`   | `ROLE_ACCESS_NODES`     | `locale` (default: all), `under`, `nodeType[]` | Node-sources with an empty required field or too few or too many relations: `node`, `nodeSource`, `locale`, `title`, `nodeType`, `status`, `fields` |
 | `missing_seo_metadata`       | `ROLE_ACCESS_NODES`     | `locale` (default: all), `under`, `nodeType[]` | Published node-sources without effective meta title or meta-description: `node`, `nodeSource`, `locale`, `title`, `nodeType`, `missing` |
@@ -1432,6 +1492,15 @@ report.
 
 - **Security**: a report the user may not run (missing role) is left out of the list, and running it is a `403`; an
   unknown report is a `404`. Items the user may not read are left out and not counted.
+- **Counts** (dashboard): `/api/admin/reports?counts=true` also returns, for each report the user may run, `count`:
+  the number of items running it would return to the user (chroot included) with the other query parameters, which
+  apply to every report (e.g. `?counts=true&locale=fr`). Counts above 999 are reported as `999` with `capped: true`.
+  A report that cannot run with these parameters (a required one missing, such as `locale` for
+  `missing_translations`, an invalid value, an `under` node the user cannot read, or a bound exceeded) counts `null`:
+  run it to get the error. Without `counts`, `count` and `capped` are `null`. Cost: one count query per report of
+  the page (no item is fetched), plus the Markdown parsing of `broken_markdown_links` (up to 5000 node-sources) and,
+  with `compareFields=true`, the field comparison of `missing_translations`; the cap bounds the answer, not these
+  queries. A dashboard should cache the counts rather than poll them.
 - **Node reports** list nodes as `/api/admin/nodes`: inside the user's chroot, every status but `deleted`, sorted by
   id. `under` (node id) restricts them to its subtree, the node included (a node the user cannot read answers `404`),
   `nodeType[]` to some node-types. `title` is the title of the default translation (`null` without one), `locales`
@@ -1503,6 +1572,7 @@ curl 'https://example.com/api/admin/reports/missing_translations?locale=fr&nodeT
     "hydra:member": [
         {
             "node": 14,
+            "nodeName": "practical-information",
             "nodeType": "Page",
             "status": "published",
             "title": "Practical information",
@@ -1520,8 +1590,11 @@ curl 'https://example.com/api/admin/reports/missing_translations?locale=fr&nodeT
 #### Adding a report
 
 A report is a service implementing `AdminReportInterface` (autoconfigured): a unique `getKey()`, a `getLabel()`, a
-`getDescription()` (what it lists, how items are sorted), the `getParameters()` it accepts, `isGranted()` (the roles
-the whole report needs) and `run()`, which receives the query parameters and returns one page of items and their total.
+`getDescription()` (what it lists, how items are sorted), the `getParameters()` it accepts, `isGranted(Actor)` (the
+roles the whole report needs) and `run(Actor, …)`, which receives the query parameters and returns one page of items
+and their total (with a `$limit` of `0`, only the total: compute no item, as `counts=true` does so for every report).
+Both vote for the given `Actor` with `ActorAuthorizationChecker`, never for the security token of the
+request.
 As usage and search groups, it must filter **every** item by the current user's rights in the query and **never count
 a hidden item**; an invalid parameter throws a `BadRequestHttpException` (`AdminQueryFilters` parses the common
 types). Node reports can reuse `NodeReportScope` (chroot, `under`, `nodeType[]`). For instance, a project `Event`
@@ -1532,12 +1605,13 @@ namespace App\Api\Report;
 
 use App\Repository\EventRepository;
 use RZ\Roadiz\ApiBundle\Admin\Report\AdminReportInterface;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 
 final readonly class EventsWithoutVenueReport implements AdminReportInterface
 {
     public function __construct(
-        private AuthorizationCheckerInterface $authorizationChecker,
+        private ActorAuthorizationChecker $authorizationChecker,
         private EventRepository $eventRepository,
     ) {
     }
@@ -1562,12 +1636,12 @@ final readonly class EventsWithoutVenueReport implements AdminReportInterface
         return [];
     }
 
-    public function isGranted(): bool
+    public function isGranted(Actor $actor): bool
     {
-        return $this->authorizationChecker->isGranted('ROLE_ACCESS_EVENTS');
+        return $this->authorizationChecker->isGranted($actor, 'ROLE_ACCESS_EVENTS');
     }
 
-    public function run(array $filters, int $offset, int $limit): array
+    public function run(Actor $actor, array $filters, int $offset, int $limit): array
     {
         // [list<array{id: int, title: string, startsAt: \DateTimeInterface}>, int]: one page and the total, counted in SQL.
         return $this->eventRepository->findUpcomingWithoutVenue($offset, $limit);
@@ -1600,9 +1674,44 @@ listings the user may read, sorted by resource class then operation:
 - A filter `type` is `string`, `strings`, `boolean`, `id`, `ids`, `locale`, `dateRange`, `map`, `enum` or `enums`.
   `strings`, `ids` and `enums` accept `name[]`, `dateRange` accepts `name[after]` and `name[before]`, `map` accepts
   `name[key]` with a key from `values`.
-- `/api/admin/nodes` is served by the `Node` listing.
+- A filter name may hold a placeholder: `fields.{field}` (`Node` listing) stands for `fields.sub_title[eq]=…`,
+  `values` listing the operators.
+- `/api/admin/nodes`, `/api/admin/documents`, `/api/admin/tags`, `/api/admin/folders` and `/api/admin/logs` are
+  served by the `Node`, `Document`, `Tag`, `Folder` and `RZ\Roadiz\CoreBundle\Logger\Entity\Log` listings.
+- Reports whose rows each describe one entity are also listings, their key being the operation:
+  `Node::missing_translations`, `Node::unpublished_parents` and `Document::documents_without_metadata` (filters from
+  the report parameters, items as the report rows). A report becomes one by implementing `AdminListingInterface` too,
+  with `AdminReportListingTrait`.
 - **Security**: a listing the user may not read (missing role) is left out of the list, and its collection is a `403`.
   Items the user may not read are left out and not counted, chroot included.
+
+#### Facets
+
+A listing declaring `facets` in the catalogue (the `Node` listing: `status`, `visible`, `fields.{field}`) counts its readable items by
+value, with the same filters as its collection (`key` URL-encoded):
+
+```bash
+curl 'https://example.com/api/admin/listings/RZ%5CRoadiz%5CCoreBundle%5CEntity%5CNode/facets?facets[]=status&facets[]=fields.layout&nodeType=Page' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+    "key": "RZ\\Roadiz\\CoreBundle\\Entity\\Node",
+    "facets": {
+        "status": [{"value": "published", "count": 12}, {"value": "draft", "count": 3}],
+        "fields.layout": [{"value": "dark", "count": 9}, {"value": null, "count": 6}]
+    },
+    "capped": []
+}
+```
+
+- Values are sorted by count, then by value, as a filter accepts them (status label, boolean, choice); at most 50 per
+  facet, `capped` listing the facets holding more.
+- `fields.{field}`: a `boolean` or `single-choice` field of the single `nodeType`, as field filters. A node counts once
+  per distinct value of its node-sources (translations).
+- An unknown listing or a listing without facets is a `404`, a listing the user may not read a `403`. An unknown facet,
+  a field the user may not view and an invalid filter answer the same `400`.
 
 #### Adding a listing
 
@@ -1613,8 +1722,9 @@ listings the user may read, sorted by resource class then operation:
 A listing is a service implementing `AdminListingInterface` (autoconfigured): static `getResourceClass()` and
 `getOperation()` (a pair used twice makes the container fail to compile), `getLabel()`, `getDescription()`, the
 `getFilters()` it accepts (`AdminListingFilter`), `isGranted(Actor)` (the roles the whole listing needs),
-`count(Actor, $filters)` and `page(Actor, $filters, $offset, $limit)`, which returns one page of entities and their
-total. The listing receives the `Actor` it evaluates for: it votes with `ActorAuthorizationChecker` and resolves the
+`count(Actor, $filters)`, `page(Actor, $filters, $offset, $limit)`, which returns one page of entities and their
+total, and `row($item)`, the `id` and `label` of an item of the page (see [saved views](#saved-views)). A listing also implementing `AdminFacetedListingInterface` declares `getFacets()` and counts its items by value
+in `facets(Actor, $filters, $names)`, filtered as `count()`, at most `MAX_FACET_VALUES` values per facet. The listing receives the `Actor` it evaluates for: it votes with `ActorAuthorizationChecker` and resolves the
 chroot from `$actor->token`, **never** from the security token of the request, so that it can be evaluated for another
 user (a scheduled task, a worker). As reports, it filters every item in the query and never counts a hidden item; an
 invalid filter throws a `BadRequestHttpException`, a filter on an entity the actor cannot read a
@@ -1628,6 +1738,144 @@ extraProperties:
     roadiz_api.listing:
         class: App\Entity\Event
         # operation: without_venue (a variant)
+```
+
+### Saved views
+
+A view saves the filters of a [listing](#listings) under a name: `resourceClass` and `operation` identify the
+listing (as in `/api/admin/listings`), `filters` holds its query parameters. A view is personal, or **shared** with
+every user who may read its listing; sharing needs `ROLE_ACCESS_SHARED_VIEWS` (granted to `ROLE_SUPERADMIN`).
+
+```http
+POST /api/admin/views
+Content-Type: application/json
+
+{
+    "name": "Drafts to review",
+    "resourceClass": "RZ\\Roadiz\\CoreBundle\\Entity\\Node",
+    "operation": null,
+    "filters": {"status": ["draft"], "order": {"updatedAt": "desc"}},
+    "shared": true,
+    "description": "Drafts of the editorial team",
+    "display": {"columns": ["title", "updatedAt"], "mode": "list"}
+}
+```
+
+- **Filters are checked strictly** when saved: a parameter the listing does not declare is a `422` (a collection
+  ignores it), and so is a value of the wrong shape (a string, a list of strings, or for `dateRange` and `map` an
+  object of strings). `page`, `itemsPerPage` and `dryRun` are dropped. The listing is then counted once for the
+  current user: a value it refuses, or a reference to an item the user cannot read (such as a parent node out of
+  their chroot), is a `422` too. Filters are stored sorted, scalars as strings (`true` becomes `"true"`), at most
+  4 KiB.
+- **`display`** is an opaque JSON object for administration clients (columns, grouping, list or grid), at most
+  16 KiB. It never changes what the view lists. Its top-level keys must not be sequential numbers (`{"0": …, "1": …}`
+  decodes as a list and is refused): wrap such lists in a named key.
+- **Rights.** Anyone may save personal views of the listings they may read. A shared view is listed and readable by
+  every user who may read its listing; it is edited or deleted by its owner or a holder of
+  `ROLE_ACCESS_SHARED_VIEWS`. `PUT` replaces the whole definition and checks it as a creation; the owner is kept.
+- **Evaluated for the reader.** `GET /api/admin/views/{id}` returns `count`, the number of items of the listing the
+  **current user** may read, and `status`. The same shared view thus gives a chrooted editor the count of their
+  chroot only. `status` is `unavailable` (and `count` null) when the listing is no longer registered (bundle removed,
+  class renamed), is not granted to the reader, or refuses the filters for the reader (e.g. a parent node out of
+  their chroot); the view is kept. The collection does not evaluate views (`count` and `status` are null).
+- **Items.** `GET /api/admin/views/{id}/items` returns one page (`page`, `itemsPerPage`) of the listing with the
+  filters of the view, evaluated for the current user as the collection of the listing would be, each item as its
+  `id` and `label` (`{"id": 12, "label": "About us"}`): open the item with the collection of the listing (e.g.
+  `/api/admin/nodes/12`). A view the user may not read is a `404`; a view whose listing is no longer registered or
+  not granted to the user a `403`; filters the listing refuses for the user a `400` or `404`.
+- **Dry run.** `POST`, `PUT` and `DELETE` accept `?dryRun=1`, also with a read-only token: the view is checked, not
+  written, and the response is either the `422` of the real request or a `200` with the planned changes:
+  `{"changes": {"views/new/name": {"from": null, "to": "Drafts to review"}, …}, "warnings": []}`.
+- **Deleted owner.** The shared views of a deleted user are kept without owner; their personal views are no longer
+  readable by anyone and are deleted by `api:views:purge` (scheduled daily with Symfony Scheduler).
+
+::: warning
+The filters of a shared view are visible to every user who may read it, as saved, even when they refuse them (a
+parent node out of a reader's chroot shows its id): do not share a view whose filter values are personal data (an
+email searched in users, for instance) or identify items some readers must not know about.
+:::
+
+When a listed entity class is renamed, update the views in the migration that renames it:
+`UPDATE api_views SET resource_class = 'App\\Entity\\NewName' WHERE resource_class = 'App\\Entity\\OldName'`.
+
+### Bulk actions
+
+`POST /api/admin/{listing}/bulk/{action}` runs an action on several items of a listing, selected by `ids` **or** by
+the `filters` of the listing (every item it lists for the user: "select all"), with the action `parameters`:
+
+```bash
+curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"filters": {"parent": "12", "status": ["draft"]}}'
+```
+
+```json
+{
+    "action": "publish",
+    "dryRun": true,
+    "matched": 3,
+    "accepted": 2,
+    "refused": 1,
+    "refusedIds": [15],
+    "changes": {
+        "nodes/13/status": {"from": "DRAFT", "to": "PUBLISHED"},
+        "nodes/14/status": {"from": "DRAFT", "to": "PUBLISHED"}
+    },
+    "warnings": []
+}
+```
+
+| Listing     | Actions                                                                    | Parameters                         |
+|-------------|----------------------------------------------------------------------------|------------------------------------|
+| `nodes`     | `publish`, `reject`, `review`, `archive`, `unarchive`, `delete` (descendants included, to the trash), `undelete` | none                               |
+| `documents` | `link_folders`, `unlink_folders`                                           | `folders`: folder ids (`404` if not readable, `403` without `FolderVoter::ATTACH`) |
+
+- **Each item is voted** with the rights of the user (the voters of the back-office bulk actions): granted items are
+  changed, refused ones are left unchanged and counted in `refused`. An item where the action changes nothing (a node
+  already in the target status, a locked node) is accepted, without change.
+- **Nothing is disclosed**: a requested id that does not exist or that the user may not read (node outside the
+  chroot, form attachment) is counted in `refused`, without its id. `refusedIds` only lists readable items.
+- `filters` are those of the listing (see [Listings](#listings)), as JSON values: an unknown filter or a value of the
+  wrong shape is a `422`, an invalid value a `400`, a filter on an item the user cannot read a `404`.
+- At most **200 items** per request (requested ids, or items matching the filters): beyond, a `422`. The limit
+  counts selected items, not the items an action reaches: deleting a node also deletes its descendants, as in the
+  back-office.
+- `?dryRun=1` writes nothing and returns what would change: a read-only token may only dry run (`403` otherwise).
+- The listing must be granted to the user (`403`), an unknown action is a `404`, a body with both or none of `ids`
+  and `filters` a `422`.
+
+#### Adding a bulk action
+
+::: warning Experimental
+`AdminBulkActionInterface` may still change.
+:::
+
+A bulk action is a service implementing `AdminBulkActionInterface` (autoconfigured), tied to a listing by its static
+`getResourceClass()` and `getOperation()`, with the action names of `getNames()`. It wraps an application service of
+your project (check and apply for an `Actor`): `resolveParameters()` validates the parameters once,
+`findReadable()` loads the requested ids the actor may read, `isGranted()` votes one item, `check()` returns what
+`apply()` would change on the granted items, and `apply()` changes them in one transaction. As listings, it votes for
+the given `Actor` only. Then declare the operation on the listing path:
+
+```yaml
+# config/api_resources/event_bulk.yaml
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminBulkResult:
+        operations:
+            admin_events_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/events/bulk/{action}
+                uriVariables: [action]
+                security: "is_granted('ROLE_ACCESS_EVENTS')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.admin: true
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: App\Entity\Event
 ```
 
 ## Configuration reference

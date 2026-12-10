@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Admin\Usage;
 
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
+use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 
 /**
@@ -13,6 +14,7 @@ use RZ\Roadiz\CoreBundle\Entity\Tag;
 final readonly class TagNodesUsageContributor implements AdminUsageContributorInterface
 {
     public function __construct(
+        private AdminAuthentication $adminAuthentication,
         private NodeUsageScope $scope,
         private AdminNodeRepository $nodeRepository,
     ) {
@@ -41,6 +43,6 @@ final readonly class TagNodesUsageContributor implements AdminUsageContributorIn
     {
         \assert($subject instanceof Tag);
 
-        return $this->nodeRepository->findTagUsage((int) $subject->getId(), $this->scope->nodeIds(), $offset, $limit);
+        return $this->nodeRepository->findTagUsage((int) $subject->getId(), $this->scope->nodeIds($this->adminAuthentication->getActor()), $offset, $limit);
     }
 }

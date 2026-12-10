@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\Search;
 
 use RZ\Roadiz\ApiBundle\Admin\Usage\NodeUsageScope;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
+use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\NodeType\NodeTypeClassLocator;
@@ -22,6 +23,7 @@ final readonly class NodesSourcesSearchContributor implements AdminSearchContrib
     private const array TYPES = [FieldType::STRING_T, FieldType::TEXT_T, FieldType::MARKDOWN_T, FieldType::RICHTEXT_T, FieldType::EMAIL_T];
 
     public function __construct(
+        private AdminAuthentication $adminAuthentication,
         private NodeUsageScope $scope,
         private AdminNodeRepository $nodeRepository,
         private NodeTypeClassLocator $classLocator,
@@ -43,13 +45,14 @@ final readonly class NodesSourcesSearchContributor implements AdminSearchContrib
     #[\Override]
     public function search(AdminSearchQuery $query, int $offset, int $limit): array
     {
-        $scope = $this->scope->nodeIds($query->under);
+        $actor = $this->adminAuthentication->getActor();
+        $scope = $this->scope->nodeIds($actor, $query->under);
         if ([] === $scope) {
             return [[], 0];
         }
 
         $fields = [];
-        $viewable = $this->scope->viewableFields(fn (NodeTypeField $field) => \in_array($field->getType(), self::TYPES, true)
+        $viewable = $this->scope->viewableFields($actor, fn (NodeTypeField $field) => \in_array($field->getType(), self::TYPES, true)
             && (null === $query->nodeTypes || \in_array($field->getNodeTypeName(), $query->nodeTypes, true)));
         foreach ($viewable as $field) {
             $fields[$field->getNodeTypeName()]['class'] ??= $this->classLocator->getSourceEntityFullQualifiedClassName($field->getNodeType());

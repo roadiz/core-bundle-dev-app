@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Admin\Usage;
 
-use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeFieldVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * What the usage and search contributors listing nodes may show, applied in their queries: the nodes of
@@ -23,8 +23,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 final readonly class NodeUsageScope
 {
     public function __construct(
-        private AdminAuthentication $adminAuthentication,
-        private AuthorizationCheckerInterface $authorizationChecker,
+        private ActorAuthorizationChecker $authorizationChecker,
         private NodeChrootResolver $chrootResolver,
         private NodeOffspringResolverInterface $offspringResolver,
         private DecoratedNodeTypes $nodeTypes,
@@ -39,12 +38,12 @@ final readonly class NodeUsageScope
      *
      * @return list<int>|null
      */
-    public function nodeIds(?Node $under = null): ?array
+    public function nodeIds(Actor $actor, ?Node $under = null): ?array
     {
-        if (!$this->authorizationChecker->isGranted(NodeVoter::SEARCH)) {
+        if (!$this->authorizationChecker->isGranted($actor, NodeVoter::SEARCH)) {
             return [];
         }
-        $root = $under ?? $this->chrootResolver->getChroot($this->adminAuthentication->getUser());
+        $root = $under ?? $this->chrootResolver->getChroot($actor->token?->getUser());
 
         return null !== $root ? array_values($this->offspringResolver->getAllOffspringIds($root)) : null;
     }
@@ -56,12 +55,12 @@ final readonly class NodeUsageScope
      *
      * @return list<NodeTypeField>
      */
-    public function viewableFields(callable $filter): array
+    public function viewableFields(Actor $actor, callable $filter): array
     {
         $fields = [];
         foreach ($this->nodeTypes->all() as $nodeType) {
             foreach ($nodeType->getFields() as $field) {
-                if ($field instanceof NodeTypeField && $filter($field) && $this->authorizationChecker->isGranted(NodeTypeFieldVoter::VIEW, $field)) {
+                if ($field instanceof NodeTypeField && $filter($field) && $this->authorizationChecker->isGranted($actor, NodeTypeFieldVoter::VIEW, $field)) {
                     $fields[] = $field;
                 }
             }
@@ -75,10 +74,10 @@ final readonly class NodeUsageScope
      *
      * @return array<string, list<string>> field names by node-type name
      */
-    public function viewableFieldNames(FieldType $type): array
+    public function viewableFieldNames(Actor $actor, FieldType $type): array
     {
         $names = [];
-        foreach ($this->viewableFields(fn (NodeTypeField $field) => $type === $field->getType()) as $field) {
+        foreach ($this->viewableFields($actor, fn (NodeTypeField $field) => $type === $field->getType()) as $field) {
             $names[$field->getNodeTypeName()][] = $field->getName();
         }
 

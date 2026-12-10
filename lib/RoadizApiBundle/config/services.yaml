@@ -17,6 +17,7 @@ services:
             - '../src/Notifier/'
             - '../src/Token/ApiTokenOrigin.php'
             - '../src/Token/AuthorizationRequest.php'
+            - '../src/View/ViewInput.php'
             - '../src/RoadizApiBundle.php'
 
     RZ\Roadiz\ApiBundle\Routing\RoadizApiRouteLoader:

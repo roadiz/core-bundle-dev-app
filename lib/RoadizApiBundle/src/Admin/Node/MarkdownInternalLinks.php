@@ -16,6 +16,7 @@ use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\NodeType\NodeTypeClassLocator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 
 /**
  * Internal links of Markdown fields. Roadiz has no internal link syntax: a link is internal when
@@ -42,10 +43,10 @@ final readonly class MarkdownInternalLinks
      * @return array<string, array{class: class-string<NodesSources>, fields: array<string, string>}> by node-type name:
      *                                                                                                the generated node-source class and its property names by field name
      */
-    public function viewableFields(?array $nodeTypes = null): array
+    public function viewableFields(Actor $actor, ?array $nodeTypes = null): array
     {
         $fields = [];
-        foreach ($this->usageScope->viewableFields(fn (NodeTypeField $field) => FieldType::MARKDOWN_T === $field->getType() && (null === $nodeTypes || \in_array($field->getNodeTypeName(), $nodeTypes, true))) as $field) {
+        foreach ($this->usageScope->viewableFields($actor, fn (NodeTypeField $field) => FieldType::MARKDOWN_T === $field->getType() && (null === $nodeTypes || \in_array($field->getNodeTypeName(), $nodeTypes, true))) as $field) {
             $fields[$field->getNodeTypeName()]['class'] ??= $this->classLocator->getSourceEntityFullQualifiedClassName($field->getNodeType());
             $fields[$field->getNodeTypeName()]['fields'][$field->getName()] = $field->getVarName();
         }

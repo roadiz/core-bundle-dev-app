@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Admin\Usage;
 
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
+use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 
@@ -15,6 +16,7 @@ use RZ\Roadiz\CoreBundle\Enum\FieldType;
 final readonly class CustomFormNodesUsageContributor implements AdminUsageContributorInterface
 {
     public function __construct(
+        private AdminAuthentication $adminAuthentication,
         private NodeUsageScope $scope,
         private AdminNodeRepository $nodeRepository,
     ) {
@@ -45,8 +47,8 @@ final readonly class CustomFormNodesUsageContributor implements AdminUsageContri
 
         return $this->nodeRepository->findCustomFormUsage(
             (int) $subject->getId(),
-            $this->scope->nodeIds(),
-            $this->scope->viewableFieldNames(FieldType::CUSTOM_FORMS_T),
+            $this->scope->nodeIds($this->adminAuthentication->getActor()),
+            $this->scope->viewableFieldNames($this->adminAuthentication->getActor(), FieldType::CUSTOM_FORMS_T),
             $offset,
             $limit,
         );

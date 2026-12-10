@@ -15,6 +15,9 @@ resources:
                     documents are only read on the item.
                 security: "is_granted('ROLE_ACCESS_TAGS')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\TagProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Tag
             admin_tags_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/tags/{id}

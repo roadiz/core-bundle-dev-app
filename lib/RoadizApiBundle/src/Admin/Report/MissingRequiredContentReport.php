@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\NodeType\NodeTypeClassLocator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 /**
@@ -68,13 +69,13 @@ final readonly class MissingRequiredContentReport implements AdminReportInterfac
     }
 
     #[\Override]
-    public function isGranted(): bool
+    public function isGranted(Actor $actor): bool
     {
-        return $this->scope->isGranted();
+        return $this->scope->isGranted($actor);
     }
 
     #[\Override]
-    public function run(array $filters, int $offset, int $limit): array
+    public function run(Actor $actor, array $filters, int $offset, int $limit): array
     {
         $translationId = null;
         if (null !== $locale = AdminQueryFilters::string($filters, 'locale')) {
@@ -82,10 +83,10 @@ final readonly class MissingRequiredContentReport implements AdminReportInterfac
                 ?? throw new BadRequestHttpException(\sprintf('Unknown locale "%s", see /api/admin/translations.', $locale));
             $translationId = (int) $translation->getId();
         }
-        [$nodeIds, $nodeTypes] = $this->scope->resolve($filters);
+        [$nodeIds, $nodeTypes] = $this->scope->resolve($actor, $filters);
 
         $constraints = [];
-        foreach ($this->usageScope->viewableFields(fn (NodeTypeField $field) => null === $nodeTypes || \in_array($field->getNodeTypeName(), $nodeTypes, true)) as $field) {
+        foreach ($this->usageScope->viewableFields($actor, fn (NodeTypeField $field) => null === $nodeTypes || \in_array($field->getNodeTypeName(), $nodeTypes, true)) as $field) {
             $counted = \in_array($field->getType(), self::COUNTED_TYPES, true);
             $min = max($field->isRequired() ? 1 : 0, $counted ? (int) $field->getMinLength() : 0);
             $max = $counted && $field->getMaxLength() > 0 ? $field->getMaxLength() : null;

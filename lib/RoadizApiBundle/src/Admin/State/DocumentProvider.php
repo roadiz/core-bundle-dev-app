@@ -12,16 +12,11 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocument;
 use RZ\Roadiz\ApiBundle\Repository\AdminDocumentRepository;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Entity\Document;
-use RZ\Roadiz\CoreBundle\Repository\FolderRepository;
-use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * `GET /api/admin/documents[/{id}]`: documents the actor may read, raw copies excluded. The item
- * is null (404) unless readable (see AdminDocumentNormalizer::canRead()). The collection is
- * filtered in the query (AdminDocumentRepository) so that totals only count readable documents;
- * an unreadable `folder` is a 404, invalid filters are a 400.
+ * is null (404) unless readable (see AdminDocumentNormalizer::canRead()). The collection is one
+ * page of the document listing declared by the operation (see DocumentListing).
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminDocument>
  */
@@ -29,11 +24,9 @@ final readonly class DocumentProvider implements AdminFilteredCollectionProvider
 {
     public function __construct(
         private AdminAuthentication $adminAuthentication,
-        private AuthorizationCheckerInterface $authorizationChecker,
+        private AdminListingCollection $collection,
         private AdminDocumentRepository $documentRepository,
-        private FolderRepository $folderRepository,
         private AdminDocumentNormalizer $normalizer,
-        private AdminPagination $pagination,
     ) {
     }
 
@@ -53,41 +46,10 @@ final readonly class DocumentProvider implements AdminFilteredCollectionProvider
             return null !== $document && $this->normalizer->canRead($document) ? $this->normalizer->toResource($document) : null;
         }
 
-        $query = $context['filters'] ?? [];
-        $filters = [];
-        foreach (['search', 'mimeType', 'embedPlatform'] as $name) {
-            if (null !== $value = AdminQueryFilters::string($query, $name)) {
-                $filters[$name] = $value;
-            }
-        }
-        foreach (['private', 'orphan', 'duplicate'] as $name) {
-            if (null !== $value = AdminQueryFilters::boolean($query, $name)) {
-                $filters[$name] = $value;
-            }
-        }
-        // exists[folder]: filed in at least one folder, or in none.
-        if (null !== $value = AdminQueryFilters::boolean(AdminQueryFilters::map($query, 'exists'), 'folder')) {
-            $filters['hasFolder'] = $value;
-        }
-        if (null !== $folderId = AdminQueryFilters::string($query, 'folder')) {
-            $folder = $this->folderRepository->find(AdminQueryFilters::id($folderId));
-            if (null === $folder || !$this->authorizationChecker->isGranted(FolderVoter::READ, $folder)) {
-                throw new NotFoundHttpException('Folder not found.');
-            }
-            // Documents of its sub-folders too, as in the back-office.
-            $filters['folders'] = [(int) $folder->getId(), ...array_map(intval(...), $this->folderRepository->findAllChildrenIdFromFolder($folder))];
-        }
+        return $this->collection->provide($operation, $context, function (object|array $document): AdminDocument {
+            \assert($document instanceof Document);
 
-        return $this->pagination->paginateQuery(
-            $this->documentRepository->createAdminListQueryBuilder(
-                // CustomFormAnswerVoter::READ of Core only needs this role, for every answer.
-                $this->authorizationChecker->isGranted('ROLE_ACCESS_CUSTOMFORMS'),
-                $filters,
-                AdminQueryFilters::order($query, AdminDocumentRepository::ORDER_FIELDS, 'Documents'),
-            ),
-            fn (Document $document) => $this->normalizer->toResource($document),
-            $operation,
-            $context,
-        );
+            return $this->normalizer->toResource($document);
+        });
     }
 }

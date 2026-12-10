@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Admin\Usage;
 
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
+use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 
@@ -15,6 +16,7 @@ use RZ\Roadiz\CoreBundle\Enum\FieldType;
 final readonly class NodeReferencesUsageContributor implements AdminUsageContributorInterface
 {
     public function __construct(
+        private AdminAuthentication $adminAuthentication,
         private NodeUsageScope $scope,
         private AdminNodeRepository $nodeRepository,
     ) {
@@ -45,8 +47,8 @@ final readonly class NodeReferencesUsageContributor implements AdminUsageContrib
 
         return $this->nodeRepository->findNodeReferences(
             (int) $subject->getId(),
-            $this->scope->nodeIds(),
-            $this->scope->viewableFieldNames(FieldType::NODES_T),
+            $this->scope->nodeIds($this->adminAuthentication->getActor()),
+            $this->scope->viewableFieldNames($this->adminAuthentication->getActor(), FieldType::NODES_T),
             $offset,
             $limit,
         );

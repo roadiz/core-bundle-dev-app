@@ -10,8 +10,12 @@ use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingInterface;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
+use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Security\Actor;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Zenstruck\Foundry\Test\Factories;
@@ -48,32 +52,54 @@ final class ListingsTest extends ApiTestCase
         self::assertSame(['name' => 'status', 'type' => 'enums', 'description' => 'Statuses (all but deleted by default).', 'required' => false, 'values' => ['draft', 'pending', 'published', 'archived', 'deleted']], $filters['status']);
         self::assertSame(['id', 'nodeName', 'position', 'createdAt', 'updatedAt'], $filters['order']['values']);
 
-        // Without ROLE_ACCESS_NODES, the node listing is left out.
+        self::assertSame([
+            Document::class,
+            Document::class.'::documents_without_metadata',
+            Folder::class,
+            Node::class,
+            Node::class.'::missing_translations',
+            Node::class.'::unpublished_parents',
+            Tag::class,
+        ], array_keys($listings));
+        self::assertSame('missing_translations', $listings[Node::class.'::missing_translations']['operation']);
+        self::assertContains(['name' => 'nodeType', 'type' => 'strings', 'description' => 'Node-type names.', 'required' => false, 'values' => []], $listings[Node::class.'::missing_translations']['filters']);
+
+        // Without ROLE_ACCESS_NODES, DOCUMENTS nor TAGS, every listing is left out.
         $response = self::createClient()->request('GET', '/api/admin/listings', [
             'auth_bearer' => self::personaApiToken(Persona::BACKEND_MINIMAL)['secret'],
         ]);
         self::assertResponseIsSuccessful();
-        self::assertNotContains(Node::class, array_column($response->toArray()['hydra:member'], 'key'));
+        self::assertSame([], $response->toArray()['hydra:member']);
     }
 
     /**
-     * @return iterable<string, array{Persona, string}>
+     * @return iterable<string, array{string, class-string, Persona, string}>
      */
     public static function parityProvider(): iterable
     {
-        foreach ([Persona::EDITOR, Persona::EDITOR_CHROOTED, Persona::ADMIN] as $persona) {
-            foreach (['', 'status[]=published&order[nodeName]=desc', 'search=page-level', 'path=/does-not-exist'] as $query) {
-                yield $persona->value.' '.$query => [$persona, $query];
+        $queries = [
+            '/api/admin/nodes' => [Node::class, ['', 'status[]=published&order[nodeName]=desc', 'search=page-level', 'path=/does-not-exist']],
+            '/api/admin/documents' => [Document::class, ['', 'mimeType=image&order[filename]=asc', 'private=true', 'orphan=true', 'exists[folder]=false']],
+            '/api/admin/tags' => [Tag::class, ['', 'order[tagName]=desc', 'search=a']],
+            '/api/admin/folders' => [Folder::class, ['', 'order[folderName]=desc', 'search=a']],
+        ];
+        foreach ($queries as $uri => [$class, $filters]) {
+            foreach ([Persona::EDITOR, Persona::EDITOR_CHROOTED, Persona::ADMIN] as $persona) {
+                foreach ($filters as $query) {
+                    yield $uri.' '.$persona->value.' '.$query => [$uri, $class, $persona, $query];
+                }
             }
         }
     }
 
     /**
      * @dataProvider parityProvider
+     *
+     * @param class-string $class
      */
-    public function testCollectionAndListingAgree(Persona $persona, string $query): void
+    public function testCollectionAndListingAgree(string $uri, string $class, Persona $persona, string $query): void
     {
-        $response = self::createClient()->request('GET', '/api/admin/nodes?itemsPerPage=7&page=2&'.$query, [
+        $response = self::createClient()->request('GET', $uri.'?itemsPerPage=3&page=2&'.$query, [
             'auth_bearer' => self::personaApiToken($persona)['secret'],
         ]);
         self::assertResponseIsSuccessful();
@@ -81,16 +107,68 @@ final class ListingsTest extends ApiTestCase
 
         parse_str($query, $filters);
         /** @var array<string, mixed> $filters */
-        $listing = $this->nodeListing();
+        $listing = $this->listing($class);
         $actor = self::actor($persona);
-        [$nodes, $total] = $listing->page($actor, $filters, 7, 7);
+        [$items, $total] = $listing->page($actor, $filters, 3, 3);
 
         self::assertSame($collection['hydra:totalItems'], $listing->count($actor, $filters));
         self::assertSame($collection['hydra:totalItems'], $total);
         self::assertSame(
             array_column($collection['hydra:member'], 'id'),
-            array_map(fn (object $node) => $node instanceof Node ? $node->getId() : null, $nodes),
+            array_map(fn (object $item) => method_exists($item, 'getId') ? $item->getId() : null, $items),
         );
+    }
+
+    /**
+     * @return iterable<string, array{class-string, string, Persona, string}>
+     */
+    public static function reportParityProvider(): iterable
+    {
+        foreach ([
+            [Node::class, 'missing_translations', 'locale=fr'],
+            [Node::class, 'unpublished_parents', ''],
+            [Document::class, 'documents_without_metadata', ''],
+        ] as [$class, $key, $query]) {
+            foreach ([Persona::EDITOR, Persona::EDITOR_CHROOTED, Persona::ADMIN] as $persona) {
+                yield $key.' '.$persona->value => [$class, $key, $persona, $query];
+            }
+        }
+    }
+
+    /**
+     * A report variant counts and returns the same rows as the report.
+     *
+     * @dataProvider reportParityProvider
+     *
+     * @param class-string $class
+     */
+    public function testReportAndVariantAgree(string $class, string $key, Persona $persona, string $query): void
+    {
+        $response = self::createClient()->request('GET', '/api/admin/reports/'.$key.'?itemsPerPage=3&'.$query, [
+            'auth_bearer' => self::personaApiToken($persona)['secret'],
+        ]);
+        self::assertResponseIsSuccessful();
+        $collection = $response->toArray();
+
+        parse_str($query, $filters);
+        /** @var array<string, mixed> $filters */
+        $listing = $this->listing($class, $key);
+        $actor = self::actor($persona);
+        [$rows, $total] = $listing->page($actor, $filters, 0, 3);
+
+        self::assertSame($collection['hydra:totalItems'], $listing->count($actor, $filters));
+        self::assertSame($collection['hydra:totalItems'], $total);
+        self::assertCount(\count($collection['hydra:member']), $rows);
+    }
+
+    /**
+     * A folder the actor cannot read is a 404, as on the collection.
+     */
+    public function testUnknownFolderIsNotFound(): void
+    {
+        $this->expectException(NotFoundHttpException::class);
+
+        $this->listing(Document::class)->count(self::actor(Persona::EDITOR), ['folder' => (string) \PHP_INT_MAX]);
     }
 
     /**
@@ -99,7 +177,7 @@ final class ListingsTest extends ApiTestCase
      */
     public function testActorsDoNotLeak(): void
     {
-        $listing = $this->nodeListing();
+        $listing = $this->listing();
         $tokenStorage = self::getContainer()->get(TokenStorageInterface::class);
         self::assertInstanceOf(TokenStorageInterface::class, $tokenStorage);
 
@@ -115,11 +193,14 @@ final class ListingsTest extends ApiTestCase
         self::assertNull($tokenStorage->getToken());
     }
 
-    private function nodeListing(): AdminListingInterface
+    /**
+     * @param class-string $class
+     */
+    private function listing(string $class = Node::class, ?string $operation = null): AdminListingInterface
     {
         $registry = self::getContainer()->get(AdminListingRegistry::class);
         self::assertInstanceOf(AdminListingRegistry::class, $registry);
-        $listing = $registry->get(Node::class);
+        $listing = $registry->get($class, $operation);
         self::assertInstanceOf(AdminListingInterface::class, $listing);
 
         return $listing;

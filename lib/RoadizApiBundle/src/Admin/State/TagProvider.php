@@ -29,7 +29,7 @@ final readonly class TagProvider implements AdminFilteredCollectionProviderInter
         private AuthorizationCheckerInterface $authorizationChecker,
         private AdminTagRepository $tagRepository,
         private AdminDocumentNormalizer $documentNormalizer,
-        private AdminPagination $pagination,
+        private AdminListingCollection $collection,
     ) {
     }
 
@@ -49,20 +49,10 @@ final readonly class TagProvider implements AdminFilteredCollectionProviderInter
             return null !== $tag && $this->authorizationChecker->isGranted(TagVoter::READ, $tag) ? AdminTag::fromEntity($tag, $this->documentNormalizer) : null;
         }
 
-        $query = $context['filters'] ?? [];
-        $filters = [];
-        if (null !== $search = AdminQueryFilters::string($query, 'search')) {
-            $filters['search'] = $search;
-        }
-        if (null !== $parent = AdminQueryFilters::string($query, 'parent')) {
-            $filters['parent'] = AdminQueryFilters::id($parent);
-        }
+        return $this->collection->provide($operation, $context, function (object|array $tag): AdminTag {
+            \assert($tag instanceof Tag);
 
-        return $this->pagination->paginateQuery(
-            $this->tagRepository->createAdminListQueryBuilder($filters, AdminQueryFilters::order($query, AdminTagRepository::ORDER_FIELDS, 'Tags')),
-            fn (Tag $tag) => AdminTag::fromEntity($tag),
-            $operation,
-            $context,
-        );
+            return AdminTag::fromEntity($tag);
+        });
     }
 }

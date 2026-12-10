@@ -36,6 +36,18 @@ final class AdminDocumentRepository extends ServiceEntityRepository
     }
 
     /**
+     * Documents with these ids that are not raw copies, sorted by id.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<Document>
+     */
+    public function findByIds(array $ids): array
+    {
+        return $this->findBy(['id' => $ids, 'raw' => false], ['id' => 'ASC']);
+    }
+
+    /**
      * A document that is not a raw copy.
      */
     public function findOneById(int $id): ?Document
@@ -253,6 +265,20 @@ final class AdminDocumentRepository extends ServiceEntityRepository
         ksort($counts, \SORT_STRING);
 
         return $counts;
+    }
+
+    /**
+     * DQL selecting, as strings, the ids of the documents left out of createAdminListQueryBuilder()
+     * (raw copies, and custom form attachments unless `$withAttachments`), to filter rows that
+     * reference documents by a string id (log entries). No parameter.
+     */
+    public function hiddenIdsDql(bool $withAttachments): string
+    {
+        return \sprintf(
+            "SELECT CONCAT(hd.id, '') FROM %s hd WHERE hd.raw = true%s",
+            Document::class,
+            $withAttachments ? '' : ' OR NOT '.$this->notAttachmentCondition('hd', 'ha'),
+        );
     }
 
     /**

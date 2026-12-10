@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\Report;
 use RZ\Roadiz\ApiBundle\Admin\Node\ProposedChildTypes;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 
 /**
  * `unproposed_blocks` report: readable blocks (nodes of a node-type that is not reachable, deleted
@@ -53,15 +54,15 @@ final readonly class UnproposedBlocksReport implements AdminReportInterface
     }
 
     #[\Override]
-    public function isGranted(): bool
+    public function isGranted(Actor $actor): bool
     {
-        return $this->scope->isGranted();
+        return $this->scope->isGranted($actor);
     }
 
     #[\Override]
-    public function run(array $filters, int $offset, int $limit): array
+    public function run(Actor $actor, array $filters, int $offset, int $limit): array
     {
-        [$nodeIds, $nodeTypes] = $this->scope->resolve($filters);
+        [$nodeIds, $nodeTypes] = $this->scope->resolve($actor, $filters);
         $blocks = [];
         $proposed = [];
         foreach ($this->nodeTypes->all() as $nodeType) {

@@ -6,8 +6,12 @@ namespace RZ\Roadiz\ApiBundle\Repository;
 
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Logger\Entity\Log;
 
 /**
@@ -23,9 +27,88 @@ final class AdminLogRepository extends ServiceEntityRepository
      */
     public const string PROXY_PREFIX = 'Proxies\\__CG__\\';
 
-    public function __construct(ManagerRegistry $registry)
+    public function __construct(
+        private readonly ManagerRegistry $managers,
+        private readonly AdminDocumentRepository $documentRepository,
+    ) {
+        parent::__construct($managers, Log::class);
+    }
+
+    /**
+     * Global history, newest first with the id as tiebreaker, without the entries about an entity
+     * the actor may not read:
+     * - nodes and node-sources (any node-source class): only those of `$readableNodeIds` when
+     *   given (a chroot), so also none of a deleted node, as LogVoter;
+     * - documents: none of the documents AdminDocumentRepository leaves out (raw copies, custom
+     *   form attachments unless `$withAttachments`).
+     * Every other entry only needs ROLE_ACCESS_LOGS, as LogVoter.
+     *
+     * @param list<int>|null $readableNodeIds null for every node
+     * @param array{
+     *     after?: \DateTimeInterface,
+     *     before?: \DateTimeInterface,
+     *     users?: non-empty-list<string>,
+     *     entityClasses?: non-empty-list<string>,
+     *     levels?: non-empty-list<int>,
+     *     channels?: non-empty-list<string>,
+     * } $filters
+     */
+    public function createAdminListQueryBuilder(?array $readableNodeIds, bool $withAttachments, array $filters): QueryBuilder
     {
-        parent::__construct($registry, Log::class);
+        // Logs have their own entity manager, which does not map the entities of the subqueries:
+        // the default manager maps logs too.
+        $em = $this->managers->getManagerForClass(Document::class);
+        \assert($em instanceof EntityManagerInterface);
+        $qb = $em->createQueryBuilder()->select('l')->from(Log::class, 'l');
+
+        $documents = [Document::class, self::PROXY_PREFIX.Document::class];
+        $qb->andWhere('l.entityClass IS NULL OR l.entityClass NOT IN (:documentClasses) OR l.entityId NOT IN ('.$this->documentRepository->hiddenIdsDql($withAttachments).')')
+            ->setParameter('documentClasses', $documents, ArrayParameterType::STRING);
+        if (!$withAttachments) {
+            // A deleted document may have been a custom form attachment: its entries stay hidden.
+            $qb->andWhere('l.entityClass IS NULL OR l.entityClass NOT IN (:documentClasses) OR l.entityId IN (SELECT CONCAT(ed.id, \'\') FROM '.Document::class.' ed)');
+        }
+
+        if (null !== $readableNodeIds) {
+            $sourceClasses = [NodesSources::class, ...$em->getClassMetadata(NodesSources::class)->subClasses];
+            $nodeClasses = [Node::class, ...$sourceClasses];
+            $qb->andWhere(
+                'l.entityClass IS NULL OR l.entityClass NOT IN (:nodeClasses)'
+                .' OR (l.entityClass IN (:node) AND l.entityId IN (:readableNodes))'
+                .' OR (l.entityClass IN (:sources) AND l.entityId IN (SELECT CONCAT(rns.id, \'\') FROM '.NodesSources::class.' rns WHERE IDENTITY(rns.node) IN (:readableNodeIds)))'
+            )
+                ->setParameter('nodeClasses', [...$nodeClasses, ...array_map(fn (string $class) => self::PROXY_PREFIX.$class, $nodeClasses)], ArrayParameterType::STRING)
+                ->setParameter('node', [Node::class, self::PROXY_PREFIX.Node::class], ArrayParameterType::STRING)
+                ->setParameter('sources', [...$sourceClasses, ...array_map(fn (string $class) => self::PROXY_PREFIX.$class, $sourceClasses)], ArrayParameterType::STRING)
+                // An empty IN () would be invalid SQL; 0 is no id.
+                ->setParameter('readableNodes', array_map(strval(...), [0, ...$readableNodeIds]), ArrayParameterType::STRING)
+                ->setParameter('readableNodeIds', [0, ...$readableNodeIds], ArrayParameterType::INTEGER);
+        }
+
+        if (isset($filters['after'])) {
+            $qb->andWhere('l.datetime >= :after')->setParameter('after', $filters['after']);
+        }
+        if (isset($filters['before'])) {
+            $qb->andWhere('l.datetime <= :before')->setParameter('before', $filters['before']);
+        }
+        if (isset($filters['users'])) {
+            $qb->andWhere('l.userId IN (:users)')->setParameter('users', $filters['users'], ArrayParameterType::STRING);
+        }
+        if (isset($filters['entityClasses'])) {
+            $qb->andWhere('l.entityClass IN (:entityClasses)')->setParameter(
+                'entityClasses',
+                [...$filters['entityClasses'], ...array_map(fn (string $class) => self::PROXY_PREFIX.$class, $filters['entityClasses'])],
+                ArrayParameterType::STRING,
+            );
+        }
+        if (isset($filters['levels'])) {
+            $qb->andWhere('l.level IN (:levels)')->setParameter('levels', $filters['levels'], ArrayParameterType::INTEGER);
+        }
+        if (isset($filters['channels'])) {
+            $qb->andWhere('l.channel IN (:channels)')->setParameter('channels', $filters['channels'], ArrayParameterType::STRING);
+        }
+
+        return $qb->addOrderBy('l.datetime', 'DESC')->addOrderBy('l.id', 'DESC');
     }
 
     /**

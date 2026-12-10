@@ -16,6 +16,7 @@ final readonly class AdminListing implements AdminResourceInterface
 {
     /**
      * @param list<array{name: string, type: string, description: string, required: bool, values: list<string>}> $filters see AdminListingFilter
+     * @param list<string>                                                                                       $facets
      */
     public function __construct(
         private User $user,
@@ -30,6 +31,8 @@ final readonly class AdminListing implements AdminResourceInterface
         public string $description,
         /** Accepted query parameters (`name`, `type`, `description`, `required`, `values`), pagination excepted. */
         public array $filters,
+        /** Facets counted by `/api/admin/listings/{key}/facets`, empty when the listing has none. */
+        public array $facets = [],
     ) {
     }
 

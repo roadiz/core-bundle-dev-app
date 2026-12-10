@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\Usage;
 
 use RZ\Roadiz\ApiBundle\Admin\Node\MarkdownInternalLinks;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
+use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
@@ -27,6 +28,7 @@ final readonly class NodeMarkdownLinksUsageContributor implements AdminUsageCont
     public const int MAX_SOURCES = 5000;
 
     public function __construct(
+        private AdminAuthentication $adminAuthentication,
         private NodeUsageScope $scope,
         private MarkdownInternalLinks $links,
         private AdminNodeRepository $nodeRepository,
@@ -69,8 +71,8 @@ final readonly class NodeMarkdownLinksUsageContributor implements AdminUsageCont
             $identifierPatterns = [...$identifierPatterns, $escaped, $escaped.'/', ...array_map(fn (string $ending) => $escaped.$ending.'%', $endings)];
         }
         $sources = $this->nodeRepository->findSourcesWithMarkdownLinks(
-            $this->scope->nodeIds(),
-            $this->links->viewableFields(),
+            $this->scope->nodeIds($this->adminAuthentication->getActor()),
+            $this->links->viewableFields($this->adminAuthentication->getActor()),
             [AdminNodeRepository::MARKDOWN_LINK_PATTERNS, $identifierPatterns],
             null,
             true,

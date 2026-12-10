@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\TraversablePaginator;
+use RZ\Roadiz\ApiBundle\Admin\Listing\AdminFacetedListingInterface;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingFilter;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingInterface;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
@@ -47,6 +48,7 @@ final readonly class AdminListingProvider implements AdminFilteredCollectionProv
                 $listing->getLabel(),
                 $listing->getDescription(),
                 array_map(fn (AdminListingFilter $filter) => $filter->toArray(), $listing->getFilters()),
+                $listing instanceof AdminFacetedListingInterface ? $listing->getFacets() : [],
             ),
             $operation,
             $context,

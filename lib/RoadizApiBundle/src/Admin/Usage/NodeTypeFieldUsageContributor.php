@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\Usage;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
+use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
@@ -26,6 +27,7 @@ final readonly class NodeTypeFieldUsageContributor implements AdminUsageContribu
     private const array TYPES = [FieldType::MANY_TO_MANY_T, FieldType::MANY_TO_ONE_T];
 
     public function __construct(
+        private AdminAuthentication $adminAuthentication,
         private NodeUsageScope $scope,
         private AdminNodeRepository $nodeRepository,
         private DecoratedNodeTypes $nodeTypes,
@@ -66,10 +68,10 @@ final readonly class NodeTypeFieldUsageContributor implements AdminUsageContribu
     #[\Override]
     public function getUsage(object $subject, int $offset, int $limit): array
     {
-        $scope = $this->scope->nodeIds();
+        $scope = $this->scope->nodeIds($this->adminAuthentication->getActor());
         $items = [];
         $total = 0;
-        foreach ($this->scope->viewableFields(fn (NodeTypeField $field) => self::targets($field, $subject)) as $field) {
+        foreach ($this->scope->viewableFields($this->adminAuthentication->getActor(), fn (NodeTypeField $field) => self::targets($field, $subject)) as $field) {
             $sourceClass = $this->classLocator->getSourceEntityFullQualifiedClassName($field->getNodeType());
             $path = $this->path($sourceClass, $field);
             if (null === $path) {

@@ -95,7 +95,9 @@ final class ReportsTest extends ApiTestCase
         self::assertSame(8, $list['hydra:totalItems']);
         self::assertSame(self::REPORTS, array_column($list['hydra:member'], 'key'));
         $report = $list['hydra:member'][5];
-        self::assertSame(['@id', '@type', 'key', 'label', 'description', 'parameters'], array_keys($report));
+        self::assertSame(['@id', '@type', 'key', 'label', 'description', 'parameters', 'count', 'capped'], array_keys($report));
+        self::assertNull($report['count']);
+        self::assertNull($report['capped']);
         self::assertSame('AdminReport', $report['@type']);
         self::assertSame(['locale', 'compareFields', 'under', 'nodeType[]'], array_column($report['parameters'], 'name'));
         self::assertSame([true, false, false, false], array_column($report['parameters'], 'required'));
@@ -164,9 +166,10 @@ final class ReportsTest extends ApiTestCase
 
         self::assertSame($this->expectedMissing('fr', null), $this->nodeIds($all));
         $item = $this->item($all, $pageLevel3);
-        self::assertSame(['node', 'nodeType', 'status', 'title', 'locales', 'nodeSource', 'emptyFields', 'identicalFields', 'updatedAt', 'defaultUpdatedAt'], array_keys($item));
+        self::assertSame(['node', 'nodeName', 'nodeType', 'status', 'title', 'locales', 'nodeSource', 'emptyFields', 'identicalFields', 'updatedAt', 'defaultUpdatedAt'], array_keys($item));
         self::assertSame([
             'node' => $pageLevel3,
+            'nodeName' => 'page-level-3',
             'nodeType' => 'Page',
             'status' => 'published',
             'title' => 'Page level 3',
@@ -222,6 +225,7 @@ final class ReportsTest extends ApiTestCase
         $report = $this->members($uri, Persona::EDITOR);
         self::assertSame([
             'node' => $pageLevel3,
+            'nodeName' => 'page-level-3',
             'nodeType' => 'Page',
             'status' => 'published',
             'title' => 'Page level 3',
@@ -302,7 +306,7 @@ final class ReportsTest extends ApiTestCase
         $this->setStatus('page-level-3', NodeStatus::DRAFT);
         $report = $this->members($uri, Persona::EDITOR);
         self::assertSame([...$before, $pageLevel4], $this->nodeIds($report));
-        self::assertSame(['node' => $pageLevel4, 'nodeType' => 'Page', 'title' => 'Page level 4', 'status' => 'published', 'parent' => ['id' => $pageLevel3, 'status' => 'draft']], $this->item($report, $pageLevel4));
+        self::assertSame(['node' => $pageLevel4, 'nodeName' => 'page-level-4', 'nodeType' => 'Page', 'title' => 'Page level 4', 'status' => 'published', 'parent' => ['id' => $pageLevel3, 'status' => 'draft']], $this->item($report, $pageLevel4));
         self::assertContains($pageLevel4, $this->nodeIds($this->members($uri, Persona::EDITOR_CHROOTED)));
         self::assertSame([$pageLevel4], $this->nodeIds($this->members($uri.'?under='.$pageLevel3, Persona::EDITOR)));
         self::assertSame([], $this->nodeIds($this->members($uri.'?nodeType[]=BasicBlock&under='.$pageLevel3, Persona::EDITOR)));
@@ -681,6 +685,40 @@ final class ReportsTest extends ApiTestCase
         self::assertSame($chrooted, $this->members($uri.'?under='.$pageLevel2, Persona::EDITOR));
     }
 
+    /**
+     * `counts=true` counts each granted report as running it would (same parameters, chroot), a
+     * report that cannot run with the parameters counting null; refused reports are left out.
+     */
+    public function testCounts(): void
+    {
+        self::assertSame([], $this->get('/api/admin/reports?counts=true', Persona::BACKEND_MINIMAL)['hydra:member']);
+
+        $counts = $this->counts('', Persona::EDITOR);
+        self::assertSame(self::REPORTS, array_keys($counts));
+        self::assertNull($counts['missing_translations'], '"locale" is required.');
+        foreach (array_diff(self::REPORTS, ['missing_translations']) as $key) {
+            self::assertSame($this->total('/api/admin/reports/'.$key, Persona::EDITOR), $counts[$key], $key);
+        }
+
+        $chroot = $this->nodeId(PersonaStory::CHROOT_NODE_NAME);
+        self::assertSame(\count($this->expectedMissing('fr', null)), $this->counts('locale=fr', Persona::EDITOR)['missing_translations']);
+        $chrooted = $this->counts('locale=fr', Persona::EDITOR_CHROOTED);
+        self::assertSame(\count($this->expectedMissing('fr', $chroot)), $chrooted['missing_translations']);
+        foreach (self::REPORTS as $key) {
+            self::assertSame($this->total('/api/admin/reports/'.$key.'?locale=fr', Persona::EDITOR_CHROOTED), $chrooted[$key], $key);
+        }
+
+        // A node outside the chroot is no 404: node reports count null, as for an unknown node.
+        foreach ([$this->nodeId('page-level-1'), \PHP_INT_MAX] as $under) {
+            $outside = $this->counts('under='.$under, Persona::EDITOR_CHROOTED);
+            self::assertSame(['documents_without_metadata'], array_keys(array_filter($outside, fn (?int $count) => null !== $count)));
+        }
+
+        $secret = self::personaApiToken(Persona::EDITOR)['secret'];
+        self::createClient()->request('GET', '/api/admin/reports?counts=yes', ['auth_bearer' => $secret]);
+        self::assertProblemJson(400);
+    }
+
     public function testPagination(): void
     {
         $expected = $this->expectedMissing('fr', null);
@@ -745,6 +783,27 @@ final class ReportsTest extends ApiTestCase
             $this->members('/api/admin/reports/documents_without_metadata'.('' !== $query ? '?'.$query : ''), $persona),
             fn (array $item) => str_starts_with($item['filename'], $this->token),
         ));
+    }
+
+    /**
+     * Counts of the reports by key (`counts=true`), every one below the cap.
+     *
+     * @return array<string, int|null>
+     */
+    private function counts(string $query, Persona $persona): array
+    {
+        $counts = [];
+        foreach ($this->get('/api/admin/reports?counts=true'.('' !== $query ? '&'.$query : ''), $persona)['hydra:member'] as $report) {
+            self::assertSame(null !== $report['count'] ? false : null, $report['capped']);
+            $counts[$report['key']] = $report['count'];
+        }
+
+        return $counts;
+    }
+
+    private function total(string $uri, Persona $persona): int
+    {
+        return $this->get($uri.(str_contains($uri, '?') ? '&' : '?').'itemsPerPage=1', $persona)['hydra:totalItems'];
     }
 
     /**

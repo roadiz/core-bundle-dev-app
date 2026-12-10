@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\Report;
 use RZ\Roadiz\ApiBundle\Admin\Usage\NodeUsageScope;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 
 /**
  * `broken_references` report: references of a `nodes` field (among the fields the actor may
@@ -51,16 +52,16 @@ final readonly class BrokenReferencesReport implements AdminReportInterface
     }
 
     #[\Override]
-    public function isGranted(): bool
+    public function isGranted(Actor $actor): bool
     {
-        return $this->scope->isGranted();
+        return $this->scope->isGranted($actor);
     }
 
     #[\Override]
-    public function run(array $filters, int $offset, int $limit): array
+    public function run(Actor $actor, array $filters, int $offset, int $limit): array
     {
-        [$nodeIds, $nodeTypes] = $this->scope->resolve($filters);
-        $fields = $this->usageScope->viewableFieldNames(FieldType::NODES_T);
+        [$nodeIds, $nodeTypes] = $this->scope->resolve($actor, $filters);
+        $fields = $this->usageScope->viewableFieldNames($actor, FieldType::NODES_T);
         if (null !== $nodeTypes) {
             $fields = array_intersect_key($fields, array_flip($nodeTypes));
         }

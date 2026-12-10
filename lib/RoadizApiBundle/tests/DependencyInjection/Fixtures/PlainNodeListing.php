@@ -57,4 +57,10 @@ class PlainNodeListing implements AdminListingInterface
     {
         return [[], 0];
     }
+
+    #[\Override]
+    public function row(object|array $item): array
+    {
+        return ['id' => 0, 'label' => ''];
+    }
 }

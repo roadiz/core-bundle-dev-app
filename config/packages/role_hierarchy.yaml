@@ -37,6 +37,7 @@ security:
             - ROLE_ACCESS_REALM_NODES
             - ROLE_ACCESS_REDIRECTIONS
             - ROLE_ACCESS_SETTINGS
+            - ROLE_ACCESS_SHARED_VIEWS
             - ROLE_ACCESS_TAGS
             - ROLE_ACCESS_TAGS_DELETE
             - ROLE_ACCESS_TRANSLATIONS

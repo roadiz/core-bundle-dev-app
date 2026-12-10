@@ -5,21 +5,26 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Admin\Report;
 
 use RZ\Roadiz\ApiBundle\Admin\Document\AdminDocumentNormalizer;
+use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingInterface;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminQueryFilters;
 use RZ\Roadiz\ApiBundle\Repository\AdminDocumentRepository;
+use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * `documents_without_metadata` report: documents listed by `/api/admin/documents`
  * (ROLE_ACCESS_DOCUMENTS, private ones included, raw copies excluded, custom form attachments
  * only with ROLE_ACCESS_CUSTOMFORMS) without description or copyright in `locale`.
  */
-final readonly class DocumentsWithoutMetadataReport implements AdminReportInterface
+final readonly class DocumentsWithoutMetadataReport implements AdminReportInterface, AdminListingInterface
 {
+    use AdminReportListingTrait;
+
     public function __construct(
-        private AuthorizationCheckerInterface $authorizationChecker,
+        private ActorAuthorizationChecker $authorizationChecker,
         private AdminDocumentRepository $documentRepository,
         private TranslationRepository $translationRepository,
         private AdminDocumentNormalizer $normalizer,
@@ -27,7 +32,13 @@ final readonly class DocumentsWithoutMetadataReport implements AdminReportInterf
     }
 
     #[\Override]
-    public function getKey(): string
+    public static function getResourceClass(): string
+    {
+        return Document::class;
+    }
+
+    #[\Override]
+    public static function getOperation(): string
     {
         return 'documents_without_metadata';
     }
@@ -54,13 +65,13 @@ final readonly class DocumentsWithoutMetadataReport implements AdminReportInterf
     }
 
     #[\Override]
-    public function isGranted(): bool
+    public function isGranted(Actor $actor): bool
     {
-        return $this->authorizationChecker->isGranted('ROLE_ACCESS_DOCUMENTS');
+        return $this->authorizationChecker->isGranted($actor, 'ROLE_ACCESS_DOCUMENTS');
     }
 
     #[\Override]
-    public function run(array $filters, int $offset, int $limit): array
+    public function run(Actor $actor, array $filters, int $offset, int $limit): array
     {
         $locale = AdminQueryFilters::string($filters, 'locale');
         $translation = $this->translationRepository->findOneBy(null !== $locale ? ['locale' => $locale] : ['defaultTranslation' => true]);
@@ -73,7 +84,7 @@ final readonly class DocumentsWithoutMetadataReport implements AdminReportInterf
 
         // CustomFormAnswerVoter::READ of Core only needs this role, for every answer.
         [$rows, $total] = $this->documentRepository->findWithoutMetadata(
-            $this->authorizationChecker->isGranted('ROLE_ACCESS_CUSTOMFORMS'),
+            $this->authorizationChecker->isGranted($actor, 'ROLE_ACCESS_CUSTOMFORMS'),
             (int) $translation->getId(),
             $offset,
             $limit,
@@ -90,5 +101,13 @@ final readonly class DocumentsWithoutMetadataReport implements AdminReportInterf
                 fn (?string $value) => null === $value || '' === trim($value, ' '),
             )),
         ], $rows), $total];
+    }
+
+    #[\Override]
+    public function row(object|array $item): array
+    {
+        \assert(\is_array($item));
+
+        return ['id' => $item['id'], 'label' => $item['label']];
     }
 }

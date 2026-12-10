@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Admin\Report;
 
+use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingInterface;
 use RZ\Roadiz\ApiBundle\Admin\Node\TranslationFieldState;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminQueryFilters;
 use RZ\Roadiz\ApiBundle\Admin\Usage\NodeUsageScope;
 use RZ\Roadiz\ApiBundle\Repository\AdminLogEntryRepository;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
+use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\NodeType\NodeTypeClassLocator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
@@ -27,8 +30,10 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  * default translation (relations and virtual fields are not compared); then the nodes are counted
  * and sliced in the query.
  */
-final readonly class MissingTranslationsReport implements AdminReportInterface
+final readonly class MissingTranslationsReport implements AdminReportInterface, AdminListingInterface
 {
+    use AdminReportListingTrait;
+
     // ponytail: with `compareFields`, every translated node of the scope is compared on each page; beyond
     // this bound the report is a 422 (narrow it with `under` or `nodeType[]`). Store translation states if sites outgrow it.
     public const int MAX_SOURCES = 5000;
@@ -45,7 +50,13 @@ final readonly class MissingTranslationsReport implements AdminReportInterface
     }
 
     #[\Override]
-    public function getKey(): string
+    public static function getResourceClass(): string
+    {
+        return Node::class;
+    }
+
+    #[\Override]
+    public static function getOperation(): string
     {
         return 'missing_translations';
     }
@@ -61,7 +72,7 @@ final readonly class MissingTranslationsReport implements AdminReportInterface
     {
         return 'Readable nodes (deleted excluded) without node-source in `locale`, and with `compareFields=true` those whose '
             .'node-source in `locale` leaves a translatable field empty while filled in the default translation, or identical '
-            .'to it, sorted by id: `node`, `nodeType`, `status`, `title` (default translation, null without one), `locales` '
+            .'to it, sorted by id: `node`, `nodeName`, `nodeType`, `status`, `title` (default translation, null without one), `locales` '
             .'(their node-sources), `nodeSource` (in `locale`, null without one), `emptyFields` and `identicalFields` (null '
             .'unless compared), `updatedAt` and `defaultUpdatedAt` (date of the latest version of the node-source in `locale` '
             .'and in the default translation). With `compareFields=true`, more than '.self::MAX_SOURCES.' translated nodes to '
@@ -79,27 +90,27 @@ final readonly class MissingTranslationsReport implements AdminReportInterface
     }
 
     #[\Override]
-    public function isGranted(): bool
+    public function isGranted(Actor $actor): bool
     {
-        return $this->scope->isGranted();
+        return $this->scope->isGranted($actor);
     }
 
     #[\Override]
-    public function run(array $filters, int $offset, int $limit): array
+    public function run(Actor $actor, array $filters, int $offset, int $limit): array
     {
         $locale = AdminQueryFilters::string($filters, 'locale')
             ?? throw new BadRequestHttpException('"locale" is required, see /api/admin/translations.');
         $translation = $this->translationRepository->findOneBy(['locale' => $locale])
             ?? throw new BadRequestHttpException(\sprintf('Unknown locale "%s", see /api/admin/translations.', $locale));
         $compare = AdminQueryFilters::boolean($filters, 'compareFields') ?? false;
-        [$nodeIds, $nodeTypes] = $this->scope->resolve($filters);
+        [$nodeIds, $nodeTypes] = $this->scope->resolve($actor, $filters);
         $default = $compare ? $this->translationRepository->findOneBy(['defaultTranslation' => true]) : null;
 
         // Untranslated fields of the node-sources in `locale`, by node id.
         $untranslated = [];
         if (null !== $default && $default->getId() !== $translation->getId()) {
             $fields = [];
-            foreach ($this->usageScope->viewableFields(fn (NodeTypeField $field) => $field->isTranslatable() && (null === $nodeTypes || \in_array($field->getNodeTypeName(), $nodeTypes, true))) as $field) {
+            foreach ($this->usageScope->viewableFields($actor, fn (NodeTypeField $field) => $field->isTranslatable() && (null === $nodeTypes || \in_array($field->getNodeTypeName(), $nodeTypes, true))) as $field) {
                 $fields[$field->getNodeTypeName()]['class'] ??= $this->classLocator->getSourceEntityFullQualifiedClassName($field->getNodeType());
                 $fields[$field->getNodeTypeName()]['fields'][$field->getName()] = $field->getVarName();
             }
@@ -142,6 +153,7 @@ final readonly class MissingTranslationsReport implements AdminReportInterface
 
         return [array_map(fn (array $row, int $node) => [
             'node' => $node,
+            'nodeName' => $row['nodeName'],
             'nodeType' => $row['nodeType'],
             'status' => $row['status'],
             'title' => $row['title'],
@@ -152,6 +164,14 @@ final readonly class MissingTranslationsReport implements AdminReportInterface
             'updatedAt' => $date($row, $untranslated[$node]['nodeSource'] ?? null),
             'defaultUpdatedAt' => $date($row, $row['defaultSource']),
         ], $rows, $nodes), $total];
+    }
+
+    #[\Override]
+    public function row(object|array $item): array
+    {
+        \assert(\is_array($item));
+
+        return ['id' => $item['node'], 'label' => $item['title'] ?? $item['nodeName']];
     }
 
     /**

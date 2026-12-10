@@ -10,6 +10,7 @@ use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\NodeType\NodeTypeClassLocator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 /**
@@ -61,13 +62,13 @@ final readonly class MissingSeoMetadataReport implements AdminReportInterface
     }
 
     #[\Override]
-    public function isGranted(): bool
+    public function isGranted(Actor $actor): bool
     {
-        return $this->scope->isGranted();
+        return $this->scope->isGranted($actor);
     }
 
     #[\Override]
-    public function run(array $filters, int $offset, int $limit): array
+    public function run(Actor $actor, array $filters, int $offset, int $limit): array
     {
         $translationId = null;
         if (null !== $locale = AdminQueryFilters::string($filters, 'locale')) {
@@ -75,7 +76,7 @@ final readonly class MissingSeoMetadataReport implements AdminReportInterface
                 ?? throw new BadRequestHttpException(\sprintf('Unknown locale "%s", see /api/admin/translations.', $locale));
             $translationId = (int) $translation->getId();
         }
-        [$nodeIds, $nodeTypeNames] = $this->scope->resolve($filters);
+        [$nodeIds, $nodeTypeNames] = $this->scope->resolve($actor, $filters);
 
         $reachable = [];
         $fallbacks = [];
