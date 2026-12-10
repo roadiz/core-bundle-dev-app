@@ -57,6 +57,9 @@ abstract readonly class AbstractCustomFormWebhookProvider implements CustomFormW
         $mappedData['_submitted_at'] = $answer->getSubmittedAt()?->format('c');
         $mappedData['_ip'] = $answer->getIp();
         $mappedData['_custom_form_answer_id'] = $answer->getId();
+        if (null !== $answer->getLocale() && $answer->getCustomForm()->isTranslated()) {
+            $mappedData['_locale'] = $answer->getLocale();
+        }
 
         return $mappedData;
     }

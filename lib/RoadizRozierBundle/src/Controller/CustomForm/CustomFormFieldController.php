@@ -6,12 +6,15 @@ namespace RZ\Roadiz\RozierBundle\Controller\CustomForm;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormFieldInput;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormFieldTranslationInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
 use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
+use RZ\Roadiz\RozierBundle\Form\CustomFormFieldTranslationType;
 use RZ\Roadiz\RozierBundle\Form\CustomFormFieldType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
@@ -28,7 +31,8 @@ use Twig\Error\RuntimeError;
 #[AsController]
 /**
  * Custom form fields are created, edited and deleted by CustomFormManager, which votes and validates: forms are bound
- * to a CustomFormFieldInput, never to the stored field.
+ * to a CustomFormFieldInput, never to the stored field. Values in other translations than the default one are edited on
+ * their own page, bound to a CustomFormFieldTranslationInput.
  */
 final class CustomFormFieldController extends AbstractController
 {
@@ -84,6 +88,49 @@ final class CustomFormFieldController extends AbstractController
             'field' => $field,
             'form' => $form->createView(),
             'customForm' => $field->getCustomForm(),
+            'available_translations' => $this->managerRegistry->getRepository(Translation::class)->findAll(),
+        ]);
+    }
+
+    /**
+     * The default translation values are the field own values: its page is the edition one.
+     */
+    public function editTranslationAction(Request $request, int $customFormFieldId, int $translationId, Actor $actor): Response
+    {
+        $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
+        $field = $this->findField($customFormFieldId);
+        $this->denyAccessUnlessGranted(CustomFormVoter::EDIT, $field);
+        $translationRepository = $this->managerRegistry->getRepository(Translation::class);
+        $translation = $translationRepository->find($translationId) ?? throw new ResourceNotFoundException();
+        if ($translation->isDefaultTranslation()) {
+            return $this->redirectToRoute('customFormFieldsEditPage', ['customFormFieldId' => $field->getId()]);
+        }
+
+        $input = CustomFormFieldTranslationInput::fromTranslation($field->getTranslationFor($translation));
+        $form = $this->createForm(CustomFormFieldTranslationType::class, $input, ['field' => $field]);
+        $form->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            $check = $this->customFormManager->checkFieldTranslation($actor, $field, $translation, $input);
+            if ($this->addViolations($form, $check)) {
+                $this->customFormManager->updateFieldTranslation($actor, $field, $translation, $input);
+                $this->addFlash('confirm', $this->translator->trans('customFormField.%name%.updated', ['%name%' => $field->getName()]));
+                foreach ($check->warnings as $warning) {
+                    $this->addFlash('warning', $warning);
+                }
+
+                return $this->redirectToRoute('customFormFieldsEditTranslationPage', [
+                    'customFormFieldId' => $field->getId(),
+                    'translationId' => $translation->getId(),
+                ]);
+            }
+        }
+
+        return $this->render('@RoadizRozier/custom-form-fields/edit.html.twig', [
+            'field' => $field,
+            'form' => $form->createView(),
+            'customForm' => $field->getCustomForm(),
+            'translation' => $translation,
+            'available_translations' => $translationRepository->findAll(),
         ]);
     }
 

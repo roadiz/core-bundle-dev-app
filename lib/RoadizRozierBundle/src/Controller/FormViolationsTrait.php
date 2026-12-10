@@ -18,7 +18,8 @@ trait FormViolationsTrait
     private function addViolations(FormInterface $form, CheckResult $check): bool
     {
         foreach ($check->violations as $violation) {
-            $field = $violation->getPropertyPath();
+            // A path into a map (choiceLabels[key]) is shown on the map field.
+            $field = explode('[', $violation->getPropertyPath(), 2)[0];
             $target = '' !== $field && $form->has($field) ? $form->get($field) : $form;
             // As the validator does: a repeated password shows its errors on its first input.
             $mapped = $target->getConfig()->getOption('error_mapping')['.'] ?? null;

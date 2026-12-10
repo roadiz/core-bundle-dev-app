@@ -43,6 +43,10 @@ The definition `enum` keeps the default translation choices, while `enum_titles`
 `_locale`, the default translation is used. Every new answer records the locale it was submitted in
 (`CustomFormAnswer::getLocale()`), which a project can use to send a confirmation email in the right language.
 
+Once a custom form is translated, notification emails go to the recipients of the answer language (falling back to
+the custom form ones), and the answer language appears in the notification email, as the last `locale` column of the
+CSV export, and as the `_locale` webhook metadata. Untranslated custom forms keep their outputs unchanged.
+
 In your own code, read translated values with the `…For()` accessors, for example
 `CustomForm::getDisplayNameFor($translation)` or `CustomFormField::getChoicesFor($translation)`, and build the public
 form with the `translation` option of `CustomFormsType`.

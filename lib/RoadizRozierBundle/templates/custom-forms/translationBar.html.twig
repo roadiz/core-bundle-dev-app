@@ -1,0 +1,16 @@
+{#- Default translation values are edited on the item own page (default_path), other translations on route. -#}
+{%- if available_translations|length > 1 -%}
+    <nav class="translation-bar uk-navbar">
+        <ul class="uk-navbar-nav">
+            {%- for translation in available_translations -%}
+                {%- set active = current ? translation.id == current.id : translation.defaultTranslation -%}
+                <li class="uk-navbar-item{% if active %} uk-active{% endif %}">
+                    <a class="uk-navbar-link"
+                       href="{{ translation.defaultTranslation ? default_path : path(route, route_params|merge({translationId: translation.id})) }}">
+                        {{- translation.locale -}}
+                    </a>
+                </li>
+            {%- endfor -%}
+        </ul>
+    </nav>
+{%- endif -%}

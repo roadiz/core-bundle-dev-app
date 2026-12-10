@@ -585,6 +585,10 @@
                 <source>custom_form_field.translation.choice_labels_removed</source>
                 <target state="final">%count% translated choice label(s) no longer match any choice: saving removes them.</target>
             </trans-unit>
+      <trans-unit id="customFormAnswer.locale" xml:space="preserve" approved="yes">
+                <source>customFormAnswer.locale</source>
+                <target state="final">Language</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

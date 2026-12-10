@@ -59,6 +59,12 @@
                     <td class="uk-text-bold">{{ 'submitted.date'|trans }}</td>
                     <td>{{ answer.submittedAt|format_datetime('full', 'medium', locale=app.request.locale) }}</td>
                 </tr>
+                {% if answer.customForm.translated %}
+                    <tr>
+                        <td class="uk-text-bold">{{ 'customFormAnswer.locale'|trans }}</td>
+                        <td>{{ answer.locale }}</td>
+                    </tr>
+                {% endif %}
             </table>
         </div>
     </article>

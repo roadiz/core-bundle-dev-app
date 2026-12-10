@@ -257,6 +257,26 @@
                 <target state="final">Configuration spécifique au fournisseur. Voir la documentation du fournisseur pour les options disponibles.</target>
                 <note/>
             </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.translation.fallback" approved="yes">
+                <source>customForm.translation.fallback</source>
+                <target state="final">Les valeurs vides reprennent celles de la langue par défaut.</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.translation.email.help" approved="yes">
+                <source>customForm.translation.email.help</source>
+                <target state="final">Destinataires des réponses envoyées dans cette langue, séparés par des virgules. Si vide, les destinataires de la langue par défaut sont notifiés.</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.translation.groupLabels" approved="yes">
+                <source>customForm.translation.groupLabels</source>
+                <target state="final">Libellés des groupes</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customFormField.translation.choiceLabels" approved="yes">
+                <source>customFormField.translation.choiceLabels</source>
+                <target state="final">Libellés des choix</target>
+                <note/>
+            </trans-unit>
     </body>
   </file>
 </xliff>

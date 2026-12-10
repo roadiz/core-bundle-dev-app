@@ -257,6 +257,26 @@
                 <target state="final">Provider-specific configuration fields.</target>
                 <note/>
             </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.translation.fallback" approved="yes">
+                <source>customForm.translation.fallback</source>
+                <target state="final">Empty values use the default language ones.</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.translation.email.help" approved="yes">
+                <source>customForm.translation.email.help</source>
+                <target state="final">Recipients of the answers submitted in this language, separated by commas. When empty, the default language recipients are notified.</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.translation.groupLabels" approved="yes">
+                <source>customForm.translation.groupLabels</source>
+                <target state="final">Group labels</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customFormField.translation.choiceLabels" approved="yes">
+                <source>customFormField.translation.choiceLabels</source>
+                <target state="final">Choice labels</target>
+                <note/>
+            </trans-unit>
     </body>
   </file>
 </xliff>

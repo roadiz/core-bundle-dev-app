@@ -117,6 +117,10 @@ Map your CustomForm field names to provider field names:
    - Sends the webhook to the external system
 6. If the webhook fails, Symfony Messenger will retry based on the retry policy
 
+`mapAnswerData()` adds metadata keys to the mapped fields: `_submitted_at`, `_ip` and `_custom_form_answer_id`, plus
+`_locale`, the language the answer was submitted in, once the custom form is translated. Built-in CRM providers drop
+keys starting with `_`; the generic HTTP provider sends them.
+
 ## Creating custom webhook providers
 
 To add a custom webhook provider in your project:

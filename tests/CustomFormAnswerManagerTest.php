@@ -6,12 +6,16 @@ namespace App\Tests;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Events;
+use League\Flysystem\FilesystemOperator;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
+use RZ\Roadiz\CoreBundle\CustomForm\Message\CustomFormAnswerNotifyMessage;
 use RZ\Roadiz\CoreBundle\CustomForm\Message\CustomFormWebhookMessage;
+use RZ\Roadiz\CoreBundle\CustomForm\Message\Handler\CustomFormAnswerNotifyMessageHandler;
+use RZ\Roadiz\CoreBundle\CustomForm\Webhook\AbstractCustomFormWebhookProvider;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\CustomFormWebhookProviderRegistry;
 use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
@@ -19,17 +23,26 @@ use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormTranslation;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\CustomFormAnswer\CustomFormAnswerSubmittedEvent;
 use RZ\Roadiz\CoreBundle\EventSubscriber\CustomFormWebhookSubscriber;
+use RZ\Roadiz\CoreBundle\Repository\CustomFormAnswerRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
+use Symfony\Bridge\Twig\Mime\NotificationEmail;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Notifier\Notification\Notification;
+use Symfony\Component\Notifier\NotifierInterface;
+use Symfony\Component\Notifier\Recipient\Recipient;
+use Symfony\Component\Notifier\Recipient\RecipientInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
@@ -136,6 +149,37 @@ final class CustomFormAnswerManagerTest extends WebTestCase
         self::assertCount(1, $this->logs->getRecords());
         self::assertStringContainsString('2', $this->logs->getRecords()[0]->message);
         $this->assertNoPersonalDataIn((string) json_encode($this->records()));
+    }
+
+    public function testAnswerLanguageIsOutputOnceTheCustomFormIsTranslated(): void
+    {
+        $customForm = $this->createCustomForm();
+        $translation = $this->createTranslation();
+        $answer = $this->createAnswer($customForm, 'someone@test.test');
+        $answer->setLocale($translation->getLocale());
+        $this->em()->flush();
+
+        // Not translated: outputs are unchanged, default recipients.
+        [$headers, $rows] = $this->manager()->exportAnswers($this->actor(self::ROLES), $this->reload($customForm));
+        self::assertSame(['ip', 'submitted.date', 'Email'], $headers);
+        self::assertArrayNotHasKey('locale', [...$rows][0]);
+        self::assertArrayNotHasKey('_locale', $this->webhookData($answer));
+        [$recipients, $fields] = $this->notify($answer);
+        self::assertSame(['notify@example.com'], $recipients);
+        self::assertNotContains('customFormAnswer.locale', array_column($fields, 'name'));
+
+        $reloaded = $this->reload($customForm);
+        $translation = $this->em()->find(Translation::class, $translation->getId()) ?? throw new \LogicException();
+        (new CustomFormTranslation($reloaded, $translation))->setEmail('team-en@example.com, other-en@example.com');
+        $this->em()->flush();
+
+        [$headers, $rows] = $this->manager()->exportAnswers($this->actor(self::ROLES), $this->reload($customForm));
+        self::assertSame(['ip', 'submitted.date', 'Email', 'locale'], $headers);
+        self::assertSame($translation->getLocale(), [...$rows][0]['locale']);
+        self::assertSame($translation->getLocale(), $this->webhookData($answer)['_locale']);
+        [$recipients, $fields] = $this->notify($answer);
+        self::assertSame(['team-en@example.com', 'other-en@example.com'], $recipients, 'recipients of the answer language');
+        self::assertContains(['name' => 'customFormAnswer.locale', 'value' => $translation->getLocale()], $fields);
     }
 
     public function testAnswerListOfUnknownCustomFormIsNotFound(): void
@@ -281,6 +325,94 @@ final class CustomFormAnswerManagerTest extends WebTestCase
         $this->em()->flush();
 
         return $answer;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function webhookData(CustomFormAnswer $answer): array
+    {
+        $this->em()->clear();
+        $answer = $this->em()->find(CustomFormAnswer::class, $answer->getId()) ?? throw new \LogicException();
+        $provider = new readonly class(new MockHttpClient(), new NullLogger()) extends AbstractCustomFormWebhookProvider {
+            public function getName(): string
+            {
+                return 'test';
+            }
+
+            public function getDisplayName(): string
+            {
+                return 'Test';
+            }
+
+            public function isConfigured(): bool
+            {
+                return true;
+            }
+
+            public function sendWebhook(CustomFormAnswer $answer, array $fieldMapping = [], array $extraConfig = []): bool
+            {
+                return true;
+            }
+
+            /**
+             * @return array<string, mixed>
+             */
+            public function map(CustomFormAnswer $answer): array
+            {
+                return $this->mapAnswerData($answer, []);
+            }
+        };
+
+        return $provider->map($answer);
+    }
+
+    /**
+     * @return array{list<string>, list<array{name: string, value: mixed}>} recipient emails and email fields
+     */
+    private function notify(CustomFormAnswer $answer): array
+    {
+        $this->em()->clear();
+        $notifier = new class implements NotifierInterface {
+            /** @var list<array{Notification, list<RecipientInterface>}> */
+            public array $sent = [];
+
+            public function send(Notification $notification, RecipientInterface ...$recipients): void
+            {
+                $this->sent[] = [$notification, array_values($recipients)];
+            }
+        };
+        $handler = new CustomFormAnswerNotifyMessageHandler(
+            static::getContainer()->get(CustomFormAnswerRepository::class),
+            $this->createMock(FilesystemOperator::class),
+            $notifier,
+            new NullLogger(),
+        );
+        $handler(new CustomFormAnswerNotifyMessage((int) $answer->getId(), 'New answer', 'fr'));
+        self::assertCount(1, $notifier->sent);
+        [$notification, $recipients] = $notifier->sent[0];
+        $emails = array_map(fn (RecipientInterface $recipient) => $recipient instanceof Recipient ? $recipient->getEmail() : '', $recipients);
+        self::assertInstanceOf(\Symfony\Component\Notifier\Notification\EmailNotificationInterface::class, $notification);
+        $email = $notification->asEmailMessage(new Recipient($emails[0] ?? 'x@test.test'))?->getMessage();
+        self::assertInstanceOf(NotificationEmail::class, $email);
+
+        return [$emails, $email->getContext()['fields']];
+    }
+
+    private function createTranslation(): Translation
+    {
+        $used = array_map(
+            static fn (Translation $translation): string => $translation->getLocale(),
+            $this->em()->getRepository(Translation::class)->findAll(),
+        );
+        $locale = array_values(array_diff(array_keys(Translation::$availableLocales), $used))[0] ?? null;
+        self::assertNotNull($locale);
+        $translation = (new Translation())->setName($this->prefix.'-'.uniqid())->setLocale((string) $locale)->setAvailable(true);
+        $this->em()->persist($translation);
+        $this->em()->flush();
+        $this->created[] = [Translation::class, (int) $translation->getId()];
+
+        return $translation;
     }
 
     private function reload(CustomForm $customForm): CustomForm

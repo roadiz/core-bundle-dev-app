@@ -33,3 +33,8 @@ customFormsBulkDeletePage:
     path:     /bulk-delete
     defaults:
         _controller: RZ\Roadiz\RozierBundle\Controller\CustomForm\CustomFormController::bulkDeleteAction
+customFormsEditTranslationPage:
+    path:     /edit/{id}/translation/{translationId}
+    defaults:
+        _controller: RZ\Roadiz\RozierBundle\Controller\CustomForm\CustomFormController::editTranslationAction
+    requirements: { id : "[0-9]+", translationId : "[0-9]+" }

@@ -7,12 +7,15 @@ namespace RZ\Roadiz\RozierBundle\Controller\CustomForm;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormTranslationInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormWebhookInput;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminWithBulkController;
 use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
+use RZ\Roadiz\RozierBundle\Form\CustomFormTranslationType;
 use RZ\Roadiz\RozierBundle\Form\CustomFormType;
 use RZ\Roadiz\RozierBundle\Form\CustomFormWebhookType;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
@@ -23,7 +26,8 @@ use Symfony\Component\Routing\Attribute\Route;
 /**
  * Custom forms are created, edited, deleted and given a webhook by CustomFormManager, which votes and validates: forms
  * are bound to a CustomFormInput or a CustomFormWebhookInput, never to the stored custom form, and the event hooks of
- * AbstractAdminController are not called by these pages.
+ * AbstractAdminController are not called by these pages. Values in other translations than the default one are edited
+ * on their own page, bound to a CustomFormTranslationInput.
  */
 class CustomFormController extends AbstractAdminWithBulkController
 {
@@ -88,8 +92,51 @@ class CustomFormController extends AbstractAdminWithBulkController
 
         $this->assignation['form'] = $form->createView();
         $this->assignation['item'] = $customForm;
+        $this->assignation['available_translations'] = $this->managerRegistry->getRepository(Translation::class)->findAll();
 
         return $this->render($this->getTemplateFolder().'/edit.html.twig', $this->assignation);
+    }
+
+    /**
+     * The default translation values are the custom form own values: its page is the edition one.
+     */
+    public function editTranslationAction(Request $request, int|string $id, int|string $translationId): Response
+    {
+        $customForm = $this->findCustomForm($id);
+        $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $customForm);
+        $this->additionalAssignation($request);
+        $this->denyAccessUnlessGranted(CustomFormVoter::EDIT, $customForm);
+        $translationRepository = $this->managerRegistry->getRepository(Translation::class);
+        $translation = $translationRepository->find($translationId) ?? throw $this->createNotFoundException();
+        if ($translation->isDefaultTranslation()) {
+            return $this->redirect($this->urlGenerator->generate('customFormsEditPage', ['id' => $customForm->getId()]));
+        }
+
+        $input = CustomFormTranslationInput::fromTranslation($customForm->getTranslationFor($translation));
+        $form = $this->createForm(CustomFormTranslationType::class, $input, ['custom_form' => $customForm]);
+        $form->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            $check = $this->customFormManager()->checkTranslation($this->getActor(), $customForm, $translation, $input);
+            if ($this->addViolations($form, $check)) {
+                $this->customFormManager()->updateTranslation($this->getActor(), $customForm, $translation, $input);
+                $this->addConfirmFlash('%namespace%.%item%.was_updated', $customForm);
+                foreach ($check->warnings as $warning) {
+                    $this->addFlash('warning', $warning);
+                }
+
+                return $this->redirect($this->urlGenerator->generate('customFormsEditTranslationPage', [
+                    'id' => $customForm->getId(),
+                    'translationId' => $translation->getId(),
+                ]));
+            }
+        }
+
+        $this->assignation['form'] = $form->createView();
+        $this->assignation['item'] = $customForm;
+        $this->assignation['translation'] = $translation;
+        $this->assignation['available_translations'] = $translationRepository->findAll();
+
+        return $this->render($this->getTemplateFolder().'/edit_translation.html.twig', $this->assignation);
     }
 
     #[\Override]

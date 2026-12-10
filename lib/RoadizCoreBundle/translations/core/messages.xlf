@@ -598,6 +598,10 @@
                 <source>custom_form_field.translation.choice_labels_removed</source>
                 <target />
             </trans-unit>
+            <trans-unit id="customFormAnswer.locale" xml:space="preserve">
+                <source>customFormAnswer.locale</source>
+                <target />
+            </trans-unit>
     </body>
     </file>
 </xliff>

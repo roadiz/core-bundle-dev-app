@@ -18,3 +18,8 @@ customFormFieldsDeletePage:
     defaults:
         _controller: RZ\Roadiz\RozierBundle\Controller\CustomForm\CustomFormFieldController::deleteAction
     requirements: { customFormFieldId : "[0-9]+" }
+customFormFieldsEditTranslationPage:
+    path:     /edit/{customFormFieldId}/translation/{translationId}
+    defaults:
+        _controller: RZ\Roadiz\RozierBundle\Controller\CustomForm\CustomFormFieldController::editTranslationAction
+    requirements: { customFormFieldId : "[0-9]+", translationId : "[0-9]+" }

@@ -559,13 +559,20 @@ final readonly class CustomFormManager
             '%count%' => $this->customFormAnswerRepository->countByCustomForm($customForm),
         ]), $this->context($actor, $customForm));
 
-        $rows = function () use ($customForm): \Generator {
+        // The answer language is the last column, once the custom form is translated.
+        $withLocale = $customForm->isTranslated();
+        $rows = function () use ($customForm, $withLocale): \Generator {
             foreach ($this->customFormAnswerRepository->findForExport($customForm) as $answer) {
-                yield $this->answerSerializer->toSimpleArray($answer);
+                $row = $this->answerSerializer->toSimpleArray($answer);
+                if ($withLocale) {
+                    $row['locale'] = $answer->getLocale();
+                }
+                yield $row;
             }
         };
+        $headers = ['ip', 'submitted.date', ...array_values($customForm->getFieldsLabels())];
 
-        return [['ip', 'submitted.date', ...array_values($customForm->getFieldsLabels())], $rows()];
+        return [$withLocale ? [...$headers, 'locale'] : $headers, $rows()];
     }
 
     /**

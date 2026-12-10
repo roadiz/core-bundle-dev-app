@@ -257,6 +257,26 @@
                 <target></target>
                 <note></note>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.translation.fallback">
+                <source>customForm.translation.fallback</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.translation.email.help">
+                <source>customForm.translation.email.help</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.translation.groupLabels">
+                <source>customForm.translation.groupLabels</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customFormField.translation.choiceLabels">
+                <source>customFormField.translation.choiceLabels</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
         </body>
     </file>
 </xliff>
