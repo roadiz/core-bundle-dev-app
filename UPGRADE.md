@@ -1079,6 +1079,13 @@ rollback). Cleared before the commit, a concurrent request could cache again the
   or realm events, now dispatched inside the transaction by the services and the back-office. **What to do**: clear
   through `afterCommit()`. Keep `defer()` for messages, emails and HTTP requests.
 
+### Translated service messages
+
+Core ships the translations of its own log, warning and violation messages (`messages` and `validators` domains), so
+they are translated without the back-office bundle, which keeps its copies. Violations and warnings returned by Core
+application services are translated in the current locale: code (or API clients) matching on their English text should
+match on `messageTemplate`, the translation key or `propertyPath` instead.
+
 ### Stateless services
 
 More services keep no state between two requests or Messenger messages of the same worker, after the 2.7.62 changes
