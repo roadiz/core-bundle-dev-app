@@ -29,8 +29,11 @@ Nothing to change in your project for these, once the packages are updated:
 
 - **Migrations**: `RoadizCoreBundle` registers its own migrations directory, so `bin/console doctrine:migrations:migrate`
   runs the ORM 3 migrations (`user_log_entries.data` converted from PHP-serialized to JSON, column types), the
-  `unpublishedAt` one (`nodes_sources.unpublished_at` column and indexes) and the `users.chroot_id` foreign key one (see
-  [A node that is a user chroot cannot be deleted](#a-node-that-is-a-user-chroot-cannot-be-deleted)).
+  `unpublishedAt` one (`nodes_sources.unpublished_at` column and indexes), the `users.chroot_id` foreign key one (see
+  [A node that is a user chroot cannot be deleted](#a-node-that-is-a-user-chroot-cannot-be-deleted)), the custom form
+  translations one (`custom_form_translations`, `custom_form_field_translations` tables and
+  `custom_form_answers.locale` column) and a unique index on `attribute_value_translations` (`translation_id`,
+  `attribute_value`): duplicate rows are deleted first, keeping the oldest one, which Roadiz already read and updated.
 - **Expired content is hidden**: on the public side, a node-source whose `unpublishedAt` is reached is filtered out by
   the node-source repository, the API Platform query extensions, the Solr default filter and `NodesSources::isPublished()`.
   Preview mode bypasses it, as for `publishedAt`.
@@ -561,6 +564,12 @@ value. **What to do**: save through `NodeAttributeManager::setValue()`, and trea
   `UserGroupManager`; `UserType` takes a `user` option and no longer a password hasher ([details][doc-user-forms]).
 - In redefined user, user security, user role, user group and group utils controllers, `users:*` commands and
   `GroupsImporter` (now `UserGroupManager` only), update the constructor arguments ([list][doc-user-controllers]).
+  `UserController` no longer has its own constructor (its `$useGravatar` argument is gone): subclasses call the parent
+  one.
+- `roadiz/user-bundle` sign-up: `UserSignedUp` and `PasswordlessUserSignedUp` are dispatched once the user is
+  persisted, inside the sign-up transaction (listeners get a user with an id, their changes are committed with it), and
+  the validation email leaves after the commit. `UserSignupProcessor` and `PasswordlessUserSignupProcessor` take a
+  `TransactionRunner`, `UserValidationTokenManager` an optional `DeferredEffects` (autowired).
 - ⚠ Changing one's own email, username or password requires the current password (`UserInput::$currentPassword`),
   except for accounts without password (SSO).
 - ⚠ An operation leaving no active superadmin (enabled, not locked, not expired) is refused, `users:*` commands
@@ -601,6 +610,14 @@ value. **What to do**: save through `NodeAttributeManager::setValue()`, and trea
 - In redefined custom form and attribute controllers, `AttributeImporter`, `custom-form-answer:prune` and
   `CustomFormWebhookSubscriber`, update the constructor arguments; delete template overrides get a `warnings` variable
   ([list][doc-cfa-controllers]).
+- Custom forms can be translated ([details][doc-cf-translations]). Headless front-ends pass `?_locale=xx` to
+  `/api/custom_forms/{id}/definition` and `/api/custom_forms/{id}/post` to render a form in the visitor's language.
+  Overrides of `custom-forms/edit.html.twig` or `custom-form-fields/editBase.html.twig` include
+  `@RoadizRozier/custom-forms/translationBar.html.twig` to show the language bar.
+- Code inserting `attribute_value_translations` rows directly must not insert a second row for the same attribute
+  value and translation (new unique index).
+
+[doc-cf-translations]: https://docs.roadiz.io/developer/forms/custom_forms.html#translating-a-custom-form
 
 ## Behaviour changes in 2.8
 
@@ -1006,6 +1023,11 @@ New Core services manage custom forms and attributes for an `Actor`, with the `c
   losing a custom form, answer values of a field, node values of an attribute.
 - The answer list of an unknown custom form is a 404. `custom-form-answer:prune` purges each custom form in one
   transaction.
+- Custom form translations are opt-in: without translation rows, forms, answers, exports and webhooks are unchanged.
+  Once translated, a form is rendered in the request translation (empty values fall back to the default one; choice
+  values stay the same, only their labels change), new answers store their locale, the CSV export gets a trailing
+  `locale` column, CRM webhooks a `_locale` metadata key, and notification emails use the recipients of the answer
+  language.
 
 [doc-cfa-services]: https://docs.roadiz.io/developer/forms/application-services.html
 [doc-cfa-forms]: https://docs.roadiz.io/developer/forms/application-services.html#back-office-forms
@@ -1029,6 +1051,8 @@ changes they depend on are committed.
   open (`LogicException`).
 - Webhook throttling, `TooManyWebhookTriggeredException` and `lastTriggeredAt` are still handled right away; only the
   message waits, so a rolled-back trigger still consumes a rate limiter token.
+- When the outermost COMMIT itself fails, its outcome is unknown: neither the deferred effects nor the rollback
+  compensations of the run are executed, the failure is logged and rethrown.
 - Cache-clearing requests (`CachePurgeRequestEvent`) are unchanged.
 - An effect that throws is logged and does not prevent the others from running: a messenger transport failure no
   longer fails the request after the flush.
@@ -1078,7 +1102,7 @@ More services keep no state between two requests or Messenger messages of the sa
 ## Optional `roadiz/api-bundle`
 
 New optional bundle `RZ\Roadiz\ApiBundle\RoadizApiBundle`: an administration REST surface under `/api/admin/*` for
-scripts, command-line clients and CI jobs acting on behalf of a back-office user. Full reference:
+scripts, command-line clients, CI jobs and browser applications acting on behalf of a back-office user. Full reference:
 [API Bundle documentation](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html).
 
 ### Installation
@@ -1092,8 +1116,9 @@ scripts, command-line clients and CI jobs acting on behalf of a back-office user
       resource: .
       type: roadiz_api
   ```
-- Run its migrations: they create the `api_tokens` table (personal API tokens, `ON DELETE CASCADE` on `users`) and the
-  `api_authorization_codes` table (browser login), even while the surface is disabled. They live in the
+- Run its migrations: they create the `api_tokens` (personal API tokens, `ON DELETE CASCADE` on `users`),
+  `api_authorization_codes` (browser login), `api_user_preferences`, `api_views` (saved views), `api_inbox_entries`
+  and `api_signals*` tables, even while the surface is disabled. They live in the
   `RZ\Roadiz\RoadizApiBundle\Migrations` namespace and must run after Core migrations:
   - the supported setup compares migrations **by class-name timestamp** (a comparator such as the development app's
     `App\Doctrine\ProjectVersionComparator`, set as the `Doctrine\Migrations\Version\Comparator` service in
@@ -1101,7 +1126,7 @@ scripts, command-line clients and CI jobs acting on behalf of a back-office user
   - Doctrine's default comparator also runs them after Core migrations (the namespace sorts after
     `RZ\Roadiz\Migrations`), but it already runs your own `DoctrineMigrations` before Core's;
   - with another comparator, make sure the bundle's migrations still run after Core's.
-- The bundle requires `league/commonmark`.
+- The bundle requires `league/commonmark`, and `nelmio/cors-bundle` for browser applications (see below).
 
 ### Enabling the administration surface
 
@@ -1143,9 +1168,38 @@ security:
         - { path: ^/api/cli/token$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/token/exchange$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/, roles: ROLE_BACKEND_USER }
+        # Signed preview URLs of private images: without this rule, previews answer 401
+        - { path: ^/api/admin/documents/[0-9]+/preview$, roles: PUBLIC_ACCESS }
         - { path: ^/api/admin/, roles: ROLE_BACKEND_USER }
         # …^/api rules
 ```
+
+Add the new `ROLE_ACCESS_SHARED_VIEWS` role (sharing saved views) under `ROLE_SUPERADMIN` in your
+`config/packages/role_hierarchy.yaml`, and grant it to the groups that manage team views.
+
+### Browser applications
+
+A browser application served from another origin (a separate administration front-end) needs, in
+`config/packages/roadiz_api.yaml` (static values, empty by default: nothing changes until set):
+
+- `roadiz_api.admin.cors_allow_origins`: its exact origins. It requires `nelmio/cors-bundle` and overrides your
+  `nelmio_cors` configuration for `/api/admin/*` and `/api/cli/*` only
+  ([details](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html#cors)).
+- `roadiz_api.admin.web_redirect_uris`: its exact redirect URIs, to log in with the authorization code + PKCE flow.
+  Their tokens (`createdFrom: web`) live `roadiz_api.admin.web_token_lifetime` hours (default 8, max 24)
+  ([details](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html#web-login)).
+
+### Inbox and signals
+
+The bundle schedules `inbox:purge` (daily) and `api:signals:evaluate` (every 5 minutes) with Symfony Scheduler: run a
+Scheduler worker (`messenger:consume scheduler_default`) and the `async` transport. The purge deletes inbox entries
+resolved for more than `roadiz_api.inbox.retention_days` days (default 90) and entries whose source no longer exists.
+Roadiz sends no notification itself: handle `SignalRaisedMessage` in your project (for instance with Symfony Notifier)
+to notify the recipients of a signal
+([details](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html#signals)). Inbox producers
+(`InboxProducerInterface`, experimental) take sources with a single integer identifier; a migration renaming an entity
+used as an inbox source must also update `api_inbox_entries.source_class`
+([details](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html#inbox)).
 
 ### Personal tokens
 
@@ -1179,33 +1233,44 @@ security:
   (authentication failures and unknown routes included), `Cache-Control: no-store, private`, null values serialized,
   `properties[]` field selection, and `page` / `itemsPerPage` pagination (bounded by the operation's
   `paginationMaximumItemsPerPage`, else 100).
-- Reads of `/api/admin/*` are rate limited per user (`429` with `Retry-After`) by the `roadiz_api_admin_read` limiter,
-  prepended as a sliding window of 600 requests per minute: override it in your `framework.rate_limiter` configuration
-  if needed. It uses the `cache.rate_limiter` pool (`cache.app` by default): share it between servers and workers.
+- `/api/admin/*` is rate limited per user (`429` with `Retry-After`), with separate budgets: reads by the
+  `roadiz_api_admin_read` limiter (sliding window, 600 requests per minute), writes (`POST`, `PUT`, `PATCH`, `DELETE`,
+  `dryRun=1` included) by `roadiz_api_admin_write` (60 per minute). Raise them in your `framework.rate_limiter`
+  configuration for imports, automations or functional test suites. They use the `cache.rate_limiter` pool
+  (`cache.app` by default): share it between servers and workers.
 - Two more limiters can be overridden in `framework.rate_limiter`: `roadiz_api_cli_exchange` (code exchange, 10 per
   minute per IP) and `roadiz_api_sudo` (password typed again, 5 per 15 minutes per user).
-- `roadiz_api.admin.tree_max_nodes` (default 1000) bounds tree and export responses: beyond, a `422`.
+- `roadiz_api.admin.tree_max_nodes` (default 1000) bounds tree and export responses, and
+  `roadiz_api.admin.preferences_max_size` (default 65536 bytes) the user preferences document: beyond, a `422`.
 
 ### Endpoints
 
 The administration API contract is versioned on its own (`apiVersion`, returned by `GET /api/admin/me` and
-`GET /api/admin/capabilities`); 2.8 ships contract `0.15.0`, read-only apart from personal token management. See the
+`GET /api/admin/capabilities`); 2.8 ships contract `0.16.0`. Writes are limited to personal tokens, preferences, saved
+views and their signals, inbox read states and bulk actions. See the
 [endpoint reference](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html#endpoint-reference).
 
 | Family | Main endpoints |
 | --- | --- |
-| Current user and rights | `/api/admin/me`, `/api/admin/me/tokens[/{id}]`, `/api/admin/capabilities[?node={id}]` |
-| Schema | `/api/admin/translations[/{id}]`, `/api/admin/node_types[/{name}]`, `/api/admin/node_types/{name}/fields/{field}/candidates` |
-| Nodes | `/api/admin/nodes[/{id}]`, `/api/admin/tree`, `/api/admin/nodes/{id}/tree`, `/api/admin/nodes/{id}/children`, `/api/admin/nodes/{id}/export`, `/api/admin/nodes/{id}/translation_diff` |
-| Documents, folders, tags | `/api/admin/documents[/{id}]`, `/api/admin/folders[/{id}]`, `/api/admin/tags[/{id}]`, `/api/admin/{folders,tags}[/{id}]/tree`, `/api/admin/{folders,tags}/{id}/export` |
+| Current user and rights | `/api/admin/me`, `/api/admin/me/tokens[/{id}]`, `/api/admin/me/preferences`, `/api/admin/me/inbox[/{id}]`, `/api/admin/capabilities[?node={id}]` |
+| Schema | `/api/admin/translations[/{id}]`, `/api/admin/node_types[/{name}]`, `/api/admin/node_types/{name}/fields/{field}/candidates`, `/api/admin/node_types/{name}/parents` |
+| Nodes | `/api/admin/nodes[/{id}]`, `/api/admin/tree`, `/api/admin/nodes/{id}/tree`, `/api/admin/nodes/{id}/children`, `/api/admin/nodes/{id}/export`, `/api/admin/nodes/{id}/translation_diff`, `/api/admin/nodes/bulk/{action}` |
+| Documents, folders, tags | `/api/admin/documents[/{id}]`, `/api/admin/folders[/{id}]`, `/api/admin/tags[/{id}]`, `/api/admin/{folders,tags}[/{id}]/tree`, `/api/admin/{folders,tags}/{id}/export`, `/api/admin/documents/{id}/preview`, `/api/admin/documents/bulk/{action}` |
 | Usage | `/api/admin/{documents,nodes,tags,custom_forms}/{id}/usage` |
 | Search and statistics | `/api/admin/search?search=`, `/api/admin/stats` |
+| Listings and views | `/api/admin/listings`, `/api/admin/listings/{key}/facets`, `/api/admin/views[/{id}]`, `/api/admin/views/{id}/items`, `/api/admin/views/{id}/signal` |
 | Reports | `/api/admin/reports`, `/api/admin/reports/{key}` |
-| History and versions | `/api/admin/{nodes,documents,folders,tags,translations}/{id}/logs`, `/api/admin/{nodes,node_sources,document_translations,tag_translations}/{id}/versions[/{version}]` |
+| History and versions | `/api/admin/logs`, `/api/admin/{nodes,documents,folders,tags,translations}/{id}/logs`, `/api/admin/{nodes,node_sources,document_translations,tag_translations}/{id}/versions[/{version}]` |
 
 Projects extend the surface with `AdminUsageContributorInterface`, `AdminSearchContributorInterface`,
 `AdminLogScopeInterface`, `AdminVersionNormalizerInterface` and `AdminReportInterface` services, and with `AdminUsage`,
 `AdminLog` and `AdminVersion` operations served by `AdminUsageProvider`, `AdminLogProvider` and `AdminVersionProvider`.
+Reports vote and run for an explicit `Actor` (`ActorAuthorizationChecker`), and are called with a `$limit` of `0` to
+count only. The experimental `AdminListingInterface`, `AdminFacetedListingInterface` and `AdminBulkActionInterface`
+back listings, facets and bulk actions on your own entities
+([details](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html#listings)). When a migration renames an entity
+class used by a listing, it must also update `api_views.resource_class`
+([details](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html#saved-views)).
 
 Node items list each node-source with its `publishedAt` and `unpublishedAt` dates (`sources`), and node-source
 versions return both in `data`.
@@ -1235,6 +1300,7 @@ versions return both in `data`.
 | `SettingDocumentType` (stores the upload inside the form, without access check nor event, clears the value without file) | `SettingType` bound to a `SettingInput`, file uploaded with `DocumentUploader::upload()`, id saved with `SettingManager::update()` ([example][doc-config-document-settings]) |
 | `AttributeDocumentType`, `AttributeDocumentsTransformer` | `AttributeType` bound to an `AttributeInput` (documents in its `attributeDocuments` field), saved with `AttributeManager::update($actor, $attribute, $input)` |
 | Denormalizing attributes with `AttributeNormalizer` or `AttributeGroupNormalizer`, `AttributeNormalizer::PERSIST_NEW_ENTITIES` | `AttributeManager::import($actor, $json)` |
+| `GroupNormalizer` (group denormalization) | `UserGroupManager::import($actor, $json)` |
 
 [doc-config-document-settings]: https://docs.roadiz.io/developer/site-configuration/application-services.html#document-settings
 

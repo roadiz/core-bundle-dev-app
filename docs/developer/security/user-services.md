@@ -184,7 +184,7 @@ For projects that redefine these services with explicit arguments:
   `TranslatorInterface`;
 - `GroupUtilsController` takes `UserGroupManager`, `ManagerRegistry` and `TranslatorInterface`;
 - `UserController` and `GroupController` get `UserManager` and `UserGroupManager` from their service locator;
-  `UserController`'s `$useGravatar` argument is unused (`UserManager` sets the default picture);
+  `UserController` no longer takes a `$useGravatar` argument (`UserManager` sets the default picture);
 - `GroupsImporter` takes `UserGroupManager` only;
 - the `users:*` commands take `UserManager` or `UserGroupManager`, and `users:2fa:disable` takes `TwoFactorResetter`.
 

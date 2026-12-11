@@ -10,8 +10,9 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.15.0`**, which is read-only apart from personal token management, saved
-views and [bulk actions](#bulk-actions).
+This page describes contract version **`0.16.0`**, which is read-only apart from personal token management,
+[preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states and
+[bulk actions](#bulk-actions).
 :::
 
 ## Features
@@ -520,7 +521,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.15.0",
+    "apiVersion": "0.16.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
