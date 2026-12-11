@@ -521,10 +521,6 @@
                 <source>role.%role%.unknown</source>
                 <target state="final">Le rôle « %role% » n’est pas défini dans la hiérarchie des rôles.</target>
             </trans-unit>
-      <trans-unit id="role.%roles%.not_held" xml:space="preserve" approved="yes">
-                <source>role.%roles%.not_held</source>
-                <target state="final">Vous ne possédez pas les rôles suivants, vous ne pouvez donc ni les donner ni les retirer : %roles%.</target>
-            </trans-unit>
       <trans-unit id="group.delete.members_lose_roles" xml:space="preserve" approved="yes">
                 <source>group.delete.members_lose_roles</source>
                 <target state="final">%count% membre(s) perdront les rôles de ce groupe.</target>
@@ -580,6 +576,222 @@
             <trans-unit id="custom_form_field.update.type_changed" xml:space="preserve" approved="yes">
                 <source>custom_form_field.update.type_changed</source>
                 <target state="final">Ce champ a déjà %count% valeur(s) de réponse : elles sont conservées telles quelles avec le nouveau type.</target>
+            </trans-unit>
+            <trans-unit id="customFormAnswer.%id%.deleted" xml:space="preserve" approved="yes">
+                <source>customFormAnswer.%id%.deleted</source>
+                <target state="final">La réponse #%id% a été supprimée</target>
+            </trans-unit>
+            <trans-unit id="duplicated.custom.form.%name%" xml:space="preserve" approved="yes">
+                <source>duplicated.custom.form.%name%</source>
+                <target state="final">Le formulaire personnalisé «%name%» a bien été dupliqué</target>
+            </trans-unit>
+            <trans-unit id="duplicated.node.%name%" xml:space="preserve" approved="yes">
+                <source>duplicated.node.%name%</source>
+                <target state="final">Le nœud «%name%» a bien été dupliqué</target>
+            </trans-unit>
+            <trans-unit id="node.%name%.created" xml:space="preserve" approved="yes">
+                <source>node.%name%.created</source>
+                <target state="final">Le nœud «%name%» a été créé.</target>
+            </trans-unit>
+            <trans-unit id="node.%name%.deleted" xml:space="preserve" approved="yes">
+                <source>node.%name%.deleted</source>
+                <target state="final">Le nœud «%name%» a été supprimé.</target>
+            </trans-unit>
+            <trans-unit id="node.%name%.status_changed_to.%status%" xml:space="preserve" approved="yes">
+                <source>node.%name%.status_changed_to.%status%</source>
+                <target state="final">Le statut du nœud « %name% »a été changé à : %status%.</target>
+            </trans-unit>
+            <trans-unit id="node.%name%.undeleted" xml:space="preserve" approved="yes">
+                <source>node.%name%.undeleted</source>
+                <target state="final">Le nœud «%name%» a été sorti de la corbeille</target>
+            </trans-unit>
+            <trans-unit id="node.%name%.updated" xml:space="preserve" approved="yes">
+                <source>node.%name%.updated</source>
+                <target state="final">Le nœud %name% a été mis à jour.</target>
+            </trans-unit>
+            <trans-unit id="node.%name%.was_moved" xml:space="preserve" approved="yes">
+                <source>node.%name%.was_moved</source>
+                <target state="final">Le nœud %name% a été déplacé.</target>
+            </trans-unit>
+            <trans-unit id="node.trash.emptied" xml:space="preserve" approved="yes">
+                <source>node.trash.emptied</source>
+                <target state="final">La corbeille de nœuds a été vidée.</target>
+            </trans-unit>
+            <trans-unit id="nodeName.alreadyExists" xml:space="preserve" approved="yes">
+                <source>nodeName.alreadyExists</source>
+                <target state="final">Ce nom de nœud est déjà utilisé</target>
+            </trans-unit>
+            <trans-unit id="webhook.too_many_triggered_in_period" xml:space="preserve" approved="yes">
+                <source>webhook.too_many_triggered_in_period</source>
+                <target state="final">Veuillez patienter jusqu'à %time% avant de déclencher à nouveau ce webhook.</target>
+            </trans-unit>
+            <trans-unit id="custom-form" xml:space="preserve" approved="yes">
+                <source>custom-form</source>
+                <target state="final">Formulaire personnalisé</target>
+            </trans-unit>
+            <trans-unit id="group" xml:space="preserve" approved="yes">
+                <source>group</source>
+                <target state="final">Groupe</target>
+            </trans-unit>
+            <trans-unit id="user" xml:space="preserve" approved="yes">
+                <source>user</source>
+                <target state="final">Utilisateur</target>
+            </trans-unit>
+            <trans-unit id="User logged in successfully." xml:space="preserve" approved="yes">
+                <source>User logged in successfully.</source>
+                <target state="final">Utilisateur connecté avec succès.</target>
+            </trans-unit>
+            <trans-unit id="draft" xml:space="preserve" approved="yes">
+                <source>draft</source>
+                <target state="final">Brouillon</target>
+            </trans-unit>
+            <trans-unit id="pending" xml:space="preserve" approved="yes">
+                <source>pending</source>
+                <target state="final">En attente de validation</target>
+            </trans-unit>
+            <trans-unit id="published" xml:space="preserve" approved="yes">
+                <source>published</source>
+                <target state="final">Publié</target>
+            </trans-unit>
+            <trans-unit id="archived" xml:space="preserve" approved="yes">
+                <source>archived</source>
+                <target state="final">Archivé</target>
+            </trans-unit>
+            <trans-unit id="deleted" xml:space="preserve" approved="yes">
+                <source>deleted</source>
+                <target state="final">Supprimé</target>
+            </trans-unit>
+            <trans-unit id="%namespace%.%item%.was_created" xml:space="preserve" approved="yes">
+                <source>%namespace%.%item%.was_created</source>
+                <target state="final">%namespace% "%item%" a été créé.</target>
+            </trans-unit>
+            <trans-unit id="attribute" xml:space="preserve" approved="yes">
+                <source>attribute</source>
+                <target state="final">Attribut</target>
+            </trans-unit>
+            <trans-unit id="%namespace%.%item%.was_updated" xml:space="preserve" approved="yes">
+                <source>%namespace%.%item%.was_updated</source>
+                <target state="final">%namespace% "%item%" a été mis à jour.</target>
+            </trans-unit>
+            <trans-unit id="%namespace%.%item%.was_deleted" xml:space="preserve" approved="yes">
+                <source>%namespace%.%item%.was_deleted</source>
+                <target state="final">%namespace% "%item%" a été supprimé.</target>
+            </trans-unit>
+            <trans-unit id="attribute_group" xml:space="preserve" approved="yes">
+                <source>attribute_group</source>
+                <target state="final">Groupe d’attributs</target>
+            </trans-unit>
+            <trans-unit id="customFormField.%name%.created" xml:space="preserve" approved="yes">
+                <source>customFormField.%name%.created</source>
+                <target state="final">La question «%name%» a été créée</target>
+            </trans-unit>
+            <trans-unit id="customFormField.%name%.updated" xml:space="preserve" approved="yes">
+                <source>customFormField.%name%.updated</source>
+                <target state="final">La question «%name%» a été mise à jour</target>
+            </trans-unit>
+            <trans-unit id="customFormField.%name%.deleted" xml:space="preserve" approved="yes">
+                <source>customFormField.%name%.deleted</source>
+                <target state="final">La question «%name%» a été supprimée</target>
+            </trans-unit>
+            <trans-unit id="tag.%name%.created" xml:space="preserve" approved="yes">
+                <source>tag.%name%.created</source>
+                <target state="final">L’étiquette «%name%» a été créée.</target>
+            </trans-unit>
+            <trans-unit id="tag.%name%.updated" xml:space="preserve" approved="yes">
+                <source>tag.%name%.updated</source>
+                <target state="final">L’étiquette «%name%» a été mise à jour.</target>
+            </trans-unit>
+            <trans-unit id="tag.%name%.deleted" xml:space="preserve" approved="yes">
+                <source>tag.%name%.deleted</source>
+                <target state="final">L’étiquette «%name%» a été supprimée.</target>
+            </trans-unit>
+            <trans-unit id="translation.%name%.created" xml:space="preserve" approved="yes">
+                <source>translation.%name%.created</source>
+                <target state="final">La traduction «%name%» a été créée.</target>
+            </trans-unit>
+            <trans-unit id="translation.%name%.updated" xml:space="preserve" approved="yes">
+                <source>translation.%name%.updated</source>
+                <target state="final">La traduction «%name%» a été mise à jour.</target>
+            </trans-unit>
+            <trans-unit id="translation.%name%.made_default" xml:space="preserve" approved="yes">
+                <source>translation.%name%.made_default</source>
+                <target state="final">La traduction «%name%» est à présent la langue principale.</target>
+            </trans-unit>
+            <trans-unit id="translation.%name%.cannot_delete_default_translation" xml:space="preserve" approved="yes">
+                <source>translation.%name%.cannot_delete_default_translation</source>
+                <target state="final">La traduction «%name%» ne peut pas être supprimée car il s’agit de la langue principale.</target>
+            </trans-unit>
+            <trans-unit id="translation.%name%.deleted" xml:space="preserve" approved="yes">
+                <source>translation.%name%.deleted</source>
+                <target state="final">La traduction «%name%» a été supprimée.</target>
+            </trans-unit>
+            <trans-unit id="role.%role%.linked_group.%group%" xml:space="preserve" approved="yes">
+                <source>role.%role%.linked_group.%group%</source>
+                <target state="final">Le rôle «%role%» a été ajouté au groupe «%group%».</target>
+            </trans-unit>
+            <trans-unit id="role.%role%.removed_from_group.%group%" xml:space="preserve" approved="yes">
+                <source>role.%role%.removed_from_group.%group%</source>
+                <target state="final">Le rôle «%role%» a été retiré du groupe «%group%».</target>
+            </trans-unit>
+            <trans-unit id="user.%user%.role.%role%.linked" xml:space="preserve" approved="yes">
+                <source>user.%user%.role.%role%.linked</source>
+                <target state="final">Le rôle «%role%» a été assigné à l’utilisateur %user%.</target>
+            </trans-unit>
+            <trans-unit id="user.%name%.role_removed" xml:space="preserve" approved="yes">
+                <source>user.%name%.role_removed</source>
+                <target state="final">Un rôle a été retiré de l’utilisateur %name%.</target>
+            </trans-unit>
+            <trans-unit id="group.import.roles_not_granted.%roles%" xml:space="preserve" approved="yes">
+                <source>group.import.roles_not_granted.%roles%</source>
+                <target state="final">Import refusé, vous ne possédez pas les rôles suivants : %roles%.</target>
+            </trans-unit>
+            <trans-unit id="user.%user%.group.%group%.removed" xml:space="preserve" approved="yes">
+                <source>user.%user%.group.%group%.removed</source>
+                <target state="final">L’utilisateur %user% a été retiré du groupe %group%.</target>
+            </trans-unit>
+            <trans-unit id="user.%user%.group.%group%.linked" xml:space="preserve" approved="yes">
+                <source>user.%user%.group.%group%.linked</source>
+                <target state="final">L’utilisateur %user% a rejoint le groupe %group%.</target>
+            </trans-unit>
+            <trans-unit id="user.%name%.security.updated" xml:space="preserve" approved="yes">
+                <source>user.%name%.security.updated</source>
+                <target state="final">Les paramètres de sécurité du compte « %name% » ont été mis à jour.</target>
+            </trans-unit>
+            <trans-unit id="tag.delete.nodes_lose_tags" xml:space="preserve" approved="yes">
+                <source>tag.delete.nodes_lose_tags</source>
+                <target state="final">%count% nœud étiqueté perdra les étiquettes supprimées.|%count% nœuds étiquetés perdront les étiquettes supprimées.</target>
+            </trans-unit>
+            <trans-unit id="document.delete.still_used" xml:space="preserve" approved="yes">
+                <source>document.delete.still_used</source>
+                <target state="final">Le document « %name% » est encore utilisé.</target>
+            </trans-unit>
+            <trans-unit id="document.update.file_url_changes" xml:space="preserve" approved="yes">
+                <source>document.update.file_url_changes</source>
+                <target state="final">L’URL du fichier du document change.</target>
+            </trans-unit>
+            <trans-unit id="setting_group.delete.settings_kept" xml:space="preserve" approved="yes">
+                <source>setting_group.delete.settings_kept</source>
+                <target state="final">%count% paramètre sera conservé sans groupe.|%count% paramètres seront conservés sans groupe.</target>
+            </trans-unit>
+            <trans-unit id="translation.delete.node_sources_deleted" xml:space="preserve" approved="yes">
+                <source>translation.delete.node_sources_deleted</source>
+                <target state="final">%count% source de nœud sera supprimée avec cette traduction.|%count% sources de nœud seront supprimées avec cette traduction.</target>
+            </trans-unit>
+            <trans-unit id="translation.delete.tag_translations_deleted" xml:space="preserve" approved="yes">
+                <source>translation.delete.tag_translations_deleted</source>
+                <target state="final">%count% traduction d’étiquette sera supprimée avec cette traduction.|%count% traductions d’étiquette seront supprimées avec cette traduction.</target>
+            </trans-unit>
+            <trans-unit id="translation.delete.document_translations_deleted" xml:space="preserve" approved="yes">
+                <source>translation.delete.document_translations_deleted</source>
+                <target state="final">%count% traduction de document sera supprimée avec cette traduction.|%count% traductions de document seront supprimées avec cette traduction.</target>
+            </trans-unit>
+            <trans-unit id="translation.delete.folder_translations_deleted" xml:space="preserve" approved="yes">
+                <source>translation.delete.folder_translations_deleted</source>
+                <target state="final">%count% traduction de dossier sera supprimée avec cette traduction.|%count% traductions de dossier seront supprimées avec cette traduction.</target>
+            </trans-unit>
+      <trans-unit id="role.%roles%.not_held" xml:space="preserve" approved="yes">
+                <source>role.%roles%.not_held</source>
+                <target state="final">Vous ne possédez pas les rôles suivants, vous ne pouvez donc ni les donner ni les retirer : %roles%.</target>
             </trans-unit>
       <trans-unit id="custom_form_field.update.choice_translations_unused" xml:space="preserve" approved="yes">
                 <source>custom_form_field.update.choice_translations_unused</source>

@@ -15,6 +15,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Restores a version of a document translation on behalf of an actor, who must be granted ROLE_ACCESS_VERSIONS, then
@@ -27,6 +28,7 @@ final readonly class DocumentTranslationVersionReverter
         private UserLogEntryRepository $userLogEntryRepository,
         private DocumentUpdater $documentUpdater,
         private ActorAuthorizationChecker $authorizationChecker,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -61,7 +63,7 @@ final readonly class DocumentTranslationVersionReverter
         $input = $this->versionInput($actor, $documentTranslation, $version);
         if (null === $input) {
             return new CheckResult(new ConstraintViolationList([
-                new ConstraintViolation('This version does not exist.', null, [], $documentTranslation, 'version', $version),
+                new ConstraintViolation($this->translator->trans('This version does not exist.', [], 'validators'), 'This version does not exist.', [], $documentTranslation, 'version', $version),
             ]));
         }
 

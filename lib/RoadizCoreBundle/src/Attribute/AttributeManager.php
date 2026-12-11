@@ -360,7 +360,7 @@ final readonly class AttributeManager
         $translation = function (string $locale, string $path) use (&$locales, $violations): ?TranslationInterface {
             $locales[$locale] ??= $this->translationRepository->findOneByLocale($locale);
             if (null === $locales[$locale]) {
-                $violations->add(new ConstraintViolation('This value is not valid.', 'This value is not valid.', [], null, $path, $locale));
+                $violations->add($this->violation(null, 'This value is not valid.', $path, $locale));
             }
 
             return $locales[$locale];
@@ -396,7 +396,7 @@ final readonly class AttributeManager
             foreach ($input->translations as $j => $groupTranslation) {
                 $key = $groupTranslation->translation?->getLocale().'|'.mb_strtolower($groupTranslation->name);
                 if (isset($groupNames[$key])) {
-                    $violations->add(new ConstraintViolation('This value is already used.', 'This value is already used.', [], null, sprintf('[%d][group][attributeGroupTranslations][%d][name]', $i, $j), $groupTranslation->name));
+                    $violations->add($this->violation(null, 'This value is already used.', sprintf('[%d][group][attributeGroupTranslations][%d][name]', $i, $j), $groupTranslation->name));
                 }
                 $groupNames[$key] = true;
             }
@@ -413,7 +413,7 @@ final readonly class AttributeManager
         foreach ($entries as $i => $entry) {
             $code = (new Attribute())->setCode($entry['code'])->getCode();
             if (isset($codes[$code])) {
-                $violations->add(new ConstraintViolation('This value is already used.', 'This value is already used.', [], null, sprintf('[%d][code]', $i), $entry['code']));
+                $violations->add($this->violation(null, 'This value is already used.', sprintf('[%d][code]', $i), $entry['code']));
                 continue;
             }
             $codes[$code] = true;
@@ -520,7 +520,7 @@ final readonly class AttributeManager
         $violations = UniqueViolations::withoutOwnDuplicates($this->validator->validate($copy), $attribute);
         $violations->addAll($this->validator->validate($input));
         foreach (self::duplicateTranslations($input->translations) as $i) {
-            $violations->add(self::alreadyUsed($input, sprintf('translations[%d].translation', $i)));
+            $violations->add($this->violation($input, 'This value is already used.', sprintf('translations[%d].translation', $i)));
         }
 
         $from = null !== $attribute ? self::values($attribute) : [];
@@ -554,7 +554,7 @@ final readonly class AttributeManager
         $violations = UniqueViolations::withoutOwnDuplicates($this->validator->validate($copy), $group);
         $violations->addAll($this->validator->validate($input));
         foreach (self::duplicateTranslations($input->translations) as $i) {
-            $violations->add(self::alreadyUsed($input, sprintf('translations[%d].translation', $i)));
+            $violations->add($this->violation($input, 'This value is already used.', sprintf('translations[%d].translation', $i)));
         }
         foreach ($input->translations as $i => $translationInput) {
             if (null === $translationInput->translation) {
@@ -566,7 +566,7 @@ final readonly class AttributeManager
                 'translation' => $translationInput->translation,
             ]);
             if (null !== $stored && (null === $group || $stored->getAttributeGroup() !== $group)) {
-                $violations->add(self::alreadyUsed($input, sprintf('translations[%d].name', $i)));
+                $violations->add($this->violation($input, 'This value is already used.', sprintf('translations[%d].name', $i)));
             }
         }
 
@@ -677,9 +677,9 @@ final readonly class AttributeManager
         return $duplicates;
     }
 
-    private static function alreadyUsed(object $root, string $path): ConstraintViolation
+    private function violation(?object $root, string $message, string $path, mixed $invalidValue = null): ConstraintViolation
     {
-        return new ConstraintViolation('This value is already used.', 'This value is already used.', [], $root, $path, null);
+        return new ConstraintViolation($this->translator->trans($message, [], 'validators'), $message, [], $root, $path, $invalidValue);
     }
 
     /**

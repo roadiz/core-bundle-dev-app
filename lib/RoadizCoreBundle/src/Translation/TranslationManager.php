@@ -190,12 +190,13 @@ final readonly class TranslationManager
         $warnings = [];
         foreach ($this->translationRepository->countUsage($translation) as $contents => $count) {
             if ($count > 0) {
-                $warnings[] = sprintf('%d %s are deleted with this translation.', $count, match ($contents) {
-                    'nodeSources' => 'node-sources',
-                    'tagTranslations' => 'tag translations',
-                    'documentTranslations' => 'document translations',
-                    'folderTranslations' => 'folder translations',
-                });
+                $parameters = ['%count%' => $count];
+                $warnings[] = match ($contents) {
+                    'nodeSources' => $this->translator->trans('translation.delete.node_sources_deleted', $parameters),
+                    'tagTranslations' => $this->translator->trans('translation.delete.tag_translations_deleted', $parameters),
+                    'documentTranslations' => $this->translator->trans('translation.delete.document_translations_deleted', $parameters),
+                    'folderTranslations' => $this->translator->trans('translation.delete.folder_translations_deleted', $parameters),
+                };
             }
         }
 
@@ -244,7 +245,7 @@ final readonly class TranslationManager
         // Existing translations may use a locale outside the list: only a new locale is checked.
         if ($copy->getLocale() !== $translation?->getLocale() && !\array_key_exists($copy->getLocale(), Translation::$availableLocales)) {
             $violations->add(new ConstraintViolation(
-                'The value you selected is not a valid choice.',
+                $this->translator->trans('The value you selected is not a valid choice.', [], 'validators'),
                 'The value you selected is not a valid choice.',
                 [],
                 $copy,

@@ -473,7 +473,7 @@ final readonly class UserGroupManager
             }
             $key = UniqueViolations::collationKey($entry['name']);
             if (isset($names[$key])) {
-                $violations->add(new ConstraintViolation('This value is already used.', 'This value is already used.', [], null, sprintf('[%d][name]', $i), $entry['name']));
+                $violations->add(new ConstraintViolation($this->translator->trans('This value is already used.', [], 'validators'), 'This value is already used.', [], null, sprintf('[%d][name]', $i), $entry['name']));
                 continue;
             }
             $names[$key] = true;

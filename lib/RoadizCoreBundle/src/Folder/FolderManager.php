@@ -206,13 +206,13 @@ final readonly class FolderManager
 
         $violations = new ConstraintViolationList();
         foreach ($input->foreignLeaves(Folder::class) as $field) {
-            $violations->add($this->violation($folder, sprintf('The "%s" item must be a folder.', $field), $field));
+            $violations->add($this->violation($folder, 'The "{{ field }}" item must be a folder.', $field, ['{{ field }}' => $field]));
         }
         if ($input->createsCycle($folder)) {
             $violations->add($this->violation($folder, 'A folder cannot be moved under itself or one of its descendants.', 'parent'));
         }
         foreach ($input->invalidSiblings($folder) as $field) {
-            $violations->add($this->violation($folder, sprintf('The "%s" folder must be another child of the new parent.', $field), $field));
+            $violations->add($this->violation($folder, 'The "{{ field }}" folder must be another child of the new parent.', $field, ['{{ field }}' => $field]));
         }
 
         $changes = [];
@@ -265,7 +265,7 @@ final readonly class FolderManager
         $changes = [];
         foreach ([$folder, ...self::descendants($folder)] as $deleted) {
             if ($deleted !== $folder && !$this->authorizationChecker->isGranted($actor, FolderVoter::DELETE, $deleted)) {
-                $violations->add($this->violation($folder, sprintf('Folder "%s" cannot be deleted.', $deleted->getFolderName()), 'children'));
+                $violations->add($this->violation($folder, 'Folder "{{ name }}" cannot be deleted.', 'children', ['{{ name }}' => $deleted->getFolderName()]));
             }
             $changes[sprintf('folders/%s', $deleted->getId())] = ['from' => $deleted->getId(), 'to' => null];
         }
@@ -314,7 +314,7 @@ final readonly class FolderManager
             $violations->addAll($this->validate($input));
             // Two missing segments with the same slug ("photos/Photos") would collide on creation.
             if (isset($changes['folders/new/'.$slug])) {
-                $violations->add(new ConstraintViolation('This value is already used.', null, [], $input, 'folderName', $name));
+                $violations->add($this->violation($input, 'This value is already used.', 'folderName', [], $name));
             }
             $changes['folders/new/'.$slug] = ['from' => null, 'to' => $slug];
         }
@@ -378,17 +378,17 @@ final readonly class FolderManager
         $slug = StringHandler::slugify($input->folderName);
         if ('' === $slug) {
             if ('' !== $input->folderName) {
-                $violations->add(new ConstraintViolation('This value should not be blank.', null, [], $input, 'folderName', $input->folderName));
+                $violations->add($this->violation($input, 'This value should not be blank.', 'folderName', [], $input->folderName));
             }
 
             return $violations;
         }
         if (mb_strlen($slug) > 250) {
-            $violations->add(new ConstraintViolation('This value is too long.', null, [], $input, 'folderName', $input->folderName));
+            $violations->add($this->violation($input, 'This value is too long.', 'folderName', [], $input->folderName));
         }
         $existing = $this->folderRepository->findOneByFolderName($slug);
         if (null !== $existing && $existing !== $folder) {
-            $violations->add(new ConstraintViolation('This value is already used.', null, [], $input, 'folderName', $input->folderName));
+            $violations->add($this->violation($input, 'This value is already used.', 'folderName', [], $input->folderName));
         }
 
         return $violations;
@@ -442,9 +442,12 @@ final readonly class FolderManager
         $this->logger->info($this->translator->trans($message, ['%name%' => $folder->getFolderName()]), $context);
     }
 
-    private function violation(Folder $folder, string $message, string $path): ConstraintViolation
+    /**
+     * @param array<string, string> $parameters
+     */
+    private function violation(Folder|FolderInput $root, string $message, string $path, array $parameters = [], mixed $invalidValue = null): ConstraintViolation
     {
-        return new ConstraintViolation($message, null, [], $folder, $path, null);
+        return new ConstraintViolation($this->translator->trans($message, $parameters, 'validators'), $message, $parameters, $root, $path, $invalidValue);
     }
 
     private function manager(): ObjectManager

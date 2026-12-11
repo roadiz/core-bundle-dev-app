@@ -87,7 +87,7 @@ final readonly class DocumentEmbedder
             return new CheckResult($violations);
         }
         if (null === $finder) {
-            $violations->add(new ConstraintViolation('No media platform supports this URL.', null, [], $url, 'url', $url));
+            $violations->add(new ConstraintViolation($this->translator->trans('No media platform supports this URL.', [], 'validators'), 'No media platform supports this URL.', [], $url, 'url', $url));
 
             return new CheckResult($violations);
         }

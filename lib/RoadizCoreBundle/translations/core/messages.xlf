@@ -534,10 +534,6 @@
                 <source>role.%role%.unknown</source>
                 <target />
             </trans-unit>
-            <trans-unit id="role.%roles%.not_held" xml:space="preserve">
-                <source>role.%roles%.not_held</source>
-                <target />
-            </trans-unit>
             <trans-unit id="group.delete.members_lose_roles" xml:space="preserve">
                 <source>group.delete.members_lose_roles</source>
                 <target />
@@ -592,6 +588,222 @@
             </trans-unit>
             <trans-unit id="custom_form_field.update.type_changed" xml:space="preserve">
                 <source>custom_form_field.update.type_changed</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="customFormAnswer.%id%.deleted" xml:space="preserve">
+                <source>customFormAnswer.%id%.deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="duplicated.custom.form.%name%" xml:space="preserve">
+                <source>duplicated.custom.form.%name%</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="duplicated.node.%name%" xml:space="preserve">
+                <source>duplicated.node.%name%</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node.%name%.created" xml:space="preserve">
+                <source>node.%name%.created</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node.%name%.deleted" xml:space="preserve">
+                <source>node.%name%.deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node.%name%.status_changed_to.%status%" xml:space="preserve">
+                <source>node.%name%.status_changed_to.%status%</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node.%name%.undeleted" xml:space="preserve">
+                <source>node.%name%.undeleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node.%name%.updated" xml:space="preserve">
+                <source>node.%name%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node.%name%.was_moved" xml:space="preserve">
+                <source>node.%name%.was_moved</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node.trash.emptied" xml:space="preserve">
+                <source>node.trash.emptied</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="nodeName.alreadyExists" xml:space="preserve">
+                <source>nodeName.alreadyExists</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="webhook.too_many_triggered_in_period" xml:space="preserve">
+                <source>webhook.too_many_triggered_in_period</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="custom-form" xml:space="preserve">
+                <source>custom-form</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="group" xml:space="preserve">
+                <source>group</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="user" xml:space="preserve">
+                <source>user</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User logged in successfully." xml:space="preserve">
+                <source>User logged in successfully.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="draft" xml:space="preserve">
+                <source>draft</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="pending" xml:space="preserve">
+                <source>pending</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="published" xml:space="preserve">
+                <source>published</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="archived" xml:space="preserve">
+                <source>archived</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="deleted" xml:space="preserve">
+                <source>deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="%namespace%.%item%.was_created" xml:space="preserve">
+                <source>%namespace%.%item%.was_created</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="attribute" xml:space="preserve">
+                <source>attribute</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="%namespace%.%item%.was_updated" xml:space="preserve">
+                <source>%namespace%.%item%.was_updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="%namespace%.%item%.was_deleted" xml:space="preserve">
+                <source>%namespace%.%item%.was_deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="attribute_group" xml:space="preserve">
+                <source>attribute_group</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="customFormField.%name%.created" xml:space="preserve">
+                <source>customFormField.%name%.created</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="customFormField.%name%.updated" xml:space="preserve">
+                <source>customFormField.%name%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="customFormField.%name%.deleted" xml:space="preserve">
+                <source>customFormField.%name%.deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="tag.%name%.created" xml:space="preserve">
+                <source>tag.%name%.created</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="tag.%name%.updated" xml:space="preserve">
+                <source>tag.%name%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="tag.%name%.deleted" xml:space="preserve">
+                <source>tag.%name%.deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="translation.%name%.created" xml:space="preserve">
+                <source>translation.%name%.created</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="translation.%name%.updated" xml:space="preserve">
+                <source>translation.%name%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="translation.%name%.made_default" xml:space="preserve">
+                <source>translation.%name%.made_default</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="translation.%name%.cannot_delete_default_translation" xml:space="preserve">
+                <source>translation.%name%.cannot_delete_default_translation</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="translation.%name%.deleted" xml:space="preserve">
+                <source>translation.%name%.deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="role.%role%.linked_group.%group%" xml:space="preserve">
+                <source>role.%role%.linked_group.%group%</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="role.%role%.removed_from_group.%group%" xml:space="preserve">
+                <source>role.%role%.removed_from_group.%group%</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="user.%user%.role.%role%.linked" xml:space="preserve">
+                <source>user.%user%.role.%role%.linked</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="user.%name%.role_removed" xml:space="preserve">
+                <source>user.%name%.role_removed</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="group.import.roles_not_granted.%roles%" xml:space="preserve">
+                <source>group.import.roles_not_granted.%roles%</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="user.%user%.group.%group%.removed" xml:space="preserve">
+                <source>user.%user%.group.%group%.removed</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="user.%user%.group.%group%.linked" xml:space="preserve">
+                <source>user.%user%.group.%group%.linked</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="user.%name%.security.updated" xml:space="preserve">
+                <source>user.%name%.security.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="tag.delete.nodes_lose_tags" xml:space="preserve">
+                <source>tag.delete.nodes_lose_tags</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="document.delete.still_used" xml:space="preserve">
+                <source>document.delete.still_used</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="document.update.file_url_changes" xml:space="preserve">
+                <source>document.update.file_url_changes</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="setting_group.delete.settings_kept" xml:space="preserve">
+                <source>setting_group.delete.settings_kept</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="translation.delete.node_sources_deleted" xml:space="preserve">
+                <source>translation.delete.node_sources_deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="translation.delete.tag_translations_deleted" xml:space="preserve">
+                <source>translation.delete.tag_translations_deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="translation.delete.document_translations_deleted" xml:space="preserve">
+                <source>translation.delete.document_translations_deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="translation.delete.folder_translations_deleted" xml:space="preserve">
+                <source>translation.delete.folder_translations_deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="role.%roles%.not_held" xml:space="preserve">
+                <source>role.%roles%.not_held</source>
                 <target />
             </trans-unit>
             <trans-unit id="custom_form_field.update.choice_translations_unused" xml:space="preserve">

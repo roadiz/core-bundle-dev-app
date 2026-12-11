@@ -65,12 +65,12 @@ final readonly class NodeTranslatorService
         $warnings = [];
         $to = $input->to->getLocale();
         if (!$input->offspring && $this->isTranslated($node, $input)) {
-            $violations->add(new ConstraintViolation('The node already has a node-source in this translation.', null, [], $node, 'translation', $to));
+            $violations->add(new ConstraintViolation($this->translator->trans('The node already has a node-source in this translation.', [], 'validators'), 'The node already has a node-source in this translation.', [], $node, 'translation', $to));
         }
         foreach ($this->untranslated($nodes, $input) as $translated) {
             $baseSource = $this->nodeTranslator->findBaseSource($translated, $input->from);
             if (null === $baseSource) {
-                $violations->add(new ConstraintViolation('The node has no node-source to translate from.', null, [], $translated, 'sourceTranslation', null));
+                $violations->add(new ConstraintViolation($this->translator->trans('The node has no node-source to translate from.', [], 'validators'), 'The node has no node-source to translate from.', [], $translated, 'sourceTranslation', null));
                 continue;
             }
             $from = $baseSource->getTranslation()->getLocale();

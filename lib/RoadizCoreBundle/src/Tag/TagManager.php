@@ -121,14 +121,14 @@ final readonly class TagManager
         $violations = new ConstraintViolationList();
         $names = self::labels($names);
         if ([] === $names) {
-            $violations->add(new ConstraintViolation('This value should not be blank.', null, [], $names, 'names', $names));
+            $violations->add($this->violation($names, 'This value should not be blank.', 'names', [], $names));
         }
         $changes = [];
         foreach ($names as $name) {
             $slug = StringHandler::slugify($name);
             $violations->addAll($this->validateName($name, $names, 'names'));
             if (isset($changes['tags/new/'.$slug])) {
-                $violations->add(new ConstraintViolation(sprintf('Tag name "%s" is given twice.', $slug), null, [], $names, 'names', $name));
+                $violations->add($this->violation($names, 'Tag name "{{ name }}" is given twice.', 'names', ['{{ name }}' => $slug], $name));
             }
             $changes['tags/new/'.$slug] = ['from' => null, 'to' => $slug];
         }
@@ -289,13 +289,13 @@ final readonly class TagManager
 
         $violations = new ConstraintViolationList();
         foreach ($input->foreignLeaves(Tag::class) as $field) {
-            $violations->add($this->violation($tag, sprintf('The "%s" item must be a tag.', $field), $field));
+            $violations->add($this->violation($tag, 'The "{{ field }}" item must be a tag.', $field, ['{{ field }}' => $field]));
         }
         if ($input->createsCycle($tag)) {
             $violations->add($this->violation($tag, 'A tag cannot be moved under itself or one of its descendants.', 'parent'));
         }
         foreach ($input->invalidSiblings($tag) as $field) {
-            $violations->add($this->violation($tag, sprintf('The "%s" tag must be another child of the new parent.', $field), $field));
+            $violations->add($this->violation($tag, 'The "{{ field }}" tag must be another child of the new parent.', $field, ['{{ field }}' => $field]));
         }
 
         $changes = [];
@@ -353,12 +353,12 @@ final readonly class TagManager
         $deleted = [$tag, ...self::descendants($tag)];
         foreach ($deleted as $deletedTag) {
             if ($deletedTag !== $tag && !$this->authorizationChecker->isGranted($actor, TagVoter::DELETE, $deletedTag)) {
-                $violations->add($this->violation($tag, sprintf('Tag "%s" cannot be deleted.', $deletedTag->getTagName()), 'children'));
+                $violations->add($this->violation($tag, 'Tag "{{ name }}" cannot be deleted.', 'children', ['{{ name }}' => $deletedTag->getTagName()]));
             }
             $changes[sprintf('tags/%s', $deletedTag->getId())] = ['from' => $deletedTag->getId(), 'to' => null];
         }
         $taggedNodes = $this->nodesTagsRepository->countNodesTaggedWith($deleted);
-        $warnings = $taggedNodes > 0 ? [sprintf('%d tagged nodes lose the deleted tags.', $taggedNodes)] : [];
+        $warnings = $taggedNodes > 0 ? [$this->translator->trans('tag.delete.nodes_lose_tags', ['%count%' => $taggedNodes])] : [];
 
         return new CheckResult($violations, $changes, $warnings);
     }
@@ -462,18 +462,19 @@ final readonly class TagManager
         $violations = new ConstraintViolationList();
         $slug = StringHandler::slugify($name);
         if ('' === $slug) {
-            $violations->add(new ConstraintViolation('This value should not be blank.', null, [], $root, $path, $name));
+            $violations->add($this->violation($root, 'This value should not be blank.', $path, [], $name));
 
             return $violations;
         }
         // Same limit as TagInput on the raw name, and on the stored slug.
         if (mb_strlen($name) > 250 || mb_strlen($slug) > 250) {
-            $violations->add(new ConstraintViolation('This value is too long.', null, [], $root, $path, $name));
+            $violations->add($this->violation($root, 'This value is too long.', $path, [], $name));
         }
         $existing = $this->tagRepository->findOneByTagName($slug);
         if (null !== $existing && $existing !== $tag) {
-            $message = 'tagName' === $path ? 'This value is already used.' : sprintf('Tag name "%s" is already used.', $slug);
-            $violations->add(new ConstraintViolation($message, null, [], $root, $path, $name));
+            $violations->add('tagName' === $path
+                ? $this->violation($root, 'This value is already used.', $path, [], $name)
+                : $this->violation($root, 'Tag name "{{ name }}" is already used.', $path, ['{{ name }}' => $slug], $name));
         }
 
         return $violations;
@@ -554,9 +555,12 @@ final readonly class TagManager
         $this->logger->info($this->translator->trans($message, ['%name%' => $tag->getTagName()]), $context);
     }
 
-    private function violation(Tag $tag, string $message, string $path): ConstraintViolation
+    /**
+     * @param array<string, string> $parameters
+     */
+    private function violation(mixed $root, string $message, string $path, array $parameters = [], mixed $invalidValue = null): ConstraintViolation
     {
-        return new ConstraintViolation($message, null, [], $tag, $path, null);
+        return new ConstraintViolation($this->translator->trans($message, $parameters, 'validators'), $message, $parameters, $root, $path, $invalidValue);
     }
 
     private function manager(): ObjectManager

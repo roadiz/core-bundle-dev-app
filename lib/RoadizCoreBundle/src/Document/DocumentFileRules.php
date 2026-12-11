@@ -9,14 +9,17 @@ use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Rules shared by the services storing a new document file: which files are accepted, and their MIME type.
  */
 final readonly class DocumentFileRules
 {
-    public function __construct(private DocumentFactory $documentFactory)
-    {
+    public function __construct(
+        private DocumentFactory $documentFactory,
+        private TranslatorInterface $translator,
+    ) {
     }
 
     /**
@@ -34,7 +37,7 @@ final readonly class DocumentFileRules
         if (!$this->documentFactory->isFilenameAllowed($fileName)) {
             $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
             $violations->add(new ConstraintViolation(
-                sprintf('Files with the "%s" extension are not allowed.', $extension),
+                $this->translator->trans('document.type_not_allowed', ['%extension%' => $extension], 'validators'),
                 'document.type_not_allowed',
                 ['%extension%' => $extension],
                 $file,

@@ -59,7 +59,7 @@ final readonly class VersionReverter
         [$input, $warnings] = $this->plan($actor, $source, $version);
         if (null === $input) {
             return new CheckResult(new ConstraintViolationList([
-                new ConstraintViolation('This version does not exist.', null, [], $source, 'version', $version),
+                new ConstraintViolation($this->translator->trans('This version does not exist.', [], 'validators'), 'This version does not exist.', [], $source, 'version', $version),
             ]));
         }
         $result = $this->nodesSourcesUpdater->check($actor, $source, $input);

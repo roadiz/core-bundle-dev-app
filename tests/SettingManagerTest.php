@@ -283,7 +283,7 @@ final class SettingManagerTest extends KernelTestCase
 
         $renamed = $this->manager()->updateGroup($actor, $group, new SettingGroupInput($this->prefix.'_group_renamed', true));
         self::assertTrue($renamed->isInMenu());
-        self::assertSame(['1 settings are kept without group.'], $this->manager()->checkDeleteGroup($actor, $group)->warnings);
+        self::assertSame(['1 setting is kept without group.'], $this->manager()->checkDeleteGroup($actor, $group)->warnings);
         $id = $group->getId();
         $this->manager()->deleteGroup($actor, $group);
 

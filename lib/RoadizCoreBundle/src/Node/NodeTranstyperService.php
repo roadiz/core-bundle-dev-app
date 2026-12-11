@@ -171,6 +171,6 @@ final readonly class NodeTranstyperService
 
     private function violation(Node $node, string $message, NodeType $nodeType): ConstraintViolation
     {
-        return new ConstraintViolation($message, null, [], $node, 'nodeType', $nodeType->getName());
+        return new ConstraintViolation($this->translator->trans($message, [], 'validators'), $message, [], $node, 'nodeType', $nodeType->getName());
     }
 }

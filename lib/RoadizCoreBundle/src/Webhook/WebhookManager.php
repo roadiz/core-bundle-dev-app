@@ -207,14 +207,7 @@ final readonly class WebhookManager
         $violations = new ConstraintViolationList();
         $violations->addAll($this->validator->validate($copy));
         if (!\in_array($copy->getMessageType(), $this->webhookMessageTypes, true)) {
-            $violations->add(new ConstraintViolation(
-                'The value you selected is not a valid choice.',
-                'The value you selected is not a valid choice.',
-                [],
-                $copy,
-                'messageType',
-                $copy->getMessageType(),
-            ));
+            $violations->add($this->violation($copy, 'The value you selected is not a valid choice.', 'messageType', $copy->getMessageType()));
         }
 
         $from = null !== $webhook ? self::values($webhook) : [];
@@ -291,6 +284,11 @@ final readonly class WebhookManager
             $context['username'] = 'system';
         }
         $this->logger->info($this->translator->trans($message, ['%item%' => $webhook->getDescription()]), $context);
+    }
+
+    private function violation(mixed $root, string $message, string $path, mixed $invalidValue): ConstraintViolation
+    {
+        return new ConstraintViolation($this->translator->trans($message, [], 'validators'), $message, [], $root, $path, $invalidValue);
     }
 
     private function manager(): ObjectManager

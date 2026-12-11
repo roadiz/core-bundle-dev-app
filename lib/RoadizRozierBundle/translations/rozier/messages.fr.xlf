@@ -661,7 +661,7 @@
       </trans-unit>
       <trans-unit xml:space="preserve" id="157" approved="yes">
         <source>translation.%name%.cannot_delete_default_translation</source>
-        <target state="final">La traduction «%name%» ne être supprimée car il s’agit de la langue principale.</target>
+        <target state="final">La traduction «%name%» ne peut pas être supprimée car il s’agit de la langue principale.</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="158" approved="yes">
         <source>locale</source>

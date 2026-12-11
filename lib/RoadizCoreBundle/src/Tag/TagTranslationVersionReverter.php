@@ -14,6 +14,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Restores a version of a tag translation on behalf of an actor, who must be granted ROLE_ACCESS_VERSIONS, then what
@@ -26,6 +27,7 @@ final readonly class TagTranslationVersionReverter
         private UserLogEntryRepository $userLogEntryRepository,
         private TagManager $tagManager,
         private ActorAuthorizationChecker $authorizationChecker,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -59,7 +61,7 @@ final readonly class TagTranslationVersionReverter
         $input = $this->versionInput($actor, $tagTranslation, $version);
         if (null === $input) {
             return new CheckResult(new ConstraintViolationList([
-                new ConstraintViolation('This version does not exist.', null, [], $tagTranslation, 'version', $version),
+                new ConstraintViolation($this->translator->trans('This version does not exist.', [], 'validators'), 'This version does not exist.', [], $tagTranslation, 'version', $version),
             ]));
         }
 

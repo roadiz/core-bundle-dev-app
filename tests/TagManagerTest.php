@@ -327,7 +327,7 @@ final class TagManagerTest extends WebTestCase
         $result = $this->manager()->checkDelete($actor, $top);
         self::assertFalse($result->isValid());
         self::assertSame('children', $result->violations->get(0)->getPropertyPath());
-        self::assertSame(['1 tagged nodes lose the deleted tags.'], $result->warnings);
+        self::assertSame(['1 tagged node will lose the deleted tags.'], $result->warnings);
 
         $child->setLocked(false);
         $this->em()->flush();

@@ -232,7 +232,7 @@ final readonly class SettingManager
 
         return new CheckResult(changes: [
             self::groupPath($group).'name' => ['from' => $group->getName(), 'to' => null],
-        ], warnings: $count > 0 ? [sprintf('%d settings are kept without group.', $count)] : []);
+        ], warnings: $count > 0 ? [$this->translator->trans('setting_group.delete.settings_kept', ['%count%' => $count])] : []);
     }
 
     /**
@@ -368,7 +368,7 @@ final readonly class SettingManager
         foreach ($entries as $i => $entry) {
             $name = (new Setting())->setName($entry['name'])->getName();
             if (isset($names[$name])) {
-                $violations->add(new ConstraintViolation('This value is already used.', 'This value is already used.', [], $entries, sprintf('[%d][name]', $i), $entry['name']));
+                $violations->add($this->violation($entries, 'This value is already used.', sprintf('[%d][name]', $i), $entry['name']));
                 continue;
             }
             $names[$name] = true;
@@ -456,14 +456,7 @@ final readonly class SettingManager
         $to = self::values($copy);
         $violations = $this->validate($copy, $setting);
         if (!\in_array($copy->getType(), Setting::$availableTypes, true)) {
-            $violations->add(new ConstraintViolation(
-                'The value you selected is not a valid choice.',
-                'The value you selected is not a valid choice.',
-                [],
-                $copy,
-                'type',
-                $copy->getType()->value,
-            ));
+            $violations->add($this->violation($copy, 'The value you selected is not a valid choice.', 'type', $copy->getType()->value));
         }
         // Stored values may predate these rules: only a new value, or a value of a new type, is checked.
         $value = $copy->getRawValue();
@@ -472,7 +465,7 @@ final readonly class SettingManager
             if ($copy->isDocuments()) {
                 $document = $this->documentRepository->find((int) $value);
                 if (null === $document) {
-                    $violations->add(new ConstraintViolation('This document does not exist.', 'This document does not exist.', [], $copy, 'value', $value));
+                    $violations->add($this->violation($copy, 'This document does not exist.', 'value', $value));
                 } else {
                     $this->authorizationChecker->denyAccessUnlessGranted($actor, DocumentVoter::ATTACH, $document);
                 }
@@ -601,6 +594,11 @@ final readonly class SettingManager
             $context['username'] = 'system';
         }
         $this->logger->info($this->translator->trans($message, ['%name%' => $entity->getName()]), $context);
+    }
+
+    private function violation(mixed $root, string $message, string $path, mixed $invalidValue): ConstraintViolation
+    {
+        return new ConstraintViolation($this->translator->trans($message, [], 'validators'), $message, [], $root, $path, $invalidValue);
     }
 
     private function manager(): ObjectManager

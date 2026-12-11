@@ -61,13 +61,13 @@ final readonly class NodeDuplicatorService
 
         $violations = new ConstraintViolationList();
         if ($source->isLocked()) {
-            $violations->add(new ConstraintViolation('Locked node cannot be duplicated.', null, [], $source, 'locked', null));
+            $violations->add($this->violation($source, 'Locked node cannot be duplicated.', 'locked'));
         }
         foreach ($placement?->foreignLeaves(Node::class) ?? [] as $field) {
-            $violations->add(new ConstraintViolation(sprintf('The "%s" item must be a node.', $field), null, [], $source, $field, null));
+            $violations->add($this->violation($source, 'The "{{ field }}" item must be a node.', $field, ['{{ field }}' => $field]));
         }
         foreach ($placement?->invalidSiblings() ?? [] as $field) {
-            $violations->add(new ConstraintViolation(sprintf('The "%s" node must be a child of the new parent.', $field), null, [], $source, $field, null));
+            $violations->add($this->violation($source, 'The "{{ field }}" node must be a child of the new parent.', $field, ['{{ field }}' => $field]));
         }
 
         return new CheckResult($violations);
@@ -109,5 +109,13 @@ final readonly class NodeDuplicatorService
 
             return $copy;
         });
+    }
+
+    /**
+     * @param array<string, string> $parameters
+     */
+    private function violation(Node $node, string $message, string $path, array $parameters = []): ConstraintViolation
+    {
+        return new ConstraintViolation($this->translator->trans($message, $parameters, 'validators'), $message, $parameters, $node, $path, null);
     }
 }

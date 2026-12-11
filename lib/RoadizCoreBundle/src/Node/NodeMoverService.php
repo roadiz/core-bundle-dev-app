@@ -65,13 +65,13 @@ final readonly class NodeMoverService
             $violations->add($this->violation($node, 'Locked node cannot be moved.', 'locked'));
         }
         foreach ($input->foreignLeaves(Node::class) as $field) {
-            $violations->add($this->violation($node, sprintf('The "%s" item must be a node.', $field), $field));
+            $violations->add($this->violation($node, 'The "{{ field }}" item must be a node.', $field, ['{{ field }}' => $field]));
         }
         if ($input->createsCycle($node)) {
             $violations->add($this->violation($node, 'A node cannot be moved under itself or one of its descendants.', 'parent'));
         }
         foreach ($input->invalidSiblings($node) as $field) {
-            $violations->add($this->violation($node, sprintf('The "%s" node must be another child of the new parent.', $field), $field));
+            $violations->add($this->violation($node, 'The "{{ field }}" node must be another child of the new parent.', $field, ['{{ field }}' => $field]));
         }
 
         $changes = [];
@@ -129,8 +129,11 @@ final readonly class NodeMoverService
         });
     }
 
-    private function violation(Node $node, string $message, string $path): ConstraintViolation
+    /**
+     * @param array<string, string> $parameters
+     */
+    private function violation(Node $node, string $message, string $path, array $parameters = []): ConstraintViolation
     {
-        return new ConstraintViolation($message, null, [], $node, $path, null);
+        return new ConstraintViolation($this->translator->trans($message, $parameters, 'validators'), $message, $parameters, $node, $path, null);
     }
 }

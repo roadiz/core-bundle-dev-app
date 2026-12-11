@@ -112,10 +112,10 @@ final readonly class DocumentUpdater
             $violations->addAll($this->validator->startContext()->atPath('createdAt')->validate($input->createdAt, $constraints)->getViolations());
         }
         if ($thumbnailsChanged && null !== $document->getOriginal()) {
-            $violations->add(new ConstraintViolation('A thumbnail cannot have thumbnails.', null, [], $input, 'thumbnails', null));
+            $violations->add($this->violation($input, 'A thumbnail cannot have thumbnails.', 'thumbnails'));
         }
         if (\in_array($document, $addedThumbnails, true)) {
-            $violations->add(new ConstraintViolation('A document cannot be its own thumbnail.', null, [], $input, 'thumbnails', null));
+            $violations->add($this->violation($input, 'A document cannot be its own thumbnail.', 'thumbnails'));
         }
 
         $id = $document->getId();
@@ -129,7 +129,7 @@ final readonly class DocumentUpdater
                 'to' => self::ids($input->thumbnails),
             ];
         }
-        $warnings = isset($fieldChanges['filename']) || isset($fieldChanges['private']) ? ['The document file URL changes.'] : [];
+        $warnings = isset($fieldChanges['filename']) || isset($fieldChanges['private']) ? [$this->translator->trans('document.update.file_url_changes')] : [];
 
         return new CheckResult($violations, [...$changes, ...$folderCheck->changes], $warnings);
     }
@@ -229,14 +229,7 @@ final readonly class DocumentUpdater
         // Renaming must not change how the stored file is served.
         $extension = strtolower(pathinfo($document->getFilename(), PATHINFO_EXTENSION));
         if ('' !== $filename && strtolower(pathinfo($filename, PATHINFO_EXTENSION)) !== $extension) {
-            $violations->add(new ConstraintViolation(
-                'filename.extensionCannotChange',
-                'filename.extensionCannotChange',
-                ['%extension%' => $extension],
-                $input,
-                'filename',
-                $input->filename,
-            ));
+            $violations->add($this->violation($input, 'filename.extensionCannotChange', 'filename', ['%extension%' => $extension], $input->filename));
         }
 
         return $violations;
@@ -383,6 +376,14 @@ final readonly class DocumentUpdater
     private static function json(mixed $value): mixed
     {
         return $value instanceof \DateTimeInterface ? $value->format(\DateTimeInterface::ATOM) : $value;
+    }
+
+    /**
+     * @param array<string, string> $parameters
+     */
+    private function violation(object $root, string $message, string $path, array $parameters = [], mixed $invalidValue = null): ConstraintViolation
+    {
+        return new ConstraintViolation($this->translator->trans($message, $parameters, 'validators'), $message, $parameters, $root, $path, $invalidValue);
     }
 
     private function log(Actor $actor, string $message, Document $document, object $entity): void

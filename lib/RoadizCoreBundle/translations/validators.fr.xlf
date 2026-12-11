@@ -58,6 +58,242 @@
                 <source>node_type_field.name.%name%.is.reserved.for.node.source</source>
                 <target state="final">Le nom de champ « %name% » est réservé : il entre en conflit avec une propriété interne de la source de nœud. Veuillez choisir un autre nom.</target>
             </trans-unit>
+            <trans-unit id="captcha_is_invalid.try_again" xml:space="preserve" approved="yes">
+                <source>captcha_is_invalid.try_again</source>
+                <target state="final">Le Captcha est invalide, veuillez réessayer.</target>
+            </trans-unit>
+            <trans-unit id="color.should.be.formatted.in.hexadecimal" xml:space="preserve" approved="yes">
+                <source>color.should.be.formatted.in.hexadecimal</source>
+                <target state="final">La couleur doit être écrite en notation hexadécimale</target>
+            </trans-unit>
+            <trans-unit id="confirmation.token.has.expired" xml:space="preserve" approved="yes">
+                <source>confirmation.token.has.expired</source>
+                <target state="final">Le jeton de confirmation a expiré.</target>
+            </trans-unit>
+            <trans-unit id="confirmation.token.is.invalid" xml:space="preserve" approved="yes">
+                <source>confirmation.token.is.invalid</source>
+                <target state="final">Le jeton de confirmation est invalide.</target>
+            </trans-unit>
+            <trans-unit id="contact_form.must_consent_to_send" xml:space="preserve" approved="yes">
+                <source>contact_form.must_consent_to_send</source>
+                <target state="final">Vous devez donner votre accord pour envoyer ce formulaire.</target>
+            </trans-unit>
+            <trans-unit id="email.invalid" xml:space="preserve" approved="yes">
+                <source>email.invalid</source>
+                <target state="final">L’email est invalide ou n’existe pas.</target>
+            </trans-unit>
+            <trans-unit id="email.not.valid" xml:space="preserve" approved="yes">
+                <source>email.not.valid</source>
+                <target state="final">Votre courriel n’est pas valide</target>
+            </trans-unit>
+            <trans-unit id="filename.alreadyExists" xml:space="preserve" approved="yes">
+                <source>filename.alreadyExists</source>
+                <target state="final">Le nom de fichier est déjà utilisé.</target>
+            </trans-unit>
+            <trans-unit id="nodeName.alreadyExists" xml:space="preserve" approved="yes">
+                <source>nodeName.alreadyExists</source>
+                <target state="final">Ce nom de nœud est déjà utilisé</target>
+            </trans-unit>
+            <trans-unit id="nodeName.alreadyExists.as.urlAlias" xml:space="preserve" approved="yes">
+                <source>nodeName.alreadyExists.as.urlAlias</source>
+                <target state="final">Ce nom de nœud est déjà utilisé en tant qu’alias d’url</target>
+            </trans-unit>
+            <trans-unit id="not.valid.facebook.name" xml:space="preserve" approved="yes">
+                <source>not.valid.facebook.name</source>
+                <target state="final">Ce n’est pas un ID Facebook valide, vous pouvez aller sur http://lookup-id.com/ pour le retrouver.</target>
+            </trans-unit>
+            <trans-unit id="string.should.not.be.a.sql.reserved.word" xml:space="preserve" approved="yes">
+                <source>string.should.not.be.a.sql.reserved.word</source>
+                <target state="final">La chaîne de caractères ne devrait pas être un mot réservé pour SQL</target>
+            </trans-unit>
+            <trans-unit id="string.should.only.contain.latin.characters" xml:space="preserve" approved="yes">
+                <source>string.should.only.contain.latin.characters</source>
+                <target state="final">La chaîne de caractères ne devrait contenir que des caractères latins non-accentués</target>
+            </trans-unit>
+            <trans-unit id="you_must_show_youre_not_robot" xml:space="preserve" approved="yes">
+                <source>you_must_show_youre_not_robot</source>
+                <target state="final">Vous devez valider le Captcha pour vérifier que vous n’êtes pas un robot.</target>
+            </trans-unit>
+            <trans-unit id="%email%.email.does.not.exist.in.user.account.database" xml:space="preserve" approved="yes">
+                <source>%email%.email.does.not.exist.in.user.account.database</source>
+                <target state="final">L’email « %email% » n’a pas été trouvé dans la base de donnée.</target>
+            </trans-unit>
+            <trans-unit id="value_is_not_a_valid_filename" xml:space="preserve" approved="yes">
+                <source>value_is_not_a_valid_filename</source>
+                <target state="final">Veuillez entrer un nom de fichier valide avec extension.</target>
+            </trans-unit>
+            <trans-unit id="default_values_do_not_match_field_type" xml:space="preserve" approved="yes">
+                <source>default_values_do_not_match_field_type</source>
+                <target state="final">Les valeurs par défaut ne sont pas valides pour le type choisi.</target>
+            </trans-unit>
+            <trans-unit id="json.is.not.valid.{{ error }}" xml:space="preserve" approved="yes">
+                <source>json.is.not.valid.{{ error }}</source>
+                <target state="final">Le code JSON n’est pas valide ({{ error }}).</target>
+            </trans-unit>
+            <trans-unit id="yaml.is.not.valid.{{ error }}" xml:space="preserve" approved="yes">
+                <source>yaml.is.not.valid.{{ error }}</source>
+                <target state="final">Le code YAML n’est pas valide ({{ error }}).</target>
+            </trans-unit>
+            <trans-unit id="Request is not defined" xml:space="preserve" approved="yes">
+                <source>Request is not defined</source>
+                <target state="final">La requête n’est pas définie</target>
+            </trans-unit>
+            <trans-unit id="This field was not expected." xml:space="preserve" approved="yes">
+                <source>This field was not expected.</source>
+                <target state="final">Ce champ n'a pas été prévu.</target>
+            </trans-unit>
+            <trans-unit id="This value is not valid." xml:space="preserve" approved="yes">
+                <source>This value is not valid.</source>
+                <target state="final">Cette valeur n'est pas valide.</target>
+            </trans-unit>
+            <trans-unit id="This value is not a valid datetime." xml:space="preserve" approved="yes">
+                <source>This value is not a valid datetime.</source>
+                <target state="final">Cette valeur n'est pas une date/heure valide.</target>
+            </trans-unit>
+            <trans-unit id="This value should be of type {{ type }}." xml:space="preserve" approved="yes">
+                <source>This value should be of type {{ type }}.</source>
+                <target state="final">Cette valeur doit être de type {{ type }}.</target>
+            </trans-unit>
+            <trans-unit id="The value you selected is not a valid choice." xml:space="preserve" approved="yes">
+                <source>The value you selected is not a valid choice.</source>
+                <target state="final">Cette valeur doit être l'un des choix proposés.</target>
+            </trans-unit>
+            <trans-unit id="This value should not be blank." xml:space="preserve" approved="yes">
+                <source>This value should not be blank.</source>
+                <target state="final">Cette valeur ne doit pas être vide.</target>
+            </trans-unit>
+            <trans-unit id="Provider field name can only contain alphanumeric characters, dots, hyphens, and underscores" xml:space="preserve" approved="yes">
+                <source>Provider field name can only contain alphanumeric characters, dots, hyphens, and underscores</source>
+                <target state="final">Le nom du champ du fournisseur ne peut contenir que des caractères alphanumériques, des points, des tirets et des tirets bas</target>
+            </trans-unit>
+            <trans-unit id="The reference must be another field of the same custom form." xml:space="preserve" approved="yes">
+                <source>The reference must be another field of the same custom form.</source>
+                <target state="final">La référence doit être un autre champ du même formulaire.</target>
+            </trans-unit>
+            <trans-unit id="This value is already used." xml:space="preserve" approved="yes">
+                <source>This value is already used.</source>
+                <target state="final">Cette valeur est déjà utilisée.</target>
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; item must be a folder." xml:space="preserve" approved="yes">
+                <source>The "{{ field }}" item must be a folder.</source>
+                <target state="final">L’élément « {{ field }} » doit être un dossier.</target>
+            </trans-unit>
+            <trans-unit id="A folder cannot be moved under itself or one of its descendants." xml:space="preserve" approved="yes">
+                <source>A folder cannot be moved under itself or one of its descendants.</source>
+                <target state="final">Un dossier ne peut pas être déplacé sous lui-même ou sous l’un de ses descendants.</target>
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; folder must be another child of the new parent." xml:space="preserve" approved="yes">
+                <source>The "{{ field }}" folder must be another child of the new parent.</source>
+                <target state="final">Le dossier « {{ field }} » doit être un autre enfant du nouveau parent.</target>
+            </trans-unit>
+            <trans-unit id="Folder &quot;{{ name }}&quot; cannot be deleted." xml:space="preserve" approved="yes">
+                <source>Folder "{{ name }}" cannot be deleted.</source>
+                <target state="final">Le dossier « {{ name }} » ne peut pas être supprimé.</target>
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; item must be a tag." xml:space="preserve" approved="yes">
+                <source>The "{{ field }}" item must be a tag.</source>
+                <target state="final">L’élément « {{ field }} » doit être une étiquette.</target>
+            </trans-unit>
+            <trans-unit id="A tag cannot be moved under itself or one of its descendants." xml:space="preserve" approved="yes">
+                <source>A tag cannot be moved under itself or one of its descendants.</source>
+                <target state="final">Une étiquette ne peut pas être déplacée sous elle-même ou sous l’une de ses descendantes.</target>
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; tag must be another child of the new parent." xml:space="preserve" approved="yes">
+                <source>The "{{ field }}" tag must be another child of the new parent.</source>
+                <target state="final">L’étiquette « {{ field }} » doit être un autre enfant du nouveau parent.</target>
+            </trans-unit>
+            <trans-unit id="Tag &quot;{{ name }}&quot; cannot be deleted." xml:space="preserve" approved="yes">
+                <source>Tag "{{ name }}" cannot be deleted.</source>
+                <target state="final">L’étiquette « {{ name }} » ne peut pas être supprimée.</target>
+            </trans-unit>
+            <trans-unit id="Tag name &quot;{{ name }}&quot; is given twice." xml:space="preserve" approved="yes">
+                <source>Tag name "{{ name }}" is given twice.</source>
+                <target state="final">Le nom d’étiquette « {{ name }} » est donné deux fois.</target>
+            </trans-unit>
+            <trans-unit id="Tag name &quot;{{ name }}&quot; is already used." xml:space="preserve" approved="yes">
+                <source>Tag name "{{ name }}" is already used.</source>
+                <target state="final">Le nom d’étiquette « {{ name }} » est déjà utilisé.</target>
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; item must be a node." xml:space="preserve" approved="yes">
+                <source>The "{{ field }}" item must be a node.</source>
+                <target state="final">L’élément « {{ field }} » doit être un nœud.</target>
+            </trans-unit>
+            <trans-unit id="Locked node cannot be moved." xml:space="preserve" approved="yes">
+                <source>Locked node cannot be moved.</source>
+                <target state="final">Un nœud verrouillé ne peut pas être déplacé.</target>
+            </trans-unit>
+            <trans-unit id="A node cannot be moved under itself or one of its descendants." xml:space="preserve" approved="yes">
+                <source>A node cannot be moved under itself or one of its descendants.</source>
+                <target state="final">Un nœud ne peut pas être déplacé sous lui-même ou sous l’un de ses descendants.</target>
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; node must be another child of the new parent." xml:space="preserve" approved="yes">
+                <source>The "{{ field }}" node must be another child of the new parent.</source>
+                <target state="final">Le nœud « {{ field }} » doit être un autre enfant du nouveau parent.</target>
+            </trans-unit>
+            <trans-unit id="Locked node cannot be duplicated." xml:space="preserve" approved="yes">
+                <source>Locked node cannot be duplicated.</source>
+                <target state="final">Un nœud verrouillé ne peut pas être dupliqué.</target>
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; node must be a child of the new parent." xml:space="preserve" approved="yes">
+                <source>The "{{ field }}" node must be a child of the new parent.</source>
+                <target state="final">Le nœud « {{ field }} » doit être un enfant du nouveau parent.</target>
+            </trans-unit>
+            <trans-unit id="The node already has this node type." xml:space="preserve" approved="yes">
+                <source>The node already has this node type.</source>
+                <target state="final">Le nœud a déjà ce type de nœud.</target>
+            </trans-unit>
+            <trans-unit id="The node-source class of this node type does not exist." xml:space="preserve" approved="yes">
+                <source>The node-source class of this node type does not exist.</source>
+                <target state="final">La classe de source de nœud de ce type de nœud n’existe pas.</target>
+            </trans-unit>
+            <trans-unit id="The reference must be another attribute value of the same node." xml:space="preserve" approved="yes">
+                <source>The reference must be another attribute value of the same node.</source>
+                <target state="final">La référence doit être une autre valeur d’attribut du même nœud.</target>
+            </trans-unit>
+            <trans-unit id="This value is too long." xml:space="preserve" approved="yes">
+                <source>This value is too long.</source>
+                <target state="final">Cette valeur est trop longue.</target>
+            </trans-unit>
+            <trans-unit id="This node type does not accept attributes." xml:space="preserve" approved="yes">
+                <source>This node type does not accept attributes.</source>
+                <target state="final">Ce type de nœud n’accepte pas d’attributs.</target>
+            </trans-unit>
+            <trans-unit id="This document does not exist." xml:space="preserve" approved="yes">
+                <source>This document does not exist.</source>
+                <target state="final">Ce document n’existe pas.</target>
+            </trans-unit>
+            <trans-unit id="This version does not exist." xml:space="preserve" approved="yes">
+                <source>This version does not exist.</source>
+                <target state="final">Cette version n’existe pas.</target>
+            </trans-unit>
+            <trans-unit id="No media platform supports this URL." xml:space="preserve" approved="yes">
+                <source>No media platform supports this URL.</source>
+                <target state="final">Aucune plateforme de média ne prend en charge cette URL.</target>
+            </trans-unit>
+            <trans-unit id="A thumbnail cannot have thumbnails." xml:space="preserve" approved="yes">
+                <source>A thumbnail cannot have thumbnails.</source>
+                <target state="final">Une vignette ne peut pas avoir de vignettes.</target>
+            </trans-unit>
+            <trans-unit id="A document cannot be its own thumbnail." xml:space="preserve" approved="yes">
+                <source>A document cannot be its own thumbnail.</source>
+                <target state="final">Un document ne peut pas être sa propre vignette.</target>
+            </trans-unit>
+            <trans-unit id="filename.extensionCannotChange" xml:space="preserve" approved="yes">
+                <source>filename.extensionCannotChange</source>
+                <target state="final">L’extension du fichier ne peut pas être modifiée, conservez « .%extension% ».</target>
+            </trans-unit>
+            <trans-unit id="document.type_not_allowed" xml:space="preserve" approved="yes">
+                <source>document.type_not_allowed</source>
+                <target state="final">Le type de fichier ".%extension%" n’est pas autorisé.</target>
+            </trans-unit>
+            <trans-unit id="The node already has a node-source in this translation." xml:space="preserve" approved="yes">
+                <source>The node already has a node-source in this translation.</source>
+                <target state="final">Le nœud a déjà une source de nœud dans cette traduction.</target>
+            </trans-unit>
+            <trans-unit id="The node has no node-source to translate from." xml:space="preserve" approved="yes">
+                <source>The node has no node-source to translate from.</source>
+                <target state="final">Le nœud n’a aucune source de nœud à partir de laquelle traduire.</target>
+            </trans-unit>
       <trans-unit id="The default translation is edited on the custom form itself." xml:space="preserve" approved="yes">
                 <source>The default translation is edited on the custom form itself.</source>
                 <target state="final">La langue par défaut se modifie sur le formulaire lui-même.</target>

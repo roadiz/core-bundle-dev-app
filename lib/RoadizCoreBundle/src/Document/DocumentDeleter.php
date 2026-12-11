@@ -80,7 +80,7 @@ final readonly class DocumentDeleter
                 || !$document->getAttributeDocuments()->isEmpty()
                 || \in_array($document->getId(), $usedInSettings, true)
             ) {
-                $warnings[] = sprintf('Document "%s" is still used.', $document->getFilename());
+                $warnings[] = $this->translator->trans('document.delete.still_used', ['%name%' => $document->getFilename()]);
             }
         }
 

@@ -73,7 +73,7 @@ final readonly class NodeAttributeManager
         $violations = new ConstraintViolationList();
         $nodeType = $this->nodeTypesBag->get($node->getNodeTypeName());
         if (!$nodeType instanceof NodeType || !$nodeType->isAttributable()) {
-            $violations->add(new ConstraintViolation('This node type does not accept attributes.', null, [], $node, 'attribute', $attribute->getCode()));
+            $violations->add($this->violation($node, 'This node type does not accept attributes.', 'attribute', $attribute->getCode()));
         }
 
         return new CheckResult($violations, [
@@ -265,11 +265,9 @@ final readonly class NodeAttributeManager
             \in_array($placement->position, [PositionPlacement::BEFORE, PositionPlacement::AFTER], true)
             && (!$reference instanceof AttributeValue || $reference === $attributeValue || $reference->getAttributable()->getId() !== $node->getId())
         ) {
-            $violations->add(new ConstraintViolation(
-                'The reference must be another attribute value of the same node.',
-                null,
-                [],
+            $violations->add($this->violation(
                 $attributeValue,
+                'The reference must be another attribute value of the same node.',
                 'position',
                 $reference?->getId()
             ));
@@ -364,5 +362,10 @@ final readonly class NodeAttributeManager
     {
         return $this->managerRegistry->getManagerForClass(AttributeValue::class)
             ?? throw new \LogicException('No entity manager for attribute values.');
+    }
+
+    private function violation(Node|AttributeValue $root, string $message, string $path, mixed $invalidValue): ConstraintViolation
+    {
+        return new ConstraintViolation($this->translator->trans($message, [], 'validators'), $message, [], $root, $path, $invalidValue);
     }
 }

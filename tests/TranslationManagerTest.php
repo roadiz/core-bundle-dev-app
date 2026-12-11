@@ -283,8 +283,8 @@ final class TranslationManagerTest extends KernelTestCase
         $check = $this->manager()->checkDelete($actor, $translation);
         self::assertTrue($check->isValid());
         self::assertSame([
-            '1 node-sources are deleted with this translation.',
-            '1 tag translations are deleted with this translation.',
+            '1 node-source is deleted with this translation.',
+            '1 tag translation is deleted with this translation.',
         ], $check->warnings);
 
         $connection = $this->em()->getConnection();
