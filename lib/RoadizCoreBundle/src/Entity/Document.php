@@ -182,19 +182,19 @@ class Document implements \Stringable, AdvancedDocumentInterface, HasThumbnailIn
     /**
      * @var Collection<int, NodesSourcesDocuments>
      */
-    #[ORM\OneToMany(mappedBy: 'document', targetEntity: NodesSourcesDocuments::class)]
+    #[ORM\OneToMany(mappedBy: 'document', targetEntity: NodesSourcesDocuments::class, cascade: ['remove'])]
     #[SymfonySerializer\Ignore]
     protected Collection $nodesSourcesByFields;
     /**
      * @var Collection<int, TagTranslationDocuments>
      */
-    #[ORM\OneToMany(mappedBy: 'document', targetEntity: TagTranslationDocuments::class)]
+    #[ORM\OneToMany(mappedBy: 'document', targetEntity: TagTranslationDocuments::class, cascade: ['remove'])]
     #[SymfonySerializer\Ignore]
     protected Collection $tagTranslations;
     /**
      * @var Collection<int, AttributeDocuments>
      */
-    #[ORM\OneToMany(mappedBy: 'document', targetEntity: AttributeDocuments::class)]
+    #[ORM\OneToMany(mappedBy: 'document', targetEntity: AttributeDocuments::class, cascade: ['remove'])]
     #[SymfonySerializer\Ignore]
     protected Collection $attributeDocuments;
     /**

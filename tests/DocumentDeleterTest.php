@@ -9,8 +9,14 @@ use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\CoreBundle\Document\DocumentDeleter;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
+use RZ\Roadiz\CoreBundle\Entity\Attribute;
+use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
+use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
+use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Security\Actor;
@@ -55,6 +61,8 @@ final class DocumentDeleterTest extends WebTestCase
         }
         $em = $this->em();
         $em->clear();
+        // A failed deletion may leave a re-inserted copy behind (stored filenames are slugified).
+        $em->getConnection()->executeStatement('DELETE FROM documents WHERE filename LIKE ?', [str_replace('-', '_', $this->prefix).'%']);
         foreach (array_reverse($this->created) as [$class, $id]) {
             $entity = $em->find($class, $id);
             if ($entity instanceof Document) {
@@ -177,6 +185,72 @@ final class DocumentDeleterTest extends WebTestCase
         $this->em()->clear();
         foreach ($ids as $id) {
             self::assertNull($this->em()->find(Document::class, $id));
+        }
+    }
+
+    /**
+     * A document used by a node-source, a tag and an attribute: checking its usage loads the links, which must not
+     * re-insert the document when a later flush runs in the same request.
+     */
+    public function testDeletingAUsedDocumentDoesNotReinsertIt(): void
+    {
+        [$id, $filename] = $this->createUsedDocument();
+        $document = $this->em()->find(Document::class, $id);
+        self::assertInstanceOf(Document::class, $document);
+
+        $this->deleter()->delete(Actor::system(), $document);
+
+        $this->assertNoDocumentLeft($id, $filename);
+    }
+
+    public function testBackofficeDeletionOfAUsedDocumentDoesNotReinsertIt(): void
+    {
+        [$id, $filename] = $this->createUsedDocument();
+        $this->login(self::ROLES);
+
+        $crawler = $this->client->request('GET', '/rz-admin/documents/delete/'.$id);
+        self::assertResponseIsSuccessful();
+        $this->client->submit($crawler->filter('#main-content form')->form());
+
+        self::assertResponseRedirects();
+        $this->assertNoDocumentLeft($id, $filename);
+    }
+
+    /**
+     * @return array{int, string} the document id and stored filename
+     */
+    private function createUsedDocument(): array
+    {
+        $document = $this->createDocument('-used');
+        $sourceId = $this->em()->getConnection()->fetchOne('SELECT id FROM nodes_sources ORDER BY id LIMIT 1');
+        self::assertNotFalse($sourceId, 'Load fixtures first.');
+        $source = $this->em()->find(NodesSources::class, (int) $sourceId);
+        self::assertInstanceOf(NodesSources::class, $source);
+        $this->em()->persist((new NodesSourcesDocuments($source, $document))->setFieldName('images')->setPosition(99));
+        $tagTranslation = $this->em()->find(TagTranslation::class, (int) $this->em()->getConnection()->fetchOne('SELECT id FROM tags_translations ORDER BY id LIMIT 1'));
+        self::assertInstanceOf(TagTranslation::class, $tagTranslation, 'Load fixtures first.');
+        $this->em()->persist((new TagTranslationDocuments($tagTranslation, $document))->setPosition(99));
+        $attribute = (new Attribute())->setCode($this->prefix);
+        $this->em()->persist($attribute);
+        $this->em()->persist((new AttributeDocuments($attribute, $document))->setPosition(1));
+        $this->em()->flush();
+        $this->created[] = [Attribute::class, (int) $attribute->getId()];
+        $used = [(int) $document->getId(), (string) $document->getFilename()];
+        $this->em()->clear();
+
+        return $used;
+    }
+
+    private function assertNoDocumentLeft(int $id, string $filename): void
+    {
+        self::assertSame(0, (int) $this->em()->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM documents WHERE id = ? OR filename = ?',
+            [$id, $filename]
+        ));
+        foreach (self::sentMessages() as $message) {
+            if (method_exists($message, 'getDocumentId')) {
+                self::fail(sprintf('%s was sent for a deleted document.', $message::class));
+            }
         }
     }
 

@@ -74,7 +74,7 @@ class NodesSources implements PersistableInterface, Loggable, \Stringable
     /**
      * @var Collection<int, Redirection>
      */
-    #[ORM\OneToMany(mappedBy: 'redirectNodeSource', targetEntity: Redirection::class)]
+    #[ORM\OneToMany(mappedBy: 'redirectNodeSource', targetEntity: Redirection::class, cascade: ['remove'])]
     #[SymfonySerializer\Ignore]
     protected Collection $redirections;
 

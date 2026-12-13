@@ -15,6 +15,7 @@ use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
+use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Entity\UserLogEntry;
@@ -241,6 +242,27 @@ final class NodeTranstyperServiceTest extends WebTestCase
         self::assertSame(['x' => 0.25, 'y' => 0.75], $usages[0]->getHotspot());
         self::assertSame('top-left', $usages[0]->getImageCropAlignment());
         self::assertEquals(3, $usages[0]->getPosition());
+    }
+
+    /**
+     * Reading the redirections of the old node-source loads them: they must not re-insert it after its removal.
+     */
+    public function testTranstypeKeepsRedirectionsWithoutReinsertingTheOldSource(): void
+    {
+        $source = $this->createSource('Page', 'redirections');
+        $redirection = (new Redirection())->setQuery('/'.$this->prefix)->setType(301);
+        $redirection->setRedirectNodeSource($source);
+        $this->em()->persist($redirection);
+        $this->em()->flush();
+        $oldId = (int) $source->getId();
+        $node = $this->reload($source->getNode());
+
+        $this->service()->transtype(Actor::system(), $node, $this->nodeType('Neutral'));
+
+        $connection = $this->em()->getConnection();
+        self::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM nodes_sources WHERE id = ?', [$oldId]));
+        self::assertSame(['neutral'], $connection->fetchFirstColumn('SELECT discr FROM nodes_sources WHERE node_id = ?', [$node->getId()]));
+        self::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM redirections WHERE query = ?', ['/'.$this->prefix]));
     }
 
     public function testCopiedSourceKeepsUnpublicationDate(): void
