@@ -21,7 +21,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Deletes documents, with their raw document, on behalf of an actor.
+ * Deletes documents, with their raw document, on behalf of an actor. Their thumbnails are kept, without original.
  *
  * Votes DocumentVoter::DELETE on each deleted document, raw documents included. Deletions are saved in one
  * transaction; DocumentDeletedEvent is dispatched for each deleted document before the flush, while it still has
@@ -107,6 +107,10 @@ final readonly class DocumentDeleter
                 $this->log($actor, $document);
             }
             foreach ($all as $document) {
+                // Kept thumbnails lose their original, as the foreign key does: a later flush must not find it.
+                foreach ($this->documentRepository->findThumbnailsIncludingPrivate($document) as $thumbnail) {
+                    $thumbnail->setOriginal(null);
+                }
                 $manager->remove($document);
             }
             $manager->flush();

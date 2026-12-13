@@ -246,6 +246,10 @@ final readonly class SettingManager
 
         $this->transactionRunner->run(function () use ($actor, $group): void {
             $this->log($actor, 'settingGroup.%name%.deleted', $group);
+            // Settings lose their group, as the foreign key does: a later flush must not re-insert it (cascade persist).
+            foreach ($this->settingRepository->findByGroup($group) as $setting) {
+                $setting->setSettingGroup(null);
+            }
             $this->manager()->remove($group);
         });
     }

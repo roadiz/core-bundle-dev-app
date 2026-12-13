@@ -83,6 +83,14 @@ final class SettingRepository extends EntityRepository
      */
     public function findForExport(?SettingGroup $group = null): array
     {
-        return null !== $group ? $this->findBy(['settingGroup' => $group]) : $this->findAll();
+        return null !== $group ? $this->findByGroup($group) : $this->findAll();
+    }
+
+    /**
+     * @return Setting[]
+     */
+    public function findByGroup(SettingGroup $group): array
+    {
+        return $this->findBy(['settingGroup' => $group]);
     }
 }
