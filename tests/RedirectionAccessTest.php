@@ -213,6 +213,35 @@ final class RedirectionAccessTest extends WebTestCase
         self::assertSame('/', $this->findRedirection($existing->getQuery())?->getRedirectUri());
     }
 
+    public function testCraftedTypeIsNotAServerError(): void
+    {
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_REDIRECTIONS']), 'main');
+
+        // An empty type (the select has no such option) falls back to 301.
+        $query = $this->queryPrefix().'-empty-type';
+        $this->submitAddForm($query, '');
+        self::assertResponseRedirects();
+        self::assertSame(301, $this->findRedirection($query)?->getType());
+
+        // An unknown type is a form error.
+        $query = $this->queryPrefix().'-unknown-type';
+        $this->submitAddForm($query, '999');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#add-redirection-form ul.errors li');
+        self::assertNull($this->findRedirection($query));
+    }
+
+    private function submitAddForm(string $query, string $type): void
+    {
+        $form = $this->client->request('GET', '/rz-admin/redirections/add')->filter('#add-redirection-form')->form();
+        $form->disableValidation()->setValues([
+            'redirection[query]' => $query,
+            'redirection[redirectUri]' => '/',
+            'redirection[type]' => $type,
+        ]);
+        $this->client->submit($form);
+    }
+
     public function testBulkDeleteWithAnUnreadableTargetRemovesNothing(): void
     {
         $global = $this->createRedirection();

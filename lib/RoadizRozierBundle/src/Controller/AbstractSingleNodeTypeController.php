@@ -37,6 +37,7 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -157,8 +158,7 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
         return $this->uniqueNodeGenerator->generate(
             $this->nodeTypes->get($this->getNodeTypeName()) ?? throw new \RuntimeException(sprintf('Node type %s is not defined.', $this->getNodeTypeName())),
             $this->translationRepository->findDefault() ?? throw new \RuntimeException('No default translation found.'),
-            // @phpstan-ignore-next-line
-            $this->nodeRepository->findOneByNodeName($this->getShadowRootNodeName()) ?? throw new \RuntimeException(sprintf('No shadow root node "%s" found.', $this->getShadowRootNodeName())),
+            $this->getShadowContainer(),
             pushToTop: false, // Do not push to top, it would update all presentations updateAt date
             flush: false,
         );
@@ -195,7 +195,8 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
 
     protected function getShadowContainer(): Node
     {
-        $this->shadowContainer ??= $this->nodeRepository->findOneByNodeName($this->getShadowRootNodeName()) ?? throw new \RuntimeException(sprintf('No shadow root node "%s" found.', $this->getShadowRootNodeName()));
+        // A missing container node is a content issue (not created yet, renamed): not found, not a server error.
+        $this->shadowContainer ??= $this->nodeRepository->findOneByNodeName($this->getShadowRootNodeName()) ?? throw new NotFoundHttpException(sprintf('No shadow root node "%s" found.', $this->getShadowRootNodeName()));
 
         return $this->shadowContainer;
     }

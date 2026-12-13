@@ -36,6 +36,9 @@ class RedirectionType extends AbstractType
                     'redirection.moved_permanently' => Response::HTTP_MOVED_PERMANENTLY,
                     'redirection.moved_temporarily' => Response::HTTP_FOUND,
                 ],
+                // The select has no empty option: an empty value (crafted request) falls back to the default
+                // type instead of writing null into the input.
+                'empty_data' => (string) Response::HTTP_MOVED_PERMANENTLY,
             ]);
         }
     }

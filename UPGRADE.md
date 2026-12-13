@@ -98,8 +98,8 @@ This is a short guide. Every change is detailed in
    attachments, `ROLE_ACCESS_CUSTOMFORMS_DELETE` to delete a custom form that has answers.
 7. **Regenerate the node-source entities and migrate**. Generated `NS*` classes implement `isUnpublishable()`; classes
    that are not regenerated throw a `RuntimeException`. Bundle migrations convert `user_log_entries.data` to JSON, add
-   `nodes_sources.unpublished_at`, restrict `users.chroot_id` deletion, add custom form translations and deduplicate
-   `attribute_value_translations`
+   `nodes_sources.unpublished_at`, restrict `users.chroot_id` deletion, add custom form translations, deduplicate
+   `attribute_value_translations` and add the missing `custom_form_fields.group_name_canonical` index
    ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#done-by-the-bundles)).
 
    ```bash
@@ -107,6 +107,11 @@ This is a short guide. Every change is detailed in
    bin/console doctrine:migrations:migrate
    bin/console doctrine:schema:validate
    ```
+
+   `doctrine:schema:validate` then reports no difference, except a missing `messenger_messages` table when your
+   project uses the Doctrine `failed` transport (`failure_transport: failed`) and no message has failed yet: add it
+   with a project migration (`bin/console doctrine:migrations:diff`), or let Messenger create it on the first failure
+   ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#checking-the-schema)).
 8. **Remove project code that filtered expired content** (query extension, Doctrine SQL filter, Solr filter): the
    bundles now hide node-sources whose `unpublishedAt` is reached.
 9. **Review your overrides**: redefined services with explicit constructor arguments, copied or extended back-office
