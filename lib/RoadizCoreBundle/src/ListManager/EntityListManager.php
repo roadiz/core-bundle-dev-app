@@ -9,6 +9,7 @@ use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Repository\EntityRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\StatusAwareRepository;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
@@ -119,6 +120,31 @@ class EntityListManager extends AbstractEntityListManager
                 $this->paginator?->setSearchPattern($search);
             }
         }
+    }
+
+    /**
+     * Mirrors how repositories resolve ordering keys: an entity field, `node.<field>` or a bare Node field
+     * on node-sources listings, and `ns.<field>` on node listings.
+     */
+    #[\Override]
+    protected function isSortableField(string $field): bool
+    {
+        $metadata = $this->entityManager->getClassMetadata($this->entityName);
+        if ($metadata->hasField($field) || $metadata->isSingleValuedAssociation($field)) {
+            return true;
+        }
+        if (is_a($this->entityName, NodesSources::class, true)) {
+            $nodeField = str_starts_with($field, 'node.') ? substr($field, 5) : $field;
+
+            return $this->entityManager->getClassMetadata(Node::class)->hasField($nodeField);
+        }
+        $sourcesPrefix = EntityRepository::NODESSOURCES_ALIAS.'.';
+        if (Node::class === $this->entityName && str_starts_with($field, $sourcesPrefix)) {
+            return $this->entityManager->getClassMetadata(NodesSources::class)
+                ->hasField(substr($field, \strlen($sourcesPrefix)));
+        }
+
+        return false;
     }
 
     #[\Override]
