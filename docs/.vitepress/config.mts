@@ -86,6 +86,10 @@ export default ({ mode }) => {
                             link: "/developer/first-steps/upgrading",
                         },
                         {
+                            text: "Upgrading to 2.8",
+                            link: "/developer/upgrade/2.8",
+                        },
+                        {
                             text: "Node system",
                             collapsed: true,
                             items: [

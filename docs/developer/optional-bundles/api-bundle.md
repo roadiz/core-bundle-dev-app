@@ -68,17 +68,27 @@ roadiz_api:
     type: roadiz_api
 ```
 
-Then run the migrations: the bundle registers its own migration path and creates an `api_tokens` table, even while
-the surface is disabled.
+The bundle requires `league/commonmark`, and [nelmio/cors-bundle](https://github.com/nelmio/NelmioCorsBundle) for
+[browser applications](#cors).
+
+Then run the migrations: the bundle registers its own migration path (`RZ\Roadiz\RoadizApiBundle\Migrations`
+namespace) and creates the `api_tokens` (personal API tokens, `ON DELETE CASCADE` on `users`), `api_authorization_codes`
+(browser login), `api_user_preferences`, `api_views` (saved views), `api_inbox_entries` and `api_signals*` tables, even
+while the surface is disabled.
 
 ```bash
 bin/console doctrine:migrations:migrate
 ```
 
 ::: tip
-The bundle migrations depend on Core tables and must run after Core migrations. This is the case when your project
-compares migrations by class-name timestamp (the supported setup), and with Doctrine's default comparator. If you use
-another comparator, make sure the bundle migrations still run after Core's.
+The bundle migrations depend on Core tables and must run after Core migrations:
+
+- the supported setup compares migrations **by class-name timestamp** (a comparator such as the development app's
+  `App\Doctrine\ProjectVersionComparator`, set as the `Doctrine\Migrations\Version\Comparator` service in
+  `doctrine_migrations.yaml`);
+- Doctrine's default comparator also runs them after Core migrations (the namespace sorts after
+  `RZ\Roadiz\Migrations`), but it already runs your own `DoctrineMigrations` before Core's;
+- with another comparator, make sure the bundle migrations still run after Core's.
 :::
 
 Registering the bundle changes nothing else: no route, no API resource and no `security.yaml` change are needed until
@@ -167,6 +177,9 @@ When the surface is enabled, the bundle checks these firewalls while the contain
 
 Every issued token sends an email to its owner (asynchronous `ApiTokenIssuedMessage`, never carrying the secret).
 Run a worker on your `async` transport so these notifications are delivered.
+
+The bundle also schedules `inbox:purge` (daily), `api:views:purge` (daily) and `api:signals:evaluate` (every 5
+minutes) with Symfony Scheduler: run a Scheduler worker (`messenger:consume scheduler_default`) too.
 
 ### Browser applications (CORS) {#cors}
 
@@ -410,7 +423,8 @@ Writes are last-write-wins: two tabs saving at the same time keep the second doc
 
 Every token of a user is revoked when the `User` entity's **password**, **email**, `enabled` (disabling) or `locked`
 (locking) changes, whatever writes it (back-office, password reset, `users:password` command, API), and when
-two-factor authentication is **activated or disabled**.
+two-factor authentication is **activated or disabled** (Core event `UserTwoFactorChangedEvent`, dispatched by
+`roadiz/two-factor-bundle`).
 
 ::: warning
 Revocation relies on Doctrine's unit of work: DQL or SQL updates of the `users` table do not revoke tokens. Account

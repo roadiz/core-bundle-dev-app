@@ -74,3 +74,7 @@ For detailed version upgrades and changes, please refer to the following documen
 
 - [Project changelog](https://github.com/roadiz/core-bundle-dev-app/blob/develop/CHANGELOG.md)
 - [Upgrade notes](https://github.com/roadiz/core-bundle-dev-app/blob/develop/UPGRADE.md)
+
+Version-specific details:
+
+- [Upgrading to 2.8: details](../upgrade/2.8.md)
