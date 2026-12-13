@@ -2,59 +2,59 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
   <file source-language="en" original="" target-language="en" datatype="plaintext">
     <body>
-      <trans-unit id="{{ value }} is not a valid email address." xml:space="preserve" approved="yes">
+            <trans-unit id="{{ value }} is not a valid email address." xml:space="preserve" approved="yes">
                 <source>{{ value }} is not a valid email address.</source>
                 <target state="final">{{ value }} is not a valid email address.</target>
             </trans-unit>
-      <trans-unit id="tagName.%name%.alreadyExists" xml:space="preserve" approved="yes">
+            <trans-unit id="tagName.%name%.alreadyExists" xml:space="preserve" approved="yes">
                 <source>tagName.%name%.alreadyExists</source>
                 <target state="final">Tag %name% already exists.</target>
             </trans-unit>
-      <trans-unit id="field_with_same_name_already_exists_but_with_different_doctrine_type" xml:space="preserve" approved="yes">
+            <trans-unit id="field_with_same_name_already_exists_but_with_different_doctrine_type" xml:space="preserve" approved="yes">
                 <source>field_with_same_name_already_exists_but_with_different_doctrine_type</source>
                 <target state="final">This field already exists with the same name in another node type, but with a different Doctrine data type.</target>
             </trans-unit>
-      <trans-unit id="hotspot_is_not_valid" xml:space="preserve" approved="yes">
+            <trans-unit id="hotspot_is_not_valid" xml:space="preserve" approved="yes">
                 <source>hotspot_is_not_valid</source>
                 <target state="final">Hotspot is not valid</target>
             </trans-unit>
-      <trans-unit id="hotspot_does_not_contain_x_and_y" xml:space="preserve" approved="yes">
+            <trans-unit id="hotspot_does_not_contain_x_and_y" xml:space="preserve" approved="yes">
                 <source>hotspot_does_not_contain_x_and_y</source>
                 <target state="final">Hotspot must contain x and y properties</target>
             </trans-unit>
-      <trans-unit id="hotspot_x_must_be_between_0_and_1" xml:space="preserve" approved="yes">
+            <trans-unit id="hotspot_x_must_be_between_0_and_1" xml:space="preserve" approved="yes">
                 <source>hotspot_x_must_be_between_0_and_1</source>
                 <target state="final">Hotspot x value must be between 0 and 1</target>
             </trans-unit>
-      <trans-unit id="hotspot_y_must_be_between_0_and_1" xml:space="preserve" approved="yes">
+            <trans-unit id="hotspot_y_must_be_between_0_and_1" xml:space="preserve" approved="yes">
                 <source>hotspot_y_must_be_between_0_and_1</source>
                 <target state="final">Hotspot y value must be between 0 and 1</target>
             </trans-unit>
-      <trans-unit id="hotspot_x_and_y_must_be_numeric" xml:space="preserve" approved="yes">
+            <trans-unit id="hotspot_x_and_y_must_be_numeric" xml:space="preserve" approved="yes">
                 <source>hotspot_x_and_y_must_be_numeric</source>
                 <target state="final">Hotspot must contain x and y numeric values</target>
             </trans-unit>
-      <trans-unit id="hotspot_must_contain_area_start_and_end_coordinates" xml:space="preserve">
+            <trans-unit id="hotspot_must_contain_area_start_and_end_coordinates" xml:space="preserve">
                 <source>hotspot_must_contain_area_start_and_end_coordinates</source>
                 <target state="translated">Hotspot configuration must include area start and end coordinates.</target>
             </trans-unit>
-      <trans-unit id="hotspot_area_start_and_end_coordinates_must_be_numeric" xml:space="preserve">
+            <trans-unit id="hotspot_area_start_and_end_coordinates_must_be_numeric" xml:space="preserve">
                 <source>hotspot_area_start_and_end_coordinates_must_be_numeric</source>
                 <target state="translated">Hotspot area start and end coordinates must be numeric.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="current.password.invalid">
-        <source>current.password.invalid</source>
-        <target state="final">Current password is invalid.</target>
-      </trans-unit>
-      <trans-unit id="hotspot_area_start_and_end_coordinates_must_be_between_0_and_1" xml:space="preserve">
+            <trans-unit xml:space="preserve" id="current.password.invalid">
+                <source>current.password.invalid</source>
+                <target state="final">Current password is invalid.</target>
+            </trans-unit>
+            <trans-unit id="hotspot_area_start_and_end_coordinates_must_be_between_0_and_1" xml:space="preserve">
                 <source>hotspot_area_start_and_end_coordinates_must_be_between_0_and_1</source>
                 <target state="translated">Hotspot area start and end coordinates must be between 0 and 1.</target>
             </trans-unit>
-      <trans-unit id="A meta-description should either be left empty or be longer than 20 characters to stay relevant for SEO." xml:space="preserve" approved="yes">
+            <trans-unit id="A meta-description should either be left empty or be longer than 20 characters to stay relevant for SEO." xml:space="preserve" approved="yes">
                 <source>A meta-description should either be left empty or be longer than 20 characters to stay relevant for SEO.</source>
                 <target state="final">A meta-description should either be left empty or be longer than 20 characters to stay relevant for SEO.</target>
             </trans-unit>
-      <trans-unit id="node_type_field.name.%name%.is.reserved.for.node.source" xml:space="preserve" approved="yes">
+            <trans-unit id="node_type_field.name.%name%.is.reserved.for.node.source" xml:space="preserve" approved="yes">
                 <source>node_type_field.name.%name%.is.reserved.for.node.source</source>
                 <target state="final">The "%name%" field name is reserved: it collides with a built-in node-source property. Please choose another name.</target>
             </trans-unit>
@@ -294,7 +294,7 @@
                 <source>The node has no node-source to translate from.</source>
                 <target state="final">The node has no node-source to translate from.</target>
             </trans-unit>
-      <trans-unit id="The default translation is edited on the custom form itself." xml:space="preserve" approved="yes">
+            <trans-unit id="The default translation is edited on the custom form itself." xml:space="preserve" approved="yes">
                 <source>The default translation is edited on the custom form itself.</source>
                 <target state="final">The default translation is edited on the custom form itself.</target>
             </trans-unit>

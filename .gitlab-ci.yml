@@ -54,9 +54,10 @@ checks:
         - vendor/bin/phpstan analyse -c phpstan.neon --no-progress
         - vendor/bin/deptrac analyse --config-file=deptrac.yaml --no-progress
         - |
-            for dir in lib/Documents/src/Resources/views lib/RoadizCoreBundle/templates lib/RoadizRozierBundle/templates lib/RoadizTwoFactorBundle/templates lib/RoadizUserBundle/templates; do
+            for dir in lib/Documents/src/Resources/views lib/RoadizCoreBundle/templates lib/RoadizRozierBundle/templates lib/RoadizTwoFactorBundle/templates lib/RoadizUserBundle/templates lib/RoadizApiBundle/templates; do
                 bin/console lint:twig "$dir"
             done
+        - bin/console lint:xliff lib/DocGenerator/src/Resources/translations lib/RoadizApiBundle/translations lib/RoadizCoreBundle/translations lib/RoadizRozierBundle/translations lib/RoadizTwoFactorBundle/translations lib/RoadizUserBundle/translations
 
 .phpunit:
     extends: .php

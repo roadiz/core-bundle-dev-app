@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
-    <file source-language="none" original="" target-language="en" datatype="plaintext">
+    <file source-language="none" original="" datatype="plaintext">
         <body>
             <trans-unit id="{{ value }} is not a valid email address." xml:space="preserve">
                 <source>{{ value }} is not a valid email address.</source>
@@ -101,6 +101,10 @@
             </trans-unit>
             <trans-unit id="string.should.only.contain.latin.characters" xml:space="preserve">
                 <source>string.should.only.contain.latin.characters</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A meta-description should either be left empty or be longer than 20 characters to stay relevant for SEO." xml:space="preserve">
+                <source>A meta-description should either be left empty or be longer than 20 characters to stay relevant for SEO.</source>
                 <target />
             </trans-unit>
             <trans-unit id="node_type_field.name.%name%.is.reserved.for.node.source" xml:space="preserve">

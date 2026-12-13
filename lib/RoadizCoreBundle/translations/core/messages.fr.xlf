@@ -3,553 +3,553 @@
   <file source-language="en" datatype="plaintext" original="file.ext" target-language="fr">
     <body>
       <!-- welcome.user.email -->
-      <trans-unit id="welcome.user.email.%site%" approved="yes">
-        <source>welcome.user.email.%site%</source>
-        <target state="final">Un compte utilisateur vous a été créé sur %site%.</target>
-      </trans-unit>
-      <trans-unit id="password.changed.notification">
-        <source>password.changed.notification</source>
-        <target state="final">Votre mot de passe a été modifié</target>
-      </trans-unit>
-      <trans-unit id="your.password.was.changed.on.%site%">
-        <source>your.password.was.changed.on.%site%</source>
-        <target state="final">Le mot de passe de votre compte a été modifié sur %site%.</target>
-      </trans-unit>
-      <trans-unit id="if.you.did.not.change.your.password.reset.it.now">
-        <source>if.you.did.not.change.your.password.reset.it.now</source>
-        <target state="final">Si vous n’êtes pas à l’origine de cette modification, réinitialisez immédiatement votre mot de passe et contactez votre administrateur.</target>
-      </trans-unit>
-      <trans-unit id="email.changed.notification">
-        <source>email.changed.notification</source>
-        <target state="final">L’adresse email de votre compte a été modifiée</target>
-      </trans-unit>
-      <trans-unit id="the.email.of.your.account.%username%.was.changed.on.%site%.at.%date%">
-        <source>the.email.of.your.account.%username%.was.changed.on.%site%.at.%date%</source>
-        <target state="final">L’adresse email de votre compte « %username% » sur %site% a été modifiée le %date%. Cette adresse ne recevra plus les messages de ce compte.</target>
-      </trans-unit>
-      <trans-unit id="if.you.did.not.change.your.email.contact.your.administrator">
-        <source>if.you.did.not.change.your.email.contact.your.administrator</source>
-        <target state="final">Si vous n’êtes pas à l’origine de cette modification, contactez immédiatement votre administrateur.</target>
-      </trans-unit>
-      <trans-unit id="your.user.account" approved="yes">
-        <source>your.user.account</source>
-        <target state="final">Votre compte utilisateur</target>
-      </trans-unit>
-      <trans-unit id="username" approved="yes">
-        <source>username</source>
-        <target state="final">Nom d’utilisateur</target>
-      </trans-unit>
-      <trans-unit id="email" approved="yes">
-        <source>email</source>
-        <target state="final">Courriel</target>
-      </trans-unit>
-      <trans-unit id="password" approved="yes">
-        <source>password</source>
-        <target state="final">Mot de passe</target>
-      </trans-unit>
-      <trans-unit id="for.questions.email" approved="yes">
-        <source>for.questions.email</source>
-        <target state="final">Des questions ? Contactez-nous à :</target>
-      </trans-unit>
+            <trans-unit id="welcome.user.email.%site%" approved="yes">
+                <source>welcome.user.email.%site%</source>
+                <target state="final">Un compte utilisateur vous a été créé sur %site%.</target>
+            </trans-unit>
+            <trans-unit id="password.changed.notification">
+                <source>password.changed.notification</source>
+                <target state="final">Votre mot de passe a été modifié</target>
+            </trans-unit>
+            <trans-unit id="your.password.was.changed.on.%site%">
+                <source>your.password.was.changed.on.%site%</source>
+                <target state="final">Le mot de passe de votre compte a été modifié sur %site%.</target>
+            </trans-unit>
+            <trans-unit id="if.you.did.not.change.your.password.reset.it.now">
+                <source>if.you.did.not.change.your.password.reset.it.now</source>
+                <target state="final">Si vous n’êtes pas à l’origine de cette modification, réinitialisez immédiatement votre mot de passe et contactez votre administrateur.</target>
+            </trans-unit>
+            <trans-unit id="email.changed.notification">
+                <source>email.changed.notification</source>
+                <target state="final">L’adresse email de votre compte a été modifiée</target>
+            </trans-unit>
+            <trans-unit id="the.email.of.your.account.%username%.was.changed.on.%site%.at.%date%">
+                <source>the.email.of.your.account.%username%.was.changed.on.%site%.at.%date%</source>
+                <target state="final">L’adresse email de votre compte « %username% » sur %site% a été modifiée le %date%. Cette adresse ne recevra plus les messages de ce compte.</target>
+            </trans-unit>
+            <trans-unit id="if.you.did.not.change.your.email.contact.your.administrator">
+                <source>if.you.did.not.change.your.email.contact.your.administrator</source>
+                <target state="final">Si vous n’êtes pas à l’origine de cette modification, contactez immédiatement votre administrateur.</target>
+            </trans-unit>
+            <trans-unit id="your.user.account" approved="yes">
+                <source>your.user.account</source>
+                <target state="final">Votre compte utilisateur</target>
+            </trans-unit>
+            <trans-unit id="username" approved="yes">
+                <source>username</source>
+                <target state="final">Nom d’utilisateur</target>
+            </trans-unit>
+            <trans-unit id="email" approved="yes">
+                <source>email</source>
+                <target state="final">Courriel</target>
+            </trans-unit>
+            <trans-unit id="password" approved="yes">
+                <source>password</source>
+                <target state="final">Mot de passe</target>
+            </trans-unit>
+            <trans-unit id="for.questions.email" approved="yes">
+                <source>for.questions.email</source>
+                <target state="final">Des questions ? Contactez-nous à :</target>
+            </trans-unit>
       <!-- Contact forms -->
-      <trans-unit id="contact.form" approved="yes">
-        <source>contact.form</source>
-        <target state="final">Formulaire de contact</target>
-      </trans-unit>
-      <trans-unit id="new.contact.form.%site%" approved="yes">
-        <source>new.contact.form.%site%</source>
-        <target state="final">Nouveau formulaire de contact sur %site%</target>
-      </trans-unit>
-      <trans-unit id="form.successfully.sent" approved="yes">
-        <source>form.successfully.sent</source>
-        <target state="final">Votre formulaire a bien été envoyé</target>
-      </trans-unit>
-      <trans-unit id="form.has.errors" approved="yes">
-        <source>form.has.errors</source>
-        <target state="final">Votre formulaire n’est pas valide, merci de remplir correctement les champs obligatoires.</target>
-      </trans-unit>
-      <trans-unit id="%field%.is.mandatory" approved="yes">
-        <source>%field%.is.mandatory</source>
-        <target state="final">Le champ %field% est obligatoire</target>
-      </trans-unit>
-      <trans-unit id="email.not.valid" approved="yes">
-        <source>email.not.valid</source>
-        <target state="final">Votre courriel n’est pas valide</target>
-      </trans-unit>
-      <trans-unit id="date" approved="yes">
-        <source>date</source>
-        <target state="final">Date</target>
-      </trans-unit>
-      <trans-unit id="ip.address" approved="yes">
-        <source>ip.address</source>
-        <target state="final">Adresse IP</target>
-      </trans-unit>
-      <trans-unit id="submittedAt" approved="yes">
-        <source>submittedAt</source>
-        <target state="final">Envoyé le</target>
-      </trans-unit>
-      <trans-unit id="form.submit" approved="yes">
-        <source>form.submit</source>
-        <target state="final">Envoyer</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="answer.form" approved="yes">
+            <trans-unit id="contact.form" approved="yes">
+                <source>contact.form</source>
+                <target state="final">Formulaire de contact</target>
+            </trans-unit>
+            <trans-unit id="new.contact.form.%site%" approved="yes">
+                <source>new.contact.form.%site%</source>
+                <target state="final">Nouveau formulaire de contact sur %site%</target>
+            </trans-unit>
+            <trans-unit id="form.successfully.sent" approved="yes">
+                <source>form.successfully.sent</source>
+                <target state="final">Votre formulaire a bien été envoyé</target>
+            </trans-unit>
+            <trans-unit id="form.has.errors" approved="yes">
+                <source>form.has.errors</source>
+                <target state="final">Votre formulaire n’est pas valide, merci de remplir correctement les champs obligatoires.</target>
+            </trans-unit>
+            <trans-unit id="%field%.is.mandatory" approved="yes">
+                <source>%field%.is.mandatory</source>
+                <target state="final">Le champ %field% est obligatoire</target>
+            </trans-unit>
+            <trans-unit id="email.not.valid" approved="yes">
+                <source>email.not.valid</source>
+                <target state="final">Votre courriel n’est pas valide</target>
+            </trans-unit>
+            <trans-unit id="date" approved="yes">
+                <source>date</source>
+                <target state="final">Date</target>
+            </trans-unit>
+            <trans-unit id="ip.address" approved="yes">
+                <source>ip.address</source>
+                <target state="final">Adresse IP</target>
+            </trans-unit>
+            <trans-unit id="submittedAt" approved="yes">
+                <source>submittedAt</source>
+                <target state="final">Envoyé le</target>
+            </trans-unit>
+            <trans-unit id="form.submit" approved="yes">
+                <source>form.submit</source>
+                <target state="final">Envoyer</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="answer.form" approved="yes">
                 <source>answer.form</source>
                 <target state="final">Formulaire de réponse</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="customForm.%name%.send" approved="yes">
+            <trans-unit xml:space="preserve" id="customForm.%name%.send" approved="yes">
                 <source>customForm.%name%.send</source>
                 <target state="final">Le formulaire «%name%» a bien été envoyé</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="new.answer.form.%site%" approved="yes">
+            <trans-unit xml:space="preserve" id="new.answer.form.%site%" approved="yes">
                 <source>new.answer.form.%site%</source>
                 <target state="final">Nouvelle réponse sur «%site%»</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="file.not.accepted" approved="yes">
+            <trans-unit xml:space="preserve" id="file.not.accepted" approved="yes">
                 <source>file.not.accepted</source>
                 <target state="final">Le fichier joint n’a pas été accepté.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="customForm.answer.sent" approved="yes">
+            <trans-unit xml:space="preserve" id="customForm.answer.sent" approved="yes">
                 <source>customForm.answer.sent</source>
                 <target state="final">Votre réponse a bien été envoyée.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="none" approved="yes">
+            <trans-unit xml:space="preserve" id="none" approved="yes">
                 <source>none</source>
                 <target state="final">Aucun</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="reset.password.request" approved="yes">
-              <source>reset.password.request</source>
-              <target state="final">Demande de réinitialisation du mot de passe</target>
+            <trans-unit xml:space="preserve" id="reset.password.request" approved="yes">
+                <source>reset.password.request</source>
+                <target state="final">Demande de réinitialisation du mot de passe</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="you.asked.for.a.password.reset.on.%site%" approved="yes">
+            <trans-unit xml:space="preserve" id="you.asked.for.a.password.reset.on.%site%" approved="yes">
                 <source>you.asked.for.a.password.reset.on.%site%</source>
                 <target state="final">Vous avez demandé à changer le mot de passe de votre compte sur « %site% »</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="you.need.to.choose.a.new.password.using.following.link" approved="yes">
+            <trans-unit xml:space="preserve" id="you.need.to.choose.a.new.password.using.following.link" approved="yes">
                 <source>you.need.to.choose.a.new.password.using.following.link</source>
                 <target state="final">Vous devez choisir un nouveau mot de passe en cliquant sur le lien suivant.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="as.a.reminder.here.are.your.credentials" approved="yes">
+            <trans-unit xml:space="preserve" id="as.a.reminder.here.are.your.credentials" approved="yes">
                 <source>as.a.reminder.here.are.your.credentials</source>
                 <target state="final">Pour rappel, voici vos identifiants publics actuels</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="if.you.didnt.request.this.password.reset.ignore.this.email" approved="yes">
+            <trans-unit xml:space="preserve" id="if.you.didnt.request.this.password.reset.ignore.this.email" approved="yes">
                 <source>if.you.didnt.request.this.password.reset.ignore.this.email</source>
                 <target state="final">Si vous n’avez pas sollicité cet email, veuillez l’ignorer, votre mot de passe ne sera pas changé.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="reset_your_password" approved="yes">
+            <trans-unit xml:space="preserve" id="reset_your_password" approved="yes">
                 <source>reset_your_password</source>
                 <target state="final">Réinitialiser votre mot de passe</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="user.changed_password">
+            <trans-unit xml:space="preserve" id="user.changed_password">
                 <source>user.changed_password</source>
                 <target state="translated">Le mot de passe de l'utilisateur a été changé</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="signup.email_already_used.notification" approved="yes">
+            <trans-unit xml:space="preserve" id="signup.email_already_used.notification" approved="yes">
                 <source>signup.email_already_used.notification</source>
                 <target state="final">Tentative d'inscription sur votre compte</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="someone.tried.to.sign.up.with.your.email.on.%site%" approved="yes">
+            <trans-unit xml:space="preserve" id="someone.tried.to.sign.up.with.your.email.on.%site%" approved="yes">
                 <source>someone.tried.to.sign.up.with.your.email.on.%site%</source>
                 <target state="final">Quelqu'un a tenté de s'inscrire avec votre adresse email sur « %site% »</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="if.this.wasnt.you.ignore.this.email" approved="yes">
+            <trans-unit xml:space="preserve" id="if.this.wasnt.you.ignore.this.email" approved="yes">
                 <source>if.this.wasnt.you.ignore.this.email</source>
                 <target state="final">Si vous n'êtes pas à l'origine de cette action, ignorez simplement cet email — votre compte n'a pas été modifié.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="*.required.fields" approved="yes">
+            <trans-unit xml:space="preserve" id="*.required.fields" approved="yes">
                 <source>*.required.fields</source>
                 <target state="final">* Champs requis</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="website.is.under.maintenance" approved="yes">
+            <trans-unit xml:space="preserve" id="website.is.under.maintenance" approved="yes">
                 <source>website.is.under.maintenance</source>
                 <target state="final">Le site est en maintenance</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="website.is.under.maintenance.we.will.be.back.soon" approved="yes">
+            <trans-unit xml:space="preserve" id="website.is.under.maintenance.we.will.be.back.soon" approved="yes">
                 <source>website.is.under.maintenance.we.will.be.back.soon</source>
                 <target state="final">Le site est actuellement en maintenance, il sera à nouveau disponible d’ici quelques minutes.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="yaml.is.not.valid" approved="yes">
+            <trans-unit xml:space="preserve" id="yaml.is.not.valid" approved="yes">
                 <source>yaml.is.not.valid.{{ error }}</source>
                 <target state="final">Le code YAML n’est pas valide ({{ error }}).</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="json.is.not.valid" approved="yes">
+            <trans-unit xml:space="preserve" id="json.is.not.valid" approved="yes">
                 <source>json.is.not.valid.{{ error }}</source>
                 <target state="final">Le code JSON n’est pas valide ({{ error }}).</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="value.is.already.used" approved="yes">
+            <trans-unit xml:space="preserve" id="value.is.already.used" approved="yes">
                 <source>value.is.already.used</source>
                 <target state="final">Cette valeur est déjà utilisée.</target>
                 <note>Error message meaning that user can’t use that value for this object (eg. Object name is already used).</note>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="password_should_contains_at_least_one_capital_one_digit" approved="yes">
+            <trans-unit xml:space="preserve" id="password_should_contains_at_least_one_capital_one_digit" approved="yes">
                 <source>password_should_contains_at_least_one_capital_one_digit</source>
                 <target state="final">Le mot de passe doit contenir au minimum une majuscule et un chiffre</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="password_blacklisted" approved="yes">
+            <trans-unit xml:space="preserve" id="password_blacklisted" approved="yes">
                 <source>password_blacklisted</source>
                 <target state="final">Ce mot de passe est interdit car trop utilisé et non sécurisé</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="password_should_be_at_least_characters_long" approved="yes">
+            <trans-unit xml:space="preserve" id="password_should_be_at_least_characters_long" approved="yes">
                 <source>password_should_be_at_least_{{length}}_characters_long</source>
                 <target state="final">Le mot de passe doit posséder au minimum {{length}} caractères</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.defaultRealm" approved="yes">
+            <trans-unit xml:space="preserve" id="attributes.defaultRealm" approved="yes">
                 <source>attributes.defaultRealm</source>
                 <target state="final">Domaine sécurisé par défaut</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.defaultRealm.help" approved="yes">
+            <trans-unit xml:space="preserve" id="attributes.defaultRealm.help" approved="yes">
                 <source>attributes.defaultRealm.help</source>
                 <target state="final">Choisissez un domaine sécurisé pour que tous les attributs créés soient protégés dans l'API. Cela n'affectera que les nouveaux attributs.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.defaultRealm.placeholder" approved="yes">
+            <trans-unit xml:space="preserve" id="attributes.defaultRealm.placeholder" approved="yes">
                 <source>attributes.defaultRealm.placeholder</source>
                 
                 <target state="final">-- Aucun domaine sécurisé par défaut --</target>
-            <note>Default text when no realm is attached to an attribute</note></trans-unit>
-      <trans-unit xml:space="preserve" id="attributeValue.realm.placeholder" approved="yes">
+                <note>Default text when no realm is attached to an attribute</note></trans-unit>
+            <trans-unit xml:space="preserve" id="attributeValue.realm.placeholder" approved="yes">
                 <source>attributeValue.realm.placeholder</source>
                 
                 <target state="final">-- Aucun domaine sécurisé --</target>
-            <note>Default text when no realm is attached to an attribute-value</note></trans-unit>
-      <trans-unit xml:space="preserve" id="login_link" approved="yes">
+                <note>Default text when no realm is attached to an attribute-value</note></trans-unit>
+            <trans-unit xml:space="preserve" id="login_link" approved="yes">
                 <source>login_link</source>
                 <target state="final">Lien de connexion</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="login_link_sent" approved="yes">
+            <trans-unit xml:space="preserve" id="login_link_sent" approved="yes">
                 <source>login_link_sent</source>
                 <target state="final">Un lien de connexion vous a été envoyé</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="login_link_sent_if_email_exists.check_inbox" approved="yes">
+            <trans-unit xml:space="preserve" id="login_link_sent_if_email_exists.check_inbox" approved="yes">
                 <source>login_link_sent_if_email_exists.check_inbox</source>
                 <target state="final">Un lien de connexion vous a été envoyé par email si votre compte est valide, veuillez vérifier votre boîte de réception.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="request_login_link" approved="yes">
+            <trans-unit xml:space="preserve" id="request_login_link" approved="yes">
                 <source>request_login_link</source>
                 
                 <target state="final">Demander un lien de connexion</target>
-            <note>Button label to request a login link</note></trans-unit>
-      <trans-unit xml:space="preserve" id="login_link.request" approved="yes">
+                <note>Button label to request a login link</note></trans-unit>
+            <trans-unit xml:space="preserve" id="login_link.request" approved="yes">
                 <source>login_link.request</source>
                 <target state="final">Votre lien de connexion</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="you.asked.for.a.login_link.on.site" approved="yes">
+            <trans-unit xml:space="preserve" id="you.asked.for.a.login_link.on.site" approved="yes">
                 <source>you.asked.for.a.login_link.on.site</source>
                 <target state="final">Vous avez fait une demande de connexion sur le site : %site%</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="click_on_following_link_to_login" approved="yes">
+            <trans-unit xml:space="preserve" id="click_on_following_link_to_login" approved="yes">
                 <source>click_on_following_link_to_login</source>
                 <target state="final">Cliquez sur le lien suivant pour vous connecter automatiquement.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="login_link_will_expire_at.expiresAt" approved="yes">
+            <trans-unit xml:space="preserve" id="login_link_will_expire_at.expiresAt" approved="yes">
                 <source>login_link_will_expire_at.expiresAt</source>
                 <target state="final">Ce lien expirera le %expiresAt%</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="classic.login_password" approved="yes">
+            <trans-unit xml:space="preserve" id="classic.login_password" approved="yes">
                 <source>classic.login_password</source>
                 <target state="final">Se connecter avec mot de passe</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="login_link.confirm" approved="yes">
+            <trans-unit xml:space="preserve" id="login_link.confirm" approved="yes">
                 <source>login_link.confirm</source>
                 <target state="final">Confirmer la connexion</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="login_link.confirm.description" approved="yes">
+            <trans-unit xml:space="preserve" id="login_link.confirm.description" approved="yes">
                 <source>login_link.confirm.description</source>
                 <target state="final">Pour votre sécurité, veuillez confirmer que vous souhaitez vous connecter en cliquant sur le bouton ci-dessous.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="login_link.confirm.button" approved="yes">
+            <trans-unit xml:space="preserve" id="login_link.confirm.button" approved="yes">
                 <source>login_link.confirm.button</source>
                 <target state="final">Continuer</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute.%name%.added_to_node.%nodeName%" approved="yes">
+            <trans-unit xml:space="preserve" id="attribute.%name%.added_to_node.%nodeName%" approved="yes">
                 <source>attribute.%name%.added_to_node.%nodeName%</source>
                 <target state="final">L'attribut %name% a été ajouté au nœud %nodeName%.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute_value_translation.%name%.updated_from_node.%nodeName%" approved="yes">
+            <trans-unit xml:space="preserve" id="attribute_value_translation.%name%.updated_from_node.%nodeName%" approved="yes">
                 <source>attribute_value_translation.%name%.updated_from_node.%nodeName%</source>
                 <target state="final">La valeur de l'attribut %name% a été mise à jour pour le nœud %nodeName%.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute.%name%.reset_for_node.%nodeName%" approved="yes">
+            <trans-unit xml:space="preserve" id="attribute.%name%.reset_for_node.%nodeName%" approved="yes">
                 <source>attribute.%name%.reset_for_node.%nodeName%</source>
                 <target state="final">L'attribut %name% a été réinitialisé pour le nœud %nodeName%.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute.%name%.deleted_from_node.%nodeName%" approved="yes">
+            <trans-unit xml:space="preserve" id="attribute.%name%.deleted_from_node.%nodeName%" approved="yes">
                 <source>attribute.%name%.deleted_from_node.%nodeName%</source>
                 <target state="final">L'attribut %name% a été supprimé du nœud %nodeName%.</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute.%name%.moved_in_node.%nodeName%" approved="yes">
+            <trans-unit xml:space="preserve" id="attribute.%name%.moved_in_node.%nodeName%" approved="yes">
                 <source>attribute.%name%.moved_in_node.%nodeName%</source>
                 <target state="final">L'attribut %name% a été déplacé dans le nœud %nodeName%.</target>
             </trans-unit>
       <!-- History entry params -->
-      <trans-unit id="user_id" xml:space="preserve" approved="yes">
+            <trans-unit id="user_id" xml:space="preserve" approved="yes">
                 <source>user_id</source>
                 <target state="final">ID utilisateur</target>
             </trans-unit>
-      <trans-unit id="user_email" xml:space="preserve" approved="yes">
+            <trans-unit id="user_email" xml:space="preserve" approved="yes">
                 <source>user_email</source>
                 <target state="final">E-mail utilisateur</target>
             </trans-unit>
-      <trans-unit id="user_picture_url" xml:space="preserve" approved="yes">
+            <trans-unit id="user_picture_url" xml:space="preserve" approved="yes">
                 <source>user_picture_url</source>
                 <target state="final">URL image de profil</target>
             </trans-unit>
-      <trans-unit id="user_public_name" xml:space="preserve" approved="yes">
+            <trans-unit id="user_public_name" xml:space="preserve" approved="yes">
                 <source>user_public_name</source>
                 <target state="final">Pseudonyme utilisateur</target>
             </trans-unit>
-      <trans-unit id="security" xml:space="preserve" approved="yes">
+            <trans-unit id="security" xml:space="preserve" approved="yes">
                 <source>security</source>
                 <target state="final">Sécurité</target>
             </trans-unit>
-      <trans-unit id="authenticator" xml:space="preserve" approved="yes">
+            <trans-unit id="authenticator" xml:space="preserve" approved="yes">
                 <source>authenticator</source>
                 <target state="final">Authentificateur</target>
             </trans-unit>
-      <trans-unit id="entity_title" xml:space="preserve" approved="yes">
+            <trans-unit id="entity_title" xml:space="preserve" approved="yes">
                 <source>entity_title</source>
                 <target state="final">Entity title</target>
             </trans-unit>
-      <trans-unit id="exception_class" xml:space="preserve" approved="yes">
+            <trans-unit id="exception_class" xml:space="preserve" approved="yes">
                 <source>exception_class</source>
                 <target state="final">Classe de l'exception</target>
             </trans-unit>
-      <trans-unit id="path" xml:space="preserve" approved="yes">
+            <trans-unit id="path" xml:space="preserve" approved="yes">
                 <source>path</source>
                 <target state="final">Chemin</target>
             </trans-unit>
-      <trans-unit id="firewall" xml:space="preserve" approved="yes">
+            <trans-unit id="firewall" xml:space="preserve" approved="yes">
                 <source>firewall</source>
                 <target state="final">Pare-feu</target>
             </trans-unit>
-      <trans-unit id="apple_podcast" xml:space="preserve" approved="yes">
+            <trans-unit id="apple_podcast" xml:space="preserve" approved="yes">
                 <source>apple_podcast</source>
                 <target state="final">Apple Podcast</target>
             </trans-unit>
-      <trans-unit id="Apple_podcast" xml:space="preserve" approved="yes">
+            <trans-unit id="Apple_podcast" xml:space="preserve" approved="yes">
                 <source>Apple_podcast</source>
                 <target state="final">Apple Podcast</target>
             </trans-unit>
-      <trans-unit id="url_alias.%alias%.created.%translation%" xml:space="preserve" approved="yes">
+            <trans-unit id="url_alias.%alias%.created.%translation%" xml:space="preserve" approved="yes">
                 <source>url_alias.%alias%.created.%translation%</source>
                 <target state="final">L’alias d’URL «%alias%» a été créé pour la traduction %translation%.</target>
             </trans-unit>
-      <trans-unit id="url_alias.%alias%.updated" xml:space="preserve" approved="yes">
+            <trans-unit id="url_alias.%alias%.updated" xml:space="preserve" approved="yes">
                 <source>url_alias.%alias%.updated</source>
                 <target state="final">L’alias d’URL «%alias%» a été mis à jour.</target>
             </trans-unit>
-      <trans-unit id="url_alias.%alias%.deleted" xml:space="preserve" approved="yes">
+            <trans-unit id="url_alias.%alias%.deleted" xml:space="preserve" approved="yes">
                 <source>url_alias.%alias%.deleted</source>
                 <target state="final">L’alias d’URL «%alias%» a été supprimé.</target>
             </trans-unit>
-      <trans-unit id="redirection.%query%.created" xml:space="preserve" approved="yes">
+            <trans-unit id="redirection.%query%.created" xml:space="preserve" approved="yes">
                 <source>redirection.%query%.created</source>
                 <target state="final">La redirection «%query%» a été créée.</target>
             </trans-unit>
-      <trans-unit id="redirection.%query%.updated" xml:space="preserve" approved="yes">
+            <trans-unit id="redirection.%query%.updated" xml:space="preserve" approved="yes">
                 <source>redirection.%query%.updated</source>
                 <target state="final">La redirection «%query%» a été mise à jour.</target>
             </trans-unit>
-      <trans-unit id="redirection.%query%.deleted" xml:space="preserve" approved="yes">
+            <trans-unit id="redirection.%query%.deleted" xml:space="preserve" approved="yes">
                 <source>redirection.%query%.deleted</source>
                 <target state="final">La redirection «%query%» a été supprimée.</target>
             </trans-unit>
-      <trans-unit id="setting.%name%.created" xml:space="preserve" approved="yes">
+            <trans-unit id="setting.%name%.created" xml:space="preserve" approved="yes">
                 <source>setting.%name%.created</source>
                 <target state="final">Le paramètre «%name%» a été créé.</target>
             </trans-unit>
-      <trans-unit id="setting.%name%.updated" xml:space="preserve" approved="yes">
+            <trans-unit id="setting.%name%.updated" xml:space="preserve" approved="yes">
                 <source>setting.%name%.updated</source>
                 <target state="final">Le paramètre «%name%» a été mis à jour.</target>
             </trans-unit>
-      <trans-unit id="setting.%name%.deleted" xml:space="preserve" approved="yes">
+            <trans-unit id="setting.%name%.deleted" xml:space="preserve" approved="yes">
                 <source>setting.%name%.deleted</source>
                 <target state="final">Le paramètre «%name%» a été supprimé.</target>
             </trans-unit>
-      <trans-unit id="settingGroup.%name%.created" xml:space="preserve" approved="yes">
+            <trans-unit id="settingGroup.%name%.created" xml:space="preserve" approved="yes">
                 <source>settingGroup.%name%.created</source>
                 <target state="final">Le groupe de paramètres «%name%» a été créé.</target>
             </trans-unit>
-      <trans-unit id="settingGroup.%name%.updated" xml:space="preserve" approved="yes">
+            <trans-unit id="settingGroup.%name%.updated" xml:space="preserve" approved="yes">
                 <source>settingGroup.%name%.updated</source>
                 <target state="final">Le groupe de paramètres «%name%» a été mis à jour.</target>
             </trans-unit>
-      <trans-unit id="settingGroup.%name%.deleted" xml:space="preserve" approved="yes">
+            <trans-unit id="settingGroup.%name%.deleted" xml:space="preserve" approved="yes">
                 <source>settingGroup.%name%.deleted</source>
                 <target state="final">Le groupe de paramètres «%name%» a été supprimé.</target>
             </trans-unit>
-      <trans-unit id="node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%" xml:space="preserve" approved="yes">
+            <trans-unit id="node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%" xml:space="preserve" approved="yes">
                 <source>node.%name%.%id%.stays.in.trash.as.it.holds.chroot.of.users.%users%</source>
                 <target state="final">Le nœud supprimé « %name% » (#%id%) reste dans la corbeille : il contient le nœud chroot des utilisateurs %users%.</target>
             </trans-unit>
-      <trans-unit id="node.%name%.translated" xml:space="preserve" approved="yes">
+            <trans-unit id="node.%name%.translated" xml:space="preserve" approved="yes">
                 <source>node.%name%.translated</source>
                 <target state="final">Le nœud «%name%» a été traduit.</target>
             </trans-unit>
-      <trans-unit id="node.%name%.translated.from.%locale%.instead.of.%from%" xml:space="preserve" approved="yes">
+            <trans-unit id="node.%name%.translated.from.%locale%.instead.of.%from%" xml:space="preserve" approved="yes">
                 <source>node.%name%.translated.from.%locale%.instead.of.%from%</source>
                 <target state="final">« %name% » n'a pas de source en %from% : il est traduit depuis %locale%.</target>
             </trans-unit>
-      <trans-unit id="node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past" xml:space="preserve" approved="yes">
+            <trans-unit id="node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past" xml:space="preserve" approved="yes">
                 <source>node.%id%.stays.hidden.in.%locale%.as.unpublished_at.%date%.is.past</source>
                 <target state="final">Le nœud #%id% reste masqué en « %locale% » : sa date de dépublication (%date%) est passée.</target>
             </trans-unit>
-      <trans-unit id="node.%node%.joined.%realm%" xml:space="preserve" approved="yes">
+            <trans-unit id="node.%node%.joined.%realm%" xml:space="preserve" approved="yes">
                 <source>node.%node%.joined.%realm%</source>
                 <target state="final">Le nœud “%node%” a rejoint le domaine “%realm%”</target>
             </trans-unit>
-      <trans-unit id="node.%node%.left.%realm%" xml:space="preserve" approved="yes">
+            <trans-unit id="node.%node%.left.%realm%" xml:space="preserve" approved="yes">
                 <source>node.%node%.left.%realm%</source>
                 <target state="final">Le nœud “%node%” a quitté le domaine “%realm%”</target>
             </trans-unit>
-      <trans-unit id="node_source.field.%field%.is.shared.by.all.translations" xml:space="preserve" approved="yes">
+            <trans-unit id="node_source.field.%field%.is.shared.by.all.translations" xml:space="preserve" approved="yes">
                 <source>node_source.field.%field%.is.shared.by.all.translations</source>
                 <target state="final">Le champ « %field% » est partagé par toutes les traductions de ce nœud : le modifier change toutes les traductions.</target>
             </trans-unit>
-      <trans-unit id="node_source.field.%field%.is.not.edited.and.ignored" xml:space="preserve" approved="yes">
+            <trans-unit id="node_source.field.%field%.is.not.edited.and.ignored" xml:space="preserve" approved="yes">
                 <source>node_source.field.%field%.is.not.edited.and.ignored</source>
                 <target state="final">Le champ « %field% » ne se modifie pas sur les contenus et a été ignoré.</target>
             </trans-unit>
-      <trans-unit id="node_source.%node_source%.updated.%translation%" xml:space="preserve" approved="yes">
+            <trans-unit id="node_source.%node_source%.updated.%translation%" xml:space="preserve" approved="yes">
                 <source>node_source.%node_source%.updated.%translation%</source>
                 <target state="final">La source de nœud «%node_source%» a été mise à jour pour la traduction «%translation%».</target>
             </trans-unit>
-      <trans-unit id="node_source.%node_source%.deleted.%translation%" xml:space="preserve" approved="yes">
+            <trans-unit id="node_source.%node_source%.deleted.%translation%" xml:space="preserve" approved="yes">
                 <source>node_source.%node_source%.deleted.%translation%</source>
                 <target state="final">La traduction «%translation%» de «%node_source%» a été supprimée</target>
             </trans-unit>
-      <trans-unit id="node_source.%node_source%.%translation%.cant.deleted" xml:space="preserve" approved="yes">
+            <trans-unit id="node_source.%node_source%.%translation%.cant.deleted" xml:space="preserve" approved="yes">
                 <source>node_source.%node_source%.%translation%.cant.deleted</source>
                 <target state="final">La suppression de «%node_source%» en «%translation%» n'est pas possible</target>
             </trans-unit>
-      <trans-unit id="node.%node%.tags.updated" xml:space="preserve" approved="yes">
+            <trans-unit id="node.%node%.tags.updated" xml:space="preserve" approved="yes">
                 <source>node.%node%.tags.updated</source>
                 <target state="final">Les étiquettes du nœud «%node%» ont été mises à jour.</target>
             </trans-unit>
-      <trans-unit id="%node%.transtyped_to.%type%" xml:space="preserve" approved="yes">
+            <trans-unit id="%node%.transtyped_to.%type%" xml:space="preserve" approved="yes">
                 <source>%node%.transtyped_to.%type%</source>
                 <target state="final">Le nœud « %node% » a été transtypé en %type%.</target>
             </trans-unit>
-      <trans-unit id="node_source.field.%field%.in.%locale%.will.be.lost" xml:space="preserve" approved="yes">
+            <trans-unit id="node_source.field.%field%.in.%locale%.will.be.lost" xml:space="preserve" approved="yes">
                 <source>node_source.field.%field%.in.%locale%.will.be.lost</source>
                 <target state="final">La valeur du champ « %field% » en %locale% sera perdue : le nouveau type de nœud n’a pas ce champ.</target>
             </trans-unit>
-      <trans-unit id="node_source.unpublished_at.in.%locale%.will.be.lost" xml:space="preserve" approved="yes">
+            <trans-unit id="node_source.unpublished_at.in.%locale%.will.be.lost" xml:space="preserve" approved="yes">
                 <source>node_source.unpublished_at.in.%locale%.will.be.lost</source>
                 <target state="final">La date de dépublication en %locale% sera perdue : le nouveau type de nœud ne la gère pas.</target>
             </trans-unit>
-      <trans-unit id="node_type.%type%.is.not.proposed.under.parent" xml:space="preserve" approved="yes">
+            <trans-unit id="node_type.%type%.is.not.proposed.under.parent" xml:space="preserve" approved="yes">
                 <source>node_type.%type%.is.not.proposed.under.parent</source>
                 <target state="final">Le type de nœud %type% n’est pas proposé sous le nœud parent.</target>
             </trans-unit>
-      <trans-unit id="document.%name%.uploaded" xml:space="preserve" approved="yes">
+            <trans-unit id="document.%name%.uploaded" xml:space="preserve" approved="yes">
                 <source>document.%name%.uploaded</source>
                 <target state="final">Le document « %name% » a été téléversé.</target>
             </trans-unit>
-      <trans-unit id="document.%name%.updated" xml:space="preserve" approved="yes">
+            <trans-unit id="document.%name%.updated" xml:space="preserve" approved="yes">
                 <source>document.%name%.updated</source>
                 <target state="final">Le document « %name% » a été mis à jour.</target>
             </trans-unit>
-      <trans-unit id="document.file.%name%.updated" xml:space="preserve" approved="yes">
+            <trans-unit id="document.file.%name%.updated" xml:space="preserve" approved="yes">
                 <source>document.file.%name%.updated</source>
                 <target state="final">Le fichier « %name% » a été mis à jour.</target>
             </trans-unit>
-      <trans-unit id="document.%name%.made_private" xml:space="preserve" approved="yes">
+            <trans-unit id="document.%name%.made_private" xml:space="preserve" approved="yes">
                 <source>document.%name%.made_private</source>
                 <target state="final">Le document « %name% » est désormais privé.</target>
             </trans-unit>
-      <trans-unit id="document.%name%.made_public" xml:space="preserve" approved="yes">
+            <trans-unit id="document.%name%.made_public" xml:space="preserve" approved="yes">
                 <source>document.%name%.made_public</source>
                 <target state="final">Le document « %name% » est désormais public.</target>
             </trans-unit>
-      <trans-unit id="document.%name%.deleted" xml:space="preserve" approved="yes">
+            <trans-unit id="document.%name%.deleted" xml:space="preserve" approved="yes">
                 <source>document.%name%.deleted</source>
                 <target state="final">Le document « %name% » a été supprimé.</target>
             </trans-unit>
-      <trans-unit id="document.translation.%name%.updated" xml:space="preserve" approved="yes">
+            <trans-unit id="document.translation.%name%.updated" xml:space="preserve" approved="yes">
                 <source>document.translation.%name%.updated</source>
                 <target state="final">Les méta-données du document « %name% » ont été mises à jour.</target>
             </trans-unit>
-      <trans-unit id="translation.%name%.default_cannot_be_disabled" xml:space="preserve" approved="yes">
+            <trans-unit id="translation.%name%.default_cannot_be_disabled" xml:space="preserve" approved="yes">
                 <source>translation.%name%.default_cannot_be_disabled</source>
                 <target state="final">La traduction « %name% » est la langue principale : elle ne peut pas être désactivée.</target>
             </trans-unit>
-      <trans-unit id="translation.%name%.unavailable_cannot_be_default" xml:space="preserve" approved="yes">
+            <trans-unit id="translation.%name%.unavailable_cannot_be_default" xml:space="preserve" approved="yes">
                 <source>translation.%name%.unavailable_cannot_be_default</source>
                 <target state="final">La traduction « %name% » n’est pas disponible : elle ne peut pas devenir la langue principale.</target>
             </trans-unit>
-      <trans-unit id="translation.%name%.last_cannot_be_deleted" xml:space="preserve" approved="yes">
+            <trans-unit id="translation.%name%.last_cannot_be_deleted" xml:space="preserve" approved="yes">
                 <source>translation.%name%.last_cannot_be_deleted</source>
                 <target state="final">La traduction « %name% » est la dernière traduction : elle ne peut pas être supprimée.</target>
             </trans-unit>
-      <trans-unit id="folder.%name%.created" xml:space="preserve" approved="yes">
+            <trans-unit id="folder.%name%.created" xml:space="preserve" approved="yes">
                 <source>folder.%name%.created</source>
                 <target state="final">Le dossier « %name% » a été créé.</target>
             </trans-unit>
-      <trans-unit id="folder.%name%.updated" xml:space="preserve" approved="yes">
+            <trans-unit id="folder.%name%.updated" xml:space="preserve" approved="yes">
                 <source>folder.%name%.updated</source>
                 <target state="final">Le dossier « %name% » a été mis à jour.</target>
             </trans-unit>
-      <trans-unit id="folder.%name%.deleted" xml:space="preserve" approved="yes">
+            <trans-unit id="folder.%name%.deleted" xml:space="preserve" approved="yes">
                 <source>folder.%name%.deleted</source>
                 <target state="final">Le dossier « %name% » a été supprimé.</target>
             </trans-unit>
-      <trans-unit id="webhook.%item%.created" xml:space="preserve" approved="yes">
+            <trans-unit id="webhook.%item%.created" xml:space="preserve" approved="yes">
                 <source>webhook.%item%.created</source>
                 <target state="final">Le webhook « %item% » a été créé.</target>
             </trans-unit>
-      <trans-unit id="webhook.%item%.updated" xml:space="preserve" approved="yes">
+            <trans-unit id="webhook.%item%.updated" xml:space="preserve" approved="yes">
                 <source>webhook.%item%.updated</source>
                 <target state="final">Le webhook « %item% » a été mis à jour.</target>
             </trans-unit>
-      <trans-unit id="webhook.%item%.deleted" xml:space="preserve" approved="yes">
+            <trans-unit id="webhook.%item%.deleted" xml:space="preserve" approved="yes">
                 <source>webhook.%item%.deleted</source>
                 <target state="final">Le webhook « %item% » a été supprimé.</target>
             </trans-unit>
-      <trans-unit id="webhook.%item%.triggered" xml:space="preserve" approved="yes">
+            <trans-unit id="webhook.%item%.triggered" xml:space="preserve" approved="yes">
                 <source>webhook.%item%.triggered</source>
                 <target state="final">Le webhook « %item% » a été déclenché.</target>
             </trans-unit>
-      <trans-unit id="user.last_active_superadmin" xml:space="preserve" approved="yes">
+            <trans-unit id="user.last_active_superadmin" xml:space="preserve" approved="yes">
                 <source>user.last_active_superadmin</source>
                 <target state="final">Cette modification ne laisserait aucun compte super-administrateur actif.</target>
             </trans-unit>
-      <trans-unit id="user.cannot_delete_own_account" xml:space="preserve" approved="yes">
+            <trans-unit id="user.cannot_delete_own_account" xml:space="preserve" approved="yes">
                 <source>user.cannot_delete_own_account</source>
                 <target state="final">Vous ne pouvez pas supprimer votre propre compte.</target>
             </trans-unit>
-      <trans-unit id="role.%role%.unknown" xml:space="preserve" approved="yes">
+            <trans-unit id="role.%role%.unknown" xml:space="preserve" approved="yes">
                 <source>role.%role%.unknown</source>
                 <target state="final">Le rôle « %role% » n’est pas défini dans la hiérarchie des rôles.</target>
             </trans-unit>
-      <trans-unit id="group.delete.members_lose_roles" xml:space="preserve" approved="yes">
+            <trans-unit id="group.delete.members_lose_roles" xml:space="preserve" approved="yes">
                 <source>group.delete.members_lose_roles</source>
                 <target state="final">%count% membre(s) perdront les rôles de ce groupe.</target>
             </trans-unit>
-      <trans-unit id="attribute.delete.values_deleted" xml:space="preserve" approved="yes">
+            <trans-unit id="attribute.delete.values_deleted" xml:space="preserve" approved="yes">
                 <source>attribute.delete.values_deleted</source>
                 <target state="final">%values% valeur(s) sur %nodes% nœud(s) seront supprimées avec cet attribut.</target>
             </trans-unit>
-      <trans-unit id="attribute.update.type_changed_with_values" xml:space="preserve" approved="yes">
+            <trans-unit id="attribute.update.type_changed_with_values" xml:space="preserve" approved="yes">
                 <source>attribute.update.type_changed_with_values</source>
                 <target state="final">%count% valeur(s) de nœuds ont été saisies avec l’ancien type et sont conservées telles quelles.</target>
             </trans-unit>
-      <trans-unit id="attribute_group.delete.attributes_kept" xml:space="preserve" approved="yes">
+            <trans-unit id="attribute_group.delete.attributes_kept" xml:space="preserve" approved="yes">
                 <source>attribute_group.delete.attributes_kept</source>
                 <target state="final">%count% attribut(s) de ce groupe seront conservés sans groupe.</target>
             </trans-unit>
-      <trans-unit id="user.invitation.will_be_sent" xml:space="preserve" approved="yes">
+            <trans-unit id="user.invitation.will_be_sent" xml:space="preserve" approved="yes">
                 <source>user.invitation.will_be_sent</source>
                 <target state="final">Aucun mot de passe n’est défini : un email d’invitation sera envoyé pour en choisir un.</target>
             </trans-unit>
-      <trans-unit id="user.email.change.warning" xml:space="preserve" approved="yes">
+            <trans-unit id="user.email.change.warning" xml:space="preserve" approved="yes">
                 <source>user.email.change.warning</source>
                 <target state="final">L’ancienne adresse email sera prévenue, et les jetons d’API personnels de cet utilisateur seront révoqués.</target>
             </trans-unit>
-      <trans-unit id="user.identifier.already_used" xml:space="preserve" approved="yes">
+            <trans-unit id="user.identifier.already_used" xml:space="preserve" approved="yes">
                 <source>user.identifier.already_used</source>
                 <target state="final">Cette valeur est déjà utilisée par un autre compte pour se connecter.</target>
             </trans-unit>
-      <trans-unit id="user.credentials.invitation_only" xml:space="preserve" approved="yes">
+            <trans-unit id="user.credentials.invitation_only" xml:space="preserve" approved="yes">
                 <source>user.credentials.invitation_only</source>
                 <target state="final">Un gestionnaire d’utilisateurs restreint à une arborescence ne peut pas définir le mot de passe, l’email ou l’identifiant d’un autre utilisateur : les nouveaux utilisateurs sont invités par email.</target>
             </trans-unit>
@@ -789,19 +789,19 @@
                 <source>translation.delete.folder_translations_deleted</source>
                 <target state="final">%count% traduction de dossier sera supprimée avec cette traduction.|%count% traductions de dossier seront supprimées avec cette traduction.</target>
             </trans-unit>
-      <trans-unit id="role.%roles%.not_held" xml:space="preserve" approved="yes">
+            <trans-unit id="role.%roles%.not_held" xml:space="preserve" approved="yes">
                 <source>role.%roles%.not_held</source>
                 <target state="final">Vous ne possédez pas les rôles suivants, vous ne pouvez donc ni les donner ni les retirer : %roles%.</target>
             </trans-unit>
-      <trans-unit id="custom_form_field.update.choice_translations_unused" xml:space="preserve" approved="yes">
+            <trans-unit id="custom_form_field.update.choice_translations_unused" xml:space="preserve" approved="yes">
                 <source>custom_form_field.update.choice_translations_unused</source>
                 <target state="final">%count% libellé(s) de choix traduit(s) ne seront plus utilisés : ils sont conservés au cas où le choix reviendrait.</target>
             </trans-unit>
-      <trans-unit id="custom_form_field.translation.choice_labels_removed" xml:space="preserve" approved="yes">
+            <trans-unit id="custom_form_field.translation.choice_labels_removed" xml:space="preserve" approved="yes">
                 <source>custom_form_field.translation.choice_labels_removed</source>
                 <target state="final">%count% libellé(s) de choix traduit(s) ne correspondent plus à aucun choix : l’enregistrement les supprime.</target>
             </trans-unit>
-      <trans-unit id="customFormAnswer.locale" xml:space="preserve" approved="yes">
+            <trans-unit id="customFormAnswer.locale" xml:space="preserve" approved="yes">
                 <source>customFormAnswer.locale</source>
                 <target state="final">Langue</target>
             </trans-unit>

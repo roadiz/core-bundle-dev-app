@@ -21,6 +21,7 @@ test:
 	docker compose run --no-deps --rm --entrypoint= app php -d "memory_limit=-1" bin/console lint:twig ./lib/RoadizTwoFactorBundle/templates
 	docker compose run --no-deps --rm --entrypoint= app php -d "memory_limit=-1" bin/console lint:twig ./lib/RoadizUserBundle/templates
 	docker compose run --no-deps --rm --entrypoint= app php -d "memory_limit=-1" bin/console lint:twig ./lib/RoadizApiBundle/templates
+	docker compose run --no-deps --rm --entrypoint= app php -d "memory_limit=-1" bin/console lint:xliff ./lib/DocGenerator/src/Resources/translations ./lib/RoadizApiBundle/translations ./lib/RoadizCoreBundle/translations ./lib/RoadizRozierBundle/translations ./lib/RoadizTwoFactorBundle/translations ./lib/RoadizUserBundle/translations
 	make phpunit
 
 rector_test:
