@@ -48,9 +48,10 @@ final readonly class AdminSignal implements AdminResourceInterface
     }
 
     /**
-     * @param bool $canEdit whether the current user may edit the view (ViewVoter::EDIT): only they see the targets
+     * @param bool $canEdit   whether the current user may edit the view (ViewVoter::EDIT): only they see the targets
+     * @param bool $recipient whether the current user receives the signal (SignalRepository::isReceivedBy())
      */
-    public static function fromEntity(View $view, ?Signal $signal, User $user, bool $canEdit, ?int $count = null): self
+    public static function fromEntity(View $view, ?Signal $signal, User $user, bool $canEdit, bool $recipient, ?int $count = null): self
     {
         $id = $view->getId() ?? throw new \LogicException('Only persisted views have a signal.');
         if (null === $signal) {
@@ -65,7 +66,7 @@ final readonly class AdminSignal implements AdminResourceInterface
             $signal->getPriority()->value,
             $canEdit ? array_values(array_map(fn (User $user) => (int) $user->getId(), $signal->getUsers()->toArray())) : null,
             $canEdit ? array_values(array_map(fn (Group $group) => (int) $group->getId(), $signal->getGroups()->toArray())) : null,
-            isset($signal->getRecipients()[(int) $user->getId()]),
+            $recipient,
             $signal->getMutedUsers()->contains($user),
             $signal->getLastRunAt(),
             $signal->getNextRunAt(),

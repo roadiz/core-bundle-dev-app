@@ -81,6 +81,8 @@ resources:
                 description: |
                     Evaluates the signal for the current user only: `count` of the view for them, and, when
                     they receive the signal, their inbox entry raised or resolved.
+                    Limited per user (`roadiz_api_signal_evaluate`, 10 per minute by default): `429` with
+                    `Retry-After` beyond.
                 input: false
                 status: 200
                 throwOnNotFound: true

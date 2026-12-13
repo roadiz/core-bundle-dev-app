@@ -15,7 +15,10 @@ resources:
                 description: |
                     Views the user may read: their own, and the shared views of the listings they may
                     read, sorted by name then id. Filters: `resourceClass`, `operation`, `shared`
-                    (boolean). `status` and `count` are only evaluated on the item.
+                    (boolean), `signal` (`true`: with a signal, `false`: without, `open`: the user's
+                    signal entry is open). `status` and `count` are only evaluated on the item; `signal`
+                    is the state of the signal of each view for the user (`recipient`, `muted`, `open`,
+                    `count`), null without signal.
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\ViewProvider
             admin_views_get:
@@ -26,6 +29,7 @@ resources:
                     A view, with `count`, the number of items of its listing the current user may
                     read, and `status`: `unavailable` (and a null `count`) when the listing is no
                     longer registered, is not granted, or refuses the filters for the current user.
+                    `signal` is the state of its signal for the current user, as in the collection.
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\ViewProvider
             admin_views_post:

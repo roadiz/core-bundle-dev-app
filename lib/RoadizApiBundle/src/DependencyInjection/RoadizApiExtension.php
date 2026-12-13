@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\DependencyInjection;
 
+use RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor;
 use RZ\Roadiz\ApiBundle\Controller\CliPagesController;
 use RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController;
 use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
@@ -55,6 +56,12 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
                 AdminRateLimitListener::WRITE_LIMITER => [
                     'policy' => 'sliding_window',
                     'limit' => 60,
+                    'interval' => '1 minute',
+                ],
+                // On-demand signal evaluations (each counts a listing), per user.
+                SignalProcessor::EVALUATE_LIMITER => [
+                    'policy' => 'sliding_window',
+                    'limit' => 10,
                     'interval' => '1 minute',
                 ],
                 // Exchanges of browser login codes, per IP.

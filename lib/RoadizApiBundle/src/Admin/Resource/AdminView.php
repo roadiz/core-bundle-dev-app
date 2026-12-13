@@ -9,7 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * A saved view of an administration listing (`/api/admin/views`). `count` and `status` are evaluated for the
- * current user by `GET /api/admin/views/{id}` only (null elsewhere).
+ * current user by `GET /api/admin/views/{id}` only (null elsewhere). `signal` is the state of the signal of the view
+ * for the current user, set by reads (collection and item), not evaluated.
  */
 final readonly class AdminView implements AdminResourceInterface
 {
@@ -40,10 +41,20 @@ final readonly class AdminView implements AdminResourceInterface
         public ?string $status = null,
         /** Number of items of the listing the current user may read, null when unavailable. */
         public ?int $count = null,
+        /**
+         * State of the signal of the view for the current user, null without signal: `recipient`, `muted`, `open`
+         * (their inbox entry is open) and `count` (of that entry, null when not open), as of the last evaluation.
+         *
+         * @var array{recipient: bool, muted: bool, open: bool, count: int|null}|null
+         */
+        public ?array $signal = null,
     ) {
     }
 
-    public static function fromEntity(View $view, int $userId, ?string $status = null, ?int $count = null): self
+    /**
+     * @param array{recipient: bool, muted: bool, open: bool, count: int|null}|null $signal
+     */
+    public static function fromEntity(View $view, int $userId, ?string $status = null, ?int $count = null, ?array $signal = null): self
     {
         $display = $view->getDisplay();
 
@@ -62,6 +73,7 @@ final readonly class AdminView implements AdminResourceInterface
             $view->getUpdatedAt(),
             $status,
             $count,
+            $signal,
         );
     }
 

@@ -38,6 +38,10 @@ services:
             $readLimiter: '@?limiter.roadiz_api_admin_read'
             $writeLimiter: '@?limiter.roadiz_api_admin_write'
 
+    RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor:
+        arguments:
+            $evaluateLimiter: '@?limiter.roadiz_api_signal_evaluate'
+
     RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController:
         arguments:
             $exchangeLimiter: '@?limiter.roadiz_api_cli_exchange'

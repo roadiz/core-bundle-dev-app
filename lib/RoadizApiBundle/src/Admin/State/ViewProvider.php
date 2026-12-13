@@ -13,14 +13,17 @@ use RZ\Roadiz\ApiBundle\Entity\View;
 use RZ\Roadiz\ApiBundle\Repository\ViewRepository;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\ApiBundle\Security\ViewVoter;
+use RZ\Roadiz\ApiBundle\Signal\SignalManager;
 use RZ\Roadiz\ApiBundle\View\ViewManager;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * `GET /api/admin/views[/{id}]`: the views the current user may read (ViewVoter::READ): their own, and the shared
- * views of the listings they may read, sorted by name then id. Filters: `resourceClass`, `operation`, `shared`.
+ * views of the listings they may read, sorted by name then id. Filters: `resourceClass`, `operation`, `shared`, and
+ * `signal` (`true`: with a signal, `false`: without, `open`: the current user's signal entry is open).
  * The item is null (404) unless READ is granted; read with GET, it is evaluated for the current user (`status`,
- * `count`), never for its owner.
+ * `count`), never for its owner. Reads carry the state of the signal for the current user (SignalManager::readerStates()).
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminView>
  */
@@ -32,6 +35,7 @@ final readonly class ViewProvider implements AdminFilteredCollectionProviderInte
         private ViewRepository $viewRepository,
         private ViewManager $viewManager,
         private AdminPagination $pagination,
+        private SignalManager $signalManager,
     ) {
     }
 
@@ -55,11 +59,16 @@ final readonly class ViewProvider implements AdminFilteredCollectionProviderInte
                 return AdminView::fromEntity($view, $userId);
             }
             $count = $this->viewManager->count($this->adminAuthentication->getActor(), $view);
+            $signals = $this->signalManager->readerStates($user, [$view]);
 
-            return AdminView::fromEntity($view, $userId, null !== $count ? AdminView::STATUS_AVAILABLE : AdminView::STATUS_UNAVAILABLE, $count);
+            return AdminView::fromEntity($view, $userId, null !== $count ? AdminView::STATUS_AVAILABLE : AdminView::STATUS_UNAVAILABLE, $count, $signals[(int) $view->getId()] ?? null);
         }
 
         $filters = $context['filters'] ?? [];
+        $signalFilter = AdminQueryFilters::string($filters, 'signal');
+        if (null !== $signalFilter && !\in_array($signalFilter, ['true', 'false', 'open'], true)) {
+            throw new BadRequestHttpException('"signal" must be "true", "false" or "open".');
+        }
         $views = $this->viewRepository->findOwnedOrShared(
             $user,
             AdminQueryFilters::string($filters, 'resourceClass'),
@@ -67,9 +76,20 @@ final readonly class ViewProvider implements AdminFilteredCollectionProviderInte
             AdminQueryFilters::boolean($filters, 'shared'),
         );
 
+        $views = array_values(array_filter($views, fn (View $view) => $this->authorizationChecker->isGranted(ViewVoter::READ, $view)));
+        // Views are few per user and already all loaded: their signal states are read at once, then filtered.
+        $signals = $this->signalManager->readerStates($user, $views);
+        if (null !== $signalFilter) {
+            $views = array_values(array_filter($views, fn (View $view) => match ($signalFilter) {
+                'true' => isset($signals[(int) $view->getId()]),
+                'false' => !isset($signals[(int) $view->getId()]),
+                default => $signals[(int) $view->getId()]['open'] ?? false,
+            }));
+        }
+
         return $this->pagination->paginateArray(
-            array_values(array_filter($views, fn (View $view) => $this->authorizationChecker->isGranted(ViewVoter::READ, $view))),
-            fn (View $view) => AdminView::fromEntity($view, $userId),
+            $views,
+            fn (View $view) => AdminView::fromEntity($view, $userId, signal: $signals[(int) $view->getId()] ?? null),
             $operation,
             $context,
         );

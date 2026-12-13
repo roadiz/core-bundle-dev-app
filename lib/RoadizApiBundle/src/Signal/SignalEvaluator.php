@@ -12,6 +12,7 @@ use RZ\Roadiz\ApiBundle\Inbox\InboxManager;
 use RZ\Roadiz\ApiBundle\Inbox\InboxRaise;
 use RZ\Roadiz\ApiBundle\Message\SignalRaisedMessage;
 use RZ\Roadiz\ApiBundle\Repository\InboxEntryRepository;
+use RZ\Roadiz\ApiBundle\Repository\SignalRepository;
 use RZ\Roadiz\ApiBundle\Security\ViewVoter;
 use RZ\Roadiz\ApiBundle\View\ViewManager;
 use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
@@ -41,6 +42,7 @@ final readonly class SignalEvaluator
         private ViewManager $viewManager,
         private InboxManager $inboxManager,
         private InboxEntryRepository $inboxEntryRepository,
+        private SignalRepository $signalRepository,
         private ActorAuthorizationChecker $authorizationChecker,
         private DeferredEffects $deferredEffects,
         private MessageBusInterface $messageBus,
@@ -55,7 +57,7 @@ final readonly class SignalEvaluator
     public function evaluate(Signal $signal): void
     {
         $view = $signal->getView();
-        $recipients = $signal->getRecipients();
+        $recipients = $this->signalRepository->findRecipients($signal);
         $raised = [];
         $failure = null;
         foreach ($recipients as $id => $user) {
@@ -111,7 +113,7 @@ final readonly class SignalEvaluator
         }
 
         $count = $this->count($actor, $user, $view);
-        if (isset($signal->getRecipients()[$user->getId()]) && $this->update($signal, $user, $count)) {
+        if ($this->signalRepository->isReceivedBy($signal, $user) && $this->update($signal, $user, $count)) {
             $this->notify($signal, [$user->getId()]);
         }
 

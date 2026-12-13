@@ -30,6 +30,7 @@ final class AdminSurfaceDisabledTest extends KernelTestCase
         self::assertFalse($container->has('security.firewall.map.config.api_admin'));
         self::assertFalse($container->has('limiter.roadiz_api_admin_read'));
         self::assertFalse($container->has('limiter.roadiz_api_admin_write'));
+        self::assertFalse($container->has('limiter.roadiz_api_signal_evaluate'));
 
         $directories = $container->getParameter('api_platform.resource_class_directories');
         self::assertIsArray($directories);

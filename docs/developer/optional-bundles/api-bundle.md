@@ -456,7 +456,9 @@ are looked up and checked on every request; the startup guard enforces it.
   (`GET`, `HEAD`, `OPTIONS`) use the `roadiz_api_admin_read` limiter, a sliding window of 600 requests per minute.
   Writes (`POST`, `PUT`, `PATCH`, `DELETE`) use the `roadiz_api_admin_write` limiter, a sliding window of 60
   requests per minute; a `dryRun=1` request counts as a write, since it runs the same checks. Beyond, a `429` with a
-  `Retry-After` header. Exhausting one budget does not affect the other.
+  `Retry-After` header. Exhausting one budget does not affect the other. An on-demand
+  [signal evaluation](#signals) also consumes the `roadiz_api_signal_evaluate` limiter, a sliding window of 10
+  evaluations per minute.
 
 The limiters use the `cache.rate_limiter` pool (`cache.app` by default): share it between servers and workers.
 Override them in your own configuration if needed:
@@ -472,6 +474,10 @@ framework:
         roadiz_api_admin_write:
             policy: sliding_window
             limit: 120
+            interval: '1 minute'
+        roadiz_api_signal_evaluate:
+            policy: sliding_window
+            limit: 20
             interval: '1 minute'
 ```
 
@@ -599,7 +605,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/reports`                                     | `ROLE_BACKEND_USER`                | Reports the user may run, with their parameters (and their counts with `?counts=true`), see [Reports](#reports) |
 | GET    | `/api/admin/reports/{key}`                               | role of the report (else `403`)    | Paginated items of a report, as far as readable; unknown report `404`, invalid parameter `400`          |
 | GET    | `/api/admin/listings`                                    | `ROLE_BACKEND_USER`                | Listings the user may read, with the filters they accept, see [Listings](#listings)                    |
-| GET    | `/api/admin/views`                                       | `ROLE_BACKEND_USER`                | Own views and shared views of granted listings, `?resourceClass=`, `?operation=`, `?shared=`, see [Saved views](#saved-views) |
+| GET    | `/api/admin/views`                                       | `ROLE_BACKEND_USER`                | Own views and shared views of granted listings, `?resourceClass=`, `?operation=`, `?shared=`, `?signal=`, see [Saved views](#saved-views) |
 | GET    | `/api/admin/views/{id}`                                  | `ViewVoter::READ` (else `404`)     | View, with its `count` and `status` for the current user                                                |
 | POST   | `/api/admin/views`                                       | `ViewVoter::CREATE`                | Save a view (`?dryRun=1` checks only)                                                                   |
 | PUT    | `/api/admin/views/{id}`                                  | `ViewVoter::EDIT`                  | Replace the definition of a view (`?dryRun=1` checks only)                                              |
@@ -611,7 +617,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | PUT    | `/api/admin/views/{id}/signal`                           | `ViewVoter::EDIT`                  | Create or redefine the signal of a view (`?dryRun=1` checks only)                                       |
 | DELETE | `/api/admin/views/{id}/signal`                           | `ViewVoter::EDIT`                  | Delete the signal and its inbox entries, the view is kept (`?dryRun=1` checks only)                     |
 | POST   | `/api/admin/views/{id}/signal/subscribe`, `…/mute`       | `ViewVoter::READ`, writable token  | Receive the signal, or stop receiving it; `200` with the signal                                         |
-| POST   | `/api/admin/views/{id}/signal/evaluate`                  | `ViewVoter::READ`, writable token  | Evaluate the signal for the current user only; `200` with the signal and its `count`                    |
+| POST   | `/api/admin/views/{id}/signal/evaluate`                  | `ViewVoter::READ`, writable token  | Evaluate the signal for the current user only (rate limited); `200` with the signal and its `count`     |
 | GET    | `/api/admin/nodes/{id}/usage`                            | `NodeVoter::READ` (else `404`)     | Nodes referencing the node in a `nodes` field, see [Usage](#usage)                                      |
 | GET    | `/api/admin/tags/{id}/usage`                             | `TagVoter::READ` (else `404`)      | Nodes tagged with the tag, see [Usage](#usage)                                                          |
 | GET    | `/api/admin/custom_forms/{id}/usage`                     | `ROLE_ACCESS_CUSTOMFORMS`          | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                            |
@@ -1805,6 +1811,11 @@ Content-Type: application/json
   chroot only. `status` is `unavailable` (and `count` null) when the listing is no longer registered (bundle removed,
   class renamed), is not granted to the reader, or refuses the filters for the reader (e.g. a parent node out of
   their chroot); the view is kept. The collection does not evaluate views (`count` and `status` are null).
+- **Signal state.** The collection and the item carry `signal`, the state of the [signal](#signals) of the view for
+  the current user, as of its last evaluation (nothing is counted): `null` without signal, else
+  `{"recipient": true, "muted": false, "open": true, "count": 3}`, `open` telling whether their inbox entry is open
+  and `count` its count (`null` when not open). Filter the collection with `?signal=true` (views with a signal),
+  `?signal=false` (without) or `?signal=open` (the current user's entry is open).
 - **Items.** `GET /api/admin/views/{id}/items` returns one page (`page`, `itemsPerPage`) of the listing with the
   filters of the view, evaluated for the current user as the collection of the listing would be, each item as its
   `id` and `label` (`{"id": 12, "label": "About us"}`): open the item with the collection of the listing (e.g.
@@ -1988,7 +1999,8 @@ Content-Type: application/json
 ```
 
 - **Recipients**: the targeted `users`, the members of the targeted `groups`, and the users who subscribed, minus
-  the users who muted it. With no user nor group, the signal targets the current user.
+  the users who muted it, read in one query whatever the size of the groups. With no user nor group, the signal
+  targets the current user.
 - **Rights**: a signal is created, redefined or deleted by whoever may edit its view (`ViewVoter::EDIT`). The signal
   of a personal view only targets its owner (`422` otherwise); targeting other users or groups needs a shared view
   and `ROLE_ACCESS_SHARED_VIEWS` (`403` otherwise), checked before the targeted ids are looked up. Targeting grants
@@ -1997,11 +2009,16 @@ Content-Type: application/json
   subscribing again unmutes it.
 - **Evaluation**: `api:signals:evaluate`, scheduled every 5 minutes with Symfony Scheduler, dispatches one
   `EvaluateSignalMessage` (asynchronous) per signal due according to its `frequency` (`hourly`, `daily`, `weekly`),
-  which evaluates it for every recipient and resolves the entries of former recipients. When the evaluation of a
+  which evaluates it for every recipient and resolves the entries of former recipients. Each run dispatches every
+  due signal, by batches of 200. A new signal is due at once; afterwards, each signal runs on its own minute of the
+  period (derived from its id: an hourly signal at a fixed minute of each hour, a daily one at a fixed time of each
+  day, in UTC), so that signals of the same frequency are spread over the period instead of all being due together.
+  Changing the frequency keeps the signal due no later than one period of the new frequency after its last run. When the evaluation of a
   recipient fails, the recipients whose entry was opened are still notified, then the message fails and Messenger
   retries it (an evaluation is idempotent).
   `POST /api/admin/views/{id}/signal/evaluate` evaluates it at once for the current user only, and returns their
-  `count`. Deleting a signal, or its view, deletes its inbox entries.
+  `count`. It is limited per user by the `roadiz_api_signal_evaluate` limiter (10 per minute by default, see
+  [Security model](#security-model)): beyond, a `429` with `Retry-After`. Deleting a signal, or its view, deletes its inbox entries.
 - **Read-only tokens**: `PUT` and `DELETE` accept `?dryRun=1` (`{"changes": …, "warnings": []}`); `subscribe`,
   `mute` and `evaluate` are refused (`403`).
 

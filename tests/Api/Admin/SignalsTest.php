@@ -12,6 +12,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Events;
 use Doctrine\ORM\Tools\SchemaTool;
+use RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor;
 use RZ\Roadiz\ApiBundle\Command\SignalsEvaluateCommand;
 use RZ\Roadiz\ApiBundle\Entity\InboxEntry;
 use RZ\Roadiz\ApiBundle\Entity\Signal;
@@ -27,6 +28,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -223,7 +225,10 @@ final class SignalsTest extends ApiTestCase
         self::assertInstanceOf(EvaluateSignalMessage::class, $messages[0]);
         $signal = $this->signal($view['id']);
         self::assertSame($signal->getId(), $messages[0]->signalId);
-        self::assertGreaterThan(new \DateTimeImmutable('+55 minutes'), $signal->getNextRunAt());
+        // Next run on the slot of the signal id within the next hour.
+        self::assertGreaterThan(new \DateTimeImmutable(), $signal->getNextRunAt());
+        self::assertLessThanOrEqual(new \DateTimeImmutable('+1 hour'), $signal->getNextRunAt());
+        self::assertSame((int) $signal->getId() % 60, intdiv($signal->getNextRunAt()->getTimestamp(), 60) % 60);
 
         $handler = self::getContainer()->get(EvaluateSignalMessageHandler::class);
         self::assertInstanceOf(EvaluateSignalMessageHandler::class, $handler);
@@ -339,6 +344,122 @@ final class SignalsTest extends ApiTestCase
         }
     }
 
+    /**
+     * Recipients are queried: targeted users, members of the targeted groups and subscribers, minus muted users.
+     */
+    public function testRecipientsIncludeGroupMembers(): void
+    {
+        $view = $this->createView(Persona::ADMIN, ['name' => 'Team', 'resourceClass' => Node::class, 'shared' => true]);
+        $editor = (int) self::persona(Persona::EDITOR)->getId();
+        $publisher = (int) self::persona(Persona::PUBLISHER)->getId();
+        $deleter = (int) self::persona(Persona::DELETER)->getId();
+        $group = (int) self::connection()->fetchOne('SELECT id FROM usergroups WHERE name = ?', ['Persona publisher']);
+        $signal = $this->request(Persona::ADMIN, 'PUT', $view['@id'].'/signal', ['users' => [$editor], 'groups' => [$group]]);
+        self::assertSame([$group], $signal['groups']);
+        self::assertTrue($this->request(Persona::PUBLISHER, 'GET', $view['@id'].'/signal')['recipient']);
+
+        self::assertSame([$editor, $publisher], array_keys(self::signalRepository()->findRecipients($this->signal($view['id']))));
+
+        $this->request(Persona::PUBLISHER, 'POST', $view['@id'].'/signal/mute');
+        $this->request(Persona::DELETER, 'POST', $view['@id'].'/signal/subscribe');
+        $expected = [$editor, $deleter];
+        sort($expected);
+        self::assertSame($expected, array_keys(self::signalRepository()->findRecipients($this->signal($view['id']))));
+        self::assertFalse($this->request(Persona::PUBLISHER, 'GET', $view['@id'].'/signal')['recipient']);
+    }
+
+    /**
+     * On-demand evaluations have their own budget per user: 429 with Retry-After once exhausted.
+     */
+    public function testOnDemandEvaluationIsRateLimitedPerUser(): void
+    {
+        $view = $this->createView(Persona::EDITOR, ['name' => 'Mine', 'resourceClass' => Node::class]);
+        $this->request(Persona::EDITOR, 'PUT', $view['@id'].'/signal', []);
+        $factory = self::getContainer()->get('limiter.'.SignalProcessor::EVALUATE_LIMITER);
+        self::assertInstanceOf(RateLimiterFactoryInterface::class, $factory);
+        $limiter = $factory->create('user_'.self::persona(Persona::EDITOR)->getUserIdentifier());
+        $limiter->reset();
+
+        try {
+            // A read-only token is refused before consuming the user's budget.
+            $remaining = $limiter->consume(0)->getRemainingTokens();
+            self::createClient()->request('POST', $view['@id'].'/signal/evaluate', ['auth_bearer' => self::personaApiToken(Persona::EDITOR, true)['secret']]);
+            self::assertResponseStatusCodeSame(403);
+            self::assertSame($remaining, $limiter->consume(0)->getRemainingTokens());
+
+            self::assertTrue($limiter->consume($remaining)->isAccepted());
+            $response = self::createClient()->request('POST', $view['@id'].'/signal/evaluate', ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret']]);
+            self::assertResponseStatusCodeSame(429);
+            self::assertGreaterThanOrEqual(1, (int) ($response->getHeaders(false)['retry-after'][0] ?? 0));
+            self::assertSame([], $this->counts($view['id']));
+
+            // Other signal actions are not limited by it.
+            $this->request(Persona::EDITOR, 'POST', $view['@id'].'/signal/subscribe');
+        } finally {
+            $limiter->reset();
+        }
+    }
+
+    /**
+     * The collection of views shows the signal state of the reader (no evaluation), and filters by it.
+     */
+    public function testViewsCollectionShowsTheSignalStateOfTheReader(): void
+    {
+        $plain = $this->createView(Persona::EDITOR, ['name' => 'A plain', 'resourceClass' => Node::class]);
+        $raised = $this->createView(Persona::EDITOR, ['name' => 'B raised', 'resourceClass' => Node::class]);
+        $quiet = $this->createView(Persona::EDITOR, ['name' => 'C quiet', 'resourceClass' => Node::class, 'filters' => ['nodeName' => 'no-such-node-name']]);
+        foreach ([$raised, $quiet] as $view) {
+            $this->request(Persona::EDITOR, 'PUT', $view['@id'].'/signal', []);
+            $this->request(Persona::EDITOR, 'POST', $view['@id'].'/signal/evaluate');
+        }
+        $this->request(Persona::EDITOR, 'POST', $quiet['@id'].'/signal/mute');
+        $count = $this->counts($raised['id'])[(int) self::persona(Persona::EDITOR)->getId()];
+
+        $states = [];
+        foreach ($this->request(Persona::EDITOR, 'GET', '/api/admin/views')['hydra:member'] as $member) {
+            $states[$member['id']] = $member['signal'];
+        }
+        self::assertNull($states[$plain['id']]);
+        self::assertSame(['recipient' => true, 'muted' => false, 'open' => true, 'count' => $count], $states[$raised['id']]);
+        self::assertSame(['recipient' => false, 'muted' => true, 'open' => false, 'count' => null], $states[$quiet['id']]);
+        self::assertSame($states[$raised['id']], $this->request(Persona::EDITOR, 'GET', $raised['@id'])['signal']);
+
+        $ids = fn (string $filter) => array_column($this->request(Persona::EDITOR, 'GET', '/api/admin/views?signal='.$filter)['hydra:member'], 'id');
+        self::assertSame([$raised['id'], $quiet['id']], $ids('true'));
+        self::assertSame([$plain['id']], $ids('false'));
+        self::assertSame([$raised['id']], $ids('open'));
+        $this->request(Persona::EDITOR, 'GET', '/api/admin/views?signal=maybe', null, 400);
+    }
+
+    /**
+     * Every due signal is dispatched, beyond one batch.
+     */
+    public function testScheduledEvaluationDispatchesEveryDueSignal(): void
+    {
+        $connection = self::connection();
+        $now = (new \DateTimeImmutable('-1 minute'))->format('Y-m-d H:i:s');
+        for ($i = 0; $i < 201; ++$i) {
+            $connection->insert('api_views', [
+                'name' => 'View '.$i, 'resource_class' => Node::class, 'filters' => '{}', 'shared' => 0,
+                'owner_id' => self::persona(Persona::EDITOR)->getId(), 'created_at' => $now, 'updated_at' => $now,
+            ]);
+            $connection->insert('api_signals', [
+                'view_id' => $connection->lastInsertId(), 'frequency' => 'daily', 'priority' => 'normal',
+                'next_run_at' => $now, 'created_at' => $now,
+            ]);
+        }
+
+        $tester = new CommandTester((new Application(self::$kernel ?? throw new \LogicException()))->find('api:signals:evaluate'));
+        $tester->execute([]);
+        $tester->assertCommandIsSuccessful();
+
+        self::assertCount(201, array_filter(
+            self::transport()->getSent(),
+            fn (Envelope $envelope) => $envelope->getMessage() instanceof EvaluateSignalMessage,
+        ));
+        self::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM api_signals WHERE next_run_at <= ?', [$now]));
+    }
+
     public function testMigrationMatchesTheMapping(): void
     {
         $entityManager = self::getContainer()->get(EntityManagerInterface::class);
@@ -418,6 +539,14 @@ final class SignalsTest extends ApiTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
 
         return $entityManager;
+    }
+
+    private static function signalRepository(): SignalRepository
+    {
+        $repository = self::getContainer()->get(SignalRepository::class);
+        self::assertInstanceOf(SignalRepository::class, $repository);
+
+        return $repository;
     }
 
     private static function evaluator(): SignalEvaluator

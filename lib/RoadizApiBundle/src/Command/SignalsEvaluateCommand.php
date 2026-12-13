@@ -18,6 +18,7 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
 /**
  * Dispatches one EvaluateSignalMessage per due signal, then moves its next evaluation according to its frequency.
  * A signal whose next evaluation could not be saved is dispatched again by the next run (evaluations are idempotent).
+ * Due signals are loaded by batches until none is left: a signal coming due during the run waits for the next run.
  */
 #[AsCronTask(expression: '*/5 * * * *', arguments: '-n -q')]
 #[AsCommand(
@@ -40,15 +41,20 @@ final class SignalsEvaluateCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $now = new \DateTimeImmutable();
-        // ponytail: one batch per run, the rest waits for the next run (every 5 minutes).
-        $signals = $this->signalRepository->findDue($now, self::BATCH);
-        // One signal at a time: a failed dispatch leaves it, and the next ones, due for the next run.
-        foreach ($signals as $signal) {
-            $this->messageBus->dispatch(new EvaluateSignalMessage((int) $signal->getId()));
-            $signal->ran($now);
-            $this->entityManager->flush();
-        }
-        (new SymfonyStyle($input, $output))->success(\sprintf('%d signal(s) to evaluate.', \count($signals)));
+        $total = 0;
+        do {
+            // Each dispatched signal is no longer due at $now (its next evaluation is later): the loop ends.
+            $signals = $this->signalRepository->findDue($now, self::BATCH);
+            // One signal at a time: a failed dispatch leaves it, and the next ones, due for the next run.
+            foreach ($signals as $signal) {
+                $this->messageBus->dispatch(new EvaluateSignalMessage((int) $signal->getId()));
+                $signal->ran($now);
+                $this->entityManager->flush();
+            }
+            $total += \count($signals);
+            $this->entityManager->clear();
+        } while (self::BATCH === \count($signals));
+        (new SymfonyStyle($input, $output))->success(\sprintf('%d signal(s) to evaluate.', $total));
 
         return Command::SUCCESS;
     }

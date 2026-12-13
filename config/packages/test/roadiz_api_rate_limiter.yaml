@@ -2,11 +2,13 @@ framework:
     rate_limiter:
         # The whole suite authenticates the same persona users within a few minutes, and the
         # limiter state lives in Redis for the duration of the run: the production budget
-        # (600 reads and 60 writes per minute and user) is exhausted halfway and unrelated tests get 429. Tests asserting
+        # (600 reads, 60 writes and 10 signal evaluations per minute and user) is exhausted halfway and unrelated tests get 429. Tests asserting
         # the limit consume the remaining budget through the limiter factory instead.
         # Policy, interval and cache pool are inherited from RoadizApiExtension (LegacySecurityKernel
         # skips this file when the surface is disabled: the limiters are not defined then).
         roadiz_api_admin_read:
             limit: 1000000
         roadiz_api_admin_write:
+            limit: 1000000
+        roadiz_api_signal_evaluate:
             limit: 1000000

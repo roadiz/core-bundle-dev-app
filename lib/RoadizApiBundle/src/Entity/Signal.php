@@ -19,8 +19,11 @@ use RZ\Roadiz\CoreBundle\Entity\User;
  * inbox entry (type `signal`, source: the view) while the listing has items for them.
  *
  * Recipients are the targeted users and members of the targeted groups (set by whoever edits the signal), and the
- * users who subscribed, minus the users who muted it. Subscribing and muting are each user's own choice, kept when
- * the targets change.
+ * users who subscribed, minus the users who muted it (SignalRepository::findRecipients()). Subscribing and muting are
+ * each user's own choice, kept when the targets change.
+ *
+ * A new signal is due at once; afterwards it runs on the slot of its id within each period (SignalFrequency), so that
+ * signals of the same frequency are spread over the period.
  */
 #[ORM\Entity(repositoryClass: SignalRepository::class),
     ORM\Table(name: 'api_signals'),
@@ -163,38 +166,13 @@ class Signal
     }
 
     /**
-     * Targeted users and members of the targeted groups, and subscribers, minus muted users. Not filtered by
-     * account state nor rights.
-     *
-     * @return array<int, User> by id
-     */
-    public function getRecipients(): array
-    {
-        $recipients = [];
-        foreach ([...$this->users, ...$this->subscribers] as $user) {
-            $recipients[(int) $user->getId()] = $user;
-        }
-        // ponytail: group members are loaded in memory; query them if groups grow to thousands of users.
-        foreach ($this->groups as $group) {
-            foreach ($group->getUsers() as $user) {
-                $recipients[(int) $user->getId()] = $user;
-            }
-        }
-        foreach ($this->mutedUsers as $user) {
-            unset($recipients[(int) $user->getId()]);
-        }
-
-        return $recipients;
-    }
-
-    /**
      * @param list<User>  $users
      * @param list<Group> $groups
      */
     public function define(SignalFrequency $frequency, InboxPriority $priority, array $users, array $groups): void
     {
         if ($frequency !== $this->frequency) {
-            $this->nextRunAt = min($this->nextRunAt, $frequency->nextRunAfter($this->lastRunAt ?? $this->createdAt));
+            $this->nextRunAt = min($this->nextRunAt, $frequency->nextRunAfter($this->lastRunAt ?? $this->createdAt, (int) $this->id));
         }
         $this->frequency = $frequency;
         $this->priority = $priority;
@@ -221,6 +199,6 @@ class Signal
     public function ran(\DateTimeImmutable $at): void
     {
         $this->lastRunAt = $at;
-        $this->nextRunAt = $this->frequency->nextRunAfter($at);
+        $this->nextRunAt = $this->frequency->nextRunAfter($at, (int) $this->id);
     }
 }

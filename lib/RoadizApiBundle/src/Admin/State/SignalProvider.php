@@ -45,6 +45,12 @@ final readonly class SignalProvider implements ProviderInterface
             return null;
         }
 
-        return AdminSignal::fromEntity($view, $signal, $user, $this->authorizationChecker->isGranted(ViewVoter::EDIT, $view));
+        return AdminSignal::fromEntity(
+            $view,
+            $signal,
+            $user,
+            $this->authorizationChecker->isGranted(ViewVoter::EDIT, $view),
+            null !== $signal && $this->signalManager->isReceivedBy($signal, $user),
+        );
     }
 }

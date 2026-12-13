@@ -39,6 +39,41 @@ final class InboxEntryRepository extends ServiceEntityRepository
     }
 
     /**
+     * Counts of the open entries of $user among the sources, by source id (a source without open entry is absent).
+     *
+     * @param list<string> $sourceIds
+     *
+     * @return array<string, int|null>
+     */
+    public function findOpenCountsBySources(User $user, string $type, string $sourceClass, array $sourceIds): array
+    {
+        if ([] === $sourceIds) {
+            return [];
+        }
+        /** @var list<array{sourceId: string, count: int|null}> $rows */
+        $rows = $this->createQueryBuilder('e')
+            ->select('e.sourceId', 'e.count')
+            ->andWhere('e.user = :user')
+            ->andWhere('e.type = :type')
+            ->andWhere('e.sourceClass = :sourceClass')
+            ->andWhere('e.sourceId IN (:sourceIds)')
+            ->andWhere('e.open = true')
+            ->setParameter('user', $user)
+            ->setParameter('type', $type)
+            ->setParameter('sourceClass', $sourceClass)
+            ->setParameter('sourceIds', $sourceIds)
+            ->getQuery()
+            ->getArrayResult();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[(string) $row['sourceId']] = null !== $row['count'] ? (int) $row['count'] : null;
+        }
+
+        return $counts;
+    }
+
+    /**
      * Latest entry of the source resolved since $resolvedSince, which may be opened again.
      */
     public function findReopenable(User $user, string $type, string $sourceClass, string $sourceId, \DateTimeImmutable $resolvedSince): ?InboxEntry

@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Tests\DependencyInjection;
 use Doctrine\Bundle\MigrationsBundle\DependencyInjection\DoctrineMigrationsExtension;
 use Nelmio\CorsBundle\DependencyInjection\NelmioCorsExtension;
 use PHPUnit\Framework\TestCase;
+use RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor;
 use RZ\Roadiz\ApiBundle\DependencyInjection\RoadizApiExtension;
 use RZ\Roadiz\ApiBundle\Routing\RoadizApiRouteLoader;
 use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
@@ -50,6 +51,7 @@ final class RoadizApiExtensionTest extends TestCase
         self::assertIsArray($limiters);
         self::assertSame(600, $limiters[AdminRateLimitListener::LIMITER]['limit'] ?? null);
         self::assertSame(60, $limiters[AdminRateLimitListener::WRITE_LIMITER]['limit'] ?? null);
+        self::assertSame(10, $limiters[SignalProcessor::EVALUATE_LIMITER]['limit'] ?? null);
     }
 
     public function testEnabledPrependsAdminResourcesMapping(): void

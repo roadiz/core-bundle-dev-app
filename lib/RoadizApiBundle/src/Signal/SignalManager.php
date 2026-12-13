@@ -9,6 +9,7 @@ use RZ\Roadiz\ApiBundle\Entity\Signal;
 use RZ\Roadiz\ApiBundle\Entity\View;
 use RZ\Roadiz\ApiBundle\Inbox\InboxManager;
 use RZ\Roadiz\ApiBundle\Inbox\InboxPriority;
+use RZ\Roadiz\ApiBundle\Repository\InboxEntryRepository;
 use RZ\Roadiz\ApiBundle\Repository\SignalRepository;
 use RZ\Roadiz\ApiBundle\Security\ViewVoter;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
@@ -35,6 +36,7 @@ final readonly class SignalManager
     public function __construct(
         private EntityManagerInterface $entityManager,
         private SignalRepository $signalRepository,
+        private InboxEntryRepository $inboxEntryRepository,
         private InboxManager $inboxManager,
         private ActorAuthorizationChecker $authorizationChecker,
         private TransactionRunner $transactionRunner,
@@ -45,6 +47,52 @@ final readonly class SignalManager
     public function find(View $view): ?Signal
     {
         return $this->signalRepository->findOneByView($view);
+    }
+
+    /**
+     * Whether $user receives the signal: targeted, member of a targeted group or subscribed, and not muted.
+     */
+    public function isReceivedBy(Signal $signal, User $user): bool
+    {
+        return $this->signalRepository->isReceivedBy($signal, $user);
+    }
+
+    /**
+     * State of the signal of each view for $user, without evaluating it: whether they receive it or muted it, and
+     * their open inbox entry and its count. One query per kind of state, whatever the number of views.
+     *
+     * @param list<View> $views
+     *
+     * @return array<int, array{recipient: bool, muted: bool, open: bool, count: int|null}> by view id, views without
+     *                                                                                      signal left out
+     */
+    public function readerStates(User $user, array $views): array
+    {
+        $signals = $this->signalRepository->findByViews($views);
+        if ([] === $signals) {
+            return [];
+        }
+        $signalIds = array_values(array_map(fn (Signal $signal) => (int) $signal->getId(), $signals));
+        $received = array_flip($this->signalRepository->findIdsReceivedBy($user, $signalIds));
+        $muted = array_flip($this->signalRepository->findIdsMutedBy($user, $signalIds));
+        $counts = $this->inboxEntryRepository->findOpenCountsBySources(
+            $user,
+            SignalInboxProducer::TYPE,
+            View::class,
+            array_map(strval(...), array_keys($signals)),
+        );
+
+        $states = [];
+        foreach ($signals as $viewId => $signal) {
+            $states[$viewId] = [
+                'recipient' => isset($received[(int) $signal->getId()]),
+                'muted' => isset($muted[(int) $signal->getId()]),
+                'open' => \array_key_exists((string) $viewId, $counts),
+                'count' => $counts[(string) $viewId] ?? null,
+            ];
+        }
+
+        return $states;
     }
 
     /**
