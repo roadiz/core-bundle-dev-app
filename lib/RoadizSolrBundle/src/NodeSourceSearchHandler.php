@@ -8,8 +8,10 @@ use Doctrine\Common\Collections\Collection;
 use RZ\Roadiz\Contracts\NodeType\NodeTypeInterface;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Repository\NodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\SearchEngine\NodeSourceSearchHandlerInterface;
 use RZ\Roadiz\SolrBundle\Event\AbstractSearchQueryEvent;
 use RZ\Roadiz\SolrBundle\Event\NodeSourceSearchQueryEvent;
@@ -46,6 +48,36 @@ class NodeSourceSearchHandler extends AbstractSearchHandler implements NodeSourc
             'node_name_s',
             'locale_s',
         ];
+    }
+
+    /**
+     * Node-sources gated by a realm stay indexed by their title (see
+     * NodeSourceSearchRealmFilterSubscriber), which also leaves out the ones gated by a
+     * realm the current user is not granted. Documents indexed before their realm ids
+     * were (until the next `solr:reindex`) are dropped here, as API collections do:
+     * the result count is lowered by the dropped documents, facets are not.
+     */
+    #[\Override]
+    protected function createSearchResultsFromResponse(?array $response): SolrSearchResults
+    {
+        $docs = $response['response']['docs'] ?? [];
+        $repository = $this->em->getRepository(NodesSources::class);
+        if (\is_array($docs) && [] !== $docs && $repository instanceof NodesSourcesRepository) {
+            $readableIds = $repository->findIdsNotDeniedByRealms(
+                array_values(array_filter(array_column($docs, SolariumNodeSource::IDENTIFIER_KEY)))
+            );
+            $readableDocs = array_values(array_filter(
+                $docs,
+                fn (array $doc) => \in_array((int) ($doc[SolariumNodeSource::IDENTIFIER_KEY] ?? 0), $readableIds, true)
+            ));
+            $removed = \count($docs) - \count($readableDocs);
+            $response['response']['docs'] = $readableDocs;
+            if ($removed > 0 && isset($response['response']['numFound'])) {
+                $response['response']['numFound'] = max(0, (int) $response['response']['numFound'] - $removed);
+            }
+        }
+
+        return parent::createSearchResultsFromResponse($response);
     }
 
     #[\Override]

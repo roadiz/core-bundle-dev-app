@@ -308,6 +308,30 @@ class NodesSourcesRepository extends StatusAwareRepository
     }
 
     /**
+     * Keeps the given node-source ids that realms let the current user read, with the
+     * same rules as findBy() (see filterByDeniedRealms()). Publication status is not checked.
+     *
+     * @param array<int|string> $ids
+     *
+     * @return array<int>
+     */
+    public function findIdsNotDeniedByRealms(array $ids): array
+    {
+        if ([] === $ids || null === $this->realmResolver || !$this->realmResolver->hasRealms()) {
+            return array_map(intval(...), $ids);
+        }
+
+        $qb = $this->createQueryBuilder(static::NODESSOURCES_ALIAS);
+        $qb->select(static::NODESSOURCES_ALIAS.'.id')
+            ->andWhere($qb->expr()->in(static::NODESSOURCES_ALIAS.'.id', ':ids'))
+            ->setParameter('ids', $ids);
+        $this->joinNodeOnce($qb);
+        $this->filterByDeniedRealms($qb);
+
+        return array_map(intval(...), $qb->getQuery()->getSingleColumnResult());
+    }
+
+    /**
      * Excludes NodesSources gated by a DENY-behaviour Realm the current user isn't
      * granted, and blocks (non-reachable node-types) of nodes gated by a HIDE_BLOCKS one,
      * mirroring NodesSourcesRealmExtension so findBy/findOneBy/searchBy/countBy and

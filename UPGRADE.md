@@ -512,7 +512,7 @@ A batch of quick security fixes landed with sensible built-in defaults — **no 
 - The backoffice document upload endpoint (`DocumentController::uploadAction`) requires a valid CSRF token again (it was previously disabled). The built-in Dropzone uploader already sends one via the existing ajax token header; only a custom uploader built directly against this endpoint would need updating.
 - OpenID Connect id_token signatures are now actually verified (`SignedWith` was missing from the validation constraints), and a token asserting `email_verified: false` is now rejected. Review your IdP's JWKS endpoint and key rotation if you use OpenID login.
 - API Platform's `NotFilter` now respects the same `isPropertyEnabled()` allowlist as other filters (parity with `IntersectionFilter`) — filtering on a non-searchable property is now a no-op instead of silently building a working predicate.
-- Nodes/NodesSources gated by a DENY-behaviour `Realm` are now excluded from every read path (`GET /api/nodes`, `/api/nodes_sources`, `/api/pages/{id}`, `/api/articles`, etc.), not just `GET /api/web_response_by_path` — closes a gap where a realm-protected page's raw NodesSources data was still readable directly.
+- Nodes/NodesSources gated by a DENY-behaviour `Realm` are now excluded from every API collection and item read path (`GET /api/nodes`, `/api/nodes_sources`, `/api/pages/{id}`, `/api/articles`, etc.), not just `GET /api/web_response_by_path` — closes a gap where a realm-protected page's raw NodesSources data was still readable directly. Search results follow the same rules since 2.7.64 (see [Search and realms](#search-and-realms-since-2764)).
   `GET /api/web_response_by_path` keeps answering 401 with a `WWW-Authenticate` challenge for a realm-protected page, including the home page (`/`, `/{locale}`), which no longer answers 404 (new `NodesSourcesRepository::findOneHomeByTranslation()`).
   System reads through `AllStatusesNodesSourcesRepository` (universal fields duplication, `nodes:force-universal`, translation, reverse-proxy purge, URL path aggregation) are no longer filtered by realms, so they keep seeing gated node sources from the CLI and Messenger workers, where no user is authenticated.
 - Twig front-end pages routed by `NodeRouter` (including the home page) now apply DENY-behaviour realms like `GET /api/web_response_by_path`: a visitor the realm does not grant gets a 401 with the realm `WWW-Authenticate` challenge, before your controller runs (`NodesSourcesRealmSubscriber`). Projects whose controllers only denied access have nothing to do. Controllers that answered a denied visitor themselves (password form, redirection to a login page) are no longer called for that visitor: handle `UnauthorizedHttpException` in a `kernel.exception` listener for `cmf_routing_object` routes, or switch the realm to `hide_blocks`/`none` and keep the check in the controller. If a project deliberately rendered a DENY-realm page to everyone, switch that realm to another behaviour.
@@ -569,6 +569,16 @@ Services no longer keep request state between two requests or Messenger messages
 - Realm decisions are cached with a `realms` tag and invalidated as soon as a realm, its nodes or its users are saved
   (they were cached up to 2 hours). `RealmResolver` now takes a `Symfony\Contracts\Cache\TagAwareCacheInterface`
   (autowired to `cache.app.taggable`).
+
+## Search and realms (since 2.7.64)
+
+- Solr node-source searches (`GET /api/search` and any project code using `NodeSourceSearchHandler`) now follow realm
+  rules like API collections: node-sources gated by a DENY realm the current user is not granted, and blocks of nodes
+  gated by such a HIDE_BLOCKS realm, are excluded from results, counts and facets. Back-office users are not filtered.
+- **Run `bin/console solr:reindex` after upgrading**: until then, results are still filtered, but counts and facets
+  may include documents indexed before the upgrade.
+- `GlobalNodeSourceSearchHandler` now leaves out node-sources gated by a realm the current user is not granted, also
+  without Solr. It takes a new optional `NodesSourcesRepository` constructor argument (autowired).
 
 ## New custom-form webhook system
 

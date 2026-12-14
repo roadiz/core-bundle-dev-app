@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace RZ\Roadiz\SolrBundle\Tests;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
+use Doctrine\ORM\UnitOfWork;
 use PHPUnit\Framework\TestCase;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\SolrBundle\EventListener\SolariumSubscriber;
 use RZ\Roadiz\SolrBundle\Message\SolrReindexMessage;
@@ -117,5 +120,32 @@ final class SolariumSubscriberTest extends TestCase
         $subscriber->send();
 
         $this->assertCount(1, $this->sent);
+    }
+
+    /**
+     * Realm ids are indexed: nodes gaining or losing a realm, inherited ones
+     * included, are reindexed once the flush is committed.
+     */
+    public function testRealmNodeChangesReindexTheirNodeAfterFlush(): void
+    {
+        $subscriber = $this->createSubscriber();
+        $joined = new RealmNode();
+        $joined->setNode($this->createConfiguredMock(Node::class, ['getId' => 12]));
+        $left = new RealmNode();
+        $left->setNode($this->createConfiguredMock(Node::class, ['getId' => 13]));
+        $created = new RealmNode();
+        $created->setNode($this->createConfiguredMock(Node::class, ['getId' => null]));
+
+        $unitOfWork = $this->createMock(UnitOfWork::class);
+        $unitOfWork->method('getScheduledEntityInsertions')->willReturn([$joined, $created, new \stdClass()]);
+        $unitOfWork->method('getScheduledEntityDeletions')->willReturn([$left]);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->method('getUnitOfWork')->willReturn($unitOfWork);
+
+        $subscriber->onFlush(new OnFlushEventArgs($em));
+        $this->assertSame([], $this->sent, 'Nothing may reach the bus before the flush.');
+        $subscriber->postFlush($this->postFlushArgs());
+
+        $this->assertSame([12, 13], array_map(fn (SolrReindexMessage $message) => $message->getIdentifier(), $this->sent));
     }
 }
