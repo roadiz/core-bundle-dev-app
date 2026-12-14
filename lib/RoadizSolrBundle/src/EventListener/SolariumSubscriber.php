@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\SolrBundle\EventListener;
 
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
+use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
+use Doctrine\ORM\Events;
 use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Event\Document\DocumentTranslationUpdatedEvent;
@@ -43,6 +47,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Workflow\Event\Event;
 use Symfony\Contracts\Service\ResetInterface;
 
+#[AsDoctrineListener(event: Events::onFlush)]
 final readonly class SolariumSubscriber implements EventSubscriberInterface, ResetInterface
 {
     /**
@@ -86,6 +91,22 @@ final readonly class SolariumSubscriber implements EventSubscriberInterface, Res
             FolderUpdatedEvent::class => 'onSolariumFolderUpdate', // Possibly too greedy if lots of docs tagged
             TranslationDeletedEvent::class => 'onSolariumTranslationDelete',
         ];
+    }
+
+    /**
+     * Realm ids are indexed with node-sources: a node joining or leaving a realm is
+     * reindexed once the flush is committed, inherited realm nodes included (they are
+     * saved without any event).
+     */
+    public function onFlush(OnFlushEventArgs $event): void
+    {
+        $unitOfWork = $event->getObjectManager()->getUnitOfWork();
+        foreach ([...$unitOfWork->getScheduledEntityInsertions(), ...$unitOfWork->getScheduledEntityDeletions()] as $entity) {
+            // A node created in the same flush has no id yet: NodeCreatedEvent indexes it.
+            if ($entity instanceof RealmNode && null !== $entity->getNode()->getId()) {
+                $this->defer(new SolrReindexMessage(Node::class, $entity->getNode()->getId()));
+            }
+        }
     }
 
     /**
