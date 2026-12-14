@@ -9,6 +9,7 @@ use Doctrine\ORM\NoResultException;
 use Doctrine\Persistence\ObjectManager;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
+use RZ\Roadiz\CoreBundle\Repository\NodesSourcesRepository;
 
 /**
  * @package RZ\Roadiz\CoreBundle\SearchEngine
@@ -31,6 +32,29 @@ class GlobalNodeSourceSearchHandler
     }
 
     /**
+     * Database results go through the same realm rules as API collections
+     * (see NodesSourcesRepository::findIdsNotDeniedByRealms()).
+     *
+     * @param array<NodesSources> $nodesSources
+     * @return array<NodesSources>
+     */
+    private function filterByRealms(array $nodesSources): array
+    {
+        $repository = $this->getRepository();
+        if ([] === $nodesSources || !$repository instanceof NodesSourcesRepository) {
+            return $nodesSources;
+        }
+        $readableIds = $repository->findIdsNotDeniedByRealms(
+            array_map(fn (NodesSources $nodeSource) => (int) $nodeSource->getId(), $nodesSources)
+        );
+
+        return array_values(array_filter(
+            $nodesSources,
+            fn (NodesSources $nodeSource) => \in_array((int) $nodeSource->getId(), $readableIds, true)
+        ));
+    }
+
+    /**
      * @param bool $displayNonPublishedNodes
      *
      * @return $this
@@ -45,12 +69,14 @@ class GlobalNodeSourceSearchHandler
      * @param string $searchTerm
      * @param int $resultCount
      * @param Translation|null $translation
+     * @param bool $ignoreRealms Return results gated by realms the current user is not granted (back-office only)
      * @return NodesSources[]
      */
     public function getNodeSourcesBySearchTerm(
         string $searchTerm,
         int $resultCount,
-        ?Translation $translation = null
+        ?Translation $translation = null,
+        bool $ignoreRealms = false
     ): array {
         $safeSearchTerms = strip_tags($searchTerm);
 
@@ -61,7 +87,8 @@ class GlobalNodeSourceSearchHandler
          */
         $nodesSources = $this->getRepository()->findBySearchQuery(
             $safeSearchTerms,
-            $resultCount
+            $resultCount,
+            $ignoreRealms
         );
 
         if (count($nodesSources) > 0) {
@@ -79,6 +106,9 @@ class GlobalNodeSourceSearchHandler
             [],
             $resultCount
         );
+        if (!$ignoreRealms) {
+            $nodesSources = $this->filterByRealms($nodesSources);
+        }
 
         if (count($nodesSources) === 0) {
             /*
@@ -100,7 +130,7 @@ class GlobalNodeSourceSearchHandler
                     ->setParameter('translation', $translation);
             }
             try {
-                return $qb->getQuery()->getResult();
+                return $ignoreRealms ? $qb->getQuery()->getResult() : $this->filterByRealms($qb->getQuery()->getResult());
             } catch (NoResultException $e) {
                 return [];
             }

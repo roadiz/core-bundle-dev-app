@@ -8,8 +8,15 @@ use Doctrine\Common\Collections\Collection;
 use RZ\Roadiz\Contracts\NodeType\NodeTypeInterface;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Model\RealmInterface;
+use RZ\Roadiz\CoreBundle\Realm\RealmResolverInterface;
+use RZ\Roadiz\CoreBundle\Repository\NodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\SearchEngine\Event\NodeSourceSearchQueryEvent;
+use RZ\Roadiz\CoreBundle\SearchEngine\Subscriber\NodeSourceSearchRealmFilterSubscriber;
+use Solarium\QueryType\Select\Query\Query;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * @package RZ\Roadiz\CoreBundle\SearchEngine
@@ -19,6 +26,16 @@ class NodeSourceSearchHandler extends AbstractSearchHandler implements NodeSourc
     protected bool $boostByPublicationDate = false;
     protected bool $boostByUpdateDate = false;
     protected bool $boostByCreationDate = false;
+    /**
+     * Setter-injected: project handlers extending this one keep their constructor.
+     */
+    private ?RealmResolverInterface $realmResolver = null;
+
+    #[Required]
+    public function setRealmResolver(RealmResolverInterface $realmResolver): void
+    {
+        $this->realmResolver = $realmResolver;
+    }
 
     public function reset(): void
     {
@@ -44,10 +61,19 @@ class NodeSourceSearchHandler extends AbstractSearchHandler implements NodeSourc
         bool $searchTags = false,
         int $page = 1
     ): ?array {
+        /*
+         * Search results follow realms like API collections, unless the caller is a
+         * back-office search passing `ignoreRealms`.
+         */
+        $ignoreRealms = true === ($args['ignoreRealms'] ?? false);
+        unset($args['ignoreRealms']);
         if (empty($q)) {
             return null;
         }
         $query = $this->createSolrQuery($args, $rows, $page);
+        if (!$ignoreRealms) {
+            $this->addRealmFilterQueries($query);
+        }
         $queryTxt = $this->buildQuery($q, $args, $searchTags);
 
         if ($this->boostByPublicationDate) {
@@ -91,7 +117,76 @@ class NodeSourceSearchHandler extends AbstractSearchHandler implements NodeSourc
         $query = $event->getQuery();
 
         $solrRequest = $this->getSolr()->execute($query);
-        return $solrRequest->getData();
+        $response = $solrRequest->getData();
+
+        return $ignoreRealms ? $response : $this->removeRealmGatedDocuments($response);
+    }
+
+    /**
+     * Leaves out documents gated by a realm the current user is not granted, with the
+     * same rules as NodesSourcesRealmExtension: a DENY realm hides the node-source, a
+     * HIDE_BLOCKS realm hides blocks (non-reachable node-types).
+     */
+    private function addRealmFilterQueries(Query $query): void
+    {
+        if (null === $this->realmResolver) {
+            return;
+        }
+        $deniedRealmIds = [];
+        $hidingBlocksRealmIds = [];
+        foreach ($this->realmResolver->getDeniedRealms() as $realm) {
+            $id = $realm->getId();
+            if (!is_numeric($id)) {
+                continue;
+            }
+            if (RealmInterface::BEHAVIOUR_DENY === $realm->getBehaviour()) {
+                $deniedRealmIds[] = (int) $id;
+            } elseif (RealmInterface::BEHAVIOUR_HIDE_BLOCKS === $realm->getBehaviour()) {
+                $hidingBlocksRealmIds[] = (int) $id;
+            }
+        }
+        $field = NodeSourceSearchRealmFilterSubscriber::REALM_IDS_FIELD;
+        if ([] !== $deniedRealmIds) {
+            $query->createFilterQuery('realm_deny')->setQuery(
+                sprintf('*:* -%s:(%s)', $field, implode(' OR ', $deniedRealmIds))
+            );
+        }
+        if ([] !== $hidingBlocksRealmIds) {
+            $query->createFilterQuery('realm_hide_blocks')->setQuery(
+                sprintf('*:* -(%s:(%s) AND node_reachable_b:false)', $field, implode(' OR ', $hidingBlocksRealmIds))
+            );
+        }
+    }
+
+    /**
+     * Documents indexed before their realm ids were (until the next `solr:reindex`)
+     * are dropped here: the result count is lowered by the dropped documents, facets are not.
+     *
+     * @param array<string, mixed> $response
+     *
+     * @return array<string, mixed>
+     */
+    private function removeRealmGatedDocuments(array $response): array
+    {
+        $docs = $response['response']['docs'] ?? [];
+        $repository = $this->em->getRepository(NodesSources::class);
+        if (!\is_array($docs) || [] === $docs || !$repository instanceof NodesSourcesRepository) {
+            return $response;
+        }
+        $readableIds = $repository->findIdsNotDeniedByRealms(
+            array_values(array_filter(array_column($docs, SolariumNodeSource::IDENTIFIER_KEY)))
+        );
+        $readableDocs = array_values(array_filter(
+            $docs,
+            fn (array $doc) => \in_array((int) ($doc[SolariumNodeSource::IDENTIFIER_KEY] ?? 0), $readableIds, true)
+        ));
+        $removed = \count($docs) - \count($readableDocs);
+        $response['response']['docs'] = $readableDocs;
+        if ($removed > 0 && isset($response['response']['numFound'])) {
+            $response['response']['numFound'] = max(0, (int) $response['response']['numFound'] - $removed);
+        }
+
+        return $response;
     }
 
     /**

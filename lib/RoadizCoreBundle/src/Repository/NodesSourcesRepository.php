@@ -17,9 +17,12 @@ use RZ\Roadiz\CoreBundle\Doctrine\Event\QueryNodesSourcesEvent;
 use RZ\Roadiz\CoreBundle\Doctrine\ORM\SimpleQueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Exception\SolrServerNotAvailableException;
 use RZ\Roadiz\CoreBundle\Logger\Entity\Log;
+use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
+use RZ\Roadiz\CoreBundle\Realm\RealmResolverInterface;
 use RZ\Roadiz\CoreBundle\SearchEngine\NodeSourceSearchHandlerInterface;
 use RZ\Roadiz\CoreBundle\SearchEngine\SearchResultsInterface;
 use RZ\Roadiz\CoreBundle\SearchEngine\SolrSearchResultItem;
@@ -27,6 +30,7 @@ use RZ\Roadiz\CoreBundle\SearchEngine\SolrSearchResults;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Service\Attribute\Required;
 
 /**
  * EntityRepository that implements search engine query with Solr.
@@ -38,6 +42,10 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 class NodesSourcesRepository extends StatusAwareRepository
 {
     private ?NodeSourceSearchHandlerInterface $nodeSourceSearchHandler;
+    /**
+     * Setter-injected: generated node-type repositories forward a fixed constructor call.
+     */
+    private ?RealmResolverInterface $realmResolver = null;
 
     /**
      * @param ManagerRegistry $registry
@@ -55,6 +63,65 @@ class NodesSourcesRepository extends StatusAwareRepository
     ) {
         parent::__construct($registry, NodesSources::class, $previewResolver, $dispatcher, $security);
         $this->nodeSourceSearchHandler = $nodeSourceSearchHandler;
+    }
+
+    #[Required]
+    public function setRealmResolver(RealmResolverInterface $realmResolver): void
+    {
+        $this->realmResolver = $realmResolver;
+    }
+
+    /**
+     * Keeps the given node-source ids that realms let the current user read, with the
+     * same rules as NodesSourcesRealmExtension: nodes gated by a DENY realm the user is
+     * not granted, and blocks of nodes gated by such a HIDE_BLOCKS realm, are left out.
+     * Publication status is not checked.
+     *
+     * @param array<int|string> $ids
+     *
+     * @return array<int>
+     */
+    public function findIdsNotDeniedByRealms(array $ids): array
+    {
+        if ([] === $ids || null === $this->realmResolver) {
+            return array_map(intval(...), $ids);
+        }
+
+        $deniedRealmIds = [];
+        $hidingBlocksRealmIds = [];
+        foreach ($this->realmResolver->getDeniedRealms() as $realm) {
+            if (RealmInterface::BEHAVIOUR_DENY === $realm->getBehaviour()) {
+                $deniedRealmIds[] = $realm->getId();
+            } elseif (RealmInterface::BEHAVIOUR_HIDE_BLOCKS === $realm->getBehaviour()) {
+                $hidingBlocksRealmIds[] = $realm->getId();
+            }
+        }
+        if ([] === $deniedRealmIds && [] === $hidingBlocksRealmIds) {
+            return array_map(intval(...), $ids);
+        }
+
+        $qb = $this->createQueryBuilder(self::NODESSOURCES_ALIAS);
+        $qb->select(self::NODESSOURCES_ALIAS . '.id')
+            ->andWhere($qb->expr()->in(self::NODESSOURCES_ALIAS . '.id', ':ids'))
+            ->setParameter('ids', $ids);
+        if ([] !== $deniedRealmIds) {
+            $qb->andWhere($qb->expr()->notIn(
+                'IDENTITY(' . self::NODESSOURCES_ALIAS . '.node)',
+                sprintf('SELECT IDENTITY(rn.node) FROM %s rn WHERE rn.realm IN (:deniedRealmIds)', RealmNode::class)
+            ))->setParameter('deniedRealmIds', $deniedRealmIds);
+        }
+        if ([] !== $hidingBlocksRealmIds) {
+            $qb->andWhere($qb->expr()->notIn(
+                'IDENTITY(' . self::NODESSOURCES_ALIAS . '.node)',
+                sprintf(
+                    'SELECT IDENTITY(hbrn.node) FROM %s hbrn INNER JOIN hbrn.node hbn INNER JOIN hbn.nodeType hbnt '
+                    . 'WHERE hbrn.realm IN (:hidingBlocksRealmIds) AND hbnt.reachable = false',
+                    RealmNode::class
+                )
+            ))->setParameter('hidingBlocksRealmIds', $hidingBlocksRealmIds);
+        }
+
+        return array_map(intval(...), $qb->getQuery()->getSingleColumnResult());
     }
 
     /**
@@ -439,14 +506,15 @@ class NodesSourcesRepository extends StatusAwareRepository
      *
      * @param string $query Solr query string (for example: `text:Lorem Ipsum`)
      * @param int $limit Result number to fetch (default: all)
+     * @param bool $ignoreRealms Back-office searches are not filtered by realms
      * @return array<SolrSearchResultItem<NodesSources>>
      */
-    public function findBySearchQuery(string $query, int $limit = 25): array
+    public function findBySearchQuery(string $query, int $limit = 25, bool $ignoreRealms = false): array
     {
         if (null !== $this->nodeSourceSearchHandler) {
             try {
                 $this->nodeSourceSearchHandler->boostByUpdateDate();
-                $arguments = [];
+                $arguments = $ignoreRealms ? ['ignoreRealms' => true] : [];
                 if ($this->isDisplayingNotPublishedNodes()) {
                     $arguments['status'] = ['<=', Node::PUBLISHED];
                 }

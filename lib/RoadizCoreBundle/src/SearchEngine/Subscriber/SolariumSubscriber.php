@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\SearchEngine\Subscriber;
 
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
+use Doctrine\ORM\Event\OnFlushEventArgs;
+use Doctrine\ORM\Events;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Event\Document\DocumentTranslationUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\FilterNodeEvent;
@@ -36,11 +40,54 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Workflow\Event\Event;
+use Symfony\Contracts\Service\ResetInterface;
 
-final class SolariumSubscriber implements EventSubscriberInterface
+#[AsDoctrineListener(event: Events::onFlush)]
+#[AsDoctrineListener(event: Events::postFlush)]
+final class SolariumSubscriber implements EventSubscriberInterface, ResetInterface
 {
+    /**
+     * Nodes whose realms changed in the flush being committed.
+     *
+     * @var array<int|string, true>
+     */
+    private array $realmNodeIds = [];
+
     public function __construct(private readonly MessageBusInterface $messageBus)
     {
+    }
+
+    /**
+     * Realm ids are indexed with node-sources: a node joining or leaving a realm is
+     * reindexed, inherited realm nodes included (they are saved without any event).
+     * A node created in the same flush has no id yet: NodeCreatedEvent indexes it.
+     */
+    public function onFlush(OnFlushEventArgs $event): void
+    {
+        $unitOfWork = $event->getObjectManager()->getUnitOfWork();
+        foreach ([...$unitOfWork->getScheduledEntityInsertions(), ...$unitOfWork->getScheduledEntityDeletions()] as $entity) {
+            $nodeId = $entity instanceof RealmNode ? $entity->getNode()->getId() : null;
+            if (null !== $nodeId) {
+                $this->realmNodeIds[$nodeId] = true;
+            }
+        }
+    }
+
+    /**
+     * After the commit, so that the worker reads the saved realm nodes.
+     */
+    public function postFlush(): void
+    {
+        $nodeIds = array_keys($this->realmNodeIds);
+        $this->realmNodeIds = [];
+        foreach ($nodeIds as $nodeId) {
+            $this->messageBus->dispatch(new Envelope(new SolrReindexMessage(Node::class, $nodeId)));
+        }
+    }
+
+    public function reset(): void
+    {
+        $this->realmNodeIds = [];
     }
 
     public static function getSubscribedEvents(): array

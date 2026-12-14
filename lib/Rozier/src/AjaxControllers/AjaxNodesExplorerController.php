@@ -209,7 +209,8 @@ final class AjaxNodesExplorerController extends AbstractAjaxController
 
         $results = $this->nodeSourceSearchHandler->search(
             $searchQuery,
-            $arrayFilter,
+            // Back-office explorer: realms gate public delivery only
+            [...$arrayFilter, 'ignoreRealms' => true],
             $this->getItemPerPage(),
             true,
             (int) $currentPage

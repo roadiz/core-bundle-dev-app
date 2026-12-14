@@ -48,7 +48,10 @@ class AjaxSearchNodesSourcesController extends AbstractAjaxController
         /** @var array $nodesSources */
         $nodesSources = $searchHandler->getNodeSourcesBySearchTerm(
             $request->get('searchTerms'),
-            static::RESULT_COUNT
+            static::RESULT_COUNT,
+            null,
+            // Back-office search: realms gate public delivery only
+            true
         );
 
         if (count($nodesSources) > 0) {
