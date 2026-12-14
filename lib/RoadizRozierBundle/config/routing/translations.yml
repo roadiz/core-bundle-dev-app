@@ -3,11 +3,6 @@ translationsEditPage:
     defaults:
         _controller: RZ\Roadiz\RozierBundle\Controller\TranslationController::editAction
     requirements: { translationId : "[0-9]+" }
-translationsSetDefaultPage:
-    path:     /set-default/{translationId}
-    defaults:
-        _controller: RZ\Roadiz\RozierBundle\Controller\TranslationController::setDefaultAction
-    requirements: { translationId : "[0-9]+" }
 translationsAddPage:
     path:     /add
     defaults:

@@ -123,6 +123,7 @@ final class RealmAccessTest extends WebTestCase
                 'realm[name]' => $name,
                 'realm[type]' => RealmInterface::TYPE_ROLE,
                 'realm[behaviour]' => RealmInterface::BEHAVIOUR_DENY,
+                'realm[role]' => 'ROLE_ACCESS_REALMS',
             ]);
             $this->client->submit($form);
 
@@ -144,7 +145,7 @@ final class RealmAccessTest extends WebTestCase
                 continue;
             }
             $name = $this->namePrefix().'_edited_'.uniqid();
-            $form = $crawler->filter('#edit-realm-form')->form(['realm[name]' => $name]);
+            $form = $crawler->filter('#edit-realm-form')->form(['realm[name]' => $name, 'realm[role]' => 'ROLE_ACCESS_REALMS']);
             $this->client->submit($form);
 
             self::assertResponseRedirects(null, 302, $label);

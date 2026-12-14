@@ -298,6 +298,18 @@
                 <source>The default translation is edited on the custom form itself.</source>
                 <target state="final">La langue par défaut se modifie sur le formulaire lui-même.</target>
             </trans-unit>
+            <trans-unit id="A role-based realm requires a role." xml:space="preserve" approved="yes">
+                <source>A role-based realm requires a role.</source>
+                <target state="final">Un domaine basé sur un rôle requiert un rôle.</target>
+            </trans-unit>
+            <trans-unit id="A user-based realm requires at least one user." xml:space="preserve" approved="yes">
+                <source>A user-based realm requires at least one user.</source>
+                <target state="final">Un domaine basé sur des utilisateurs requiert au moins un utilisateur.</target>
+            </trans-unit>
+            <trans-unit id="A password realm requires a password." xml:space="preserve" approved="yes">
+                <source>A password realm requires a password.</source>
+                <target state="final">Un domaine protégé par mot de passe requiert un mot de passe.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>
