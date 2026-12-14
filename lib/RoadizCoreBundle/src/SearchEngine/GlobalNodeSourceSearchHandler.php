@@ -14,7 +14,31 @@ final readonly class GlobalNodeSourceSearchHandler
 {
     public function __construct(
         private AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
+        private ?NodesSourcesRepository $nodesSourcesRepository = null,
     ) {
+    }
+
+    /**
+     * Database results go through the same realm rules as NodesSourcesRepository::findBy(),
+     * which the all-statuses repository used here does not apply.
+     *
+     * @param array<NodesSources> $nodesSources
+     *
+     * @return array<NodesSources>
+     */
+    private function filterByRealms(array $nodesSources): array
+    {
+        if (null === $this->nodesSourcesRepository || [] === $nodesSources) {
+            return $nodesSources;
+        }
+        $readableIds = $this->nodesSourcesRepository->findIdsNotDeniedByRealms(
+            array_map(fn (NodesSources $nodeSource) => (int) $nodeSource->getId(), $nodesSources)
+        );
+
+        return array_values(array_filter(
+            $nodesSources,
+            fn (NodesSources $nodeSource) => \in_array((int) $nodeSource->getId(), $readableIds, true)
+        ));
     }
 
     private function getRepository(): NodesSourcesRepository
@@ -51,12 +75,12 @@ final readonly class GlobalNodeSourceSearchHandler
         /*
          * Second try with sources fields
          */
-        $nodesSources = $this->getRepository()->searchBy(
+        $nodesSources = $this->filterByRealms($this->getRepository()->searchBy(
             $safeSearchTerms,
             [],
             [],
             $resultCount
-        );
+        ));
 
         if (0 === count($nodesSources)) {
             /*
@@ -78,7 +102,7 @@ final readonly class GlobalNodeSourceSearchHandler
                     ->setParameter('translation', $translation);
             }
             try {
-                return $qb->getQuery()->getResult();
+                return $this->filterByRealms($qb->getQuery()->getResult());
             } catch (NoResultException $e) {
                 return [];
             }
