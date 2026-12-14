@@ -1,5 +1,15 @@
 # Upgrade to 2.5
 
+## Search and realms (since 2.5.66)
+
+- Solr node-source searches (`GET /api/search` and any project code using `NodeSourceSearchHandler`) now follow realm
+  rules like API collections: node-sources gated by a DENY realm the current user is not granted, and blocks of nodes
+  gated by such a HIDE_BLOCKS realm, are excluded from results, counts and facets. Back-office users are not filtered.
+- **Run `bin/console solr:reindex` after upgrading**: until then, results are still filtered, but counts and facets
+  may include documents indexed before the upgrade.
+- `GlobalNodeSourceSearchHandler` now leaves out node-sources gated by a realm the current user is not granted, also
+  without Solr. It takes a new optional `NodesSourcesRepository` constructor argument (autowired).
+
 ## Long-running workers (since 2.5.64)
 
 Services no longer keep request state between two requests or Messenger messages handled by the same kernel

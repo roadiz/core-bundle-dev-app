@@ -2,6 +2,13 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.5.66](https://github.com/roadiz/core-bundle-dev-app/compare/v2.5.65...v2.5.66) - 2026-12-14
+
+### Bug Fixes
+
+- **(search)** filter realms in search results - ([d6b1374](https://github.com/roadiz/core-bundle-dev-app/commit/d6b13743ef1bf7a4ef52dcac44adf552780b064b))
+
+
 ## [2.5.65](https://github.com/roadiz/core-bundle-dev-app/compare/v2.5.64...v2.5.65) - 2026-12-06
 
 ### Bug Fixes
