@@ -205,10 +205,7 @@
             "RZ\\Roadiz\\Typescript\\Declaration\\": "lib/DtsGenerator/src/",
             "RZ\\Roadiz\\UserBundle\\": "lib/RoadizUserBundle/src/",
             "RZ\\Roadiz\\SolrBundle\\": "lib/RoadizSolrBundle/src/"
-        },
-        "files": [
-            "lib/RoadizCoreBundle/deprecated.php"
-        ]
+        }
     },
     "autoload-dev": {
         "psr-4": {
