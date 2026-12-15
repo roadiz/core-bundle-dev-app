@@ -16,6 +16,8 @@ use RZ\Roadiz\CoreBundle\Event\Realm\NodeJoinedRealmEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\NodeLeftRealmEvent;
 use RZ\Roadiz\CoreBundle\Message\ApplyRealmNodeInheritanceMessage;
 use RZ\Roadiz\CoreBundle\Message\CleanRealmNodeInheritanceMessage;
+use RZ\Roadiz\CoreBundle\Message\Handler\ApplyRealmNodeInheritanceMessageHandler;
+use RZ\Roadiz\CoreBundle\Message\Handler\CleanRealmNodeInheritanceMessageHandler;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeCreationInput;
 use RZ\Roadiz\CoreBundle\Node\NodeCreator;
@@ -237,6 +239,29 @@ final class NodeRealmManagerTest extends WebTestCase
         self::assertSame([[true, true, 0]], $seen);
         self::assertCount(0, $this->realmNodes($node));
         self::assertCount(1, self::inheritanceMessages(CleanRealmNodeInheritanceMessage::class));
+    }
+
+    public function testCleanHandledAfterRootRejoinKeepsTheRealm(): void
+    {
+        $parent = $this->createNode('rejoin');
+        $child = $this->createNode('rejoin-child', $parent);
+        $realm = $this->createRealm('a');
+        $apply = static::getContainer()->get(ApplyRealmNodeInheritanceMessageHandler::class);
+        $clean = static::getContainer()->get(CleanRealmNodeInheritanceMessageHandler::class);
+
+        $realmNode = $this->manager()->join(Actor::system(), $parent, $realm);
+        $this->manager()->leave(Actor::system(), $realmNode);
+        $this->manager()->join(Actor::system(), $parent, $realm);
+        // Workers handle the rejoin before the leave clean-up.
+        $apply(new ApplyRealmNodeInheritanceMessage($parent->getId(), $realm->getId()));
+        $clean(new CleanRealmNodeInheritanceMessage($parent->getId(), $realm->getId()));
+
+        $parentRealmNodes = $this->realmNodes($parent);
+        self::assertCount(1, $parentRealmNodes);
+        self::assertSame(RealmInterface::INHERITANCE_ROOT, $parentRealmNodes[0]->getInheritanceType());
+        $childRealmNodes = $this->realmNodes($child);
+        self::assertCount(1, $childRealmNodes);
+        self::assertSame(RealmInterface::INHERITANCE_AUTO, $childRealmNodes[0]->getInheritanceType());
     }
 
     public function testBackofficeRealmsPageGoesThroughManager(): void

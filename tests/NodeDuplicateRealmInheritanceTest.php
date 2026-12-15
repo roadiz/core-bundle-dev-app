@@ -147,14 +147,12 @@ final class NodeDuplicateRealmInheritanceTest extends KernelTestCase
         $ancestorId = $ancestor->getId();
         $rows = $this->em()->getRepository(RealmNode::class);
 
-        // The ancestor leaves the realm (NodeLeftRealmEvent): like RealmNodeController,
-        // the Clean message may be handled before the removal is flushed.
+        // The ancestor leaves the realm: the Clean message is sent once the removal is committed.
         $this->em()->remove($rows->findOneBy(['node' => $ancestor, 'realm' => $realm]) ?? throw new \LogicException());
+        $this->em()->flush();
         self::getContainer()->get(CleanRealmNodeInheritanceMessageHandler::class)(
             new CleanRealmNodeInheritanceMessage($ancestorId, $realmId)
         );
-
-        $this->em()->flush();
         $this->em()->clear();
         self::assertCount(0, $rows->findBy(['node' => $ancestorId, 'realm' => $realmId]));
         self::assertCount(0, $rows->findBy(['node' => $source->getId(), 'realm' => $realmId]));

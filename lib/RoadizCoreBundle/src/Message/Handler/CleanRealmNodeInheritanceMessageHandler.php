@@ -43,16 +43,16 @@ final readonly class CleanRealmNodeInheritanceMessageHandler
 
         /*
          * Messages are handled asynchronously, in any order: check the realm
-         * nodes as they are now. If one of the node ancestors still holds the
-         * realm as ROOT, its whole offspring still inherits it. The node own
-         * realm node is ignored: it is the one leaving the realm, and may not
-         * be flushed yet.
+         * nodes as they are now. If the node or one of its ancestors holds the
+         * realm as ROOT, its whole offspring still inherits it. The realm node
+         * that left is already removed: this message is sent after the commit,
+         * so a ROOT realm node on the node itself means it joined the realm again.
          */
-        $ancestorIds = [];
-        for ($ancestor = $node->getParent(); null !== $ancestor; $ancestor = $ancestor->getParent()) {
-            $ancestorIds[] = $ancestor->getId();
+        $lineageIds = [];
+        for ($ancestor = $node; null !== $ancestor; $ancestor = $ancestor->getParent()) {
+            $lineageIds[] = $ancestor->getId();
         }
-        foreach ($this->realmNodeRepository->findByNodeIdsAndRealmId($ancestorIds, $message->getRealmId()) as $realmNode) {
+        foreach ($this->realmNodeRepository->findByNodeIdsAndRealmId($lineageIds, $message->getRealmId()) as $realmNode) {
             if (RealmInterface::INHERITANCE_ROOT === $realmNode->getInheritanceType()) {
                 return;
             }
@@ -66,15 +66,11 @@ final readonly class CleanRealmNodeInheritanceMessageHandler
 
         /*
          * Offspring holding the realm as ROOT keep it, and so does their own offspring.
-         * The node itself (included in its offspring ids) is not one of them.
          */
         $keptNodeIds = [];
         foreach ($realmNodes as $realmNode) {
             $rootNode = $realmNode->getNode();
-            if (
-                $rootNode->getId() !== $node->getId()
-                && RealmInterface::INHERITANCE_ROOT === $realmNode->getInheritanceType()
-            ) {
+            if (RealmInterface::INHERITANCE_ROOT === $realmNode->getInheritanceType()) {
                 $keptNodeIds[$rootNode->getId()] = true;
                 foreach ($this->nodeOffspringResolver->getAllOffspringIds($rootNode) as $offspringId) {
                     $keptNodeIds[$offspringId] = true;
