@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Console;
 
-use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
 use RZ\Roadiz\CoreBundle\Importer\AttributeImporter;
 use RZ\Roadiz\CoreBundle\Importer\EntityImporterInterface;
@@ -28,7 +27,6 @@ final class AppInstallCommand extends Command
     public function __construct(
         #[Autowire('%kernel.project_dir%')]
         private readonly string $projectDir,
-        private readonly ManagerRegistry $managerRegistry,
         private readonly SettingsImporter $settingsImporter,
         private readonly GroupsImporter $groupsImporter,
         private readonly AttributeImporter $attributeImporter,
@@ -118,23 +116,17 @@ final class AppInstallCommand extends Command
 
         try {
             $fileContent = $filesystem->readFile($file->getPathname());
+            // Importers save each file in their own transaction.
             $importer->import($fileContent);
-            $this->managerRegistry->getManager()->flush();
             $this->io->writeln(
                 '* <info>'.$file->getPathname().'</info> file has been imported.'
             );
-
-            return;
         } catch (EntityAlreadyExistsException $e) {
             $this->io->writeln(
                 '* <info>'.$file->getPathname().'</info>'.
                 ' <error>has NOT been imported ('.$e->getMessage().')</error>.'
             );
         }
-
-        $this->io->writeln(
-            '* <info>'.$file->getPathname().'</info> file has been imported.'
-        );
     }
 
     protected function getAppConfig(string $appConfigPath): array

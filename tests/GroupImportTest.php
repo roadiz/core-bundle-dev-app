@@ -96,7 +96,6 @@ final class GroupImportTest extends WebTestCase
         try {
             $tester = new CommandTester(new AppInstallCommand(
                 $projectDir,
-                $container->get('doctrine'),
                 $container->get(SettingsImporter::class),
                 $container->get(GroupsImporter::class),
                 $container->get(AttributeImporter::class),

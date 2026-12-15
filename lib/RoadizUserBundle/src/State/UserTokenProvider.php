@@ -12,7 +12,7 @@ use RZ\Roadiz\UserBundle\Api\Dto\UserOutput;
 use RZ\Roadiz\UserBundle\Manager\UserMetadataManagerInterface;
 use RZ\Roadiz\UserBundle\Manager\UserValidationTokenManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Core\User\UserInterface;
 
 final readonly class UserTokenProvider implements ProviderInterface
@@ -29,7 +29,8 @@ final readonly class UserTokenProvider implements ProviderInterface
     {
         $user = $this->security->getUser();
         if (!$user instanceof UserInterface) {
-            throw new NotFoundHttpException();
+            // Lets the firewall entry point answer 401, as for any other protected API resource.
+            throw new AccessDeniedException();
         }
 
         $userOutput = new UserOutput();

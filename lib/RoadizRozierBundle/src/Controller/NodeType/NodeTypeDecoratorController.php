@@ -48,13 +48,12 @@ final class NodeTypeDecoratorController extends AbstractAdminController
     #[\Override]
     protected function createEmptyItem(Request $request): PersistableInterface
     {
-        /** @var string $nodeTypeName */
         $nodeTypeName = $request->get('nodeTypeName');
         $nodeTypeFieldName = $request->request->get('nodeTypeFieldName') ?? $request->query->get('nodeTypeFieldName');
-        $nodeType = $this->nodeTypesBag->get($nodeTypeName);
+        $nodeType = \is_string($nodeTypeName) && '' !== $nodeTypeName ? $this->nodeTypesBag->get($nodeTypeName) : null;
 
         if (null === $nodeType) {
-            throw new \InvalidArgumentException('Node type '.$nodeTypeName.' does not exist.');
+            throw $this->createNotFoundException('A decorator needs an existing node type.');
         }
 
         $nodeTypeField = null;
@@ -132,8 +131,8 @@ final class NodeTypeDecoratorController extends AbstractAdminController
 
         $this->assignation['nodeTypes'] = $this->nodeTypesBag->all();
 
-        $nodeTypeName = $request->get('nodeTypeName', null);
-        if (null === $nodeTypeName) {
+        $nodeTypeName = $request->get('nodeTypeName');
+        if (!\is_string($nodeTypeName) || '' === $nodeTypeName) {
             return;
         }
         $nodeTypeFieldName = $request->request->get('nodeTypeFieldName') ?? $request->query->get('nodeTypeFieldName');

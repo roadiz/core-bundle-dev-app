@@ -80,6 +80,13 @@ final class UserApiResourceTest extends ApiTestCase
         self::assertResponseStatusCodeSame(403);
     }
 
+    public function testAnonymousMeIsUnauthorized(): void
+    {
+        self::createClient()->request('GET', '/api/me');
+
+        self::assertResponseStatusCodeSame(401);
+    }
+
     public function testMeOutputIsUnchanged(): void
     {
         $client = self::createClient();

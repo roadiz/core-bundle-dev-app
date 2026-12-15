@@ -140,6 +140,19 @@ final class BackofficeListPagesTest extends WebTestCase
         }
     }
 
+    public function testNodeTypeDecoratorAddPageNeedsAnExistingNodeType(): void
+    {
+        $this->login();
+        $this->client->request('GET', '/rz-admin/node-types/decorators/add');
+        self::assertResponseStatusCodeSame(404);
+
+        $this->client->request('GET', '/rz-admin/node-types/decorators/add', ['nodeTypeName' => 'NotANodeType']);
+        self::assertResponseStatusCodeSame(404);
+
+        $this->client->request('GET', '/rz-admin/node-types/decorators/add', ['nodeTypeName' => 'Page']);
+        self::assertResponseIsSuccessful();
+    }
+
     private function login(): void
     {
         $user = new User();
