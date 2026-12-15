@@ -82,6 +82,27 @@ final class UserRepository extends EntityRepository
         return $qb->getQuery()->getResult();
     }
 
+    /**
+     * Pairs of distinct users where the email of one is the username of the other, case-insensitively: both match
+     * the same login identifier (see findOneByUserIdentifier()).
+     *
+     * @return list<array{emailUserId: int, emailUsername: string, email: string, usernameUserId: int, username: string}>
+     */
+    public function findUsernameEmailCollisions(): array
+    {
+        /** @var list<array{emailUserId: int, emailUsername: string, email: string, usernameUserId: int, username: string}> $collisions */
+        $collisions = $this->getEntityManager()->createQuery(sprintf(
+            'SELECT a.id AS emailUserId, a.username AS emailUsername, a.email AS email,
+                    b.id AS usernameUserId, b.username AS username
+             FROM %1$s a, %1$s b
+             WHERE LOWER(a.email) = LOWER(b.username) AND a.id <> b.id
+             ORDER BY a.id ASC, b.id ASC',
+            User::class,
+        ))->getArrayResult();
+
+        return $collisions;
+    }
+
     public function findOneByUserIdentifier(string $userIdentifier): ?User
     {
         if (empty($userIdentifier)) {

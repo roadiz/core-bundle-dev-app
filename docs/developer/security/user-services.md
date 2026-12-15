@@ -151,6 +151,10 @@ and refuse what the services refuse (exit code `1`):
 - `users:roles` (`UserGroupManager::setUserRoles()`);
 - `users:2fa:disable` (`TwoFactorResetter::reset()`).
 
+`users:duplicates` is read-only: it lists the users whose email is the username of another user (case-insensitive).
+Both accounts match the same login identifier, which may resolve to either of them. The command exits with `1`
+when it finds any: rename one of the accounts.
+
 ## Back-office forms {#back-office-forms}
 
 The back-office binds these forms to the input objects, their new default `data_class`:
