@@ -584,7 +584,7 @@ final readonly class CustomFormManager
                 yield $row;
             }
         };
-        $headers = ['ip', 'submitted.date', ...array_values($customForm->getFieldsLabels())];
+        $headers = ['ip', 'submitted.date', ...array_values(CustomFormAnswerSerializer::fieldColumns($customForm))];
 
         return [$withLocale ? [...$headers, 'locale'] : $headers, $rows()];
     }

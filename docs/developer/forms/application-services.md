@@ -148,8 +148,10 @@ $customFormManager->moveField($actor, $field, PositionPlacement::after($otherFie
 | `exportAnswers()` | `CustomForm` | `CustomFormAnswerVoter::EXPORT_ANSWERS` (`ROLE_ACCESS_CUSTOMFORMS`) |
 
 - **Deletion**: the values and private attachments of the answer are deleted with it, files after the commit.
-- **Export**: `exportAnswers()` returns the column headers (`ip`, `submitted.date`, then the field labels) and the
-  rows, latest answer first, read one by one while iterated. It logs the number of exported answers.
+- **Export**: `exportAnswers()` returns the column headers (`ip`, `submitted.date`, then one column per field, then
+  `locale` once the custom form is translated) and the rows, latest answer first, read one by one while iterated. It
+  logs the number of exported answers. A field column is its label, with a ` (field)` suffix when the label is
+  `ip`, `submitted.date` or `locale`, or is already used by a previous field: no value is overwritten.
 
 ```php
 [$headers, $rows] = $customFormManager->exportAnswers($actor, $customForm);

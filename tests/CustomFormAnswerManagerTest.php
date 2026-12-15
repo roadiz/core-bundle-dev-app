@@ -52,8 +52,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
  * Answers hold personal data: CustomFormManager deletes and exports them only with CustomFormAnswerVoter, and never
- * logs nor reports their values or IP addresses. The answer list is voted, the purge command is transactional, and
- * the CRM webhook is sent once the answer is committed only.
+ * logs nor reports their values or IP addresses; an exported field never overwrites another column. The answer
+ * list is voted, the purge command is transactional, and the CRM webhook is sent once the answer is committed only.
  */
 final class CustomFormAnswerManagerTest extends WebTestCase
 {
@@ -184,6 +184,39 @@ final class CustomFormAnswerManagerTest extends WebTestCase
         [$recipients, $fields] = $this->notify($answer);
         self::assertSame(['team-en@example.com', 'other-en@example.com'], $recipients, 'recipients of the answer language');
         self::assertContains(['name' => 'customFormAnswer.locale', 'value' => $translation->getLocale()], $fields);
+    }
+
+    public function testExportedFieldsNeverOverwriteAnotherColumn(): void
+    {
+        $translation = $this->createTranslation();
+        $answer = $this->createAnswer($this->createCustomForm(), 'someone@test.test');
+        $answer->setLocale($translation->getLocale());
+        foreach (['ip', 'submitted.date', 'locale', 'ip (field)', 'Email'] as $label) {
+            // Names stay unique: a label saved before labels were unique per custom form.
+            $field = (new CustomFormField())->setLabel($label)->setName('field_'.md5($label));
+            $field->setCustomForm($answer->getCustomForm());
+            $value = (new CustomFormFieldAttribute())->setValue('value of '.$label);
+            $value->setCustomFormAnswer($answer);
+            $value->setCustomFormField($field);
+            $this->em()->persist($field);
+            $this->em()->persist($value);
+        }
+        (new CustomFormTranslation($answer->getCustomForm(), $translation))->setDisplayName('Translated');
+        $this->em()->flush();
+
+        [$headers, $rows] = $this->manager()->exportAnswers($this->actor(self::ROLES), $this->reload($answer->getCustomForm()));
+        $row = [...$rows][0];
+        self::assertSame(array_unique($headers), $headers);
+        self::assertEqualsCanonicalizing($headers, array_keys($row));
+        self::assertSame(self::IP, $row['ip']);
+        self::assertInstanceOf(\DateTimeInterface::class, $row['submitted.date']);
+        self::assertSame($translation->getLocale(), $row['locale']);
+        self::assertSame('value of ip', $row['ip (field) (field)'], 'suffixed again: another field has the suffixed label');
+        self::assertSame('value of ip (field)', $row['ip (field)']);
+        self::assertSame('value of submitted.date', $row['submitted.date (field)']);
+        self::assertSame('value of locale', $row['locale (field)']);
+        self::assertSame('someone@test.test', $row['Email'], 'a duplicate label is a column of its own');
+        self::assertSame('value of Email', $row['Email (field)']);
     }
 
     public function testAnswerListOfUnknownCustomFormIsNotFound(): void

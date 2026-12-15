@@ -6,6 +6,7 @@ namespace App\Tests;
 
 use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormFieldInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormFieldTranslationInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormInput;
@@ -20,6 +21,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldTranslation;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormTranslation;
+use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
@@ -27,6 +29,7 @@ use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
 use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
+use RZ\Roadiz\Documents\DocumentFolderGenerator;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
@@ -36,7 +39,8 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
 /**
  * CustomFormManager votes CustomFormVoter for an explicit actor, checks without any effect, keeps the technical name
  * once saved, requires deleting the answers to delete a custom form that has some, duplicates without answers,
- * validates webhooks without reporting their configuration values, and manages fields: unique names fixed once saved,
+ * validates webhooks without reporting their configuration values nor keeping those of a previous provider, keeps
+ * private attachments when a deletion is rolled back, and manages fields: unique names fixed once saved,
  * warnings about answer values, and ordering within the custom form. Translations are voted like their custom form,
  * refused for the default translation, trimmed, deleted when empty, keep their choice labels distinct, and are
  * duplicated and deleted with their custom form or field. Changes shown by nodes-sources purge the cache once committed.
@@ -416,6 +420,84 @@ final class CustomFormManagerTest extends WebTestCase
         self::assertSame(['email' => 'email_address'], $customForm->getWebhookFieldMapping());
     }
 
+    public function testSwitchingTheWebhookProviderReplacesItsConfiguration(): void
+    {
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $this->createField($customForm, 'email');
+        $actor = $this->actor([...self::ROLES, 'ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS']);
+        $this->manager()->updateWebhook($actor, $this->reload($customForm), new CustomFormWebhookInput(true, 'generic_http', ['email' => 'email_address'], [
+            'url' => 'https://crm.test/hook',
+            'auth_header' => 'Bearer secret-token-'.$this->prefix,
+        ]));
+
+        // The required configuration of the new provider is checked, whatever the previous one held.
+        self::assertSame(['extraConfig[list_id]'], $this->paths($this->manager()->checkUpdateWebhook(
+            $actor,
+            $this->reload($customForm),
+            new CustomFormWebhookInput(true, 'brevo', ['email' => 'email'], ['url' => 'https://crm.test/hook']),
+        )->violations));
+
+        $input = new CustomFormWebhookInput(true, 'brevo', ['email' => 'email'], ['list_id' => '12']);
+        $check = $this->manager()->checkUpdateWebhook($actor, $this->reload($customForm), $input);
+        self::assertTrue($check->isValid());
+        $path = 'custom_forms/'.$customForm->getId().'/';
+        self::assertSame(['from' => 'generic_http', 'to' => 'brevo'], $check->changes[$path.'webhookProvider']);
+        self::assertSame(['from' => true, 'to' => false], $check->changes[$path.'webhookExtraConfig/auth_header']);
+        self::assertSame(['from' => false, 'to' => true], $check->changes[$path.'webhookExtraConfig/list_id']);
+        self::assertStringNotContainsString('secret-token', (string) json_encode($check));
+
+        $this->manager()->updateWebhook($actor, $this->reload($customForm), $input);
+        $customForm = $this->reload($customForm);
+        self::assertSame('brevo', $customForm->getWebhookProvider());
+        self::assertSame(['list_id' => '12'], $customForm->getWebhookExtraConfig(), 'no credential of the previous provider is kept');
+        self::assertSame(['email' => 'email'], $customForm->getWebhookFieldMapping());
+    }
+
+    public function testPrivateAttachmentsAreKeptWhenTheDeletionIsRolledBack(): void
+    {
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $field = $this->createField($customForm, 'file');
+        $answer = $this->createAnswer($customForm);
+        $folder = DocumentFolderGenerator::generateFolderName();
+        $path = 'private://'.$folder.'/attachment.txt';
+        $this->storage()->write($path, 'plain text');
+        $document = new Document();
+        $document->setPrivate(true);
+        $document->setFolder($folder);
+        $document->setFilename('attachment.txt');
+        $document->setMimeType('text/plain');
+        $this->em()->persist($document);
+        $value = (new CustomFormFieldAttribute())->setValue('');
+        $value->setCustomFormAnswer($answer);
+        $value->setCustomFormField($field);
+        $value->getDocuments()->add($document);
+        $this->em()->persist($value);
+        $this->em()->flush();
+        $documentId = (int) $document->getId();
+        $this->created[] = [Document::class, $documentId];
+        $actor = $this->actor(self::DELETE_ROLES);
+
+        try {
+            static::getContainer()->get(TransactionRunner::class)->run(function () use ($actor, $customForm): void {
+                $this->manager()->delete($actor, $this->reload($customForm));
+                $this->em()->flush();
+                throw new \RuntimeException('Simulated failure after the deletion.');
+            });
+            self::fail('The run must fail.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Simulated failure after the deletion.', $exception->getMessage());
+        }
+        static::getContainer()->get('doctrine')->resetManager();
+        self::assertNotNull($this->em()->find(Document::class, $documentId), 'the attachment row is kept');
+        self::assertTrue($this->storage()->fileExists($path), 'the private file is kept');
+
+        $this->manager()->delete($actor, $this->reload($customForm));
+        $this->em()->clear();
+        self::assertNull($this->em()->find(Document::class, $documentId));
+        self::assertFalse($this->storage()->fileExists($path), 'removed once committed');
+        $this->storage()->deleteDirectory('private://'.$folder);
+    }
+
     public function testBackofficeBulkDeletionIsAllOrNothing(): void
     {
         $empty = $this->manager()->create($this->actor(self::ROLES), $this->input($this->prefix.' empty'));
@@ -701,6 +783,11 @@ final class CustomFormManagerTest extends WebTestCase
     private function manager(): CustomFormManager
     {
         return static::getContainer()->get(CustomFormManager::class);
+    }
+
+    private function storage(): FilesystemOperator
+    {
+        return static::getContainer()->get('documents.storage');
     }
 
     private function em(): EntityManagerInterface
