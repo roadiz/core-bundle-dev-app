@@ -99,6 +99,8 @@ final class NodeCreatorTest extends WebTestCase
         $outside = $this->createParent('outside');
         $published = new Node();
         $published->setStatus(NodeStatus::PUBLISHED);
+        $deleted = new Node();
+        $deleted->setStatus(NodeStatus::DELETED);
 
         foreach ([
             'no nodes role' => [$this->actor(['ROLE_BACKEND_USER']), $this->input($outside)],
@@ -106,6 +108,7 @@ final class NodeCreatorTest extends WebTestCase
             'root from chroot' => [$this->actor(self::ROLES, chroot: $chroot), $this->input(null)],
             'status without status role' => [$this->actor(self::ROLES), $this->input($outside, node: $published)],
             'tag without tags role' => [$this->actor(self::ROLES), $this->input($outside, tag: $this->createTag())],
+            'deleted status without deletion role' => [$this->actor([...self::ROLES, 'ROLE_ACCESS_NODES_STATUS']), $this->input($outside, node: $deleted)],
         ] as $label => [$actor, $input]) {
             try {
                 $this->creator()->check($actor, $input);
@@ -190,6 +193,31 @@ final class NodeCreatorTest extends WebTestCase
         self::assertInstanceOf(NodeType::class, $nodeType);
         self::assertSame('Page', $node->getNodeTypeName());
         self::assertSame($nodeType->getDefaultTtl(), $node->getTtl());
+    }
+
+    public function testBackofficeAddNeverOffersTrashAndDefaultsToDraft(): void
+    {
+        $nodesSourcesCreated = self::collectEvents(NodesSourcesCreatedEvent::class);
+        $this->login([...self::ROLES, 'ROLE_SUPERADMIN']);
+
+        $crawler = $this->client->request('GET', '/rz-admin/nodes/add/'.$this->translation()->getId());
+        self::assertResponseIsSuccessful();
+        $options = $crawler->filter('select[name="childnode[status]"] option')->each(fn ($option) => $option->attr('value'));
+        self::assertSame(array_map(fn (NodeStatus $status) => (string) $status->value, [NodeStatus::DRAFT, NodeStatus::PENDING, NodeStatus::PUBLISHED, NodeStatus::ARCHIVED]), $options);
+
+        // An empty status (no browser validation) creates a draft instead of failing.
+        $form = $crawler->filter('form#add-node-form')->form();
+        $values = $form->getPhpValues();
+        $values['childnode']['title'] = $this->prefix.' no status';
+        $values['childnode']['nodeTypeName'] = 'Page';
+        $values['childnode']['status'] = '';
+        $this->client->request('POST', $form->getUri(), $values);
+
+        self::assertResponseRedirects();
+        self::assertCount(1, $nodesSourcesCreated);
+        $node = $this->reload($nodesSourcesCreated[0]->getNodeSource()->getNode());
+        $this->created[] = [Node::class, (int) $node->getId()];
+        self::assertSame(NodeStatus::DRAFT, $node->getStatus());
     }
 
     public function testBackofficeGenerateCreatesUnderParent(): void

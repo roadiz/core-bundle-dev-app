@@ -28,9 +28,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Creates a node with its first node-source on behalf of an actor.
  *
  * The actor must be granted CREATE on the parent (CREATE_AT_ROOT without parent), the status role on the parent
- * to set a status or display flags other than the defaults, and the tags role plus TagVoter::ATTACH to tag the
- * new node. The node is created in one transaction; NodeCreatedEvent and NodesSourcesCreatedEvent are dispatched
- * after the flush, inside the transaction.
+ * to set a status or display flags other than the defaults (plus the deletion role for the deleted status), and the
+ * tags role plus TagVoter::ATTACH to tag the new node. The node is created in one transaction; NodeCreatedEvent and
+ * NodesSourcesCreatedEvent are dispatched after the flush, inside the transaction.
  */
 final readonly class NodeCreator
 {
@@ -66,6 +66,10 @@ final readonly class NodeCreator
                 $this->authorizationChecker->denyAccessUnlessGranted($actor, 'ROLE_ACCESS_NODES_STATUS');
             } else {
                 $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::EDIT_STATUS, $input->parent);
+            }
+            // A node created in the trash is a deleted node: the deletion role is required too.
+            if (NodeStatus::DELETED === $node->getStatus()) {
+                $this->authorizationChecker->denyAccessUnlessGranted($actor, 'ROLE_ACCESS_NODES_DELETE');
             }
         }
 

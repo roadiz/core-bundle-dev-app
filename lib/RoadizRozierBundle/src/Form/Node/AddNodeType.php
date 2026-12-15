@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Form\Node;
 
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Form\DataTransformer\NodeTypeTransformer;
 use RZ\Roadiz\CoreBundle\Form\NodeStatesType;
 use RZ\Roadiz\CoreBundle\Form\NodeTypesType;
@@ -80,6 +81,10 @@ final class AddNodeType extends AbstractType
         $builder->add('status', NodeStatesType::class, [
             'label' => 'node.status',
             'required' => true,
+            // A new node always has a status, and is never created in the trash.
+            'placeholder' => false,
+            'empty_data' => (string) NodeStatus::DRAFT->value,
+            'choices' => array_values(array_filter(NodeStatus::cases(), fn (NodeStatus $status) => NodeStatus::DELETED !== $status)),
         ]);
 
         $builder->addEventListener(FormEvents::SUBMIT, function (SubmitEvent $event) {
