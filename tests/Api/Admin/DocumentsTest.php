@@ -315,6 +315,68 @@ final class DocumentsTest extends ApiTestCase
     }
 
     /**
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function metadataProvider(): iterable
+    {
+        yield 'alt in any language' => ['exists[alt]=true', ['named.jpg', 'french.jpg']];
+        yield 'no alt in any language' => ['exists[alt]=false', ['bare.jpg', 'blank.jpg']];
+        yield 'alt in a language' => ['locale=en&exists[alt]=true', ['named.jpg']];
+        yield 'no alt in a language' => ['locale=en&exists[alt]=false', ['bare.jpg', 'blank.jpg', 'french.jpg']];
+        yield 'description' => ['exists[description]=true', ['named.jpg']];
+        yield 'copyright in a language' => ['locale=fr&exists[copyright]=true', ['french.jpg']];
+        yield 'no copyright in a language' => ['locale=fr&exists[copyright]=false', ['named.jpg', 'bare.jpg', 'blank.jpg']];
+        yield 'combined' => ['locale=en&exists[alt]=true&exists[description]=true', ['named.jpg']];
+    }
+
+    /**
+     * `exists[alt|description|copyright]`: blank values and missing translations count as missing.
+     *
+     * @dataProvider metadataProvider
+     *
+     * @param list<string> $expected filenames without the test prefix
+     */
+    public function testMetadataFilters(string $query, array $expected): void
+    {
+        $em = $this->em();
+        $french = $em->getRepository(Translation::class)->findOneBy(['locale' => 'fr']);
+        self::assertInstanceOf(Translation::class, $french);
+        $named = $this->createDocument('named.jpg', mimeType: 'image/jpeg', name: 'Named '.$this->token);
+        $this->createDocument('bare.jpg', mimeType: 'image/jpeg');
+        $this->createDocument('blank.jpg', mimeType: 'image/jpeg', name: '  ');
+        $frenchDocument = $this->createDocument('french.jpg', mimeType: 'image/jpeg');
+        $namedTranslation = $em->getRepository(DocumentTranslation::class)->findOneBy(['document' => $named->getId()]);
+        self::assertInstanceOf(DocumentTranslation::class, $namedTranslation);
+        $namedTranslation->setDescription('A description');
+        $em->persist((new DocumentTranslation())
+            ->setName('Nommé')
+            ->setCopyright('Photographe')
+            ->setDocument($frenchDocument)
+            ->setTranslation($french));
+        $em->flush();
+
+        // The token is in the file names: search only lists this test's documents.
+        $response = self::createClient()->request('GET', '/api/admin/documents?itemsPerPage=50&search='.$this->token.'&'.$query, [
+            'auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret'],
+        ]);
+
+        self::assertResponseIsSuccessful();
+        self::assertEqualsCanonicalizing($expected, array_map(
+            fn (array $member) => substr($member['filename'], \strlen($this->token) + 1),
+            $response->toArray()['hydra:member'],
+        ));
+    }
+
+    public function testUnknownLocaleIs400(): void
+    {
+        self::createClient()->request('GET', '/api/admin/documents?locale=xx&exists[alt]=false', [
+            'auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret'],
+        ]);
+
+        self::assertResponseStatusCodeSame(400);
+    }
+
+    /**
      * As DocumentVoter::READ: a document derived from a private attachment (e.g. the public
      * thumbnail of a PDF answer) is an attachment too, in the list, the duplicate twins and the
      * item.

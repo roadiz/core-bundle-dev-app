@@ -75,6 +75,17 @@ final class ListingFacetsTest extends ApiTestCase
         self::assertArrayNotHasKey(1, $values(Persona::EDITOR_CHROOTED));
     }
 
+    /**
+     * With `locale`, field facets only count the node-sources of this language.
+     */
+    public function testFieldFacetsFollowLocale(): void
+    {
+        $facet = fn (string $locale) => $this->facets(Persona::EDITOR, 'facets[]=fields.sticky&nodeType=Fields&locale='.$locale)['facets']['fields.sticky'];
+
+        self::assertSame([['value' => true, 'count' => 1]], $facet('en'));
+        self::assertSame([], $facet('fr'));
+    }
+
     public function testCatalogueListsFacets(): void
     {
         $response = self::createClient()->request('GET', '/api/admin/listings', [

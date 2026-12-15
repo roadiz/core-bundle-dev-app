@@ -34,13 +34,16 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *
  * `fields.{field}[operator]` filters on the value of a node-type field stored in a column of the
  * single `nodeType` given, operators depending on the field type (FIELD_OPERATORS). A node matches
- * when one of its node-sources meets every field condition. Unknown fields, fields without a
+ * when one of its node-sources (in `locale` when given) meets every field condition. Unknown fields, fields without a
  * column (relations, JSON, long texts) and fields the actor may not view
  * (NodeTypeFieldVoter::VIEW) are the same 400.
  *
  * Facets: `status`, `visible` and `fields.{field}`, a boolean or single-choice field of the single
  * `nodeType` (same rules and 400 as field filters), counted on the filtered query: a node counts
- * once per distinct value of its node-sources.
+ * once per distinct value of its node-sources (in `locale` when given).
+ *
+ * `locale` is the language of `exists[source]`, field filters and field facets, every language
+ * without it; it filters nothing alone. An unknown locale is a 400.
  *
  * @experimental the contract may still change
  */
@@ -95,6 +98,8 @@ final readonly class NodeListing implements AdminFacetedListingInterface
             new AdminListingFilter('status', 'enums', 'Statuses (all but deleted by default).', values: array_keys(NodeStatus::allLabelsAndValues())),
             new AdminListingFilter('parent', 'id', 'Parent node id (404 when not readable).'),
             new AdminListingFilter('tags', 'ids', 'Tag ids (any of them).'),
+            new AdminListingFilter('locale', 'locale', 'Language of `exists[source]`, `fields.{field}` filters and facets (every language by default), see /api/admin/translations.'),
+            new AdminListingFilter('exists', 'map', '`exists[source]`: nodes with a node-source (in `locale` when given) or without; `exists[tags]`: tagged nodes or untagged ones.', values: ['source', 'tags']),
             new AdminListingFilter('nodeName', 'string', 'Exact node name.'),
             new AdminListingFilter('path', 'string', 'Path as in public URLs (`/en/about`, `/` for the home), drafts included.'),
             new AdminListingFilter('visible', 'boolean', 'Visible nodes.'),
@@ -134,9 +139,10 @@ final readonly class NodeListing implements AdminFacetedListingInterface
         }
 
         $qb = $this->createQueryBuilder($actor, $filters);
+        $translationId = $this->translationId($filters);
         $result = [];
         foreach ($facets as $name => [$property, $class, $type]) {
-            $rows = null !== $qb ? $this->nodeRepository->countFacetValues($qb, $property, $class, self::MAX_FACET_VALUES + 1) : [];
+            $rows = null !== $qb ? $this->nodeRepository->countFacetValues($qb, $property, $class, self::MAX_FACET_VALUES + 1, $translationId) : [];
             $result[$name] = [
                 'values' => array_map(fn (array $row) => [
                     'value' => self::facetValue($property, $type, $row['value']),
@@ -216,6 +222,15 @@ final readonly class NodeListing implements AdminFacetedListingInterface
         if (null !== $tags = AdminQueryFilters::strings($query, 'tags')) {
             $filters['tags'] = array_map(AdminQueryFilters::id(...), $tags);
         }
+        if (null !== $translationId = $this->translationId($query)) {
+            $filters['translation'] = $translationId;
+        }
+        $exists = AdminQueryFilters::map($query, 'exists');
+        foreach (['source' => 'hasSource', 'tags' => 'hasTags'] as $key => $name) {
+            if (null !== $value = AdminQueryFilters::boolean($exists, $key)) {
+                $filters[$name] = $value;
+            }
+        }
         if (null !== $parent = AdminQueryFilters::string($query, 'parent')) {
             $parentNode = $this->nodeRepository->find(AdminQueryFilters::id($parent));
             if (null === $parentNode || !$this->authorizationChecker->isGranted($actor, NodeVoter::READ, $parentNode)) {
@@ -250,6 +265,22 @@ final readonly class NodeListing implements AdminFacetedListingInterface
         }
 
         return $this->nodeRepository->createAdminListQueryBuilder($scope, false, $filters, $order);
+    }
+
+    /**
+     * Translation id of the `locale` parameter, null without it (400 when unknown).
+     *
+     * @param array<string, mixed> $query
+     */
+    private function translationId(array $query): ?int
+    {
+        if (null === $locale = AdminQueryFilters::string($query, 'locale')) {
+            return null;
+        }
+        $translation = $this->translationRepository->findOneBy(['locale' => $locale])
+            ?? throw new BadRequestHttpException(\sprintf('Unknown locale "%s", see /api/admin/translations.', $locale));
+
+        return (int) $translation->getId();
     }
 
     /**

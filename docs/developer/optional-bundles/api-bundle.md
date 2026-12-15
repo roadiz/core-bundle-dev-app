@@ -657,6 +657,9 @@ A node exposes its settings (`nodeName`, `nodeType`, `status`, `visible`, `locke
 | `status` / `status[]`                             | `draft`, `pending`, `published`, `archived`, `deleted` (all but `deleted` by default) |
 | `parent`                                          | Parent node id (`404` when not readable)                                    |
 | `tags[]`                                          | Tag ids (any of them)                                                       |
+| `exists[tags]`                                    | `true`: tagged nodes; `false`: untagged nodes                               |
+| `exists[source]`                                  | `true`: nodes with a node-source in `locale` (any language without it); `false`: nodes without, e.g. `locale=en&exists[source]=false` for missing English translations |
+| `locale`                                          | Language of `exists[source]`, `fields.{field}` filters and facets (every language by default; an unknown locale is a `400`). It filters nothing alone |
 | `nodeName`                                        | Exact node name                                                             |
 | `path`                                            | Path as in public URLs (`/en/about`, `/` for the home), drafts included     |
 | `visible`, `locked`, `shadow`                     | `true`/`1` or `false`/`0`                                                   |
@@ -677,7 +680,7 @@ An invalid filter value answers `400`.
 | `boolean`                                 | `eq` (`true`/`1` or `false`/`0`)                                                    |
 | `single-choice`                           | `eq`, `in`                                                                          |
 
-- A node matches when one of its node-sources (any translation) meets every field condition.
+- A node matches when one of its node-sources (any translation, or the `locale` one) meets every field condition.
 - Dates accept any date PHP parses (`2025-01-31`, `2025-01-31T12:00:00+01:00`, `now`, `-7 days`); `eq` on a date is an
   exact match.
 - Other fields (long texts, markdown, JSON, relations…), unknown fields and fields the user may not view
@@ -881,6 +884,8 @@ A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageW
 | `embedPlatform`                                     | Embed platform, e.g. `youtube`                                                      |
 | `folder`                                            | Folder id, its sub-folders included (`404` when unknown)                            |
 | `exists[folder]`                                    | `true`: documents filed in at least one folder; `false`: documents filed in none    |
+| `exists[alt\|description\|copyright]`               | `true`: documents with a non-blank translated name (alternative text), description or copyright in `locale` (any language without it); `false`: the others, a missing translation counting as missing |
+| `locale`                                            | Language of `exists[alt\|description\|copyright]` (an unknown locale is a `400`)    |
 | `orphan`                                            | `true`: documents used by no node-source, tag, attribute, setting nor custom form answer, thumbnails excluded; `false`: the others |
 | `duplicate`                                         | `true`: documents sharing their file with another document you may read; `false`: the others |
 | `order[id\|filename\|filesize\|createdAt\|updatedAt]` | `asc` or `desc`                                                                |
@@ -1742,7 +1747,7 @@ curl 'https://example.com/api/admin/listings/RZ%5CRoadiz%5CCoreBundle%5CEntity%5
 - Values are sorted by count, then by value, as a filter accepts them (status label, boolean, choice); at most 50 per
   facet, `capped` listing the facets holding more.
 - `fields.{field}`: a `boolean` or `single-choice` field of the single `nodeType`, as field filters. A node counts once
-  per distinct value of its node-sources (translations).
+  per distinct value of its node-sources (translations), only the `locale` ones when the filters hold a `locale`.
 - An unknown listing or a listing without facets is a `404`, a listing the user may not read a `403`. An unknown facet,
   a field the user may not view and an invalid filter answer the same `400`.
 

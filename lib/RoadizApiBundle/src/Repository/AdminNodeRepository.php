@@ -80,8 +80,13 @@ final class AdminNodeRepository extends ServiceEntityRepository
      *     updatedAfter?: \DateTimeImmutable,
      *     updatedBefore?: \DateTimeImmutable,
      *     fields?: array{class: class-string<NodesSources>, conditions: non-empty-list<array{property: string, operator: 'eq'|'in'|'lt'|'gt'|'between'|'contains', value: mixed}>},
+     *     translation?: int,
+     *     hasSource?: bool,
+     *     hasTags?: bool,
      * } $filters `fields`: node-type field conditions, met together by one node-source of
-     *            the node (any translation), on the generated class of the node-type
+     *            the node (in `translation` when given, else any), on the generated class of the
+     *            node-type; `hasSource`: with a node-source (in `translation` when given) or without;
+     *            `hasTags`: tagged or not
      * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order
      */
     public function createAdminListQueryBuilder(?array $scope, bool $publishedOutsideScope, array $filters, array $order = []): QueryBuilder
@@ -127,6 +132,25 @@ final class AdminNodeRepository extends ServiceEntityRepository
             $qb->andWhere($qb->expr()->in('n.nodeTypeName', ':nodeTypes'))->setParameter('nodeTypes', $filters['nodeTypes']);
         }
 
+        if (isset($filters['hasSource'])) {
+            $sources = $this->getEntityManager()->createQueryBuilder()
+                ->select('ens.id')
+                ->from(NodesSources::class, 'ens')
+                ->andWhere('ens.node = n');
+            if (isset($filters['translation'])) {
+                $sources->andWhere('IDENTITY(ens.translation) = :translation');
+                $qb->setParameter('translation', $filters['translation']);
+            }
+            $qb->andWhere(($filters['hasSource'] ? '' : 'NOT ').'EXISTS ('.$sources->getDQL().')');
+        }
+
+        if (isset($filters['hasTags'])) {
+            $tagged = $this->getEntityManager()->createQueryBuilder()
+                ->select('IDENTITY(ent.node)')
+                ->from(NodesTags::class, 'ent');
+            $qb->andWhere($filters['hasTags'] ? $qb->expr()->in('n.id', $tagged->getDQL()) : $qb->expr()->notIn('n.id', $tagged->getDQL()));
+        }
+
         if (isset($filters['root'])) {
             $qb->andWhere('n.parent IS NULL');
         }
@@ -150,7 +174,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
         }
 
         if (isset($filters['fields'])) {
-            $this->filterByFieldValues($qb, $filters['fields']['class'], $filters['fields']['conditions']);
+            $this->filterByFieldValues($qb, $filters['fields']['class'], $filters['fields']['conditions'], $filters['translation'] ?? null);
         }
 
         foreach ($order as $field => $direction) {
@@ -170,8 +194,9 @@ final class AdminNodeRepository extends ServiceEntityRepository
      *
      * @param class-string<NodesSources>                                                                                $class
      * @param non-empty-list<array{property: string, operator: 'eq'|'in'|'lt'|'gt'|'between'|'contains', value: mixed}> $conditions
+     * @param int|null                                                                                                  $translationId node-sources of this translation only, null for any
      */
-    private function filterByFieldValues(QueryBuilder $qb, string $class, array $conditions): void
+    private function filterByFieldValues(QueryBuilder $qb, string $class, array $conditions, ?int $translationId = null): void
     {
         $metadata = class_exists($class) ? $this->getEntityManager()->getClassMetadata($class) : null;
         $where = [];
@@ -199,6 +224,10 @@ final class AdminNodeRepository extends ServiceEntityRepository
                 $qb->setParameter($parameter, $value);
             }
         }
+        if (null !== $translationId) {
+            $where[] = 'IDENTITY(fv.translation) = :translation';
+            $qb->setParameter('translation', $translationId);
+        }
         $qb->andWhere($qb->expr()->in('n.id', \sprintf('SELECT IDENTITY(fv.node) FROM %s fv WHERE %s', $class, implode(' AND ', $where))));
     }
 
@@ -208,11 +237,12 @@ final class AdminNodeRepository extends ServiceEntityRepository
      * per distinct value of its node-sources), the most frequent first, then by value. A property
      * the class does not map (node-type not regenerated yet) has no value.
      *
-     * @param class-string<NodesSources>|null $sourceClass null for a node property
+     * @param class-string<NodesSources>|null $sourceClass   null for a node property
+     * @param int|null                        $translationId node-sources of this translation only, null for any
      *
      * @return list<array{value: mixed, count: int}>
      */
-    public function countFacetValues(QueryBuilder $listQueryBuilder, string $property, ?string $sourceClass, int $limit): array
+    public function countFacetValues(QueryBuilder $listQueryBuilder, string $property, ?string $sourceClass, int $limit, ?int $translationId = null): array
     {
         $qb = (clone $listQueryBuilder)->resetDQLPart('orderBy');
         if (null === $sourceClass) {
@@ -224,7 +254,10 @@ final class AdminNodeRepository extends ServiceEntityRepository
             if (!class_exists($sourceClass) || !$this->getEntityManager()->getClassMetadata($sourceClass)->hasField($property)) {
                 return [];
             }
-            $qb->innerJoin($sourceClass, 'facet', 'WITH', 'facet.node = n');
+            $qb->innerJoin($sourceClass, 'facet', 'WITH', null !== $translationId ? 'facet.node = n AND IDENTITY(facet.translation) = :facetTranslation' : 'facet.node = n');
+            if (null !== $translationId) {
+                $qb->setParameter('facetTranslation', $translationId);
+            }
             $value = 'facet.'.$property;
         }
 

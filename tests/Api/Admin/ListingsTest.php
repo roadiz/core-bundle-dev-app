@@ -78,8 +78,8 @@ final class ListingsTest extends ApiTestCase
     public static function parityProvider(): iterable
     {
         $queries = [
-            '/api/admin/nodes' => [Node::class, ['', 'status[]=published&order[nodeName]=desc', 'search=page-level', 'path=/does-not-exist']],
-            '/api/admin/documents' => [Document::class, ['', 'mimeType=image&order[filename]=asc', 'private=true', 'orphan=true', 'exists[folder]=false']],
+            '/api/admin/nodes' => [Node::class, ['', 'status[]=published&order[nodeName]=desc', 'search=page-level', 'path=/does-not-exist', 'locale=fr&exists[source]=false&exists[tags]=false']],
+            '/api/admin/documents' => [Document::class, ['', 'mimeType=image&order[filename]=asc', 'private=true', 'orphan=true', 'exists[folder]=false', 'locale=en&exists[alt]=false']],
             '/api/admin/tags' => [Tag::class, ['', 'order[tagName]=desc', 'search=a']],
             '/api/admin/folders' => [Folder::class, ['', 'order[folderName]=desc', 'search=a']],
         ];

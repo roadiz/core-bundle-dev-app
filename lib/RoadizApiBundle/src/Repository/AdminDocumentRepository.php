@@ -70,9 +70,15 @@ final class AdminDocumentRepository extends ServiceEntityRepository
      *     embedPlatform?: string,
      *     folders?: non-empty-array<int>,
      *     hasFolder?: bool,
+     *     hasAlt?: bool,
+     *     hasDescription?: bool,
+     *     hasCopyright?: bool,
+     *     translation?: int,
      *     orphan?: bool,
      *     duplicate?: bool,
-     * } $filters
+     * } $filters `hasAlt`, `hasDescription`, `hasCopyright`: with a non-blank translated name,
+     *            description or copyright (same TRIM rule as findWithoutMetadata()), in
+     *            `translation` when given, else in any translation
      * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order
      */
     public function createAdminListQueryBuilder(bool $withAttachments, array $filters, array $order = []): QueryBuilder
@@ -112,6 +118,23 @@ final class AdminDocumentRepository extends ServiceEntityRepository
 
         if (isset($filters['hasFolder'])) {
             $qb->andWhere($filters['hasFolder'] ? 'd.folders IS NOT EMPTY' : 'd.folders IS EMPTY');
+        }
+
+        foreach (['hasAlt' => 'name', 'hasDescription' => 'description', 'hasCopyright' => 'copyright'] as $filter => $field) {
+            if (!isset($filters[$filter])) {
+                continue;
+            }
+            $alias = 'm'.$field;
+            $values = $this->getEntityManager()->createQueryBuilder()
+                ->select($alias.'.id')
+                ->from(DocumentTranslation::class, $alias)
+                ->andWhere($alias.'.document = d')
+                ->andWhere(\sprintf("COALESCE(TRIM(%s.%s), '') <> ''", $alias, $field));
+            if (isset($filters['translation'])) {
+                $values->andWhere(\sprintf('IDENTITY(%s.translation) = :translation', $alias));
+                $qb->setParameter('translation', $filters['translation']);
+            }
+            $qb->andWhere(($filters[$filter] ? '' : 'NOT ').'EXISTS ('.$values->getDQL().')');
         }
 
         if (isset($filters['orphan'])) {

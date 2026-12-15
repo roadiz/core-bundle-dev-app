@@ -15,7 +15,7 @@ use Zenstruck\Foundry\Test\Factories;
 /**
  * `GET /api/admin/nodes?nodeType={type}&fields.{field}[operator]=`: values of the node-type fields
  * stored in a column, typed by field type, inside the user's chroot, among the fields the user may
- * view (NodeTypeFieldVoter::VIEW).
+ * view (NodeTypeFieldVoter::VIEW). Also `locale` and `exists[source|tags]`.
  */
 final class NodeFieldFiltersTest extends ApiTestCase
 {
@@ -61,6 +61,37 @@ final class NodeFieldFiltersTest extends ApiTestCase
     public function testFilters(string $query, array $titles): void
     {
         self::assertSame($titles, $this->titles(Persona::EDITOR, 'nodeType=Fields&'.$query));
+    }
+
+    /**
+     * Fixtures only have node-sources in the default translation (`en`).
+     *
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function existsProvider(): iterable
+    {
+        $fields = 'Fields test node';
+        yield 'source in any language' => ['nodeType=Fields&exists[source]=true', [$fields]];
+        yield 'no source at all' => ['nodeType=Fields&exists[source]=false', []];
+        yield 'source in a language' => ['nodeType=Fields&locale=en&exists[source]=true', [$fields]];
+        yield 'no source in a language' => ['nodeType=Fields&locale=fr&exists[source]=true', []];
+        yield 'missing translation' => ['nodeType=Fields&locale=fr&exists[source]=false', [$fields]];
+        yield 'translated' => ['nodeType=Fields&locale=en&exists[source]=false', []];
+        yield 'locale alone filters nothing' => ['nodeType=Fields&locale=fr', [$fields]];
+        yield 'field in a language' => ['nodeType=Fields&locale=en&fields.sticky[eq]=true', [$fields]];
+        yield 'field in a language without source' => ['nodeType=Fields&locale=fr&fields.sticky[eq]=true', []];
+        yield 'tagged' => ['nodeType=Article&exists[tags]=true', ['Article 1', 'Article 2', 'Article 3']];
+        yield 'untagged' => ['nodeType=Article&search=Article%202&exists[tags]=false', ['Article 20']];
+    }
+
+    /**
+     * @dataProvider existsProvider
+     *
+     * @param list<string> $titles
+     */
+    public function testExistsFilters(string $query, array $titles): void
+    {
+        self::assertSame($titles, $this->titles(Persona::EDITOR, $query));
     }
 
     /**
@@ -113,6 +144,8 @@ final class NodeFieldFiltersTest extends ApiTestCase
         yield 'one bound' => ['nodeType=Fields&fields.price[between]=1'];
         yield 'empty bound' => ['nodeType=Fields&fields.price[between]=1..'];
         yield 'too many values' => ['nodeType=Fields&'.str_repeat('fields.country[in][]=FR&', 101)];
+        yield 'unknown locale' => ['locale=xx'];
+        yield 'bad exists value' => ['exists[tags]=maybe'];
     }
 
     /**
