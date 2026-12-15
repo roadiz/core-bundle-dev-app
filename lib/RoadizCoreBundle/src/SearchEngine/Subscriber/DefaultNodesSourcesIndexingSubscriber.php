@@ -9,10 +9,16 @@ use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesIndexingEvent;
 use RZ\Roadiz\CoreBundle\SearchEngine\AbstractSolarium;
+use RZ\Roadiz\CoreBundle\SearchEngine\ReservedFieldResolver;
 use RZ\Roadiz\CoreBundle\SearchEngine\SolariumNodeSource;
 
 final class DefaultNodesSourcesIndexingSubscriber extends AbstractIndexingSubscriber
 {
+    public function __construct(
+        private readonly ReservedFieldResolver $reservedFieldResolver,
+    ) {
+    }
+
     /**
      * @inheritDoc
      */
@@ -30,6 +36,9 @@ final class DefaultNodesSourcesIndexingSubscriber extends AbstractIndexingSubscr
         $assoc = $event->getAssociations();
         $collection = [];
         $node = $nodeSource->getNode();
+        $fields = $node->getNodeType()->getFields()->filter(function (NodeTypeField $field) {
+            return !$this->reservedFieldResolver->isReserved($field);
+        });
 
         // Need a documentType field
         $assoc[AbstractSolarium::TYPE_DISCRIMINATOR] = SolariumNodeSource::DOCUMENT_TYPE;
@@ -111,27 +120,27 @@ final class DefaultNodesSourcesIndexingSubscriber extends AbstractIndexingSubscr
             // Use all_tags_slugs_ss to be compatible with other data types
             $assoc['all_tags_slugs_ss'] = $allOut;
 
-            $booleanFields = $node->getNodeType()->getFields()->filter(function (NodeTypeField $field) {
+            $booleanFields = $fields->filter(function (NodeTypeField $field) {
                 return $field->isBoolean();
             });
             $this->indexSuffixedFields($booleanFields, '_b', $nodeSource, $assoc);
 
-            $numberFields = $node->getNodeType()->getFields()->filter(function (NodeTypeField $field) {
+            $numberFields = $fields->filter(function (NodeTypeField $field) {
                 return $field->isInteger();
             });
             $this->indexSuffixedFields($numberFields, '_i', $nodeSource, $assoc);
 
-            $decimalFields = $node->getNodeType()->getFields()->filter(function (NodeTypeField $field) {
+            $decimalFields = $fields->filter(function (NodeTypeField $field) {
                 return $field->isDecimal();
             });
             $this->indexSuffixedFields($decimalFields, '_f', $nodeSource, $assoc);
 
-            $stringFields = $node->getNodeType()->getFields()->filter(function (NodeTypeField $field) {
+            $stringFields = $fields->filter(function (NodeTypeField $field) {
                 return $field->isEnum() || $field->isCountry() || $field->isColor() || $field->isEmail();
             });
             $this->indexSuffixedFields($stringFields, '_s', $nodeSource, $assoc);
 
-            $dateTimeFields = $node->getNodeType()->getFields()->filter(function (NodeTypeField $field) {
+            $dateTimeFields = $fields->filter(function (NodeTypeField $field) {
                 return $field->isDate() || $field->isDateTime();
             });
             $this->indexSuffixedFields($dateTimeFields, '_dt', $nodeSource, $assoc);
@@ -140,7 +149,7 @@ final class DefaultNodesSourcesIndexingSubscriber extends AbstractIndexingSubscr
              * Make sure your Solr managed-schema has a field named `*_p` with type `location` singleValued
              * <dynamicField name="*_p" type="location" indexed="true" stored="true" multiValued="false"/>
              */
-            $pointFields = $node->getNodeType()->getFields()->filter(function (NodeTypeField $field) {
+            $pointFields = $fields->filter(function (NodeTypeField $field) {
                 return $field->isGeoTag();
             });
             foreach ($pointFields as $field) {
@@ -155,7 +164,7 @@ final class DefaultNodesSourcesIndexingSubscriber extends AbstractIndexingSubscr
              * Make sure your Solr managed-schema has a field named `*_ps` with type `location` multiValued
              * <dynamicField name="*_ps" type="location" indexed="true" stored="true" multiValued="true"/>
              */
-            $multiPointFields = $node->getNodeType()->getFields()->filter(function (NodeTypeField $field) {
+            $multiPointFields = $fields->filter(function (NodeTypeField $field) {
                 return $field->isMultiGeoTag();
             });
             foreach ($multiPointFields as $field) {
@@ -170,6 +179,9 @@ final class DefaultNodesSourcesIndexingSubscriber extends AbstractIndexingSubscr
         $searchableFields = $node->getNodeType()->getSearchableFields();
         /** @var NodeTypeField $field */
         foreach ($searchableFields as $field) {
+            if ($this->reservedFieldResolver->isReserved($field)) {
+                continue;
+            }
             $name = $field->getName();
             $getter = $field->getGetterName();
             $content = $nodeSource->$getter();
