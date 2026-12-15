@@ -271,6 +271,66 @@
                 <source>No media platform supports this URL.</source>
                 <target />
             </trans-unit>
+            <trans-unit id="This value is not a valid URL." xml:space="preserve">
+                <source>This value is not a valid URL.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The file is too large." xml:space="preserve">
+                <source>The file is too large.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The file was only partially uploaded." xml:space="preserve">
+                <source>The file was only partially uploaded.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="No file was uploaded." xml:space="preserve">
+                <source>No file was uploaded.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The file could not be uploaded." xml:space="preserve">
+                <source>The file could not be uploaded.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A locked node cannot change its status." xml:space="preserve">
+                <source>A locked node cannot change its status.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to edit this node." xml:space="preserve">
+                <source>User is not allowed to edit this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to publish this node." xml:space="preserve">
+                <source>User is not allowed to publish this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to review this node." xml:space="preserve">
+                <source>User is not allowed to review this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to reject this node." xml:space="preserve">
+                <source>User is not allowed to reject this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to unarchive this node." xml:space="preserve">
+                <source>User is not allowed to unarchive this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to archive this node." xml:space="preserve">
+                <source>User is not allowed to archive this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to delete this node." xml:space="preserve">
+                <source>User is not allowed to delete this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to restore this node." xml:space="preserve">
+                <source>User is not allowed to restore this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The marking does not enable the transition." xml:space="preserve">
+                <source>The marking does not enable the transition.</source>
+                <target />
+            </trans-unit>
             <trans-unit id="A thumbnail cannot have thumbnails." xml:space="preserve">
                 <source>A thumbnail cannot have thumbnails.</source>
                 <target />

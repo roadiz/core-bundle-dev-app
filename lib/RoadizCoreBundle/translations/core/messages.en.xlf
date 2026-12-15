@@ -765,6 +765,14 @@
                 <source>document.delete.still_used</source>
                 <target state="final">Document "%name%" is still used.</target>
             </trans-unit>
+            <trans-unit id="document.embed.media_reused" xml:space="preserve" approved="yes">
+                <source>document.embed.media_reused</source>
+                <target state="final">Media already exists: document "%name%" is reused.</target>
+            </trans-unit>
+            <trans-unit id="document.upload.file_reused" xml:space="preserve" approved="yes">
+                <source>document.upload.file_reused</source>
+                <target state="final">File is already stored: document "%name%" is reused.</target>
+            </trans-unit>
             <trans-unit id="document.update.file_url_changes" xml:space="preserve" approved="yes">
                 <source>document.update.file_url_changes</source>
                 <target state="final">The document file URL changes.</target>

@@ -270,6 +270,66 @@
                 <source>No media platform supports this URL.</source>
                 <target state="final">No media platform supports this URL.</target>
             </trans-unit>
+            <trans-unit id="This value is not a valid URL." xml:space="preserve" approved="yes">
+                <source>This value is not a valid URL.</source>
+                <target state="final">This value is not a valid URL.</target>
+            </trans-unit>
+            <trans-unit id="The file is too large." xml:space="preserve" approved="yes">
+                <source>The file is too large.</source>
+                <target state="final">The file is too large.</target>
+            </trans-unit>
+            <trans-unit id="The file was only partially uploaded." xml:space="preserve" approved="yes">
+                <source>The file was only partially uploaded.</source>
+                <target state="final">The file was only partially uploaded.</target>
+            </trans-unit>
+            <trans-unit id="No file was uploaded." xml:space="preserve" approved="yes">
+                <source>No file was uploaded.</source>
+                <target state="final">No file was uploaded.</target>
+            </trans-unit>
+            <trans-unit id="The file could not be uploaded." xml:space="preserve" approved="yes">
+                <source>The file could not be uploaded.</source>
+                <target state="final">The file could not be uploaded.</target>
+            </trans-unit>
+            <trans-unit id="A locked node cannot change its status." xml:space="preserve" approved="yes">
+                <source>A locked node cannot change its status.</source>
+                <target state="final">A locked node cannot change its status.</target>
+            </trans-unit>
+            <trans-unit id="User is not allowed to edit this node." xml:space="preserve" approved="yes">
+                <source>User is not allowed to edit this node.</source>
+                <target state="final">User is not allowed to edit this node.</target>
+            </trans-unit>
+            <trans-unit id="User is not allowed to publish this node." xml:space="preserve" approved="yes">
+                <source>User is not allowed to publish this node.</source>
+                <target state="final">User is not allowed to publish this node.</target>
+            </trans-unit>
+            <trans-unit id="User is not allowed to review this node." xml:space="preserve" approved="yes">
+                <source>User is not allowed to review this node.</source>
+                <target state="final">User is not allowed to review this node.</target>
+            </trans-unit>
+            <trans-unit id="User is not allowed to reject this node." xml:space="preserve" approved="yes">
+                <source>User is not allowed to reject this node.</source>
+                <target state="final">User is not allowed to reject this node.</target>
+            </trans-unit>
+            <trans-unit id="User is not allowed to unarchive this node." xml:space="preserve" approved="yes">
+                <source>User is not allowed to unarchive this node.</source>
+                <target state="final">User is not allowed to unarchive this node.</target>
+            </trans-unit>
+            <trans-unit id="User is not allowed to archive this node." xml:space="preserve" approved="yes">
+                <source>User is not allowed to archive this node.</source>
+                <target state="final">User is not allowed to archive this node.</target>
+            </trans-unit>
+            <trans-unit id="User is not allowed to delete this node." xml:space="preserve" approved="yes">
+                <source>User is not allowed to delete this node.</source>
+                <target state="final">User is not allowed to delete this node.</target>
+            </trans-unit>
+            <trans-unit id="User is not allowed to restore this node." xml:space="preserve" approved="yes">
+                <source>User is not allowed to restore this node.</source>
+                <target state="final">User is not allowed to restore this node.</target>
+            </trans-unit>
+            <trans-unit id="The marking does not enable the transition." xml:space="preserve" approved="yes">
+                <source>The marking does not enable the transition.</source>
+                <target state="final">The marking does not enable the transition.</target>
+            </trans-unit>
             <trans-unit id="A thumbnail cannot have thumbnails." xml:space="preserve" approved="yes">
                 <source>A thumbnail cannot have thumbnails.</source>
                 <target state="final">A thumbnail cannot have thumbnails.</target>

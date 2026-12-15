@@ -150,7 +150,7 @@ final readonly class NodeStatusTransitioner
         $violations = new ConstraintViolationList();
         if ($strict) {
             foreach ($blockers[spl_object_id($nodes[0])] as $blocker) {
-                $violations->add(new ConstraintViolation($blocker->getMessage(), null, [], $nodes[0], 'status', $transition, code: $blocker->getCode()));
+                $violations->add(new ConstraintViolation($this->translator->trans($blocker->getMessage(), [], 'validators'), $blocker->getMessage(), [], $nodes[0], 'status', $transition, code: $blocker->getCode()));
             }
         }
 

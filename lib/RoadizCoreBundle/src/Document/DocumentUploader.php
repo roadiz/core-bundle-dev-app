@@ -84,7 +84,7 @@ final readonly class DocumentUploader
         }
 
         return new CheckResult($violations, $changes, [
-            sprintf('This file is already stored: document "%s" is reused.', $existing->getFilename()),
+            $this->translator->trans('document.upload.file_reused', ['%name%' => $existing->getFilename()]),
         ]);
     }
 

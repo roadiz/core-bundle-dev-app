@@ -70,7 +70,7 @@ final readonly class DocumentFileReplacer
             $changes['documents/new'] = ['from' => null, 'to' => $document->getFilename()];
         }
 
-        return new CheckResult($violations, $changes, ['The document file URL changes.']);
+        return new CheckResult($violations, $changes, [$this->translator->trans('document.update.file_url_changes')]);
     }
 
     /**

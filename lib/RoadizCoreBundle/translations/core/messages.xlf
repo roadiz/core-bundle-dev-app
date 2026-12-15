@@ -778,6 +778,14 @@
                 <source>document.delete.still_used</source>
                 <target />
             </trans-unit>
+            <trans-unit id="document.embed.media_reused" xml:space="preserve">
+                <source>document.embed.media_reused</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="document.upload.file_reused" xml:space="preserve">
+                <source>document.upload.file_reused</source>
+                <target />
+            </trans-unit>
             <trans-unit id="document.update.file_url_changes" xml:space="preserve">
                 <source>document.update.file_url_changes</source>
                 <target />

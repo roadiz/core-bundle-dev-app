@@ -81,8 +81,8 @@ final readonly class DocumentEmbedder
         $violations = new ConstraintViolationList();
         try {
             $finder = $this->embedFinderFactory->createForUrl($url);
-        } catch (\InvalidArgumentException $exception) {
-            $violations->add(new ConstraintViolation($exception->getMessage(), null, [], $url, 'url', $url));
+        } catch (\InvalidArgumentException) {
+            $violations->add(new ConstraintViolation($this->translator->trans('This value is not a valid URL.', [], 'validators'), 'This value is not a valid URL.', [], $url, 'url', $url));
 
             return new CheckResult($violations);
         }
@@ -105,7 +105,7 @@ final readonly class DocumentEmbedder
         }
 
         return new CheckResult($violations, $changes, [
-            sprintf('This media already exists: document "%s" is reused.', $existing->getFilename()),
+            $this->translator->trans('document.embed.media_reused', ['%name%' => $existing->getFilename()]),
         ]);
     }
 

@@ -29,7 +29,13 @@ final readonly class DocumentFileRules
     {
         $violations = new ConstraintViolationList();
         if ($file instanceof UploadedFile && !$file->isValid()) {
-            $violations->add(new ConstraintViolation($file->getErrorMessage(), null, [], $file, 'file', null));
+            // Same messages as the File constraint; server-side failures are not the editor's to fix.
+            $violations->add($this->uploadViolation($file, match ($file->getError()) {
+                \UPLOAD_ERR_INI_SIZE, \UPLOAD_ERR_FORM_SIZE => 'The file is too large.',
+                \UPLOAD_ERR_PARTIAL => 'The file was only partially uploaded.',
+                \UPLOAD_ERR_NO_FILE => 'No file was uploaded.',
+                default => 'The file could not be uploaded.',
+            }));
 
             return $violations;
         }
@@ -76,5 +82,10 @@ final readonly class DocumentFileRules
         }
 
         return $detected;
+    }
+
+    private function uploadViolation(UploadedFile $file, string $message): ConstraintViolation
+    {
+        return new ConstraintViolation($this->translator->trans($message, [], 'validators'), $message, [], $file, 'file', null);
     }
 }
