@@ -813,6 +813,36 @@ EOT,
     }
 
     /**
+     * @param array<string> $nodeTypeNames
+     *
+     * @return array<int> ids of the nodes of these node-types and of all their ancestors
+     */
+    public function findIdsWithAncestorsByNodeTypeNames(array $nodeTypeNames): array
+    {
+        if ([] === $nodeTypeNames) {
+            return [];
+        }
+        $qb = $this->createQueryBuilder('n');
+        $qb->select('n.id')
+            ->andWhere($qb->expr()->in('n.nodeTypeName', ':nodeTypeNames'))
+            ->setParameter('nodeTypeNames', $nodeTypeNames);
+        $ids = [];
+        $in = array_map(intval(...), $qb->getQuery()->getSingleColumnResult());
+        // One query per tree level
+        while ([] !== $in) {
+            $ids = [...$ids, ...$in];
+            $qb = $this->createQueryBuilder('n');
+            $qb->select('DISTINCT IDENTITY(n.parent)')
+                ->andWhere($qb->expr()->in('n.id', ':ids'))
+                ->andWhere($qb->expr()->isNotNull('n.parent'))
+                ->setParameter('ids', $in);
+            $in = array_values(array_diff(array_map(intval(...), $qb->getQuery()->getSingleColumnResult()), $ids));
+        }
+
+        return $ids;
+    }
+
+    /**
      * Find all node’ parents with criteria and ordering.
      *
      * @return array<Node>

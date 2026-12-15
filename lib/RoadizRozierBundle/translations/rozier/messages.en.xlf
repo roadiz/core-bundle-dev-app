@@ -441,6 +441,7 @@
             By default, this field will be serialized for the *nodes_sources* and *nodes_sources_default* groups.
             If the field is part of a Field Group, it will use the *nodes_sources_{group name}* group instead of *nodes_sources_default*.
             which will hide the field from an API collection operation.
+            Fields whose groups are all realm serialization groups are not indexed by the search engine: run solr:reindex after changing them.
         </target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="101" approved="yes">

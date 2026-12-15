@@ -580,6 +580,22 @@ Services no longer keep request state between two requests or Messenger messages
 - `GlobalNodeSourceSearchHandler` now leaves out node-sources gated by a realm the current user is not granted, also
   without Solr. It takes a new optional `NodesSourcesRepository` constructor argument (autowired).
 
+## Search indexing and realms (since 2.7.65)
+
+- **Run `bin/console solr:reindex` after upgrading.**
+- Node-type fields whose serialization groups are *all* realm serialization groups are only serialized for users
+  granted one of these realms: they are no longer indexed in Solr, nor highlighted, whatever node-source holds them.
+- Keep such fields to realm groups only: a field also holding a group that is neither a realm group nor used by any
+  API context (e.g. `realm_a` and `premium_extra`) is only served to realm members, yet it is still indexed.
+- Creating or deleting a realm, or changing its serialization group, reindexes the nodes of the node-types holding the
+  old or new group, with their ancestors. Changing the serialization groups of a node-type field (node-type YAML
+  files) does not: run `solr:reindex` afterwards.
+- Deleting a realm or renaming its group makes the fields holding only its former group indexable again; the API then
+  serves them to nobody, which is intended.
+- Blocks and children gated by a `deny` or `hide_blocks` realm, and their descendants, are no longer aggregated in
+  a public parent document.
+- `SolariumNodeSource::getFieldsAssoc()` and `NodesSourcesIndexingEvent` keep their signatures.
+
 ## New custom-form webhook system
 
 - When a CustomForm is submitted, Roadiz can now dispatch the submission to external systems (CRMs or any HTTP endpoint) automatically.

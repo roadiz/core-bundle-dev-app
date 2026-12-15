@@ -6,6 +6,8 @@ namespace RZ\Roadiz\SolrBundle\EventListener;
 
 use RZ\Roadiz\CoreBundle\Api\TreeWalker\AutoChildrenNodeSourceWalker;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Model\RealmInterface;
+use RZ\Roadiz\CoreBundle\Realm\RealmResolverInterface;
 use RZ\Roadiz\SolrBundle\Event\NodesSources\NodesSourcesIndexingEvent;
 use RZ\Roadiz\SolrBundle\Solarium\SolariumFactoryInterface;
 use RZ\TreeWalker\WalkerContextInterface;
@@ -19,6 +21,7 @@ final class TreeWalkerIndexingEventSubscriber extends AbstractIndexingSubscriber
     public function __construct(
         private readonly WalkerContextInterface $walkerContext,
         private readonly SolariumFactoryInterface $solariumFactory,
+        private readonly RealmResolverInterface $realmResolver,
         private readonly int $maxLevel = 5,
         private readonly string $defaultLocale = 'en',
     ) {
@@ -62,12 +65,19 @@ final class TreeWalkerIndexingEventSubscriber extends AbstractIndexingSubscriber
     }
 
     /**
+     * Children gated by a realm hiding content (deny or hide_blocks) are not aggregated,
+     * nor their own children. This only matters for public node-sources: the document of a
+     * gated one is stripped to its title (see NodeSourceSearchRealmFilterSubscriber).
+     *
      * @throws \Exception
      */
     protected function walkAndIndex(WalkerInterface $walker, array &$assoc, string $locale): void
     {
         $item = $walker->getItem();
         if ($item instanceof NodesSources) {
+            if ($this->isGatedByRealm($item)) {
+                return;
+            }
             $solarium = $this->solariumFactory->createWithNodesSources($item);
             // Fetch all fields array association AS sub-resources (i.e. do not index their title, and relationships)
             $childAssoc = $solarium->getFieldsAssoc(true);
@@ -82,5 +92,19 @@ final class TreeWalkerIndexingEventSubscriber extends AbstractIndexingSubscriber
                 $this->walkAndIndex($subWalker, $assoc, $locale);
             }
         }
+    }
+
+    private function isGatedByRealm(NodesSources $nodeSource): bool
+    {
+        if (!$this->realmResolver->hasRealms()) {
+            return false;
+        }
+        foreach ($this->realmResolver->getRealms($nodeSource->getNode()) as $realm) {
+            if (RealmInterface::BEHAVIOUR_NONE !== $realm->getBehaviour()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
