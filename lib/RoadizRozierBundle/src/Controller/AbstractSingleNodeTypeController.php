@@ -111,6 +111,14 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
         }
 
         $this->assignation['tags'] = $this->getUsedTags();
+
+        // Only offer the bulk actions the user may run (see bulkPublishAction() and bulkDeleteAction()).
+        if (!$this->isGranted('ROLE_ACCESS_NODES_STATUS')) {
+            unset($this->assignation['bulkPublishForm'], $this->assignation['bulkUnpublishForm']);
+        }
+        if (!$this->isGranted('ROLE_ACCESS_NODES_DELETE')) {
+            unset($this->assignation['bulkDeleteForm']);
+        }
         $this->assignation['shadowTitle'] = false !== $this->getShadowContainer()->getNodeSources()->first()
             ? $this->getShadowContainer()->getNodeSources()->first()->getTitle()
             : $this->getShadowContainer()->getNodeName();
@@ -406,9 +414,30 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
         return $this->redirectToEditPage($item);
     }
 
+    /*
+     * Each bulk-altered node is voted with NodeVoter::EDIT_STATUS or NodeVoter::DELETE: refuse users without
+     * the matching role before the confirmation page.
+     */
+    #[\Override]
+    public function bulkPublishAction(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted('ROLE_ACCESS_NODES_STATUS');
+
+        return parent::bulkPublishAction($request);
+    }
+
+    #[\Override]
+    public function bulkUnpublishAction(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted('ROLE_ACCESS_NODES_STATUS');
+
+        return parent::bulkUnpublishAction($request);
+    }
+
     #[\Override]
     public function bulkDeleteAction(Request $request): Response
     {
+        $this->denyAccessUnlessGranted('ROLE_ACCESS_NODES_DELETE');
         $this->additionalAssignation($request);
 
         return $this->bulkAction(

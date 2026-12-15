@@ -95,6 +95,27 @@ final class BulkActionItemAccessTest extends WebTestCase
         self::assertSame(NodeStatus::PUBLISHED, $this->em()->find(Node::class, $article->getNode()->getId())?->getStatus());
     }
 
+    public function testNodeTypeListingOnlyOffersGrantedBulkActions(): void
+    {
+        $this->createArticle();
+        $this->client->loginUser($this->createUser(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES']), 'main');
+        $crawler = $this->client->request('GET', '/rz-admin/articles/list');
+        self::assertResponseIsSuccessful();
+        foreach (['bulk-delete', 'bulk-publish', 'bulk-unpublish'] as $formName) {
+            self::assertCount(0, $crawler->filter(sprintf('form[name="%s"]', $formName)), $formName);
+        }
+
+        // Refused before the confirmation page.
+        $this->client->request('GET', '/rz-admin/articles/bulk-publish');
+        self::assertResponseStatusCodeSame(403);
+
+        $this->client->loginUser($this->createUser(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_STATUS']), 'main');
+        $crawler = $this->client->request('GET', '/rz-admin/articles/list');
+        self::assertCount(0, $crawler->filter('form[name="bulk-delete"]'));
+        self::assertCount(1, $crawler->filter('form[name="bulk-publish"]'));
+        self::assertCount(1, $crawler->filter('form[name="bulk-unpublish"]'));
+    }
+
     public function testNodeTypeBulkActionsWithNodeRights(): void
     {
         $toUnpublish = $this->createArticle();
