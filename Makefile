@@ -42,12 +42,12 @@ phpunit:
 	# Test with MariaDB 11.8.3
 	# Drop any leftover DB first — named volumes survive --force-recreate, so prior runs may leave state behind
 	-docker compose run --rm --no-deps --entrypoint= -e "DATABASE_URL=mysql://db_user:db_password@mariadb-test/db_name?serverVersion=mariadb-11.8.3&charset=utf8mb4" -e "APP_ENV=test" app bin/console -e test doctrine:database:drop --if-exists --force
-	docker compose run --rm --no-deps --entrypoint= -e "DATABASE_URL=mysql://db_user:db_password@mariadb-test/db_name?serverVersion=mariadb-11.8.3&charset=utf8mb4" -e "APP_ENV=test" -e "SYMFONY_DEPRECATIONS_HELPER=max[total]=999999" -e "XDEBUG_MODE=coverage" app vendor/bin/phpunit -v
+	docker compose run --rm --no-deps --entrypoint= -e "DATABASE_URL=mysql://db_user:db_password@mariadb-test/db_name?serverVersion=mariadb-11.8.3&charset=utf8mb4" -e "APP_ENV=test" -e "SYMFONY_DEPRECATIONS_HELPER=max[total]=999999" -e "XDEBUG_MODE=coverage" app php -d "memory_limit=-1" vendor/bin/phpunit -v
 	docker compose run --rm --no-deps --entrypoint= -e "DATABASE_URL=mysql://db_user:db_password@mariadb-test/db_name?serverVersion=mariadb-11.8.3&charset=utf8mb4" -e "APP_ENV=test" app bin/console -e test doctrine:database:drop --force
 	# Test with MySQL 8.4.7
 	-docker compose exec -T redis redis-cli FLUSHALL
 	-docker compose run --rm --no-deps --entrypoint= -e "DATABASE_URL=mysql://db_user:db_password@db-test/db_name?serverVersion=8.4.7&charset=utf8mb4" -e "APP_ENV=test" app bin/console -e test doctrine:database:drop --if-exists --force
-	docker compose run --rm --no-deps --entrypoint= -e "DATABASE_URL=mysql://db_user:db_password@db-test/db_name?serverVersion=8.4.7&charset=utf8mb4" -e "APP_ENV=test" -e "SYMFONY_DEPRECATIONS_HELPER=max[total]=999999" -e "XDEBUG_MODE=coverage" app vendor/bin/phpunit -v
+	docker compose run --rm --no-deps --entrypoint= -e "DATABASE_URL=mysql://db_user:db_password@db-test/db_name?serverVersion=8.4.7&charset=utf8mb4" -e "APP_ENV=test" -e "SYMFONY_DEPRECATIONS_HELPER=max[total]=999999" -e "XDEBUG_MODE=coverage" app php -d "memory_limit=-1" vendor/bin/phpunit -v
 	docker compose run --rm --no-deps --entrypoint= -e "DATABASE_URL=mysql://db_user:db_password@db-test/db_name?serverVersion=8.4.7&charset=utf8mb4" -e "APP_ENV=test" app bin/console -e test doctrine:database:drop --force
 	docker compose --profile=tests down mariadb-test db-test
 
