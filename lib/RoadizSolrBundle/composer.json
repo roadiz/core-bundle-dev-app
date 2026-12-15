@@ -28,10 +28,10 @@
         "doctrine/doctrine-bundle": "^2.19",
         "doctrine/orm": "^3.6",
         "nelmio/solarium-bundle": "^5.1",
-        "roadiz/core-bundle": "2.7.*",
-        "roadiz/documents": "2.7.*",
-        "roadiz/models": "2.7.*",
-        "roadiz/markdown": "2.7.*",
+        "roadiz/core-bundle": "2.8.*",
+        "roadiz/documents": "2.8.*",
+        "roadiz/models": "2.8.*",
+        "roadiz/markdown": "2.8.*",
         "solarium/solarium": "^6.3.6",
         "symfony/cache": "7.4.*",
         "symfony/console": "7.4.*",
@@ -83,8 +83,8 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "2.7.x-dev",
-            "dev-develop": "2.8.x-dev"
+            "dev-main": "2.8.x-dev",
+            "dev-develop": "2.9.x-dev"
         }
     }
 }
