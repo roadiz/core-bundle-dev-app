@@ -132,10 +132,14 @@ To add a custom webhook provider in your project:
 ```php
 <?php
 
+declare(strict_types=1);
+
 namespace App\CustomForm\Webhook\Provider;
 
+use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\AbstractCustomFormWebhookProvider;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final readonly class MyCustomProvider extends AbstractCustomFormWebhookProvider
 {
@@ -143,7 +147,7 @@ final readonly class MyCustomProvider extends AbstractCustomFormWebhookProvider
         HttpClientInterface $httpClient,
         LoggerInterface $logger,
         #[\SensitiveParameter]
-        private readonly ?string $apiKey = null,
+        private ?string $apiKey = null,
     ) {
         parent::__construct($httpClient, $logger);
     }
@@ -225,15 +229,47 @@ services:
 
 ### 3. Add Environment Variable
 
-Add to `.env`:
+Declare the variable with an empty value in the committed `.env`, and set the real value outside the repository
+(see [Passing secrets to a provider](#passing-secrets-to-a-provider)):
 
 ```bash
-APP_CUSTOM_API_KEY=your-key-here
+# .env (committed)
+APP_CUSTOM_API_KEY=
 ```
 
 ## Security
 
 - **Access Control**: Webhook configuration requires `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS` role
+
+### Passing secrets to a provider
+
+The field mapping and the **Extra Configuration** are stored in clear in the database (`webhookExtraConfig` column of
+the custom form): they are readable by every user granted `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS`, copied into each queued
+webhook message and present in every database dump. Never put an API key, a token or an `auth_header` there: keep the extra
+configuration for non-secret settings such as a list or audience ID.
+
+To send a secret, develop your own provider (see [Creating custom webhook providers](#creating-custom-webhook-providers))
+and inject the secret as a constructor argument from an environment variable:
+
+```yaml
+# config/services.yaml
+services:
+    App\CustomForm\Webhook\Provider\MyCustomProvider:
+        arguments:
+            $apiKey: '%env(APP_CUSTOM_API_KEY)%'
+        tags: ['roadiz_core.custom_form_webhook_provider']
+```
+
+Symfony resolves `%env(APP_CUSTOM_API_KEY)%` at runtime from, in order: real environment variables (set by your
+container orchestrator or hosting), the [secrets vault](https://symfony.com/doc/current/configuration/secrets.html)
+(`bin/console secrets:set APP_CUSTOM_API_KEY`), then the dotenv files. With dotenv, set the value in the non-committed
+`.env.local` (or `.env.prod.local`) and keep an empty default in `.env`. Mark the constructor argument
+`#[\SensitiveParameter]` so it never appears in stack traces, and make `isConfigured()` return `false` when it is empty:
+the provider then refuses to send instead of calling the CRM without credentials.
+
+Built-in providers follow the same pattern: their keys come from the `APP_*_WEBHOOK_*` variables above, never from the
+extra configuration. The Generic HTTP provider is the exception, its `auth_header` lives in the extra configuration:
+use it for testing only.
 
 ## Troubleshooting
 
