@@ -73,7 +73,16 @@ final class NodesEmptyTrashCommand extends Command
             ->setParameter('status', NodeStatus::DELETED)
             ->getQuery();
 
+        // Removing a user chroot or one of its ancestors would remove the chroot node: they stay in the trash.
+        $keptIds = $this->allStatusesNodeRepository->findUserChrootAndAncestorIds();
+        $keptNodeNames = [];
+
         foreach ($q->toIterable() as $row) {
+            if (\in_array($row->getId(), $keptIds, true)) {
+                $keptNodeNames[] = $row->getNodeName();
+                $io->progressAdvance();
+                continue;
+            }
             /** @var NodeHandler $nodeHandler */
             $nodeHandler = $this->handlerFactory->getHandler($row);
             $nodeHandler->removeWithChildrenAndAssociations();
@@ -91,6 +100,12 @@ final class NodesEmptyTrashCommand extends Command
          */
         $em->flush();
         $io->progressFinish();
+        if ([] !== $keptNodeNames) {
+            $io->warning(sprintf(
+                'These deleted nodes stay in the trash as they hold a user chroot: %s.',
+                implode(', ', $keptNodeNames)
+            ));
+        }
         $io->success('Nodes trashcan has been emptied.');
 
         return 0;

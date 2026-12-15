@@ -10,7 +10,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
-use RZ\Roadiz\CoreBundle\Repository\NotPublishedNodeRepository;
+use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
@@ -25,7 +25,7 @@ final class NodeSourceNodeType extends AbstractNodeSourceFieldType
 {
     public function __construct(
         ManagerRegistry $managerRegistry,
-        private readonly NotPublishedNodeRepository $notPublishedNodeRepository,
+        private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
         private readonly NodeHandler $nodeHandler,
         private readonly AuthorizationCheckerInterface $authorizationChecker,
     ) {
@@ -85,7 +85,8 @@ final class NodeSourceNodeType extends AbstractNodeSourceFieldType
         /** @var NodeTypeField $nodeTypeField */
         $nodeTypeField = $event->getForm()->getConfig()->getOption('nodeTypeField');
 
-        $event->setData($this->notPublishedNodeRepository->findByNodeAndField(
+        // References to nodes in the trash are kept, or saving the form would drop them.
+        $event->setData($this->allStatusesNodeRepository->findByNodeAndField(
             $nodeSource->getNode(),
             $nodeTypeField
         ));

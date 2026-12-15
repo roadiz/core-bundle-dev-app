@@ -1352,6 +1352,7 @@
             <trans-unit xml:space="preserve" id="translate_assistant.error.check_integration"><source>translate_assistant.error.check_integration</source></trans-unit>
             <trans-unit xml:space="preserve" id="group.import.roles_not_granted.%roles%"><source>group.import.roles_not_granted.%roles%</source></trans-unit>
             <trans-unit xml:space="preserve" id="node.outside_of_chroot"><source>node.outside_of_chroot</source></trans-unit>
+            <trans-unit xml:space="preserve" id="node.%name%.stays.in.trash.as.it.holds.a.user.chroot"><source>node.%name%.stays.in.trash.as.it.holds.a.user.chroot</source></trans-unit>
         </body>
     </file>
 </xliff>
