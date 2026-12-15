@@ -116,6 +116,8 @@ It:
 2. adds `asciiFolding`, configures the French stemmer and its overrides, adds the `rdate` field type and the `*_dtr` dynamic field;
 3. reloads the core or collection, so the stemmer overrides are applied.
 
+Apart from `*_dtr`, the fields Roadiz indexes rely on the dynamic fields of Solr's `_default` configset (`*_i`, `*_is`, `*_s`, `*_ss`, `*_txt`, `*_txt_fr`, …), which `solr:init` does not add. Node-source realm filtering, for instance, indexes and filters on `node_realm_ids_is` (`*_is`, multi-valued integers). A core built from a custom or trimmed configset must declare these dynamic fields too, or Solr rejects the documents and filter queries that use them.
+
 `solr:init` is never run automatically, by Roadiz or at deploy time. It is safe to run several times: what already exists is skipped. It exits with a failure code when a schema update fails or the core or collection cannot be reloaded.
 
 ::: warning Run `solr:init` then `solr:reindex`…

@@ -19,6 +19,14 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 
 final class RealmType extends AbstractType
 {
+    private const array ROLE_OPTIONS = [
+        'label' => 'realm.role',
+        'help' => 'realm.role.help',
+        'multiple' => false,
+        'required' => false,
+        'placeholder' => 'realm.role.placeholder',
+    ];
+
     public function __construct(private readonly Security $security)
     {
     }
@@ -64,17 +72,26 @@ final class RealmType extends AbstractType
             'by_reference' => true,
             'required' => false,
             'disabled' => !$canEditSerializationGroup,
-        ])->add('role', RolesType::class, [
-            'label' => 'realm.role',
-            'help' => 'realm.role.help',
-            'multiple' => false,
-            'required' => false,
-            'placeholder' => 'realm.role.placeholder',
-        ])->add('users', UserCollectionType::class, [
+        ])->add('role', RolesType::class, self::ROLE_OPTIONS)->add('users', UserCollectionType::class, [
             'label' => 'realm.users',
             'help' => 'realm.users.help',
             'required' => false,
         ]);
+
+        // RolesType only lists roles the editor holds, so an unheld realm role would be wiped on submit:
+        // show it read-only instead (a disabled field keeps its model value and ignores submitted data).
+        $builder->addEventListener(FormEvents::PRE_SET_DATA, function (FormEvent $event): void {
+            $realm = $event->getData();
+            $role = $realm instanceof Realm ? $realm->getRole() : null;
+            if (null === $role || '' === $role || $this->security->isGranted($role)) {
+                return;
+            }
+            $event->getForm()->add('role', RolesType::class, [
+                ...self::ROLE_OPTIONS,
+                'choices' => [$role => $role],
+                'disabled' => true,
+            ]);
+        });
 
         if ($canEditSerializationGroup) {
             return;
