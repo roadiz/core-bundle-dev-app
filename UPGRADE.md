@@ -162,7 +162,7 @@ Each line links to its details. **Who** is affected and **what to do** is given 
 - ⚠ Saving a node-source votes on each field and new reference sent ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#field-votes-and-refused-references)).
 - ⚠ `DocumentVoter::ATTACH` requires `ROLE_ACCESS_DOCUMENTS` on every document, and `ROLE_ACCESS_CUSTOMFORMS` on answer attachments ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#attaching-custom-form-answer-attachments)).
 - ⚠ Node tags, realms, SEO, attributes, node type and translate controllers, `NodeBulkActionTrait` and `nodes/attributes/edit.html.twig` changed ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#copied-controllers-nodebulkactiontrait-and-template-overrides)).
-- ⚠ `RealmNode::$inheritanceType` and `Redirection::$type` are validated ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#new-validation-constraints)).
+- ⚠ `RealmNode::$inheritanceType`, `Redirection::$type` and realm credentials are validated ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#new-validation-constraints)).
 - ⚠ `TranslateNodeMessage` carries the requesting user id: messages without it are refused ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translation-assistant-messages)).
 - Translating with offspring votes `TRANSLATE` on every descendant ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translating-into-a-language-the-node-already-has)).
 - `AttributeValueTranslationType` lost its constraints, and `setValue(null)` stores `null` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#attribute-values)).
@@ -171,6 +171,7 @@ Each line links to its details. **Who** is affected and **what to do** is given 
 
 - ⚠ `NodeVoter` subclasses, voting strategy, `GroupVoter`, read-only authenticators (`rz_read_only`) and constructor changes ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#voters-and-services-in-your-php-code)).
 - ⚠ Subscribers clearing a local cache on node, redirection, translation or realm events must clear through `DeferredEffects::afterCommit()` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#local-caches-cleared-after-the-commit)).
+- List managers ignore unknown sort fields: override `isSortableField()` to accept other keys ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#back-office-list-sorting)).
 - Violations and warnings of Core services are translated: match on `messageTemplate` or `propertyPath`, not English text ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translated-service-messages)).
 
 **Documents, tags and site configuration**
@@ -178,6 +179,7 @@ Each line links to its details. **Who** is affected and **what to do** is given 
 - ⚠ `ROLE_ACCESS_DOCUMENTS_PRIVACY` is required to change document privacy, `DocumentEditType` binds `DocumentUpdateInput` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#documents-and-folders)).
 - ⚠ `TagTranslationType` binds `TagTranslationInput`, `handleTagNodesForm()` takes a `TagManager` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#tags)).
 - ⚠ Setting, redirection, translation and webhook forms are bound to inputs; the default and last translations are protected; settings import is all-or-nothing ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#settings-translations-webhooks-and-redirections)).
+- ⚠ Routes `foldersExportPage` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#documents-and-folders)) and `translationsSetDefaultPage` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#settings-translations-webhooks-and-redirections)) are removed.
 - `ROLE_ACCESS_REDIRECTIONS` alone no longer edits a redirection to a node-source the user cannot read ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#site-configuration-services)).
 
 **Users, groups and custom forms**
@@ -616,6 +618,16 @@ Services no longer keep request state between two requests or Messenger messages
 - Realm decisions are cached with a `realms` tag and invalidated as soon as a realm, its nodes or its users are saved
   (they were cached up to 2 hours). `RealmResolver` now takes a `Symfony\Contracts\Cache\TagAwareCacheInterface`
   (autowired to `cache.app.taggable`).
+
+### Search and realms (since 2.7.64)
+
+- Solr node-source searches (`GET /api/search` and any project code using `NodeSourceSearchHandler`) now follow realm
+  rules like API collections: node-sources gated by a DENY realm the current user is not granted, and blocks of nodes
+  gated by such a HIDE_BLOCKS realm, are excluded from results, counts and facets. Back-office users are not filtered.
+- **Run `bin/console solr:reindex` after upgrading**: until then, results are still filtered, but counts and facets
+  may include documents indexed before the upgrade.
+- `GlobalNodeSourceSearchHandler` now leaves out node-sources gated by a realm the current user is not granted, also
+  without Solr. It takes a new optional `NodesSourcesRepository` constructor argument (autowired).
 
 ## Deprecations
 
