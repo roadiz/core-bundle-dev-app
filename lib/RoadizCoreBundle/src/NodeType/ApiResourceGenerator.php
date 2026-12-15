@@ -61,14 +61,10 @@ final readonly class ApiResourceGenerator
                 ], 7)
             );
         }
-        $filesystem->dumpFile(
+        $this->updateWebResponseResource(
             $webResponseResourcePath,
-            Yaml::dump($this->addWebResponseResourceOperation($nodeType, $webResponseResourcePath), 7)
+            $this->addWebResponseResourceOperation($nodeType, $webResponseResourcePath)
         );
-        $this->logger->info('API WebResponse config file has been updated.', [
-            'file' => $webResponseResourcePath,
-        ]);
-        \clearstatcache(true, $webResponseResourcePath);
 
         $definition = $this->dumpApiResourceDefinition($nodeType);
         if ($filesystem->exists($resourcePath)) {
@@ -128,14 +124,10 @@ final readonly class ApiResourceGenerator
         $webResponseResourcePath = $this->getWebResponseResourcePath();
 
         if ($filesystem->exists($webResponseResourcePath)) {
-            $filesystem->dumpFile(
+            $this->updateWebResponseResource(
                 $webResponseResourcePath,
-                Yaml::dump($this->removeWebResponseResourceOperation($nodeType, $webResponseResourcePath), 7)
+                $this->removeWebResponseResourceOperation($nodeType, $webResponseResourcePath)
             );
-            $this->logger->info('API WebResponse config file has been updated.', [
-                'file' => $webResponseResourcePath,
-            ]);
-            \clearstatcache(true, $webResponseResourcePath);
         }
 
         if ($filesystem->exists($resourcePath)) {
@@ -155,6 +147,22 @@ final readonly class ApiResourceGenerator
                 ->prepend('ns')
                 ->append('.yml')
                 ->toString();
+    }
+
+    /**
+     * Rewrites web_response.yml only when its content changes: Yaml::dump drops
+     * any comment or formatting a project added to this file.
+     */
+    private function updateWebResponseResource(string $webResponseResourcePath, array $webResponseResource): void
+    {
+        if (Yaml::parseFile($webResponseResourcePath) === $webResponseResource) {
+            return;
+        }
+        (new Filesystem())->dumpFile($webResponseResourcePath, Yaml::dump($webResponseResource, 7));
+        $this->logger->info('API WebResponse config file has been updated.', [
+            'file' => $webResponseResourcePath,
+        ]);
+        \clearstatcache(true, $webResponseResourcePath);
     }
 
     private function getWebResponseResourcePath(): string

@@ -172,6 +172,30 @@ class ApiResourceGeneratorTest extends KernelTestCase
         $this->assertNull($apiResourceGenerator->getResourceDiff($nodeType));
     }
 
+    public function testGenerateKeepsUnchangedWebResponseFile(): void
+    {
+        $apiResourceGenerator = $this->getApiResourceGenerator();
+
+        $nodeType = new NodeType();
+        $nodeType->setName('Test');
+        $nodeType->setReachable(true);
+
+        $apiResourceGenerator->generate($nodeType);
+        $webResponsePath = static::getGeneratedPath().'/web_response.yml';
+        $commented = "# Project comment\n".file_get_contents($webResponsePath);
+        file_put_contents($webResponsePath, $commented);
+
+        // Operation already exists: file content must be kept as is
+        $apiResourceGenerator->generate($nodeType);
+        $this->assertStringEqualsFile($webResponsePath, $commented);
+
+        // Removing an unknown operation must not rewrite the file either
+        $nodeType2 = new NodeType();
+        $nodeType2->setName('SecondTest');
+        $apiResourceGenerator->remove($nodeType2);
+        $this->assertStringEqualsFile($webResponsePath, $commented);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
