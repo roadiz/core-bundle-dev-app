@@ -10,6 +10,7 @@ use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\UnitOfWork;
 use PHPUnit\Framework\TestCase;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\SolrBundle\EventListener\SolariumSubscriber;
@@ -139,6 +140,7 @@ final class SolariumSubscriberTest extends TestCase
         $unitOfWork = $this->createMock(UnitOfWork::class);
         $unitOfWork->method('getScheduledEntityInsertions')->willReturn([$joined, $created, new \stdClass()]);
         $unitOfWork->method('getScheduledEntityDeletions')->willReturn([$left]);
+        $unitOfWork->method('getScheduledEntityUpdates')->willReturn([]);
         $em = $this->createMock(EntityManagerInterface::class);
         $em->method('getUnitOfWork')->willReturn($unitOfWork);
 
@@ -147,5 +149,63 @@ final class SolariumSubscriberTest extends TestCase
         $subscriber->postFlush($this->postFlushArgs());
 
         $this->assertSame([12, 13], array_map(fn (SolrReindexMessage $message) => $message->getIdentifier(), $this->sent));
+    }
+
+    /**
+     * Pages aggregate their blocks text: a block gaining or losing a realm leaves stale
+     * text in its ancestors documents, which are reindexed too (once each).
+     */
+    public function testRealmNodeChangesAlsoReindexAncestors(): void
+    {
+        $subscriber = $this->createSubscriber();
+        $page = $this->createConfiguredMock(Node::class, ['getId' => 10]);
+        $group = $this->createConfiguredMock(Node::class, ['getId' => 20, 'getParent' => $page]);
+        $joined = new RealmNode();
+        $joined->setNode($this->createConfiguredMock(Node::class, ['getId' => 30, 'getParent' => $group]));
+        $sibling = new RealmNode();
+        $sibling->setNode($this->createConfiguredMock(Node::class, ['getId' => 31, 'getParent' => $group]));
+
+        $subscriber->onFlush($this->onFlushArgs(insertions: [$joined, $sibling]));
+        $subscriber->postFlush($this->postFlushArgs());
+
+        $this->assertEqualsCanonicalizing([30, 20, 10, 31], array_map(fn (SolrReindexMessage $message) => $message->getIdentifier(), $this->sent));
+    }
+
+    public function testRealmBehaviourChangeReindexesItsNodesAndAncestors(): void
+    {
+        $subscriber = $this->createSubscriber();
+        $page = $this->createConfiguredMock(Node::class, ['getId' => 10]);
+        $realmNode = new RealmNode();
+        $realmNode->setNode($this->createConfiguredMock(Node::class, ['getId' => 30, 'getParent' => $page]));
+        $changed = new Realm();
+        $changed->getRealmNodes()->add($realmNode);
+        $renamed = new Realm();
+        $renamed->getRealmNodes()->add($realmNode);
+
+        $subscriber->onFlush($this->onFlushArgs(
+            updates: [$changed, $renamed],
+            changeSets: [[$changed, ['behaviour' => ['none', 'deny']]], [$renamed, ['name' => ['a', 'b']]]],
+        ));
+        $subscriber->postFlush($this->postFlushArgs());
+
+        $this->assertEqualsCanonicalizing([30, 10], array_map(fn (SolrReindexMessage $message) => $message->getIdentifier(), $this->sent));
+    }
+
+    /**
+     * @param list<object>                              $insertions
+     * @param list<object>                              $updates
+     * @param list<array{object, array<string, mixed>}> $changeSets
+     */
+    private function onFlushArgs(array $insertions = [], array $updates = [], array $changeSets = []): OnFlushEventArgs
+    {
+        $unitOfWork = $this->createStub(UnitOfWork::class);
+        $unitOfWork->method('getScheduledEntityInsertions')->willReturn($insertions);
+        $unitOfWork->method('getScheduledEntityDeletions')->willReturn([]);
+        $unitOfWork->method('getScheduledEntityUpdates')->willReturn($updates);
+        $unitOfWork->method('getEntityChangeSet')->willReturnMap($changeSets);
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('getUnitOfWork')->willReturn($unitOfWork);
+
+        return new OnFlushEventArgs($em);
     }
 }

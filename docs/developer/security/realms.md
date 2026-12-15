@@ -236,6 +236,19 @@ resources:
 Define your node-type fields under the custom serialization group using `#[Groups(['members_area'])]`
 on the relevant properties. Unauthenticated visitors will receive the response without those fields.
 
+### Search indexing
+
+Search results and their highlighting do not follow serialization groups. A node-type field
+whose serialization groups are **all** realm serialization groups is therefore never indexed
+by Solr, whatever node-source holds it. Keep such fields to realm groups only: a field holding
+`members_area` and another group that is not a realm group (`premium_extra`, used by no API
+context) is only served to realm members, yet it is indexed.
+
+Creating or deleting a realm, or changing its serialization group, reindexes the node-sources
+of the node-types holding the old or new group. Deleting a realm or renaming its group makes the
+fields holding only its former group indexable again (the API serves them to nobody then).
+After changing the serialization groups of a node-type field, run `bin/console solr:reindex`.
+
 ---
 
 ## Events

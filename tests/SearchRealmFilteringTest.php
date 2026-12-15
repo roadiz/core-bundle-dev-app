@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\GeneratedEntity\NSArticle;
+use App\GeneratedEntity\NSBasicBlock;
+use App\GeneratedEntity\NSPage;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\NullLogger;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
@@ -26,14 +29,18 @@ use RZ\Roadiz\SolrBundle\ClientRegistryInterface;
 use RZ\Roadiz\SolrBundle\Event\NodeSourceSearchQueryEvent;
 use RZ\Roadiz\SolrBundle\Event\NodesSources\NodesSourcesIndexingEvent;
 use RZ\Roadiz\SolrBundle\EventListener\NodeSourceSearchRealmFilterSubscriber;
+use RZ\Roadiz\SolrBundle\Message\SolrReindexMessage;
 use RZ\Roadiz\SolrBundle\NodeSourceSearchHandler;
+use RZ\Roadiz\SolrBundle\ReservedFieldResolver;
 use RZ\Roadiz\SolrBundle\Solarium\AbstractSolarium;
+use RZ\Roadiz\SolrBundle\Solarium\SolariumFactoryInterface;
 use RZ\Roadiz\SolrBundle\Solarium\SolariumNodeSource;
 use RZ\Roadiz\SolrBundle\SolrSearchResults;
 use Solarium\QueryType\Select\Query\Query;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
@@ -154,6 +161,171 @@ final class SearchRealmFilteringTest extends KernelTestCase
         self::assertSame([], $publicFields['node_realm_ids_is']);
         self::assertArrayHasKey('facet_tags_ss', $publicFields);
         self::assertArrayHasKey('content_txt_en', $publicFields);
+    }
+
+    /**
+     * A field whose serialization groups are all realm groups is only served to users
+     * granted a realm with one of them: it is never indexed, whether the node-source is in
+     * such a realm, in another one or in none. Fields also holding a public group are.
+     */
+    public function testFieldsReservedToRealmSerializationGroupsAreNotIndexed(): void
+    {
+        self::bootKernel();
+        $term = 'reserved'.bin2hex(random_bytes(4));
+        $this->addDetachedRealm('realm_b');
+        foreach ([RealmInterface::BEHAVIOUR_NONE, RealmInterface::BEHAVIOUR_HIDE_BLOCKS, null] as $behaviour) {
+            $article = $this->createSource('Article', $behaviour, serializationGroup: 'realm_a');
+            self::assertInstanceOf(NSArticle::class, $article);
+            $article->setContent($term.'content');
+            $article->setRealmASecret($term.'secreta');
+            $article->setRealmBSecret($term.'secretb');
+            static::getContainer()->get(EntityManagerInterface::class)->flush();
+
+            $fields = $this->indexDocument($article);
+            self::assertArrayNotHasKey('realm_a_secret_txt_en', $fields);
+            self::assertArrayNotHasKey('realm_b_secret_txt_en', $fields, 'A realm group reserves its fields on any node-source.');
+            if (null === $behaviour || RealmInterface::BEHAVIOUR_NONE === $behaviour) {
+                self::assertSame($term.'content', $fields['content_txt_en'] ?? null);
+            }
+            $collection = $fields['collection_txt_en'] ?? '';
+            self::assertIsString($collection);
+            self::assertStringNotContainsString($term.'secreta', $collection);
+            self::assertStringNotContainsString($term.'secretb', $collection);
+            self::assertIsArray($fields['collection_txt']);
+            self::assertNotContains($term.'secreta', $fields['collection_txt']);
+            self::assertNotContains($term.'secretb', $fields['collection_txt']);
+        }
+    }
+
+    public function testFieldsHoldingAPublicGroupAreIndexed(): void
+    {
+        self::bootKernel();
+        $term = 'mixed'.bin2hex(random_bytes(4));
+        $this->addDetachedRealm('realm_b');
+        $this->setFieldSerializationGroups('Article', 'realm_b_secret', ['nodes_sources_default', 'realm_b']);
+        $article = $this->createSource('Article');
+        self::assertInstanceOf(NSArticle::class, $article);
+        $article->setRealmBSecret($term.'secretb');
+        static::getContainer()->get(EntityManagerInterface::class)->flush();
+
+        self::assertSame($term.'secretb', $this->indexDocument($article)['realm_b_secret_txt_en'] ?? null);
+    }
+
+    /**
+     * Blocks are only served the realm groups of their page realms: a block field reserved
+     * to realm groups is not aggregated in the page document, whatever the page realms.
+     */
+    public function testBlockFieldsReservedToRealmGroupsAreNotAggregated(): void
+    {
+        self::bootKernel();
+        $term = 'blockreserved'.bin2hex(random_bytes(4));
+        $this->addDetachedRealm('realm_a');
+        $this->setFieldSerializationGroups('BasicBlock', 'contenttest', ['Realm-A']);
+
+        foreach ([RealmInterface::BEHAVIOUR_NONE, null] as $behaviour) {
+            $page = $this->createSource('Page', $behaviour, serializationGroup: 'realm_a');
+            self::assertInstanceOf(NSPage::class, $page);
+            $page->setContent($term.'page');
+            $block = $this->createSource('BasicBlock', parent: $page->getNode());
+            self::assertInstanceOf(NSBasicBlock::class, $block);
+            $block->setContent($term.'public');
+            $block->setContenttest($term.'secret');
+            static::getContainer()->get(EntityManagerInterface::class)->flush();
+            self::assertSame([], $this->realmIds($block), 'The block must be in no realm.');
+
+            $text = $this->indexDocument($page)['collection_txt_en'] ?? '';
+            self::assertIsString($text);
+            self::assertStringContainsString($term.'page', $text);
+            self::assertStringContainsString($term.'public', $text);
+            self::assertStringNotContainsString($term.'secret', $text);
+        }
+    }
+
+    /**
+     * Changing a realm serialization group changes which fields are reserved: the nodes of
+     * the node-types holding the old or new group are reindexed, with their ancestors.
+     */
+    public function testRealmSerializationGroupChangeReindexesNodeTypesHoldingIt(): void
+    {
+        self::bootKernel();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $page = $this->createSource('Page');
+        $article = $this->createSource('Article', parent: $page->getNode());
+        $realm = $this->addDetachedRealm('unused_'.bin2hex(random_bytes(4)));
+        $transport = static::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+        $transport->reset();
+
+        $realm->setSerializationGroup('realm_b');
+        $em->flush();
+
+        $reindexed = [];
+        foreach ($transport->getSent() as $envelope) {
+            $message = $envelope->getMessage();
+            if ($message instanceof SolrReindexMessage && Node::class === $message->getClassname()) {
+                $reindexed[] = $message->getIdentifier();
+            }
+        }
+        self::assertContains($article->getNode()->getId(), $reindexed);
+        self::assertContains($page->getNode()->getId(), $reindexed);
+    }
+
+    /**
+     * A public page aggregates its blocks text, but not the blocks gated by a realm hiding
+     * content (deny or hide_blocks), title included, nor their own children.
+     */
+    public function testRealmGatedBlocksAreNotAggregatedInPublicPages(): void
+    {
+        self::bootKernel();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $term = 'gated'.bin2hex(random_bytes(4));
+        $page = $this->createSource('Page');
+        $page->setTitle($term.'page');
+        foreach (['public' => null, 'hidden' => RealmInterface::BEHAVIOUR_HIDE_BLOCKS, 'denied' => RealmInterface::BEHAVIOUR_DENY] as $name => $behaviour) {
+            $block = $this->createSource('BasicBlock', $behaviour, parent: $page->getNode());
+            self::assertInstanceOf(NSBasicBlock::class, $block);
+            $block->setTitle($term.$name.'title');
+            $block->setContent($term.$name.'content');
+            $group = $this->createSource('GroupBlock', $behaviour, parent: $page->getNode());
+            $child = $this->createSource('BasicBlock', parent: $group->getNode());
+            self::assertInstanceOf(NSBasicBlock::class, $child);
+            $child->setContent($term.$name.'child');
+        }
+        $em->flush();
+
+        $text = $this->indexDocument($page)['collection_txt_en'] ?? '';
+        self::assertIsString($text);
+        self::assertStringContainsString($term.'publiccontent', $text);
+        self::assertStringContainsString($term.'publicchild', $text);
+        foreach (['hidden', 'denied'] as $name) {
+            self::assertStringNotContainsString($term.$name.'title', $text);
+            self::assertStringNotContainsString($term.$name.'content', $text);
+            self::assertStringNotContainsString($term.$name.'child', $text);
+        }
+    }
+
+    /**
+     * A page in a DENY realm is indexed by its title only (see NodeSourceSearchRealmFilterSubscriber):
+     * the text of its blocks, inheriting its realm or not, never reaches its document.
+     */
+    public function testDeniedPageDocumentKeepsOnlyItsTitle(): void
+    {
+        self::bootKernel();
+        $term = 'denypage'.bin2hex(random_bytes(4));
+        $page = $this->createSource('Page');
+        self::assertInstanceOf(NSPage::class, $page);
+        $page->setTitle($term.'title');
+        $page->setContent($term.'page');
+        $pageRealm = $this->addRealm(static::getContainer()->get(EntityManagerInterface::class), $page->getNode(), RealmInterface::BEHAVIOUR_DENY);
+        $inheriting = $this->createSource('BasicBlock', parent: $page->getNode());
+        self::assertInstanceOf(NSBasicBlock::class, $inheriting);
+        $inheriting->setContent($term.'inherited');
+        $this->attachRealm($inheriting->getNode(), $pageRealm);
+        static::getContainer()->get(EntityManagerInterface::class)->flush();
+
+        $fields = $this->indexDocument($page);
+        self::assertSame([$term.'title'], $fields['collection_txt']);
+        self::assertSame($term.'title', $fields['collection_txt_en'] ?? null);
     }
 
     public function testBackendUsersGetRealmGatedResults(): void
@@ -278,7 +450,20 @@ final class SearchRealmFilteringTest extends KernelTestCase
         return $results;
     }
 
-    private function createSource(string $nodeTypeName, ?string $realmBehaviour = null): NodesSources
+    /**
+     * @return array<string, mixed>
+     */
+    private function indexDocument(NodesSources $source): array
+    {
+        $container = static::getContainer();
+        $container->get('cache.app')->clear();
+        $container->get(RealmResolver::class)->reset();
+        $container->get(ReservedFieldResolver::class)->reset();
+
+        return $container->get(SolariumFactoryInterface::class)->createWithNodesSources($source)->getFieldsAssoc();
+    }
+
+    private function createSource(string $nodeTypeName, ?string $realmBehaviour = null, ?string $serializationGroup = null, ?Node $parent = null): NodesSources
     {
         $container = static::getContainer();
         $em = $container->get(EntityManagerInterface::class);
@@ -288,23 +473,48 @@ final class SearchRealmFilteringTest extends KernelTestCase
             $this->fail('Node type or default translation is missing.');
         }
 
-        $source = $container->get(UniqueNodeGenerator::class)->generate(nodeType: $nodeType, translation: $translation);
+        $source = $container->get(UniqueNodeGenerator::class)->generate(nodeType: $nodeType, translation: $translation, parent: $parent);
         $source->getNode()->setStatus(NodeStatus::PUBLISHED);
         if (null !== $realmBehaviour) {
-            $this->addRealm($em, $source->getNode(), $realmBehaviour);
+            $this->addRealm($em, $source->getNode(), $realmBehaviour, $serializationGroup);
         }
         $em->flush();
 
         return $source;
     }
 
-    private function addRealm(EntityManagerInterface $em, Node $node, string $behaviour): void
+    /**
+     * @param array<string> $groups
+     */
+    private function setFieldSerializationGroups(string $nodeTypeName, string $fieldName, array $groups): void
+    {
+        $field = static::getContainer()->get(NodeTypes::class)->get($nodeTypeName)?->getFieldByName($fieldName);
+        self::assertNotNull($field);
+        $field->setSerializationGroups($groups);
+    }
+
+    private function addDetachedRealm(string $serializationGroup): Realm
+    {
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $realm = new Realm();
+        $realm->setName('search-realm-'.uniqid());
+        $realm->setType(RealmInterface::TYPE_ROLE);
+        $realm->setRole('ROLE_SEARCH_REALM_TEST');
+        $realm->setSerializationGroup($serializationGroup);
+        $em->persist($realm);
+        $em->flush();
+
+        return $realm;
+    }
+
+    private function addRealm(EntityManagerInterface $em, Node $node, string $behaviour, ?string $serializationGroup = null): Realm
     {
         $realm = new Realm();
         $realm->setName('search-realm-'.uniqid());
         $realm->setType(RealmInterface::TYPE_ROLE);
         $realm->setRole('ROLE_SEARCH_REALM_TEST');
         $realm->setBehaviour($behaviour);
+        $realm->setSerializationGroup($serializationGroup);
         $em->persist($realm);
 
         $realmNode = new RealmNode();
@@ -312,5 +522,21 @@ final class SearchRealmFilteringTest extends KernelTestCase
         $realmNode->setRealm($realm);
         $realmNode->setInheritanceType(RealmInterface::INHERITANCE_ROOT);
         $em->persist($realmNode);
+
+        return $realm;
+    }
+
+    /**
+     * Inherited realm node, as applied to descendants.
+     */
+    private function attachRealm(Node $node, Realm $realm): void
+    {
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $realmNode = new RealmNode();
+        $realmNode->setNode($node);
+        $realmNode->setRealm($realm);
+        $realmNode->setInheritanceType(RealmInterface::INHERITANCE_AUTO);
+        $em->persist($realmNode);
+        $em->flush();
     }
 }
