@@ -15,7 +15,9 @@ use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
 use RZ\Roadiz\CoreBundle\CustomForm\Message\CustomFormAnswerNotifyMessage;
 use RZ\Roadiz\CoreBundle\CustomForm\Message\CustomFormWebhookMessage;
 use RZ\Roadiz\CoreBundle\CustomForm\Message\Handler\CustomFormAnswerNotifyMessageHandler;
+use RZ\Roadiz\CoreBundle\CustomForm\Message\Handler\CustomFormWebhookMessageHandler;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\AbstractCustomFormWebhookProvider;
+use RZ\Roadiz\CoreBundle\CustomForm\Webhook\CustomFormWebhookProviderInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\CustomFormWebhookProviderRegistry;
 use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
@@ -39,6 +41,8 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
 use Symfony\Component\Notifier\Notification\Notification;
 use Symfony\Component\Notifier\NotifierInterface;
 use Symfony\Component\Notifier\Recipient\Recipient;
@@ -274,6 +278,101 @@ final class CustomFormAnswerManagerTest extends WebTestCase
         $deferredEffects->drain();
         self::assertCount(1, $bus->sent);
         self::assertInstanceOf(CustomFormWebhookMessage::class, $bus->sent[0]);
+    }
+
+    public function testWebhookMessageHoldsNoConfigurationReadWhenHandled(): void
+    {
+        $customForm = $this->createCustomForm();
+        $customForm->setWebhookEnabled(true)
+            ->setWebhookProvider('generic_http')
+            ->setWebhookFieldMapping(['Email' => 'email'])
+            ->setWebhookExtraConfig(['url' => 'https://crm.test/hook', 'auth_header' => 'Bearer secret-token']);
+        $this->em()->flush();
+        $answer = $this->createAnswer($customForm, 'someone@test.test');
+        $answerId = (int) $answer->getId();
+        static::getContainer()->get(CustomFormWebhookSubscriber::class)->onCustomFormAnswerSubmitted(new CustomFormAnswerSubmittedEvent($answer));
+        static::getContainer()->get(DeferredEffects::class)->drain();
+
+        $transport = static::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+        $sent = [...$transport->getSent()];
+        self::assertCount(1, $sent, 'sent to the worker, not handled');
+        $message = $sent[0]->getMessage();
+        self::assertEquals(new CustomFormWebhookMessage($answerId), $message);
+        // The async transport encodes messages as JSON: queued and failed messages never hold the configuration.
+        $serializer = static::getContainer()->get('messenger.transport.symfony_serializer');
+        self::assertInstanceOf(SerializerInterface::class, $serializer);
+        $encoded = $serializer->encode($sent[0]);
+        self::assertStringNotContainsString('secret-token', (string) json_encode($encoded));
+        self::assertStringNotContainsString('crm.test', (string) json_encode($encoded));
+        self::assertEquals($message, $serializer->decode($encoded)->getMessage());
+
+        /** @var \ArrayObject<int, array{array<string, string|null>, array<string, mixed>}> $calls */
+        $calls = new \ArrayObject();
+        $handler = new CustomFormWebhookMessageHandler(
+            static::getContainer()->get(CustomFormAnswerRepository::class),
+            new CustomFormWebhookProviderRegistry([$this->recordingProvider($calls)]),
+            new NullLogger(),
+        );
+
+        // The configuration changed since the submission: the current one is used.
+        $this->reload($customForm)->setWebhookExtraConfig(['url' => 'https://crm.test/hook', 'auth_header' => 'Bearer rotated']);
+        $this->em()->flush();
+        $handler($message);
+        self::assertSame([[['Email' => 'email'], ['url' => 'https://crm.test/hook', 'auth_header' => 'Bearer rotated']]], $calls->getArrayCopy());
+
+        $this->reload($customForm)->setWebhookEnabled(false);
+        $this->em()->flush();
+        $handler($message);
+        self::assertCount(1, $calls, 'not sent once disabled');
+
+        $this->reload($customForm)->setWebhookEnabled(true);
+        $this->em()->remove($this->em()->find(CustomFormAnswer::class, $answerId) ?? throw new \LogicException());
+        $this->em()->flush();
+        $handler($message);
+        self::assertCount(1, $calls, 'not sent once the answer is deleted');
+    }
+
+    /**
+     * @param \ArrayObject<int, array{array<string, string|null>, array<string, mixed>}> $calls
+     */
+    private function recordingProvider(\ArrayObject $calls): CustomFormWebhookProviderInterface
+    {
+        return new readonly class($calls) implements CustomFormWebhookProviderInterface {
+            /**
+             * @param \ArrayObject<int, array{array<string, string|null>, array<string, mixed>}> $calls
+             */
+            public function __construct(private \ArrayObject $calls)
+            {
+            }
+
+            public function getName(): string
+            {
+                return 'generic_http';
+            }
+
+            public function getDisplayName(): string
+            {
+                return 'Recording';
+            }
+
+            public function isConfigured(): bool
+            {
+                return true;
+            }
+
+            public function sendWebhook(CustomFormAnswer $answer, array $fieldMapping = [], array $extraConfig = []): bool
+            {
+                $this->calls[] = [$fieldMapping, $extraConfig];
+
+                return true;
+            }
+
+            public function getConfigSchema(): array
+            {
+                return [];
+            }
+        };
     }
 
     private function assertNoPersonalDataIn(string $serialized): void

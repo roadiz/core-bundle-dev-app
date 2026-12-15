@@ -10,7 +10,7 @@ When a CustomForm is submitted, the webhook system can automatically send the fo
 
 - **Multiple Providers**: Built-in support for popular CRM systems.
 - **Field Mapping**: Map CustomForm fields to provider-specific fields.
-- **Async Processing**: Webhooks are dispatched asynchronously via Symfony Messenger.
+- **Async Processing**: Webhooks are dispatched asynchronously via Symfony Messenger, on the `async` transport: a worker (`bin/console messenger:consume async`) must be running.
 - **Idempotency**: Each webhook dispatch uses the CustomFormAnswer ID to ensure idempotent processing.
 - **Retry Logic**: Failed webhooks are automatically retried via Symfony Messenger's retry mechanism.
 - **Extensible**: Easy to add custom webhook providers at project level.
@@ -109,10 +109,12 @@ Map your CustomForm field names to provider field names:
 1. User submits a CustomForm
 2. The answer is flushed, then `CustomFormAnswerSubmittedEvent` is dispatched
 3. `CustomFormWebhookSubscriber` checks if webhooks are enabled
-4. If enabled, a `CustomFormWebhookMessage` is dispatched to Symfony Messenger once the transaction is committed
+4. If enabled, a `CustomFormWebhookMessage` is dispatched to Symfony Messenger once the transaction is committed. It
+   only holds the answer identifier: the webhook configuration, which may hold credentials, is never stored in the
+   transport nor in failed messages
 5. `CustomFormWebhookMessageHandler` processes the message asynchronously:
-   - Loads the CustomFormAnswer
-   - Gets the configured webhook provider
+   - Loads the CustomFormAnswer, and skips it when the answer was deleted or the webhook disabled since
+   - Reads the webhook provider, field mapping and configuration from the custom form, as they are when handled
    - Maps form fields to provider fields
    - Sends the webhook to the external system
 6. If the webhook fails, Symfony Messenger will retry based on the retry policy

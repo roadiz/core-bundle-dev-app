@@ -10,6 +10,7 @@ use Psr\Log\LoggerInterface;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\CustomFormWebhookProviderRegistry;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
@@ -19,6 +20,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldTranslation;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormTranslation;
 use RZ\Roadiz\CoreBundle\EntityHandler\CustomFormHandler;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
 use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormAnswerRepository;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormFieldAttributeRepository;
@@ -33,6 +35,7 @@ use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -42,7 +45,10 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Votes CustomFormVoter: CREATE on the new custom form, EDIT, DELETE, DUPLICATE on the source and CREATE on the copy,
  * EDIT_WEBHOOK, and EDIT_RETENTION when a retention time is set or changed. Deleting a custom form that has answers
  * also votes CustomFormAnswerVoter::DELETE_ANSWERS. Values are validated on a detached copy. The technical name is
- * derived from the display name on creation, then fixed. Changes are saved in one transaction; no event is dispatched.
+ * derived from the display name on creation, then fixed. Changes are saved in one transaction; no domain event is dispatched.
+ * Custom forms are embedded in nodes-sources: editing or deleting one, its translations or its fields requests a cache
+ * purge (CachePurgeRequestEvent) once committed. Creating, duplicating and configuring the webhook do not, as no
+ * published content shows them yet.
  * Deleting a custom form deletes its fields, its answers and their private attachments (files are removed after the
  * commit). A check result never holds answer data nor webhook configuration values.
  *
@@ -71,6 +77,8 @@ final readonly class CustomFormManager
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
         private CustomFormAnswerSerializer $answerSerializer,
+        private DeferredEffects $deferredEffects,
+        private EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -129,6 +137,7 @@ final readonly class CustomFormManager
         return $this->transactionRunner->run(function () use ($actor, $customForm, $input): CustomForm {
             self::apply($customForm, $input);
             $this->log($actor, '%namespace%.%item%.was_updated', $customForm);
+            $this->purgeHttpCache();
 
             return $customForm;
         });
@@ -174,6 +183,7 @@ final readonly class CustomFormManager
         $this->transactionRunner->run(function () use ($actor, $customForm): void {
             $this->log($actor, '%namespace%.%item%.was_deleted', $customForm);
             $this->manager()->remove($customForm);
+            $this->purgeHttpCache();
         });
     }
 
@@ -385,6 +395,7 @@ final readonly class CustomFormManager
             }
             $this->manager()->flush();
             $this->log($actor, '%namespace%.%item%.was_updated', $customForm);
+            $this->purgeHttpCache();
 
             return $customFormTranslation;
         });
@@ -453,6 +464,7 @@ final readonly class CustomFormManager
             $this->manager()->persist($field);
             $this->manager()->flush();
             $this->logField($actor, 'customFormField.%name%.created', $field);
+            $this->purgeHttpCache();
 
             return $field;
         });
@@ -502,6 +514,7 @@ final readonly class CustomFormManager
             self::applyField($field, $input)->setName($this->fieldName($field->getCustomForm(), $field, $input));
             $this->manager()->flush();
             $this->logField($actor, 'customFormField.%name%.updated', $field);
+            $this->purgeHttpCache();
 
             return $field;
         });
@@ -537,6 +550,7 @@ final readonly class CustomFormManager
 
         $this->transactionRunner->run(function () use ($actor, $field): void {
             $this->logField($actor, 'customFormField.%name%.deleted', $field);
+            $this->purgeHttpCache();
             $field->getCustomForm()->getFields()->removeElement($field);
             $this->manager()->remove($field);
             $this->manager()->flush();
@@ -614,6 +628,7 @@ final readonly class CustomFormManager
             $this->manager()->flush();
             (new CustomFormHandler($this->manager()))->setCustomForm($field->getCustomForm())->cleanFieldsPositions();
             $this->logField($actor, 'customFormField.%name%.updated', $field);
+            $this->purgeHttpCache();
 
             return $field;
         });
@@ -696,9 +711,18 @@ final readonly class CustomFormManager
             }
             $this->manager()->flush();
             $this->logField($actor, 'customFormField.%name%.updated', $field);
+            $this->purgeHttpCache();
 
             return $fieldTranslation;
         });
+    }
+
+    /**
+     * Once committed, and once per transaction: a concurrent request would otherwise cache the replaced custom form.
+     */
+    private function purgeHttpCache(): void
+    {
+        $this->deferredEffects->afterCommit(fn () => $this->eventDispatcher->dispatch(new CachePurgeRequestEvent()), self::class);
     }
 
     /**

@@ -70,13 +70,9 @@ final readonly class CustomFormWebhookSubscriber implements EventSubscriberInter
             return;
         }
 
-        // Sent once the answer is committed: never for an answer whose transaction is rolled back.
-        $message = new CustomFormWebhookMessage(
-            $answerId,
-            $provider,
-            $customForm->getWebhookFieldMapping() ?? [],
-            $customForm->getWebhookExtraConfig() ?? []
-        );
+        // Sent once the answer is committed: never for an answer whose transaction is rolled back. The worker reads the
+        // webhook configuration from the custom form: the message never holds it.
+        $message = new CustomFormWebhookMessage($answerId);
         $this->deferredEffects->defer(fn () => $this->messageBus->dispatch($message), CustomFormWebhookMessage::class.':'.$answerId);
 
         $this->logger->info('CustomForm webhook message deferred', [

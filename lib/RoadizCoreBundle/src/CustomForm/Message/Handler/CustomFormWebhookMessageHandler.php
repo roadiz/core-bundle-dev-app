@@ -31,34 +31,50 @@ final readonly class CustomFormWebhookMessageHandler
     {
         $answer = $this->customFormAnswerRepository->find($message->getCustomFormAnswerId());
 
+        // Deleted since, with its custom form or not: nothing to send.
         if (!$answer instanceof CustomFormAnswer) {
-            throw new UnrecoverableMessageHandlingException(sprintf('CustomFormAnswer #%d not found', $message->getCustomFormAnswerId()));
+            $this->messengerLogger->info('CustomForm webhook skipped: the answer no longer exists', [
+                'answer_id' => $message->getCustomFormAnswerId(),
+            ]);
+
+            return;
         }
 
-        $provider = $this->providerRegistry->getProvider($message->getProviderName());
+        // The configuration is read now: it may have changed, or been disabled, since the answer was submitted.
+        $customForm = $answer->getCustomForm();
+        $providerName = $customForm->getWebhookProvider();
+        if (!$customForm->isWebhookEnabled() || null === $providerName) {
+            $this->messengerLogger->info('CustomForm webhook skipped: it is disabled', [
+                'answer_id' => $message->getCustomFormAnswerId(),
+            ]);
+
+            return;
+        }
+
+        $provider = $this->providerRegistry->getProvider($providerName);
 
         if (!$provider) {
-            throw new UnrecoverableMessageHandlingException(sprintf('Webhook provider "%s" not found', $message->getProviderName()));
+            throw new UnrecoverableMessageHandlingException(sprintf('Webhook provider "%s" not found', $providerName));
         }
 
         if (!$provider->isConfigured()) {
-            throw new UnrecoverableMessageHandlingException(sprintf('Webhook provider "%s" is not properly configured', $message->getProviderName()));
+            throw new UnrecoverableMessageHandlingException(sprintf('Webhook provider "%s" is not properly configured', $providerName));
         }
 
         try {
             $success = $provider->sendWebhook(
                 $answer,
-                $message->getFieldMapping(),
-                $message->getExtraConfig()
+                $customForm->getWebhookFieldMapping() ?? [],
+                $customForm->getWebhookExtraConfig() ?? []
             );
 
             if (!$success) {
-                throw new RecoverableMessageHandlingException(sprintf('Webhook provider "%s" returned false', $message->getProviderName()));
+                throw new RecoverableMessageHandlingException(sprintf('Webhook provider "%s" returned false', $providerName));
             }
 
             $this->messengerLogger->info('CustomForm webhook sent successfully', [
                 'answer_id' => $message->getCustomFormAnswerId(),
-                'provider' => $message->getProviderName(),
+                'provider' => $providerName,
             ]);
         } catch (UnrecoverableMessageHandlingException $e) {
             throw $e;
@@ -66,7 +82,7 @@ final readonly class CustomFormWebhookMessageHandler
             // Log the error and throw a recoverable exception so the message can be retried
             $this->messengerLogger->error('Failed to send CustomForm webhook', [
                 'answer_id' => $message->getCustomFormAnswerId(),
-                'provider' => $message->getProviderName(),
+                'provider' => $providerName,
                 'error' => $e->getMessage(),
             ]);
 

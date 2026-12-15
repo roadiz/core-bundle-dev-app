@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormFieldInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormFieldTranslationInput;
@@ -12,6 +13,7 @@ use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormRetentionTime;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormTranslationInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormWebhookInput;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
@@ -21,6 +23,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
 use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
@@ -36,10 +39,12 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
  * validates webhooks without reporting their configuration values, and manages fields: unique names fixed once saved,
  * warnings about answer values, and ordering within the custom form. Translations are voted like their custom form,
  * refused for the default translation, trimmed, deleted when empty, keep their choice labels distinct, and are
- * duplicated and deleted with their custom form or field.
+ * duplicated and deleted with their custom form or field. Changes shown by nodes-sources purge the cache once committed.
  */
 final class CustomFormManagerTest extends WebTestCase
 {
+    use EffectsCollectorTrait;
+
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_CUSTOMFORMS'];
     private const array DELETE_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_CUSTOMFORMS', 'ROLE_ACCESS_CUSTOMFORMS_DELETE'];
 
@@ -535,6 +540,47 @@ final class CustomFormManagerTest extends WebTestCase
         $positions = array_map(fn (CustomFormField $f) => $f->getPosition(), $this->reload($customForm)->getFields()->toArray());
         self::assertSame(['b', 'a', 'c'], $this->reload($customForm)->getFieldsNames());
         self::assertSame([1.0, 2.0, 3.0], $positions);
+    }
+
+    public function testEmbeddedChangesPurgeTheCacheOnceCommitted(): void
+    {
+        $actor = $this->actor(self::DELETE_ROLES);
+        $translation = $this->createTranslation();
+        $purges = self::collectEvents(CachePurgeRequestEvent::class);
+        $customForm = $this->manager()->create($actor, $this->input());
+        self::assertCount(0, $purges, 'a new custom form is not embedded yet');
+
+        $runner = static::getContainer()->get(TransactionRunner::class);
+        $runner->run(function () use ($actor, $customForm, $purges): void {
+            $this->manager()->update($actor, $customForm, $this->input($this->prefix.' Renamed'));
+            $this->manager()->createField($actor, $customForm, new CustomFormFieldInput('Email'));
+            self::assertCount(0, $purges, 'not before the commit');
+        });
+        self::assertCount(1, $purges, 'once per transaction');
+
+        try {
+            $runner->run(function () use ($actor, $customForm): void {
+                $this->manager()->update($actor, $customForm, $this->input($this->prefix.' Rolled back'));
+                throw new \RuntimeException('Simulated failure.');
+            });
+        } catch (\RuntimeException) {
+        }
+        self::assertCount(1, $purges, 'not when rolled back');
+        static::getContainer()->get('doctrine')->resetManager();
+
+        $field = $this->reload($customForm)->getFields()->first();
+        self::assertInstanceOf(CustomFormField::class, $field);
+        foreach ([
+            fn () => $this->manager()->updateTranslation($actor, $this->reload($customForm), $this->managed($translation), new CustomFormTranslationInput('Contact')),
+            fn () => $this->manager()->updateField($actor, $this->reloadField($field), new CustomFormFieldInput('Courriel')),
+            fn () => $this->manager()->updateFieldTranslation($actor, $this->reloadField($field), $this->managed($translation), new CustomFormFieldTranslationInput('Email')),
+            fn () => $this->manager()->moveField($actor, $this->reloadField($field), PositionPlacement::last()),
+            fn () => $this->manager()->deleteField($actor, $this->reloadField($field)),
+            fn () => $this->manager()->delete($actor, $this->reload($customForm)),
+        ] as $i => $change) {
+            $change();
+            self::assertCount(2 + $i, $purges);
+        }
     }
 
     private function input(?string $displayName = null, ?string $email = 'contact@test.test', ?string $color = '#000000', ?CustomFormRetentionTime $retentionTime = null): CustomFormInput
