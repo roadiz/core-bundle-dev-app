@@ -346,6 +346,32 @@ final class CustomFormAccessTest extends WebTestCase
         }
     }
 
+    public function testFieldNameIsShownReadOnlyOnEditionOnly(): void
+    {
+        $field = $this->createField($this->createCustomForm());
+        $name = $field->getName();
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_CUSTOMFORMS']), 'main');
+
+        $crawler = $this->client->request('GET', '/rz-admin/custom-forms/fields/add/'.$field->getCustomForm()->getId());
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('input[name="customformfield[name]"]'), 'derived from the label on creation');
+
+        $crawler = $this->client->request('GET', '/rz-admin/custom-forms/fields/edit/'.$field->getId());
+        $input = $crawler->filter('input[name="customformfield[name]"][disabled]');
+        self::assertCount(1, $input);
+        self::assertSame($name, $input->attr('value'));
+
+        $form = $crawler->filter('#edit-custom-form-field-form')->form(['customformfield[label]' => 'Renamed label']);
+        $values = $form->getPhpValues();
+        $values['customformfield']['name'] = 'forged_name';
+        $this->client->request('POST', $form->getUri(), $values);
+        self::assertResponseRedirects();
+        $this->em()->clear();
+        $stored = $this->em()->find(CustomFormField::class, $field->getId());
+        self::assertSame('Renamed label', $stored?->getLabel());
+        self::assertSame($name, $stored->getName(), 'a submitted name is ignored');
+    }
+
     public function testDeleteFieldIsGrantedFromDeleteRoleOnly(): void
     {
         $customForm = $this->createCustomForm();

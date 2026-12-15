@@ -297,6 +297,11 @@
                 <target state="final">Libellés des choix</target>
                 <note/>
             </trans-unit>
+      <trans-unit xml:space="preserve" id="customFormField.name.help" approved="yes">
+                <source>customFormField.name.help</source>
+                <target state="final">Identifiant technique utilisé dans les exports, les webhooks et les front-ends. Il est fixé à la création du champ et ne peut pas être modifié ici.</target>
+                <note/>
+            </trans-unit>
     </body>
   </file>
 </xliff>

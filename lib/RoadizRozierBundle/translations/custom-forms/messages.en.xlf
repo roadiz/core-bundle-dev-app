@@ -297,6 +297,11 @@
                 <target state="final">Choice labels</target>
                 <note/>
             </trans-unit>
+      <trans-unit xml:space="preserve" id="customFormField.name.help" approved="yes">
+                <source>customFormField.name.help</source>
+                <target state="final">Technical identifier used in exports, webhooks and front-ends. It is set when the field is created and cannot be changed here.</target>
+                <note/>
+            </trans-unit>
     </body>
   </file>
 </xliff>

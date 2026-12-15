@@ -69,7 +69,7 @@ final class CustomFormFieldController extends AbstractController
         $this->denyAccessUnlessGranted(CustomFormVoter::EDIT, $field);
 
         $input = CustomFormFieldInput::fromField($field);
-        $form = $this->createForm(CustomFormFieldType::class, $input, ['customForm' => $field->getCustomForm()]);
+        $form = $this->createForm(CustomFormFieldType::class, $input, ['customForm' => $field->getCustomForm(), 'fieldName' => $field->getName()]);
         $form->handleRequest($request);
 
         if (

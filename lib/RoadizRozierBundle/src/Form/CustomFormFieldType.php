@@ -22,7 +22,7 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
  * Binds a CustomFormFieldInput, validated and saved by CustomFormManager. Group names are suggested from the
- * customForm option.
+ * customForm option. The fieldName option, when set, shows the technical name read-only: it is left unchanged.
  */
 final class CustomFormFieldType extends AbstractType
 {
@@ -34,6 +34,16 @@ final class CustomFormFieldType extends AbstractType
     #[\Override]
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        if ('' !== $options['fieldName']) {
+            $builder->add('name', TextType::class, [
+                'label' => 'name',
+                'help' => 'customFormField.name.help',
+                'data' => $options['fieldName'],
+                'mapped' => false,
+                'disabled' => true,
+                'required' => false,
+            ]);
+        }
         $builder->add('label', TextType::class, [
             'label' => 'label',
             'empty_data' => '',
@@ -142,5 +152,6 @@ final class CustomFormFieldType extends AbstractType
             ],
         ]);
         $resolver->setAllowedTypes('customForm', ['null', CustomForm::class]);
+        $resolver->setAllowedTypes('fieldName', 'string');
     }
 }
