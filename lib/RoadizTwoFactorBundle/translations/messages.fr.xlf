@@ -102,6 +102,10 @@
                 <source>user.%name%.two_factor.reset</source>
                 <target state="final">La double-authentification de l’utilisateur « %name% » a été réinitialisée.</target>
             </trans-unit>
+      <trans-unit xml:space="preserve" id="user.%name%.two_factor.disabled" approved="yes">
+                <source>user.%name%.two_factor.disabled</source>
+                <target state="final">L’utilisateur « %name% » a désactivé sa double-authentification.</target>
+            </trans-unit>
       <trans-unit xml:space="preserve" id="user.two_factor.not_configured" approved="yes">
                 <source>user.two_factor.not_configured</source>
                 <target state="final">Cet utilisateur n’a pas de double-authentification.</target>

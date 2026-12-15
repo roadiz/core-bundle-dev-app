@@ -18,6 +18,7 @@ use RZ\Roadiz\TwoFactorBundle\Notifier\TwoFactorResetNotification;
 use RZ\Roadiz\TwoFactorBundle\Security\Provider\TwoFactorUserProviderInterface;
 use Symfony\Component\Notifier\NotifierInterface;
 use Symfony\Component\Notifier\Recipient\Recipient;
+use Symfony\Component\Security\Core\Authentication\Token\SwitchUserToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -31,6 +32,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Votes UserVoter::EDIT_SECURITY on the user: only a superadmin resets its own account or another superadmin.
  * The removal is logged with the actor and dispatches UserTwoFactorChangedEvent in the transaction, which revokes
  * the user's personal API tokens when the API bundle is installed. The user is notified by email after the commit.
+ *
+ * A user disabling their own two-factor authentication goes through disableOwn(): logged and revoking their
+ * personal API tokens the same way, without notification.
  */
 final readonly class TwoFactorResetter
 {
@@ -87,13 +91,40 @@ final readonly class TwoFactorResetter
                 throw new \LogicException('Two-factor authentication was removed while being reset.');
             }
             $this->twoFactorUserProvider->disable($twoFactorUser);
-            $this->log($actor, $user);
+            $this->log($actor, $user, 'user.%name%.two_factor.reset');
 
             $email = $user->getEmail();
             if (!empty($email)) {
                 $resetAt = new \DateTimeImmutable();
                 $this->deferredEffects->defer(fn () => $this->notify($user, $email, $resetAt));
             }
+        });
+    }
+
+    /**
+     * Disables the two-factor authentication of the actor's own account, from their account page.
+     *
+     * @throws ReadOnlyActorException when the actor is read-only
+     * @throws AccessDeniedException  when the actor is not the user, or impersonates them
+     */
+    public function disableOwn(Actor $actor, User $user): void
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        if (
+            $actor->isSystem()
+            || $actor->token instanceof SwitchUserToken
+            || $actor->token->getUserIdentifier() !== $user->getUserIdentifier()
+        ) {
+            throw new AccessDeniedException('Only the user may disable their own two-factor authentication.');
+        }
+
+        $this->transactionRunner->run(function () use ($actor, $user): void {
+            $twoFactorUser = $this->twoFactorUserProvider->getFromUser($user);
+            if (!$twoFactorUser instanceof TwoFactorUser) {
+                return;
+            }
+            $this->twoFactorUserProvider->disable($twoFactorUser);
+            $this->log($actor, $user, 'user.%name%.two_factor.disabled');
         });
     }
 
@@ -115,13 +146,13 @@ final readonly class TwoFactorResetter
         }
     }
 
-    private function log(Actor $actor, User $user): void
+    private function log(Actor $actor, User $user, string $message): void
     {
         $context = ['entity' => $user];
         if ($actor->isSystem()) {
             $context['username'] = 'system';
         }
-        $this->logger->info($this->translator->trans('user.%name%.two_factor.reset', [
+        $this->logger->info($this->translator->trans($message, [
             '%name%' => $user->getUsername(),
         ]), $context);
     }

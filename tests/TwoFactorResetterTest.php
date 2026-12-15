@@ -239,6 +239,43 @@ final class TwoFactorResetterTest extends WebTestCase
         self::assertTrue($this->hasTwoFactor($superAdmin));
     }
 
+    public function testDisableOwnRevokesTokensAndLogsWithoutNotifying(): void
+    {
+        $user = $this->createUser(twoFactor: true);
+        $token = $this->issueToken($user);
+
+        foreach ([$this->actorFor($this->createUser()), Actor::system()] as $actor) {
+            try {
+                $this->resetter()->disableOwn($actor, $user);
+                self::fail('Only the user disables their own two-factor authentication.');
+            } catch (AccessDeniedException) {
+            }
+        }
+        self::assertTrue($this->hasTwoFactor($user));
+
+        $this->resetter()->disableOwn($this->actorFor($user), $user);
+        self::assertFalse($this->hasTwoFactor($user));
+        self::assertNotNull($this->revokedAt($token));
+        self::assertTrue($this->logs->hasInfoThatContains((string) $user->getUsername()));
+        self::assertEmailCount(0);
+    }
+
+    public function testRozierDisablePageDisablesOwnTwoFactor(): void
+    {
+        $user = $this->createUser(twoFactor: true);
+        $token = $this->issueToken($user);
+        $this->client->loginUser($user, 'main');
+
+        $crawler = $this->client->request('GET', '/rz-admin/two-factor/disable');
+        self::assertResponseIsSuccessful();
+        $this->client->submit($crawler->filter('form[name="form"]')->form());
+        self::assertResponseRedirects('/rz-admin/two-factor');
+
+        self::assertFalse($this->hasTwoFactor($user));
+        self::assertNotNull($this->revokedAt($token));
+        self::assertTrue($this->logs->hasInfoThatContains((string) $user->getUsername()));
+    }
+
     /**
      * @param list<string> $roles
      */

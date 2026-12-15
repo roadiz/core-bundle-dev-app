@@ -102,6 +102,10 @@
                 <source>user.%name%.two_factor.reset</source>
                 <target state="final">Two-factor authentication of user “%name%” was reset.</target>
             </trans-unit>
+      <trans-unit xml:space="preserve" id="user.%name%.two_factor.disabled" approved="yes">
+                <source>user.%name%.two_factor.disabled</source>
+                <target state="final">User “%name%” disabled their two-factor authentication.</target>
+            </trans-unit>
       <trans-unit xml:space="preserve" id="user.two_factor.not_configured" approved="yes">
                 <source>user.two_factor.not_configured</source>
                 <target state="final">This user does not have two-factor authentication.</target>
