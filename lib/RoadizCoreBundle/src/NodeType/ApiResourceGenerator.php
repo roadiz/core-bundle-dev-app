@@ -32,9 +32,13 @@ final readonly class ApiResourceGenerator
     }
 
     /**
+     * Writes the node-type API resource file if it does not exist yet. An existing file is never
+     * overwritten (it may hold project customizations) unless $force is true: when it differs from the
+     * generated configuration, a warning is logged and getResourceDiff() tells what would change.
+     *
      * @return string|null generated resource file path or null if nothing done
      */
-    public function generate(NodeTypeInterface $nodeType): ?string
+    public function generate(NodeTypeInterface $nodeType, bool $force = false): ?string
     {
         $filesystem = new Filesystem();
 
@@ -66,21 +70,50 @@ final readonly class ApiResourceGenerator
         ]);
         \clearstatcache(true, $webResponseResourcePath);
 
-        if (!$filesystem->exists($resourcePath)) {
-            $filesystem->dumpFile(
-                $resourcePath,
-                Yaml::dump($this->getApiResourceDefinition($nodeType), 7)
-            );
-            $this->logger->info('API resource config file has been generated.', [
-                'nodeType' => $nodeType->getName(),
-                'file' => $resourcePath,
-            ]);
-            \clearstatcache(true, $resourcePath);
+        $definition = $this->dumpApiResourceDefinition($nodeType);
+        if ($filesystem->exists($resourcePath)) {
+            if ($definition === file_get_contents($resourcePath)) {
+                return null;
+            }
+            if (!$force) {
+                $this->logger->notice('API resource config file differs from generated configuration and has been kept untouched. Run generate:api-resources to see the diff.', [
+                    'nodeType' => $nodeType->getName(),
+                    'file' => $resourcePath,
+                ]);
 
-            return $resourcePath;
+                return null;
+            }
         }
 
-        return null;
+        $filesystem->dumpFile($resourcePath, $definition);
+        $this->logger->info('API resource config file has been generated.', [
+            'nodeType' => $nodeType->getName(),
+            'file' => $resourcePath,
+        ]);
+        \clearstatcache(true, $resourcePath);
+
+        return $resourcePath;
+    }
+
+    /**
+     * @return string|null unified diff between the existing resource file and the generated configuration,
+     *                     null if the file does not exist or is identical
+     *
+     * @phpstan-impure
+     */
+    public function getResourceDiff(NodeTypeInterface $nodeType): ?string
+    {
+        $resourcePath = $this->getResourcePath($nodeType);
+        if (!\is_file($resourcePath)) {
+            return null;
+        }
+        $existing = (string) file_get_contents($resourcePath);
+        $definition = $this->dumpApiResourceDefinition($nodeType);
+        if ($existing === $definition) {
+            return null;
+        }
+
+        return $this->unifiedDiff($existing, $definition, $resourcePath, $resourcePath.' (generated)');
     }
 
     public function remove(NodeTypeInterface $nodeType): void
@@ -142,6 +175,72 @@ final readonly class ApiResourceGenerator
         $pluralNodeTypeName = InflectorFactory::create()->build()->pluralize($nodeType->getName());
 
         return '/'.$this->getResourceName($pluralNodeTypeName);
+    }
+
+    private function dumpApiResourceDefinition(NodeTypeInterface $nodeType): string
+    {
+        return Yaml::dump($this->getApiResourceDefinition($nodeType), 7);
+    }
+
+    /**
+     * Minimal line-based unified diff (LCS), enough for small YAML files.
+     *
+     * ponytail: O(n*m) LCS table, fine for resource files of a few hundred lines.
+     */
+    private function unifiedDiff(string $from, string $to, string $fromLabel, string $toLabel, int $context = 3): string
+    {
+        $a = explode("\n", $from);
+        $b = explode("\n", $to);
+        $n = \count($a);
+        $m = \count($b);
+        $lcs = array_fill(0, $n + 1, array_fill(0, $m + 1, 0));
+        for ($i = $n - 1; $i >= 0; --$i) {
+            for ($j = $m - 1; $j >= 0; --$j) {
+                $lcs[$i][$j] = $a[$i] === $b[$j] ? $lcs[$i + 1][$j + 1] + 1 : max($lcs[$i + 1][$j], $lcs[$i][$j + 1]);
+            }
+        }
+
+        /** @var list<array{string, string, int, int}> $ops [operation, line, from index, to index] */
+        $ops = [];
+        $i = $j = 0;
+        while ($i < $n || $j < $m) {
+            if ($i < $n && $j < $m && $a[$i] === $b[$j]) {
+                $ops[] = [' ', $a[$i], $i++, $j++];
+            } elseif ($i < $n && ($j === $m || $lcs[$i + 1][$j] >= $lcs[$i][$j + 1])) {
+                $ops[] = ['-', $a[$i], $i++, $j];
+            } else {
+                $ops[] = ['+', $b[$j], $i, $j++];
+            }
+        }
+
+        $changed = array_keys(array_filter($ops, fn (array $op): bool => ' ' !== $op[0]));
+        $output = '--- '.$fromLabel."\n".'+++ '.$toLabel."\n";
+        $count = \count($ops);
+        $k = 0;
+        while ($k < \count($changed)) {
+            $start = max(0, $changed[$k] - $context);
+            $end = $changed[$k];
+            // Merge changes whose contexts overlap into one hunk
+            while ($k < \count($changed) && $changed[$k] - $end <= 2 * $context) {
+                $end = $changed[$k++];
+            }
+            $end = min($count - 1, $end + $context);
+            $hunk = \array_slice($ops, $start, $end - $start + 1);
+            $fromLength = \count(array_filter($hunk, fn (array $op): bool => '+' !== $op[0]));
+            $toLength = \count(array_filter($hunk, fn (array $op): bool => '-' !== $op[0]));
+            $output .= \sprintf(
+                "@@ -%d,%d +%d,%d @@\n",
+                $ops[$start][2] + ($fromLength > 0 ? 1 : 0),
+                $fromLength,
+                $ops[$start][3] + ($toLength > 0 ? 1 : 0),
+                $toLength
+            );
+            foreach ($hunk as $op) {
+                $output .= $op[0].$op[1]."\n";
+            }
+        }
+
+        return $output;
     }
 
     private function getApiResourceDefinition(NodeTypeInterface $nodeType): array
