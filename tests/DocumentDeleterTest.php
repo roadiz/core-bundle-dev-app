@@ -217,6 +217,36 @@ final class DocumentDeleterTest extends WebTestCase
     }
 
     /**
+     * A loaded thumbnail of a deleted document must lose its original, as the foreign key does, so that a later flush
+     * in the same request does not find the deleted document through it.
+     */
+    public function testDeletingADocumentKeepsItsLoadedThumbnailsWithoutOriginal(): void
+    {
+        $document = $this->createDocument('-original');
+        $thumbnail = $this->createDocument('-thumbnail');
+        $thumbnail->setOriginal($document);
+        $this->em()->flush();
+        [$id, $filename, $thumbnailId] = [(int) $document->getId(), (string) $document->getFilename(), (int) $thumbnail->getId()];
+        $this->em()->clear();
+        $document = $this->em()->find(Document::class, $id);
+        self::assertInstanceOf(Document::class, $document);
+        $loadedThumbnail = $document->getThumbnails()->first();
+        self::assertInstanceOf(Document::class, $loadedThumbnail);
+
+        // A later change in the same transaction makes the flush check every association.
+        $this->runner()->run(function () use ($document, $loadedThumbnail): void {
+            $this->deleter()->delete(Actor::system(), $document);
+            $loadedThumbnail->setEmbedId($this->prefix);
+        });
+
+        $this->assertNoDocumentLeft($id, $filename);
+        $this->em()->clear();
+        $thumbnail = $this->em()->find(Document::class, $thumbnailId);
+        self::assertInstanceOf(Document::class, $thumbnail);
+        self::assertNull($thumbnail->getOriginal());
+    }
+
+    /**
      * @return array{int, string} the document id and stored filename
      */
     private function createUsedDocument(): array

@@ -51,6 +51,19 @@ class QueryBuilderListManager extends AbstractEntityListManager
     }
 
     #[\Override]
+    protected function isSortableField(string $field): bool
+    {
+        $index = array_search($this->identifier, $this->queryBuilder->getRootAliases(), true);
+        if (false === $index) {
+            return false;
+        }
+        $metadata = $this->queryBuilder->getEntityManager()
+            ->getClassMetadata($this->queryBuilder->getRootEntities()[$index]);
+
+        return $metadata->hasField($field) || $metadata->isSingleValuedAssociation($field);
+    }
+
+    #[\Override]
     protected function handleOrderingParam(string $field, string $ordering): void
     {
         $this->validateOrderingFieldName($field);

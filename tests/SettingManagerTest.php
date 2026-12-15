@@ -292,6 +292,25 @@ final class SettingManagerTest extends KernelTestCase
         self::assertNull($this->reload($setting)->getSettingGroup());
     }
 
+    /**
+     * Loaded settings of a deleted group lose it, as the foreign key does: a later flush in the same transaction (an
+     * outer run) must not re-insert the group through them.
+     */
+    public function testDeletedGroupIsNotReinsertedByItsLoadedSettings(): void
+    {
+        $actor = $this->actor(self::ROLES);
+        $group = $this->createGroup();
+        $input = $this->input();
+        $input->settingGroup = $group;
+        $setting = $this->manager()->create($actor, $input);
+        $name = $group->getName();
+
+        static::getContainer()->get(TransactionRunner::class)->run(fn () => $this->manager()->deleteGroup($actor, $group));
+
+        self::assertSame(0, (int) $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM settings_groups WHERE name = ?', [$name]));
+        self::assertNull($this->reload($setting)->getSettingGroup());
+    }
+
     private function input(string $suffix = '', ?string $name = null): SettingInput
     {
         return new SettingInput(name: $name ?? $this->prefix.$suffix, value: 'value');

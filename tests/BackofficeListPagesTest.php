@@ -67,6 +67,60 @@ final class BackofficeListPagesTest extends WebTestCase
         }
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function unknownSortFieldProvider(): iterable
+    {
+        yield 'entity list' => ['/rz-admin/folders'];
+        yield 'log list' => ['/rz-admin/history'];
+        yield 'node list' => ['/rz-admin/nodes'];
+        yield 'node-sources list' => ['/rz-admin/articles/list'];
+        yield 'query builder list' => ['/rz-admin/documents/orphans'];
+    }
+
+    /**
+     * @dataProvider unknownSortFieldProvider
+     */
+    public function testUnknownSortFieldsAreIgnored(string $path): void
+    {
+        $this->login();
+        foreach (['notAField', 'node.notAField', 'ns.notAField', 'translation.id'] as $field) {
+            $this->client->request('GET', $path, ['field' => $field, 'ordering' => 'ASC']);
+            self::assertResponseIsSuccessful($field);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function nodeSourcesSortFieldProvider(): iterable
+    {
+        yield 'node-sources field' => ['title'];
+        yield 'prefixed node field' => ['node.position'];
+        yield 'bare node field' => ['nodeName'];
+    }
+
+    /**
+     * @dataProvider nodeSourcesSortFieldProvider
+     */
+    public function testNodeSourcesListsSortOnSourceAndNodeFields(string $field): void
+    {
+        $this->login();
+        $titles = [];
+        foreach (['ASC', 'DESC'] as $ordering) {
+            $crawler = $this->client->request('GET', '/rz-admin/articles/list', [
+                'field' => $field,
+                'ordering' => $ordering,
+                'item_per_page' => 100,
+            ]);
+            self::assertResponseIsSuccessful();
+            $titles[$ordering] = $crawler->filter('tbody tr')->each(fn ($row) => trim($row->text()));
+        }
+        self::assertGreaterThan(1, \count($titles['ASC']));
+        self::assertSame(array_reverse($titles['ASC']), $titles['DESC']);
+    }
+
     public function testNodeTypeListWithoutContainerNodeIsNotFound(): void
     {
         $this->login();

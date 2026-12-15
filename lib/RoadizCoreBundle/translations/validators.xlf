@@ -299,6 +299,18 @@
                 <source>The default translation is edited on the custom form itself.</source>
                 <target />
             </trans-unit>
+            <trans-unit id="A role-based realm requires a role." xml:space="preserve">
+                <source>A role-based realm requires a role.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A user-based realm requires at least one user." xml:space="preserve">
+                <source>A user-based realm requires at least one user.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A password realm requires a password." xml:space="preserve">
+                <source>A password realm requires a password.</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>
