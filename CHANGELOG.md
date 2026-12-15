@@ -2,6 +2,13 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.3.60](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.59...v2.3.60) - 2026-12-15
+
+### Bug Fixes
+
+- **(solr)** skip realm fields, reindex ancestors - ([d96cf01](https://github.com/roadiz/core-bundle-dev-app/commit/d96cf01860f7caf07342b729af5206cd19644875))
+
+
 ## [2.3.59](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.58...v2.3.59) - 2026-12-14
 
 ### Bug Fixes
