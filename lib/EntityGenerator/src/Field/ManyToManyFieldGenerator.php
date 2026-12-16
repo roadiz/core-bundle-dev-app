@@ -62,7 +62,7 @@ class ManyToManyFieldGenerator extends AbstractConfigurableFieldGenerator
             ]);
         }
 
-        if ($this->options['use_api_platform_filters'] === true) {
+        if ($this->options['use_api_platform_filters'] === true && $this->isFilterable()) {
             $attributes[] = new AttributeGenerator('ApiFilter', [
                 0 => 'OrmFilter\SearchFilter::class',
                 'strategy' => AttributeGenerator::wrapString('exact')

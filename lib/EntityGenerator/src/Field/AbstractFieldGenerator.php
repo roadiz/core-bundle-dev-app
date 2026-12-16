@@ -180,7 +180,8 @@ abstract class AbstractFieldGenerator
 
         if (
             $this->field->isIndexed() &&
-            $this->options['use_api_platform_filters'] === true
+            $this->options['use_api_platform_filters'] === true &&
+            $this->isFilterable()
         ) {
             switch (true) {
                 case $this->field->isString():
@@ -338,6 +339,33 @@ abstract class AbstractFieldGenerator
             'nodes_sources',
             'nodes_sources_' . ($this->field->getGroupNameCanonical() ?: 'default')
         ];
+    }
+
+    /**
+     * API filters reveal a field value to anyone allowed to list its entities, one guess at a time.
+     * Only fields serialized in a default nodes-sources group are filterable: fields reserved to other
+     * groups (realms, specific operations) or excluded from serialization must not get any filter.
+     */
+    protected function isFilterable(): bool
+    {
+        if ($this->excludeFromSerialization()) {
+            return false;
+        }
+
+        $groups = $this->getDefaultSerializationGroups();
+        if ($this->field instanceof SerializableInterface && !empty($this->field->getSerializationGroups())) {
+            $groups = $this->field->getSerializationGroups();
+        }
+        $normalize = fn (array $groups): array => array_map(fn (string $group): string => (new UnicodeString($group))
+            ->replaceMatches('/[^A-Za-z0-9]++/', '_')
+            ->trim('_')->toString(), $groups);
+        $publicGroups = $normalize([
+            ...$this->getDefaultSerializationGroups(),
+            'nodes_sources_base',
+            'nodes_sources_default',
+        ]);
+
+        return [] !== array_intersect($normalize($groups), $publicGroups);
     }
 
     protected function getSerializationGroups(): string

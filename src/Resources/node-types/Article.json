@@ -49,7 +49,7 @@
                 "realm_a"
             ],
             "excluded_from_serialization": false,
-            "indexed": false,
+            "indexed": true,
             "visible": true
         },
         {

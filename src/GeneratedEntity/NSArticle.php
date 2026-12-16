@@ -25,6 +25,7 @@ use ApiPlatform\Serializer\Filter\PropertyFilter;
     Gedmo\Loggable(logEntryClass: \RZ\Roadiz\CoreBundle\Entity\UserLogEntry::class),
     ORM\Entity(repositoryClass: \App\GeneratedEntity\Repository\NSArticleRepository::class),
     ORM\Table(name: "ns_article"),
+    ORM\Index(columns: ["realm_a_secret"]),
     ORM\Index(columns: ["unpublished_at"]),
     ApiFilter(PropertyFilter::class)
 ]

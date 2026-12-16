@@ -590,7 +590,6 @@ class NSMock extends \mock\Entity\NodesSources
         ORM\JoinColumn(name: "node_type_id", referencedColumnName: "id", onDelete: "CASCADE"),
         ORM\InverseJoinColumn(name: "event_references_excluded_id", referencedColumnName: "id", onDelete: "CASCADE"),
         ORM\OrderBy(["sortingLastDateTime" => "DESC"]),
-        ApiFilter(OrmFilter\SearchFilter::class, strategy: "exact"),
         Serializer\Exclude,
         SymfonySerializer\Ignore
     ]
