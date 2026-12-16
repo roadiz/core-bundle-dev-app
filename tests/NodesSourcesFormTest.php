@@ -123,7 +123,7 @@ final class NodesSourcesFormTest extends WebTestCase
         $form = $this->client->request('GET', $this->editUrl($source))->filter('#edit-node-source-form')->form();
         $values = $form->getPhpValues();
         $values['source']['content'] = '';
-        $values['source']['base']['unpublishedAt'] = '';
+        $values['source']['base']['unpublishedAt'] = ['date' => '', 'time' => ['hour' => '', 'minute' => '']];
         // Removing the last item of a relation field removes its inputs from the POST.
         unset($values['source']['images'], $values['source']['relatedArticle']);
         $this->client->request('POST', $this->editUrl($source), $values);

@@ -22,7 +22,7 @@
         "php": ">=8.3",
         "api-platform/symfony": "^4.2",
         "league/commonmark": "^2.2.0",
-        "roadiz/core-bundle": "2.7.*",
+        "roadiz/core-bundle": "2.8.*",
         "symfony/framework-bundle": "7.4.*",
         "symfony/rate-limiter": "7.4.*"
     },
@@ -60,8 +60,8 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "2.7.x-dev",
-            "dev-develop": "2.8.x-dev"
+            "dev-main": "2.8.x-dev",
+            "dev-develop": "2.9.x-dev"
         }
     }
 }
