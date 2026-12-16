@@ -58,6 +58,10 @@
                 <source>node_type_field.name.%name%.is.reserved.for.node.source</source>
                 <target state="final">The "%name%" field name is reserved: it collides with a built-in node-source property. Please choose another name.</target>
             </trans-unit>
+      <trans-unit id="unpublished_at.must_be_after.published_at" xml:space="preserve" approved="yes">
+                <source>unpublished_at.must_be_after.published_at</source>
+                <target state="final">Unpublication date must be later than publication date.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

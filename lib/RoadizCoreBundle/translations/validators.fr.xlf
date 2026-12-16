@@ -58,6 +58,10 @@
                 <source>node_type_field.name.%name%.is.reserved.for.node.source</source>
                 <target state="final">Le nom de champ « %name% » est réservé : il entre en conflit avec une propriété interne de la source de nœud. Veuillez choisir un autre nom.</target>
             </trans-unit>
+      <trans-unit id="unpublished_at.must_be_after.published_at" xml:space="preserve" approved="yes">
+                <source>unpublished_at.must_be_after.published_at</source>
+                <target state="final">La date de dépublication doit être postérieure à la date de publication.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>
