@@ -398,18 +398,19 @@
             text-align: right;
             text-shadow: none;
             letter-spacing: 0.02em;
+        }
 
-            i {
-                display: none;
-            }
+        // Sits next to the publication date instead of covering it
+        .nodetree-published-at + .nodetree-unpublished-at {
+            left: -4px;
+            margin-right: 1px;
+            padding-left: 7px;
+            border-radius: 0;
         }
 
         &.datetime-unpublishable-past {
             .nodetree-unpublished-at {
                 background-color: #ca8776;
-                i {
-                    display: inline-block;
-                }
             }
         }
     }
