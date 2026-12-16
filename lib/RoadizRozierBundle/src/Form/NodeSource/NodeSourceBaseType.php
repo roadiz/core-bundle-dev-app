@@ -56,9 +56,11 @@ final class NodeSourceBaseType extends AbstractType
                 'label' => 'unpublishedAt',
                 'required' => false,
                 'attr' => [
+                    'class' => 'rz-datetime-field',
                     'data-dev-name' => '{{ nodeSource.'.StringHandler::camelCase('unpublishedAt').' }}',
                 ],
-                'html5' => true,
+                'date_widget' => 'single_text',
+                'date_format' => 'yyyy-MM-dd',
                 'placeholder' => [
                     'hour' => 'hour',
                     'minute' => 'minute',
