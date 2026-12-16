@@ -30,6 +30,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[Gedmo\Loggable(logEntryClass: UserLogEntry::class)]
 #[ORM\Entity(repositoryClass: Repository\NSArticleRepository::class)]
 #[ORM\Table(name: 'ns_article')]
+#[ORM\Index(columns: ['realm_a_secret'])]
 #[ApiFilter(PropertyFilter::class)]
 class NSArticle extends NodesSources
 {

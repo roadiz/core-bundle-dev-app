@@ -36,7 +36,7 @@ final class ManyToOneFieldGenerator extends AbstractConfigurableFieldGenerator
         $property->addAttribute(\Doctrine\ORM\Mapping\ManyToOne::class, $attributeOptions);
         $property->addAttribute(\Doctrine\ORM\Mapping\JoinColumn::class, $ormParams);
 
-        if (true === $this->options['use_api_platform_filters']) {
+        if (true === $this->options['use_api_platform_filters'] && $this->isFilterable()) {
             $property->addAttribute(\ApiPlatform\Metadata\ApiFilter::class, [
                 0 => new Literal($namespace->simplifyName(\ApiPlatform\Doctrine\Orm\Filter\SearchFilter::class).'::class'),
                 'strategy' => 'exact',
