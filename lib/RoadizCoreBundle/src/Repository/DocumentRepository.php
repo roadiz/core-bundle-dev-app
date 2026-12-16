@@ -212,7 +212,7 @@ class DocumentRepository extends EntityRepository implements DocumentRepositoryI
         $qb->leftJoin($alias.'.documentTranslations', 'dt');
         $criteriaFields = [];
 
-        foreach (self::getSearchableColumnsNames($this->_em->getClassMetadata(DocumentTranslation::class)) as $field) {
+        foreach (self::getSearchableColumnsNames($this->getEntityManager()->getClassMetadata(DocumentTranslation::class)) as $field) {
             $criteriaFields[$field] = '%'.strip_tags(\mb_strtolower($pattern)).'%';
         }
 
@@ -835,7 +835,7 @@ class DocumentRepository extends EntityRepository implements DocumentRepositoryI
      */
     public function findAllSettingDocuments(): array
     {
-        $query = $this->_em->createQuery('
+        $query = $this->getEntityManager()->createQuery('
             SELECT d FROM RZ\Roadiz\CoreBundle\Entity\Document d
             WHERE d.id IN (
                 SELECT s.value FROM RZ\Roadiz\CoreBundle\Entity\Setting s
@@ -863,7 +863,7 @@ class DocumentRepository extends EntityRepository implements DocumentRepositoryI
      */
     public function getAllDocumentsIdUsedInSettings(): array
     {
-        $qb2 = $this->_em->createQueryBuilder();
+        $qb2 = $this->getEntityManager()->createQueryBuilder();
 
         /*
          * Get documents used by settings
@@ -887,7 +887,7 @@ class DocumentRepository extends EntityRepository implements DocumentRepositoryI
 
     protected function getAllDocumentsIdUsedInCustomFormAnswers(): array
     {
-        $qb2 = $this->_em->createQueryBuilder();
+        $qb2 = $this->getEntityManager()->createQueryBuilder();
 
         /*
          * Get documents used by settings

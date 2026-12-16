@@ -11,6 +11,7 @@ use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\Constraints\GreaterThan;
 use Symfony\Component\Validator\Constraints\Length;
 
 final class NodeSourceBaseType extends AbstractType
@@ -50,6 +51,30 @@ final class NodeSourceBaseType extends AbstractType
                 ],
             ]);
         }
+
+        if (true === $options['unpublishable']) {
+            $builder->add('unpublishedAt', DateTimeType::class, [
+                'label' => 'unpublishedAt',
+                'required' => false,
+                'attr' => [
+                    'class' => 'rz-datetime-field',
+                    'data-dev-name' => '{{ nodeSource.'.StringHandler::camelCase('unpublishedAt').' }}',
+                ],
+                'date_widget' => 'single_text',
+                'date_format' => 'yyyy-MM-dd',
+                'placeholder' => [
+                    'hour' => 'hour',
+                    'minute' => 'minute',
+                ],
+                // publishedAt field only exists on publishable node-types
+                'constraints' => true === $options['publishable'] ? [
+                    new GreaterThan(
+                        propertyPath: 'parent.all[publishedAt].data',
+                        message: 'unpublished_at.must_be_after.published_at',
+                    ),
+                ] : [],
+            ]);
+        }
     }
 
     #[\Override]
@@ -65,6 +90,7 @@ final class NodeSourceBaseType extends AbstractType
             'label' => false,
             'inherit_data' => true,
             'publishable' => false,
+            'unpublishable' => false,
         ]);
 
         $resolver->setRequired('translation');

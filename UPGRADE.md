@@ -1,5 +1,6 @@
 # Upgrade guide
 
+- [Upgrade to 2.8](#upgrade-to-28)
 - [Upgrade to 2.7](#upgrade-to-27)
 - [Upgrade to 2.6](#upgrade-to-26)
 - [Upgrade to 2.5](#upgrade-to-25)
@@ -7,6 +8,222 @@
 - [Upgrade to 2.3](#upgrade-to-23)
 - [Upgrade to 2.2](#upgrade-to-22)
 - [Upgrade to 2.1](#upgrade-to-21)
+
+# Upgrade to 2.8
+
+Roadiz 2.8 is built from 2.7 and ships three changes: **Doctrine ORM 3**, **PHP 8.5** support and a built-in
+**`unpublishedAt`** field on node-sources. The back-office is the same as in 2.7.
+
+## Done by the bundles
+
+Nothing to change in your project for these, once the packages are updated:
+
+- **Migrations**: `RoadizCoreBundle` registers its own migrations directory, so `bin/console doctrine:migrations:migrate`
+  runs the ORM 3 migrations (`user_log_entries.data` converted from PHP-serialized to JSON, column types) and the
+  `unpublishedAt` one (`nodes_sources.unpublished_at` column and indexes).
+- **Expired content is hidden**: on the public side, a node-source whose `unpublishedAt` is reached is filtered out by
+  the node-source repository, the API Platform query extensions, the Solr default filter and `NodesSources::isPublished()`.
+  Preview mode bypasses it, as for `publishedAt`.
+- **API filters keep their names** (`unpublishedAt[after]`, `unpublishedAt[before]`…): frontends that already filtered
+  on a custom `unpublishedAt` field need no change.
+- **Existing column and index are kept**: the migration does not add `nodes_sources.unpublished_at` when it already
+  exists, and replaces a legacy `nsapp_unpublished_at` index with the built-in `ns_unpublished_at`.
+
+## To do in your project
+
+### ⚠ Doctrine ORM 3
+
+Roadiz 2.8 requires **Doctrine ORM 3**, **Doctrine DBAL 4** and **Doctrine Persistence 4**.
+
+A project that requires `doctrine/orm` `^2.20` or `~2.20.0` stays on Roadiz 2.7 on `composer update`, even with a
+`^2.7` constraint on Roadiz packages: moving to 2.8 is always a deliberate change of your `composer.json`.
+A third-party bundle that requires `doctrine/orm` 2 blocks the upgrade until it supports ORM 3.
+
+#### Updated packages
+
+| Package | Old version | New version |
+|---------|------------|-------------|
+| `doctrine/orm` | `~2.20.0` | `^3.6` |
+| `doctrine/dbal` | `^3.10` | `^4.4` |
+| `doctrine/persistence` | `^3.4` | `^4.2` |
+| `doctrine/doctrine-bundle` | `^2.8` | `^2.19` |
+| `doctrine/doctrine-fixtures-bundle` | `^3.6` | `^4.3` |
+| `scienta/doctrine-json-functions` | `^4.2` | `^6.0` |
+
+Update your `composer.json` accordingly:
+
+```diff
+ "require": {
+-    "doctrine/doctrine-bundle": "^2.8.1",
+-    "doctrine/orm": "~2.20.0",
+-    "scienta/doctrine-json-functions": "^4.2",
++    "doctrine/doctrine-bundle": "^2.19",
++    "doctrine/orm": "^3.6",
++    "scienta/doctrine-json-functions": "^6.0",
+ },
+ "require-dev": {
+-    "doctrine/doctrine-fixtures-bundle": "^3.6",
++    "doctrine/doctrine-fixtures-bundle": "^4.3",
+ }
+```
+
+#### Doctrine configuration changes
+
+Remove `enable_lazy_ghost_objects` from your `config/packages/doctrine.yaml` (always-on in ORM 3):
+
+```diff
+ doctrine:
+     orm:
+         auto_generate_proxy_classes: true
+-        enable_lazy_ghost_objects: true
+```
+
+Register the backward-compatible `array` Doctrine DBAL type. The built-in `array` type was removed in DBAL 4, but `gedmo/doctrine-extensions` `AbstractLogEntry` still references it. Roadiz now ships a replacement type that extends `JsonType` (always writes JSON, reads both JSON and legacy PHP-serialized data):
+
+```diff
+ doctrine:
+     dbal:
+         url: '%env(resolve:DATABASE_URL)%'
++        types:
++            array:
++                class: RZ\Roadiz\CoreBundle\Doctrine\DBAL\Types\ArrayType
+```
+
+The reference configuration shipped in `vendor/roadiz/core-bundle/config/packages/doctrine.yaml` is up to date.
+If your mappings still use `type: annotation`, switch them to `type: attribute`: ORM 3 removed the annotation driver.
+
+#### Code changes required in your project
+
+**1. Replace `$this->_em` with `$this->getEntityManager()` in custom repositories**
+
+The protected `$_em` property is no longer accessible on `ServiceEntityRepository`. Use `$this->getEntityManager()` instead.
+
+```diff
+-$query = $this->_em->createQuery('...');
++$query = $this->getEntityManager()->createQuery('...');
+```
+
+**2. Remove `cascade: ['merge']` and `cascade: ['all']` from entity mappings**
+
+The `merge` cascade operation is removed in ORM 3. Replace:
+- `cascade: ['persist', 'merge']` with `cascade: ['persist']`
+- `cascade: ['all']` with explicit cascades: `cascade: ['persist', 'remove']` (or just `cascade: ['persist']` for ManyToOne)
+
+**3. Replace `ClassMetadataInfo` with `ClassMetadata`**
+
+`Doctrine\ORM\Mapping\ClassMetadataInfo` is removed. Use `Doctrine\ORM\Mapping\ClassMetadata` instead.
+
+**4. Replace `EntityManager::detach()` calls**
+
+`EntityManager::detach()` is removed in ORM 3. Use `$em->clear()` for batch processing memory management, or extract entity data into plain arrays before removal.
+
+**5. Remove `JoinTable` from inverse ManyToMany sides**
+
+ORM 3 rejects `#[ORM\JoinTable]` on the inverse side (`mappedBy`) of a ManyToMany relationship. Only the owning side (`inversedBy`) should define the join table.
+
+**6. Replace `setParameters(array)` with individual `setParameter()` calls**
+
+`QueryBuilder::setParameters()` no longer accepts plain arrays. Use chained `setParameter()` calls instead:
+
+```diff
+-$qb->setParameters([
+-    'foo' => $foo,
+-    'bar' => $bar,
+-]);
++$qb->setParameter('foo', $foo)
++   ->setParameter('bar', $bar);
+```
+
+**7. Replace `setFirstResult(null)` with `setFirstResult(0)`**
+
+`Query::setFirstResult()` no longer accepts `null`.
+
+**8. Remove legacy Doctrine Cache API usage**
+
+`Configuration::getResultCacheImpl()` and `Doctrine\Common\Cache\CacheProvider` are removed. Use `Configuration::getResultCache()` (PSR-6) instead:
+
+```diff
+-use Doctrine\Common\Cache\CacheProvider;
+-if ($configuration->getResultCacheImpl() instanceof CacheProvider) {
+-    $configuration->getResultCacheImpl()->deleteAll();
+-}
++$resultCache = $configuration->getResultCache();
++$resultCache?->clear();
+```
+
+**9. Remove `@throws` annotations for `ORMException` and `OptimisticLockException`**
+
+These classes are no longer `Throwable` in ORM 3. Remove any `@throws` PHPDoc annotations referencing them.
+
+Then run PHPStan with `phpstan/phpstan-doctrine` to find the remaining calls to removed APIs.
+
+### Built-in `unpublishedAt` field
+
+`NodesSources` now has a nullable `unpublishedAt` date-time (`nodes_sources.unpublished_at`), symmetrical to
+`publishedAt`. A node-source is publicly visible only when:
+
+```
+node.status = PUBLISHED
+AND publishedAt <= now
+AND (unpublishedAt IS NULL OR unpublishedAt > now)
+```
+
+`unpublishedAt` defaults to `null` (*never expires*), so existing content is not affected.
+
+#### Every project
+
+1. Regenerate your node-source entities, then run the migrations:
+
+   ```bash
+   bin/console generate:nsentities
+   bin/console doctrine:migrations:migrate
+   ```
+
+   Generated `NS*` classes now implement `isUnpublishable()`. Classes that are not regenerated inherit the
+   `NodesSources` method, which throws a `RuntimeException`.
+2. Add `unpublishable: true` to the node-types (`config/node_types/*.yaml`) that should show the unpublication date
+   field in the back-office, as you do with `publishable`.
+3. If you implement `NodeTypeInterface` yourself, add the new `isUnpublishable(): bool` method
+   (`roadiz/nodetype-contracts` `^4.0.0`).
+
+#### ⚠ Projects that already declared an `unpublished_at` node-type field
+
+`unpublishedAt` is now a **reserved field name** and a property of `NodesSources`. A project that keeps a custom
+`unpublished_at` field **breaks when it updates**: its node-type file is rejected when node-types are loaded, and the
+generated `NS*` class would map `unpublishedAt` a second time. Migrate together with the update:
+
+1. Remove the `unpublished_at` field from your node-type YAML files and add `unpublishable: true` to these node-types.
+2. Regenerate the entities: `bin/console generate:nsentities`.
+3. Keep your data:
+   - With `single_table` inheritance (the default), the column already is `nodes_sources.unpublished_at`:
+     data is kept, nothing more to do.
+   - With `joined` inheritance, add a project migration that copies the per-type column before it is dropped.
+     Adapt the table names to your node-types:
+
+     ```php
+     public function up(Schema $schema): void
+     {
+         // The bundle migration skips the column when it already exists, whichever runs first.
+         if (!$schema->getTable('nodes_sources')->hasColumn('unpublished_at')) {
+             $this->addSql('ALTER TABLE nodes_sources ADD unpublished_at DATETIME DEFAULT NULL');
+         }
+         if ($schema->hasTable('ns_article') && $schema->getTable('ns_article')->hasColumn('unpublished_at')) {
+             $this->addSql('UPDATE nodes_sources ns INNER JOIN ns_article a ON a.id = ns.id SET ns.unpublished_at = a.unpublished_at WHERE a.unpublished_at IS NOT NULL');
+             $this->addSql('ALTER TABLE ns_article DROP unpublished_at');
+         }
+     }
+     ```
+4. Run the migrations and check the schema:
+
+   ```bash
+   bin/console doctrine:migrations:migrate
+   bin/console doctrine:schema:validate
+   ```
+5. Remove the project code that filtered expired content (a query extension, a Doctrine SQL filter, a Solr filter):
+   the bundles now do it.
+
+A legacy field declared `universal: true` was shared across translations. The built-in field is set per translation:
+existing values are kept, but editors now set the date in each language.
 
 # Upgrade to 2.7
 

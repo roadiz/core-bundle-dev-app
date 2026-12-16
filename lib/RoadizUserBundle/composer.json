@@ -21,9 +21,9 @@
     "require": {
         "php": ">=8.3",
         "api-platform/symfony": "^4.2",
-        "doctrine/orm": "~2.20.0",
-        "roadiz/core-bundle": "2.7.*",
-        "roadiz/models": "2.7.*",
+        "doctrine/orm": "^3.6",
+        "roadiz/core-bundle": "2.8.*",
+        "roadiz/models": "2.8.*",
         "symfony/framework-bundle": "7.4.*",
         "symfony/lock": "7.4.*",
         "symfony/rate-limiter": "7.4.*"
@@ -34,10 +34,10 @@
         "phpstan/phpdoc-parser": "<2",
         "phpstan/phpstan-doctrine": "^2.0.13",
         "phpunit/phpunit": "^9.6",
-        "roadiz/doc-generator": "2.7.*",
-        "roadiz/entity-generator": "2.7.*",
-        "roadiz/jwt": "2.7.*",
-        "roadiz/random": "2.7.*",
+        "roadiz/doc-generator": "2.8.*",
+        "roadiz/entity-generator": "2.8.*",
+        "roadiz/jwt": "2.8.*",
+        "roadiz/random": "2.8.*",
         "symfony/phpunit-bridge": "^7.0"
     },
     "config": {
@@ -65,8 +65,8 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "2.7.x-dev",
-            "dev-develop": "2.8.x-dev"
+            "dev-main": "2.8.x-dev",
+            "dev-develop": "2.9.x-dev"
         }
     }
 }

@@ -11,6 +11,7 @@ use ApiPlatform\Serializer\Filter\PropertyFilter;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\Common\Collections\Criteria;
+use Doctrine\Common\Collections\Order;
 use Doctrine\ORM\Mapping as ORM;
 use Doctrine\Persistence\ObjectManager;
 use Gedmo\Loggable\Loggable;
@@ -37,15 +38,20 @@ use Symfony\Component\Validator\Constraints as Assert;
     ORM\Index(columns: ['discr']),
     ORM\Index(columns: ['title']),
     ORM\Index(columns: ['published_at']),
+    ORM\Index(columns: ['unpublished_at'], name: 'ns_unpublished_at'),
     ORM\Index(columns: ['no_index'], name: 'ns_no_index'),
     ORM\Index(columns: ['node_id', 'translation_id', 'published_at'], name: 'ns_node_translation_published'),
+    ORM\Index(columns: ['node_id', 'translation_id', 'unpublished_at'], name: 'ns_node_translation_unpublished'),
     ORM\Index(columns: ['node_id', 'discr', 'translation_id'], name: 'ns_node_discr_translation'),
     ORM\Index(columns: ['node_id', 'discr', 'translation_id', 'published_at'], name: 'ns_node_discr_translation_published'),
+    ORM\Index(columns: ['node_id', 'discr', 'translation_id', 'unpublished_at'], name: 'ns_node_discr_translation_unpublished'),
     ORM\Index(columns: ['translation_id', 'published_at'], name: 'ns_translation_published'),
     ORM\Index(columns: ['discr', 'translation_id'], name: 'ns_discr_translation'),
     ORM\Index(columns: ['discr', 'translation_id', 'published_at'], name: 'ns_discr_translation_published'),
+    ORM\Index(columns: ['discr', 'translation_id', 'unpublished_at'], name: 'ns_discr_translation_unpublished'),
     ORM\Index(columns: ['title', 'published_at'], name: 'ns_title_published'),
     ORM\Index(columns: ['title', 'translation_id', 'published_at'], name: 'ns_title_translation_published'),
+    ORM\Index(columns: ['title', 'translation_id', 'unpublished_at'], name: 'ns_title_translation_unpublished'),
     ORM\UniqueConstraint(columns: ['node_id', 'translation_id']),
     ORM\InheritanceType('JOINED'),
     // Limit discriminator column to 30 characters for indexing optimization
@@ -94,6 +100,16 @@ class NodesSources implements PersistableInterface, Loggable, \Stringable
     )]
     protected ?\DateTime $publishedAt = null;
 
+    #[ApiFilter(BaseFilter\DateFilter::class)]
+    #[ApiFilter(BaseFilter\OrderFilter::class)]
+    #[ORM\Column(name: 'unpublished_at', type: 'datetime', unique: false, nullable: true)]
+    #[SymfonySerializer\Groups(['nodes_sources', 'nodes_sources_base'])]
+    #[Gedmo\Versioned]
+    #[ApiProperty(
+        description: 'Content unpublication date and time',
+    )]
+    protected ?\DateTime $unpublishedAt = null;
+
     #[ApiFilter(BaseFilter\SearchFilter::class, strategy: 'partial')]
     #[ORM\Column(name: 'meta_title', type: 'string', length: 150, unique: false)]
     #[SymfonySerializer\Groups(['nodes_sources'])]
@@ -131,7 +147,7 @@ class NodesSources implements PersistableInterface, Loggable, \Stringable
     #[ORM\OneToMany(
         mappedBy: 'nodeSource',
         targetEntity: UrlAlias::class,
-        cascade: ['all']
+        cascade: ['persist', 'remove']
     )]
     #[SymfonySerializer\Ignore]
     private Collection $urlAliases;
@@ -330,7 +346,7 @@ class NodesSources implements PersistableInterface, Loggable, \Stringable
     public function getDocumentsByFieldsWithField(NodeTypeFieldInterface $field): array
     {
         $criteria = Criteria::create();
-        $criteria->orderBy(['position' => 'ASC']);
+        $criteria->orderBy(['position' => Order::Ascending]);
 
         return $this->getDocumentsByFields()
             ->matching($criteria)
@@ -346,7 +362,7 @@ class NodesSources implements PersistableInterface, Loggable, \Stringable
     public function getDocumentsByFieldsWithName(string $fieldName): array
     {
         $criteria = Criteria::create();
-        $criteria->orderBy(['position' => 'ASC']);
+        $criteria->orderBy(['position' => Order::Ascending]);
 
         return $this->getDocumentsByFields()
             ->matching($criteria)
@@ -382,6 +398,18 @@ class NodesSources implements PersistableInterface, Loggable, \Stringable
     public function setPublishedAt(?\DateTime $publishedAt = null): NodesSources
     {
         $this->publishedAt = $publishedAt;
+
+        return $this;
+    }
+
+    public function getUnpublishedAt(): ?\DateTime
+    {
+        return $this->unpublishedAt;
+    }
+
+    public function setUnpublishedAt(?\DateTime $unpublishedAt = null): NodesSources
+    {
+        $this->unpublishedAt = $unpublishedAt;
 
         return $this;
     }
@@ -559,15 +587,26 @@ class NodesSources implements PersistableInterface, Loggable, \Stringable
     #[SymfonySerializer\Groups(['nodes_sources_published'])]
     public function isPublished(): bool
     {
+        $now = new \DateTime();
+
         return $this->getNode()->isPublished()
             && null !== $this->getPublishedAt()
-            && $this->getPublishedAt() <= new \DateTime();
+            && $this->getPublishedAt() <= $now
+            && (null === $this->getUnpublishedAt() || $this->getUnpublishedAt() > $now);
     }
 
     /**
      * Overridden in NS classes.
      */
     public function isPublishable(): bool
+    {
+        throw new \RuntimeException('This method should only be called from children classes');
+    }
+
+    /**
+     * Overridden in NS classes.
+     */
+    public function isUnpublishable(): bool
     {
         throw new \RuntimeException('This method should only be called from children classes');
     }
