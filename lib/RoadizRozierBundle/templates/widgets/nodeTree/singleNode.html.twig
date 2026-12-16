@@ -48,17 +48,16 @@ This template is using NodeTreeDto and TagTreeDto objects to render a node tree.
 {% if not node.isPublished %}{% set innerClasses = innerClasses|merge(['unpublished-node']) %}{% endif %}
 {% if not node.isArchived %}{% set innerClasses = innerClasses|merge(['archived-node']) %}{% endif %}
 {% if not node.isLocked %}{% set innerClasses = innerClasses|merge(['locked-node']) %}{% endif %}
-{% if nodeTree.isStackTree and type.isPublishable and source.publishedAt %}
+{% set publishedAt = nodeTree.isStackTree and type.isPublishable ? source.publishedAt : null %}
+{% set unpublishedAt = nodeTree.isStackTree and type.isUnpublishable ? source.unpublishedAt : null %}
+{% if publishedAt or unpublishedAt %}
     {% set innerClasses = innerClasses|merge(['datetime-publishable']) %}
-    {% if source.publishedAt > date() %}
-        {% set innerClasses = innerClasses|merge(['datetime-publishable-future']) %}
-    {% endif %}
 {% endif %}
-{% if nodeTree.isStackTree and type.isUnpublishable and source.unpublishedAt %}
-    {% set innerClasses = innerClasses|merge(['datetime-unpublishable']) %}
-    {% if source.unpublishedAt <= date() %}
-        {% set innerClasses = innerClasses|merge(['datetime-unpublishable-past']) %}
-    {% endif %}
+{% if publishedAt and publishedAt > date() %}
+    {% set innerClasses = innerClasses|merge(['datetime-publishable-future']) %}
+{% endif %}
+{% if unpublishedAt and unpublishedAt <= date() %}
+    {% set innerClasses = innerClasses|merge(['datetime-unpublishable-past']) %}
 {% endif %}
 
 <li style="--rz-accent-color: {{ type.color }};" data-node-id="{{ node.id }}" class="{{ classes|join(' ') }}">
@@ -93,14 +92,18 @@ This template is using NodeTreeDto and TagTreeDto objects to render a node tree.
                 {% elseif node.isHome and node.isHidingChildren %}
                     <i class="uk-icon-rz-building"></i>
                 {% endif %}
-                {% if nodeTree.isStackTree and type.isPublishable and source.publishedAt %}
-                    <div class="nodetree-published-at uk-badge">
-                        <i class="uk-icon-clock-o"></i> {{ source.publishedAt|format_date('short', locale=app.request.locale) }}
-                    </div>
-                {% endif %}
-                {% if nodeTree.isStackTree and type.isUnpublishable and source.unpublishedAt %}
-                    <div class="nodetree-unpublished-at uk-badge" title="{% trans %}unpublishedAt{% endtrans %}">
-                        <i class="uk-icon-ban"></i> {{ source.unpublishedAt|format_date('short', locale=app.request.locale) }}
+                {% if publishedAt or unpublishedAt %}
+                    {% set datesTitle = [] %}
+                    {% if publishedAt %}
+                        {% set datesTitle = datesTitle|merge(['publishedAt'|trans ~ ': ' ~ publishedAt|format_datetime('short', 'short', locale=app.request.locale)]) %}
+                    {% endif %}
+                    {% if unpublishedAt %}
+                        {% set datesTitle = datesTitle|merge(['unpublishedAt'|trans ~ ': ' ~ unpublishedAt|format_datetime('short', 'short', locale=app.request.locale)]) %}
+                    {% endif %}
+                    <div class="nodetree-published-at uk-badge" title="{{ datesTitle|join(' / ') }}">
+                        <i class="uk-icon-clock-o"></i>
+                        {% if publishedAt %}{{ publishedAt|format_date('short', locale=app.request.locale) }}{% endif %}
+                        {% if unpublishedAt %}→ {{ unpublishedAt|format_date('short', locale=app.request.locale) }}{% endif %}
                     </div>
                 {% endif %}
             </div>

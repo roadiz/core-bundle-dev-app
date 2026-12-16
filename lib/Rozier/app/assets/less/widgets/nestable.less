@@ -366,51 +366,19 @@
             }
         }
 
-        &.datetime-publishable-future {
+        // Outside its publication period: not published yet or already unpublished
+        &.datetime-publishable-future,
+        &.datetime-unpublishable-past {
             .nodetree-published-at {
                 background-color: #ca8776;
+            }
+        }
+
+        &.datetime-publishable-future {
+            .nodetree-published-at {
                 i {
                     display: inline-block;
                 }
-            }
-        }
-    }
-
-    &.datetime-unpublishable {
-        .non-nestable-handle:before,
-        .uk-nestable-handle:before {
-            z-index: 1;
-        }
-        .nodetree-unpublished-at {
-            margin-left: 0;
-            left: -20px;
-            top: -1px;
-            position: relative;
-            z-index: 0;
-            border-radius: 15px 0 0 15px;
-            background-color: #b8b8b8;
-            color: #fff;
-            margin-right: -15px;
-            line-height: 1;
-            border: 0 none;
-            padding: 4px 7px 4px 25px;
-            min-width: 50px;
-            text-align: right;
-            text-shadow: none;
-            letter-spacing: 0.02em;
-        }
-
-        // Sits next to the publication date instead of covering it
-        .nodetree-published-at + .nodetree-unpublished-at {
-            left: -4px;
-            margin-right: 1px;
-            padding-left: 7px;
-            border-radius: 0;
-        }
-
-        &.datetime-unpublishable-past {
-            .nodetree-unpublished-at {
-                background-color: #ca8776;
             }
         }
     }
