@@ -305,6 +305,10 @@
                 }
             }
         }
+
+        &.form-errored .rz-select:last-child select {
+            border-right-color: @alert-color;
+        }
     }
 
     .datetime-separator{
@@ -460,6 +464,9 @@
         input[type="search"],
         input[type="email"],
         input[type="number"],
+        input[type="date"],
+        input[type="datetime-local"],
+        select,
         &.markdown-editor .CodeMirror,
         textarea {
             border-color: @alert-color;
