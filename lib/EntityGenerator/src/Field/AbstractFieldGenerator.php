@@ -164,6 +164,7 @@ abstract class AbstractFieldGenerator
         if (
             $this->field->isIndexed()
             && true === $this->options['use_api_platform_filters']
+            && $this->isFilterable()
         ) {
             switch (true) {
                 case $this->field->isString():
@@ -308,6 +309,28 @@ abstract class AbstractFieldGenerator
             'nodes_sources',
             'nodes_sources_'.($this->field->getGroupNameCanonical() ?: 'default'),
         ];
+    }
+
+    /**
+     * API filters reveal a field value to anyone allowed to list its entities, one guess at a time.
+     * Only fields serialized in a default nodes-sources group are filterable: fields reserved to other
+     * groups (realms, specific operations) or excluded from serialization must not get any filter.
+     */
+    protected function isFilterable(): bool
+    {
+        if ($this->excludeFromSerialization()) {
+            return false;
+        }
+
+        $publicGroups = array_map(fn (string $group): string => (new UnicodeString($group))
+            ->replaceMatches('/[^A-Za-z0-9]++/', '_')
+            ->trim('_')->toString(), [
+                ...$this->getDefaultSerializationGroups(),
+                'nodes_sources_base',
+                'nodes_sources_default',
+            ]);
+
+        return [] !== array_intersect($this->getSerializationGroups(), $publicGroups);
     }
 
     protected function getSerializationGroups(): array

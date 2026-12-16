@@ -39,7 +39,7 @@ fields:
         serializationGroups:
             - realm_a
         excludedFromSerialization: false
-        indexed: false
+        indexed: true
         visible: true
         label: 'Secret realm_a'
         expanded: false

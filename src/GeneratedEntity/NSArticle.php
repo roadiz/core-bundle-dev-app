@@ -30,6 +30,7 @@ use Symfony\Component\Serializer\Attribute as Serializer;
 #[Gedmo\Loggable(logEntryClass: UserLogEntry::class)]
 #[ORM\Entity(repositoryClass: Repository\NSArticleRepository::class)]
 #[ORM\Table(name: 'ns_article')]
+#[ORM\Index(columns: ['realm_a_secret'])]
 #[ORM\Index(columns: ['unpublished_at'])]
 #[ApiFilter(PropertyFilter::class)]
 class NSArticle extends NodesSources

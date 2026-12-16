@@ -309,7 +309,6 @@ class NSMock extends NodesSources
     #[ORM\JoinColumn(name: 'node_type_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
     #[ORM\InverseJoinColumn(name: 'event_references_excluded_id', referencedColumnName: 'id', onDelete: 'CASCADE')]
     #[ORM\OrderBy(['sortingLastDateTime' => 'DESC'])]
-    #[ApiFilter(Filter\SearchFilter::class, strategy: 'exact')]
     #[JMS\Exclude]
     #[Serializer\Ignore]
     private Collection $eventReferencesExcluded;
