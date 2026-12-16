@@ -56,7 +56,8 @@ This template is using NodeTreeDto and TagTreeDto objects to render a node tree.
 {% if publishedAt and publishedAt > date() %}
     {% set innerClasses = innerClasses|merge(['datetime-publishable-future']) %}
 {% endif %}
-{% if unpublishedAt and unpublishedAt <= date() %}
+{# Without a publication date, a node-source is never online #}
+{% if unpublishedAt and (unpublishedAt <= date() or not source.publishedAt) %}
     {% set innerClasses = innerClasses|merge(['datetime-unpublishable-past']) %}
 {% endif %}
 
@@ -94,15 +95,15 @@ This template is using NodeTreeDto and TagTreeDto objects to render a node tree.
                 {% endif %}
                 {% if publishedAt or unpublishedAt %}
                     {% set datesTitle = [] %}
-                    {% if publishedAt %}
-                        {% set datesTitle = datesTitle|merge(['publishedAt'|trans ~ ': ' ~ publishedAt|format_datetime('short', 'short', locale=app.request.locale)]) %}
+                    {% if type.isPublishable %}
+                        {% set datesTitle = datesTitle|merge(['publishedAt'|trans ~ ': ' ~ (publishedAt ? publishedAt|format_datetime('short', 'short', locale=app.request.locale) : '—')]) %}
                     {% endif %}
                     {% if unpublishedAt %}
                         {% set datesTitle = datesTitle|merge(['unpublishedAt'|trans ~ ': ' ~ unpublishedAt|format_datetime('short', 'short', locale=app.request.locale)]) %}
                     {% endif %}
                     <div class="nodetree-published-at uk-badge" title="{{ datesTitle|join(' / ') }}">
                         <i class="uk-icon-clock-o"></i>
-                        {% if publishedAt %}{{ publishedAt|format_date('short', locale=app.request.locale) }}{% endif %}
+                        {% if type.isPublishable %}{{ publishedAt ? publishedAt|format_date('short', locale=app.request.locale) : '—' }}{% endif %}
                         {% if unpublishedAt %}→ {{ unpublishedAt|format_date('short', locale=app.request.locale) }}{% endif %}
                     </div>
                 {% endif %}
