@@ -277,6 +277,16 @@ final readonly class NodesSourcesUpdater
             $writes[$name] = [$field, $new];
         }
 
+        // When a publication date changes, unpublishedAt must be later than publishedAt. Node types without
+        // publishedAt are not checked.
+        if ((isset($writes['publishedAt']) || isset($writes['unpublishedAt'])) && $nodeType->isPublishable() && $nodeType->isUnpublishable()) {
+            $publishedAt = isset($writes['publishedAt']) ? $writes['publishedAt'][1] : $source->getPublishedAt();
+            $unpublishedAt = isset($writes['unpublishedAt']) ? $writes['unpublishedAt'][1] : $source->getUnpublishedAt();
+            if ($publishedAt instanceof \DateTimeInterface && $unpublishedAt instanceof \DateTimeInterface && $unpublishedAt <= $publishedAt) {
+                $violations->add($this->violation($input, 'unpublishedAt', $input->values['unpublishedAt'] ?? null, 'unpublished_at.must_be_after.published_at'));
+            }
+        }
+
         // `required` on the final state of the unchanged fields the actor may view.
         foreach ($this->editableFields->fields($source, $nodeType) as $field) {
             if ($input->requiredOnSentFieldsOnly && !\array_key_exists($field->getName(), $input->values)) {

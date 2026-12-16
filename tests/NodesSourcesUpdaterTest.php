@@ -326,6 +326,29 @@ final class NodesSourcesUpdaterTest extends KernelTestCase
     }
 
     /**
+     * When a publication date changes, unpublishedAt must be later than publishedAt, on the final state.
+     */
+    public function testUnpublishedAtMustBeAfterPublishedAt(): void
+    {
+        $source = $this->createSource('Article');
+        $source->setPublishedAt(new \DateTime('2026-01-02T10:00:00'));
+        $this->em()->flush();
+        $check = fn (array $values) => $this->paths($this->updater()->check(Actor::system(), $source, new NodesSourcesInput($values))->violations);
+
+        self::assertSame([], $check(['unpublishedAt' => '2026-01-03T10:00:00']));
+        self::assertSame(['unpublishedAt'], $check(['unpublishedAt' => '2026-01-01T10:00:00']), 'Compared with the stored publishedAt.');
+        self::assertSame(['unpublishedAt'], $check(['unpublishedAt' => '2026-01-02T10:00:00']), 'Equal dates are refused.');
+        self::assertSame([], $check(['publishedAt' => '2025-12-31T10:00:00', 'unpublishedAt' => '2026-01-01T10:00:00']));
+        self::assertSame([], $check(['publishedAt' => null, 'unpublishedAt' => '2026-01-01T10:00:00']), 'Not published yet.');
+
+        $source->setUnpublishedAt(new \DateTime('2026-01-01T10:00:00'));
+        $this->em()->flush();
+        self::assertSame([], $check(['title' => 'Edited']), 'Dates left unchanged are not checked.');
+        self::assertSame(['unpublishedAt'], $check(['publishedAt' => '2026-01-05T10:00:00']), 'Compared with the stored unpublishedAt.');
+        self::assertSame([], $check(['unpublishedAt' => null]), 'Never unpublished.');
+    }
+
+    /**
      * Base text fields are compared and validated as their setters save them: trimmed, meta fields not nullable.
      */
     public function testBaseTextIsNormalizedLikeSetters(): void

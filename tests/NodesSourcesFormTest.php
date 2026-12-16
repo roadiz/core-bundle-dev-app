@@ -102,6 +102,24 @@ final class NodesSourcesFormTest extends WebTestCase
         self::assertNull($this->reload($source)->getOverTitle());
     }
 
+    public function testUnpublishedAtBeforePublishedAtIsReportedOnItsField(): void
+    {
+        $source = $this->createSource('Article');
+        $this->login([...self::ROLES, 'ROLE_ACCESS_DOCUMENTS']);
+
+        $form = $this->client->request('GET', $this->editUrl($source))->filter('#edit-node-source-form')->form();
+        $values = $form->getPhpValues();
+        $values['source']['base']['publishedAt'] = ['date' => '2026-01-02', 'time' => ['hour' => '10', 'minute' => '0']];
+        $values['source']['base']['unpublishedAt'] = ['date' => '2026-01-01', 'time' => ['hour' => '10', 'minute' => '0']];
+        $this->client->xmlHttpRequest('POST', $this->editUrl($source), $values);
+
+        self::assertResponseStatusCodeSame(422);
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertArrayHasKey('unpublishedAt', $response['errors']['base'] ?? []);
+        $this->em()->flush();
+        self::assertNull($this->reload($source)->getUnpublishedAt());
+    }
+
     /**
      * A cleared field or a relation emptied of its last item is saved as cleared.
      */
