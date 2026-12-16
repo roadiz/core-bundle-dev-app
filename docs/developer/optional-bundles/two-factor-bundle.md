@@ -88,6 +88,35 @@ When enabling 2FA, users receive backup codes that can be used to access their a
 
 Users can mark devices as "trusted" to skip 2FA for a configured period. This improves the user experience while maintaining security for untrusted devices.
 
+### Resetting a user's 2FA {#reset}
+
+When a user loses their authenticator app and their backup codes, an administrator resets their two-factor
+authentication. The user then logs in with their password alone and sets 2FA up again.
+
+- **Back office**: on the user's *Security* page, the *Reset two-factor authentication* button (shown only when the
+  user has 2FA) leads to a confirmation page listing the effects below.
+- **Console**: `bin/console users:2fa:disable <username>` resets it as the system. It exits with `1` when the user has
+  no two-factor authentication.
+
+Both go through `TwoFactorResetter` (see [User services](../security/user-services.md#two-factor-reset)), so a reset
+always:
+
+- requires `USER_EDIT_SECURITY` on the user: `ROLE_ACCESS_USERS`, every role the user holds, and a chroot containing
+  the user's own chroot if you have one. Only a superadmin resets its own 2FA or another superadmin's (the console is
+  not restricted);
+- is logged with the actor (`system` for the console);
+- revokes all the user's [personal API tokens](./api-bundle.md#automatic-revocation) and pending login codes, when
+  `roadiz/api-bundle` is installed;
+- emails the user, after the change is saved, when they have an email address. A mailer failure is logged and does
+  not cancel the reset.
+
+::: tip
+A user who disables their own 2FA from their account page (`/rz-admin/two-factor/disable`) goes through
+`TwoFactorResetter::disableOwn()`: the change is logged and revokes their personal API tokens and pending login codes
+(when `roadiz/api-bundle` is installed), like a reset, but no email is sent. An administrator impersonating the user
+cannot disable it.
+:::
+
 ## Customization
 
 ### Customizing the 2FA Configuration
@@ -135,7 +164,7 @@ If the QR code for Google Authenticator is not displaying:
 
 If a user loses access to their authenticator:
 1. They can use their backup codes to log in
-2. As an administrator, you can disable 2FA for the user from the back office.
+2. Otherwise, an administrator [resets their 2FA](#reset) from the back office or with `users:2fa:disable`
 3. The user can then re-enable 2FA with a new authenticator device
 
 ## More Information
