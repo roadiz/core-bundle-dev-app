@@ -88,6 +88,17 @@ final class RealmNodeRepository extends EntityRepository
     }
 
     /**
+     * Node-source classes by discriminator value (lowercase node-type name), to build node-source IRIs from the rows
+     * of findNodeSourceIdsByRealmsOrNodes() without hydrating them.
+     *
+     * @return array<class-string>
+     */
+    public function getNodeSourceClasses(): array
+    {
+        return $this->getEntityManager()->getClassMetadata(NodesSources::class)->discriminatorMap;
+    }
+
+    /**
      * Realm nodes of these nodes, as scalars (no entity hydrated), optionally for one realm only.
      *
      * @param array<int|string|null> $nodeIds

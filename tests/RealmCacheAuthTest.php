@@ -31,6 +31,7 @@ use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Message\PurgeReverseProxyCacheMessage;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
+use RZ\Roadiz\CoreBundle\Repository\RealmNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapter;
@@ -142,6 +143,7 @@ final class RealmCacheAuthTest extends ApiTestCase
             $this->createMock(MessageBusInterface::class),
             new ReverseProxyCacheLocator([]),
             new NullLogger(),
+            $c->get(RealmNodeRepository::class),
             $purger,
         ));
 
@@ -173,6 +175,7 @@ final class RealmCacheAuthTest extends ApiTestCase
             $bus,
             new ReverseProxyCacheLocator([new ReverseProxyCache('default', 'varnish', 'example.test', 3)]),
             new NullLogger(),
+            $c->get(RealmNodeRepository::class),
         ));
 
         $em->find(Realm::class, $realm->getId())?->setBehaviour(RealmInterface::BEHAVIOUR_DENY);
@@ -235,6 +238,7 @@ final class RealmCacheAuthTest extends ApiTestCase
             $bus,
             new ReverseProxyCacheLocator([new ReverseProxyCache('default', 'varnish', 'example.test', 3)]),
             new NullLogger(),
+            $c->get(RealmNodeRepository::class),
             $spy,
             batchSize: 2,
         ));
@@ -345,6 +349,7 @@ final class RealmCacheAuthTest extends ApiTestCase
             $this->createMock(MessageBusInterface::class),
             new ReverseProxyCacheLocator([]),
             new NullLogger(),
+            $c->get(RealmNodeRepository::class),
             new CompactTagPurger($spy),
         );
         $em = $c->get(EntityManagerInterface::class);

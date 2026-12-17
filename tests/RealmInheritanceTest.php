@@ -6,7 +6,11 @@ namespace App\Tests;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\NullLogger;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
+use RZ\Roadiz\CoreBundle\Cache\ReverseProxyCache;
+use RZ\Roadiz\CoreBundle\Cache\ReverseProxyCacheLocator;
+use RZ\Roadiz\CoreBundle\Doctrine\EventSubscriber\RealmCacheInvalidationSubscriber;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
@@ -16,9 +20,11 @@ use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\NodeJoinedRealmEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\NodeLeftRealmEvent;
+use RZ\Roadiz\CoreBundle\Event\Realm\RealmNodesBulkWrittenEvent;
 use RZ\Roadiz\CoreBundle\Form\RealmNodeType;
 use RZ\Roadiz\CoreBundle\Message\CleanRealmNodeInheritanceMessage;
 use RZ\Roadiz\CoreBundle\Message\Handler\CleanRealmNodeInheritanceMessageHandler;
+use RZ\Roadiz\CoreBundle\Message\PurgeReverseProxyCacheMessage;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Node\CachedNodeOffspringResolver;
 use RZ\Roadiz\CoreBundle\Node\NodeDuplicator;
@@ -27,11 +33,15 @@ use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Realm\RealmNodeInheritance;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
+use RZ\Roadiz\CoreBundle\Repository\RealmNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\SolrBundle\Message\SolrReindexMessage;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -459,6 +469,96 @@ final class RealmInheritanceTest extends ApiTestCase
         self::assertContains($child->getId(), $resolver->getAllOffspringIds($parent));
     }
 
+    /**
+     * Realm nodes written in bulk raise no Doctrine event: public responses of the nodes they protect are purged too,
+     * after the flush when written during one.
+     */
+    public function testBulkWrittenRealmNodesPurgeReverseProxyCache(): void
+    {
+        $purged = new \ArrayObject();
+        $bus = new readonly class($purged) implements MessageBusInterface {
+            public function __construct(private \ArrayObject $purged)
+            {
+            }
+
+            public function dispatch(object $message, array $stamps = []): Envelope
+            {
+                if ($message instanceof PurgeReverseProxyCacheMessage) {
+                    $this->purged->append($message->getNodeSourceId());
+                }
+
+                return Envelope::wrap($message, $stamps);
+            }
+        };
+        $container = static::getContainer();
+        $container->set(RealmCacheInvalidationSubscriber::class, new RealmCacheInvalidationSubscriber(
+            new TagAwareAdapter(new ArrayAdapter()),
+            $container->get('api_platform.iri_converter'),
+            $bus,
+            new ReverseProxyCacheLocator([new ReverseProxyCache('default', 'varnish', 'example.test', 3)]),
+            new NullLogger(),
+            $container->get(RealmNodeRepository::class),
+        ));
+        $realm = $this->createRealm();
+        $parent = $this->createNode();
+        $child = $this->createNode($parent);
+        $childSourceId = $child->getNodeSources()->first()?->getId() ?? throw new \LogicException();
+
+        $purged->exchangeArray([]);
+        $this->join($parent, $realm);
+        $this->assertRealmNode($child, $realm, RealmInterface::INHERITANCE_AUTO);
+        self::assertContains($childSourceId, $purged->getArrayCopy(), 'Saved descendant joining a realm in bulk not purged.');
+
+        $this->em()->remove($this->realmNode($child, $realm) ?? throw new \LogicException());
+        $this->em()->flush();
+        $purged->exchangeArray([]);
+        $container->get(RealmNodeInheritance::class)->rebuild();
+        $this->assertRealmNode($child, $realm, RealmInterface::INHERITANCE_AUTO);
+        self::assertContains($childSourceId, $purged->getArrayCopy(), 'Realm node rebuilt in bulk not purged.');
+    }
+
+    /**
+     * Realm nodes written or removed in bulk raise no Doctrine event: their nodes are reported, and reindexed so that
+     * their search documents get (or lose) the realm ids.
+     */
+    public function testBulkWrittenRealmNodesAreReportedAndReindexed(): void
+    {
+        $reported = new \ArrayObject();
+        $listener = function (RealmNodesBulkWrittenEvent $event) use ($reported): void {
+            foreach ($event->getNodeIds() as $nodeId) {
+                $reported->append($nodeId);
+            }
+        };
+        $dispatcher = static::getContainer()->get(EventDispatcherInterface::class);
+        $dispatcher->addListener(RealmNodesBulkWrittenEvent::class, $listener);
+        try {
+            $realm = $this->createRealm();
+            $parent = $this->createNode();
+            $child = $this->createNode($parent);
+            $grandChild = $this->createNode($child);
+            $descendantIds = [(int) $child->getId(), (int) $grandChild->getId()];
+
+            $this->resetAsyncTransport();
+            $this->join($parent, $realm);
+            self::assertEqualsCanonicalizing($descendantIds, $reported->getArrayCopy(), 'ROOT join on a saved subtree not reported.');
+            self::assertEmpty(array_diff($descendantIds, $this->reindexedNodeIds()), 'Descendants joining a realm in bulk not reindexed.');
+
+            foreach ([$child, $grandChild] as $node) {
+                $this->em()->remove($this->realmNode($node, $realm) ?? throw new \LogicException());
+            }
+            $stale = $this->createNode();
+            $this->join($stale, $realm, RealmInterface::INHERITANCE_AUTO);
+            $reported->exchangeArray([]);
+            $this->resetAsyncTransport();
+            static::getContainer()->get(RealmNodeInheritance::class)->rebuild(prune: true);
+            $expected = [...$descendantIds, (int) $stale->getId()];
+            self::assertEqualsCanonicalizing($expected, array_values(array_intersect($reported->getArrayCopy(), $expected)), 'Rebuild not reported.');
+            self::assertEmpty(array_diff($expected, $this->reindexedNodeIds()), 'Realm nodes rebuilt or pruned in bulk not reindexed.');
+        } finally {
+            $dispatcher->removeListener(RealmNodesBulkWrittenEvent::class, $listener);
+        }
+    }
+
     public function testRebuildCommandWritesMissingRealmNodes(): void
     {
         $realm = $this->createRealm();
@@ -546,6 +646,31 @@ final class RealmInheritanceTest extends ApiTestCase
                 $handler($envelope->getMessage());
             }
         }
+    }
+
+    private function resetAsyncTransport(): void
+    {
+        $transport = static::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+        $transport->reset();
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function reindexedNodeIds(): array
+    {
+        $transport = static::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+        $ids = [];
+        foreach ($transport->getSent() as $envelope) {
+            $message = $envelope->getMessage();
+            if ($message instanceof SolrReindexMessage && Node::class === $message->getClassname()) {
+                $ids[] = (int) $message->getIdentifier();
+            }
+        }
+
+        return $ids;
     }
 
     private function dispatch(object $event): void
