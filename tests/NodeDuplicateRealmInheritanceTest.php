@@ -10,6 +10,7 @@ use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
+use RZ\Roadiz\CoreBundle\Event\Realm\NodeLeftRealmEvent;
 use RZ\Roadiz\CoreBundle\Message\ApplyRealmNodeInheritanceMessage;
 use RZ\Roadiz\CoreBundle\Message\CleanRealmNodeInheritanceMessage;
 use RZ\Roadiz\CoreBundle\Message\Handler\ApplyRealmNodeInheritanceMessageHandler;
@@ -26,6 +27,8 @@ use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * A duplicated subtree inside a realm stays protected whatever the order
@@ -130,6 +133,81 @@ final class NodeDuplicateRealmInheritanceTest extends KernelTestCase
         self::assertCount(0, $rows->findBy(['node' => $source->getId(), 'realm' => $realmId]));
         self::assertCount(1, $rows->findBy(['node' => $nestedRoot->getId(), 'realm' => $realmId]));
         self::assertCount(1, $rows->findBy(['node' => $nestedChild->getId(), 'realm' => $realmId]));
+    }
+
+    public function testCleanHandledAfterRootRejoinKeepsTheRealm(): void
+    {
+        $parent = $this->createNode();
+        $child = $this->createNode($parent);
+        $realm = $this->createRealm([
+            [$parent, RealmInterface::INHERITANCE_ROOT],
+            [$child, RealmInterface::INHERITANCE_AUTO],
+        ]);
+        $realmId = $realm->getId();
+        $parentId = $parent->getId();
+        $childId = $child->getId();
+        $rows = $this->em()->getRepository(RealmNode::class);
+
+        // The parent leaves the realm, as RealmNodeController does.
+        $left = $rows->findOneBy(['node' => $parent, 'realm' => $realm]) ?? throw new \LogicException();
+        $this->em()->remove($left);
+        $clean = $this->dispatchedMessage(new NodeLeftRealmEvent($left), CleanRealmNodeInheritanceMessage::class);
+        $this->em()->flush();
+
+        // It joins the realm again before a worker handles the Clean message.
+        $this->em()->persist((new RealmNode())->setNode($parent)->setRealm($realm)->setInheritanceType(RealmInterface::INHERITANCE_ROOT));
+        $this->em()->flush();
+        self::getContainer()->get(CleanRealmNodeInheritanceMessageHandler::class)($clean);
+
+        $this->em()->clear();
+        self::assertCount(1, $rows->findBy(['node' => $parentId, 'realm' => $realmId]));
+        self::assertCount(1, $rows->findBy(['node' => $childId, 'realm' => $realmId]));
+    }
+
+    public function testCleanHandledBeforeLeaveFlushStillRemovesTheRealm(): void
+    {
+        $parent = $this->createNode();
+        $child = $this->createNode($parent);
+        $realm = $this->createRealm([
+            [$parent, RealmInterface::INHERITANCE_ROOT],
+            [$child, RealmInterface::INHERITANCE_AUTO],
+        ]);
+        $realmId = $realm->getId();
+        $parentId = $parent->getId();
+        $childId = $child->getId();
+        $rows = $this->em()->getRepository(RealmNode::class);
+
+        $left = $rows->findOneBy(['node' => $parent, 'realm' => $realm]) ?? throw new \LogicException();
+        $this->em()->remove($left);
+        $clean = $this->dispatchedMessage(new NodeLeftRealmEvent($left), CleanRealmNodeInheritanceMessage::class);
+        self::getContainer()->get(CleanRealmNodeInheritanceMessageHandler::class)($clean);
+        $this->em()->flush();
+
+        $this->em()->clear();
+        self::assertCount(0, $rows->findBy(['node' => $parentId, 'realm' => $realmId]));
+        self::assertCount(0, $rows->findBy(['node' => $childId, 'realm' => $realmId]));
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param class-string<T> $class
+     *
+     * @return T
+     */
+    private function dispatchedMessage(object $event, string $class): object
+    {
+        $transport = self::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+        $transport->reset();
+        self::getContainer()->get(EventDispatcherInterface::class)->dispatch($event);
+        foreach ($transport->getSent() as $envelope) {
+            $message = $envelope->getMessage();
+            if ($message instanceof $class) {
+                return $message;
+            }
+        }
+        self::fail($class.' was not dispatched');
     }
 
     /**

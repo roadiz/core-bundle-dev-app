@@ -29,7 +29,9 @@ use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\AbstractRealmNodeEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\NodeJoinedRealmEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\NodeLeftRealmEvent;
+use RZ\Roadiz\CoreBundle\Event\Realm\RealmNodesBulkWrittenEvent;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
+use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodeRepository;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
@@ -73,6 +75,8 @@ final class SolariumSubscriber implements EventSubscriberInterface, ResetInterfa
     public function __construct(
         private readonly MessageBusInterface $messageBus,
         private readonly ?ReservedFieldResolver $reservedFieldResolver = null,
+        private readonly ?AllStatusesNodeRepository $allStatusesNodeRepository = null,
+        private readonly int $batchSize = 500,
     ) {
     }
 
@@ -90,6 +94,7 @@ final class SolariumSubscriber implements EventSubscriberInterface, ResetInterfa
             NodeTaggedEvent::class => 'onSolariumNodeUpdate',
             NodeJoinedRealmEvent::class => 'onSolariumRealmNodeUpdate',
             NodeLeftRealmEvent::class => 'onSolariumRealmNodeUpdate',
+            RealmNodesBulkWrittenEvent::class => 'onRealmNodesBulkWritten',
             NodeCreatedEvent::class => 'onSolariumNodeUpdate',
             TagUpdatedEvent::class => 'onSolariumTagUpdate', // Possibly too greedy if lots of nodes tagged
             DocumentCreatedEvent::class => 'onSolariumDocumentUpdate',
@@ -256,6 +261,25 @@ final class SolariumSubscriber implements EventSubscriberInterface, ResetInterfa
     public function onSolariumRealmNodeUpdate(AbstractRealmNodeEvent $event): void
     {
         $this->deferNodeReindex($event->getRealmNode()->getNode());
+    }
+
+    /**
+     * Realm nodes written in bulk SQL raise no Doctrine event: their nodes, and the ancestors aggregating their text,
+     * are reindexed by batches. The event comes once they are written: messages are sent at once.
+     */
+    public function onRealmNodesBulkWritten(RealmNodesBulkWrittenEvent $event): void
+    {
+        $sent = [];
+        foreach (array_chunk($event->getNodeIds(), max(1, $this->batchSize)) as $chunk) {
+            $nodeIds = $this->allStatusesNodeRepository?->findIdsWithAncestors($chunk) ?? $chunk;
+            foreach ($nodeIds as $nodeId) {
+                if (isset($sent[$nodeId])) {
+                    continue;
+                }
+                $sent[$nodeId] = true;
+                $this->messageBus->dispatch(new Envelope(new SolrReindexMessage(Node::class, $nodeId)));
+            }
+        }
     }
 
     /**

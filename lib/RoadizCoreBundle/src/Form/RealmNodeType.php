@@ -25,9 +25,10 @@ final class RealmNodeType extends AbstractType
             'label' => 'realm_node.inheritanceType',
             'help' => 'realm_node.inheritanceType.help',
             'required' => true,
+            // AUTO realm nodes are written by Roadiz on inheriting nodes only: one written by hand would be removed
+            // when inherited realm nodes are cleaned or rebuilt with --prune.
             'choices' => [
                 'realm_node.'.RealmInterface::INHERITANCE_ROOT => RealmInterface::INHERITANCE_ROOT,
-                'realm_node.'.RealmInterface::INHERITANCE_AUTO => RealmInterface::INHERITANCE_AUTO,
                 'realm_node.'.RealmInterface::INHERITANCE_NONE => RealmInterface::INHERITANCE_NONE,
             ],
         ]);

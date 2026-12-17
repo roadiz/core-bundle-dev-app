@@ -4,27 +4,24 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Message\Handler;
 
-use Doctrine\Persistence\ManagerRegistry;
-use RZ\Roadiz\CoreBundle\Entity\Node;
-use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Message\ApplyRealmNodeInheritanceMessage;
-use RZ\Roadiz\CoreBundle\Model\RealmInterface;
-use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Realm\RealmNodeInheritance;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
-use RZ\Roadiz\CoreBundle\Repository\RealmNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\RealmRepository;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 
+/**
+ * Reconciles the realm inheritance of a node subtree: realm nodes are already written when a node joins a realm,
+ * this writes any one still missing.
+ */
 #[AsMessageHandler]
 final readonly class ApplyRealmNodeInheritanceMessageHandler
 {
     public function __construct(
-        private ManagerRegistry $managerRegistry,
         private AllStatusesNodeRepository $allStatusesNodeRepository,
-        private RealmNodeRepository $realmNodeRepository,
         private RealmRepository $realmRepository,
-        private NodeOffspringResolverInterface $nodeOffspringResolver,
+        private RealmNodeInheritance $realmNodeInheritance,
     ) {
     }
 
@@ -43,41 +40,6 @@ final readonly class ApplyRealmNodeInheritanceMessageHandler
             throw new UnrecoverableMessageHandlingException('Realm does not exist');
         }
 
-        $realmNode = $this->realmNodeRepository->findOneBy([
-            'node' => $node,
-            'realm' => $realm,
-        ]);
-
-        /*
-         * Do not propagate if realm node inheritance type is not ROOT
-         */
-        if (null === $realmNode || RealmInterface::INHERITANCE_ROOT !== $realmNode->getInheritanceType()) {
-            return;
-        }
-
-        $childrenIds = $this->nodeOffspringResolver->getAllOffspringIds($node);
-
-        foreach ($childrenIds as $childId) {
-            /** @var Node|null $child */
-            $child = $this->allStatusesNodeRepository->find($childId);
-            if (null === $child) {
-                continue;
-            }
-
-            /** @var RealmNode|null $childRealmNode */
-            $childRealmNode = $this->realmNodeRepository->findOneBy([
-                'node' => $child,
-                'realm' => $realm,
-            ]);
-            if (null === $childRealmNode) {
-                $childRealmNode = new RealmNode();
-                $childRealmNode->setNode($child);
-                $childRealmNode->setRealm($realm);
-                $childRealmNode->setInheritanceType(RealmInterface::INHERITANCE_AUTO);
-                $this->managerRegistry->getManager()->persist($childRealmNode);
-            }
-        }
-
-        $this->managerRegistry->getManager()->flush();
+        $this->realmNodeInheritance->apply($node, $realm->getId());
     }
 }

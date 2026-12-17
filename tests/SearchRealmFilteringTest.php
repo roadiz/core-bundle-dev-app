@@ -231,7 +231,7 @@ final class SearchRealmFilteringTest extends KernelTestCase
             $block->setContent($term.'public');
             $block->setContenttest($term.'secret');
             static::getContainer()->get(EntityManagerInterface::class)->flush();
-            self::assertSame([], $this->realmIds($block), 'The block must be in no realm.');
+            self::assertSame($this->realmIds($page), $this->realmIds($block), 'The block inherits the realms of its page only.');
 
             $text = $this->indexDocument($page)['collection_txt_en'] ?? '';
             self::assertIsString($text);
