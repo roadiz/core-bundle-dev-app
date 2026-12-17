@@ -1298,4 +1298,39 @@ final class NodeRepository extends StatusAwareRepository
 
         return array_values(array_unique($ids));
     }
+
+    /**
+     * One level of the node tree, whatever the node statuses: the children of the given nodes, or the root nodes.
+     * Blocks are the nodes of a non-reachable node-type.
+     *
+     * @param array<int|string>|null $parentIds null for the root nodes
+     *
+     * @return list<array{id: int, parentId: int|null, block: bool}>
+     */
+    public function findTreeLevel(?array $parentIds): array
+    {
+        if (null !== $parentIds && [] === $parentIds) {
+            return [];
+        }
+        $level = [];
+        foreach (null === $parentIds ? [null] : array_chunk(array_values($parentIds), 1000) as $chunk) {
+            $qb = $this->createQueryBuilder('n')
+                ->select('n.id AS id', 'IDENTITY(n.parent) AS parentId', 'nt.reachable AS reachable')
+                ->innerJoin('n.nodeType', 'nt');
+            if (null === $chunk) {
+                $qb->andWhere($qb->expr()->isNull('n.parent'));
+            } else {
+                $qb->andWhere($qb->expr()->in('n.parent', ':parentIds'))->setParameter('parentIds', $chunk);
+            }
+            foreach ($qb->getQuery()->getScalarResult() as $row) {
+                $level[] = [
+                    'id' => (int) $row['id'],
+                    'parentId' => null === $row['parentId'] ? null : (int) $row['parentId'],
+                    'block' => !(bool) $row['reachable'],
+                ];
+            }
+        }
+
+        return $level;
+    }
 }

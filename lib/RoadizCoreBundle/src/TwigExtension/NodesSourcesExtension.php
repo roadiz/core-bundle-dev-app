@@ -183,7 +183,18 @@ final class NodesSourcesExtension extends AbstractExtension
             }
         }
 
-        return $ns->getParent();
+        /*
+         * Parent, published or not as in previous versions: null when realms deny it to
+         * the current user, with the same rules as the repository reads.
+         */
+        $parent = $ns->getParent();
+        if (null === $parent?->getId()) {
+            return $parent;
+        }
+
+        return [] === $this->managerRegistry
+            ->getRepository(NodesSources::class)
+            ->findIdsNotFilteredByRealms([$parent->getId()]) ? null : $parent;
     }
 
     /**

@@ -133,7 +133,7 @@ final class NodesSourcesPathResolver implements PathResolverInterface
          */
         return $this->managerRegistry
             ->getRepository(NodesSources::class)
-            ->findOneBy([
+            ->findOneByIgnoringRealms([
                 'node.home' => true,
                 'translation' => $translation
             ]);
@@ -224,7 +224,7 @@ final class NodesSourcesPathResolver implements PathResolverInterface
                         /** @var NodesSources|null $nodeSource */
                         $nodeSource = $this->managerRegistry
                             ->getRepository($this->getNodeTypeClassname($array['name']))
-                            ->findOneBy([
+                            ->findOneByIgnoringRealms([
                                 'id' => $array['id']
                             ]);
                         return $nodeSource;

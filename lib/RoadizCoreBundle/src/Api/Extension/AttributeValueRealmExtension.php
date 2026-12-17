@@ -12,38 +12,47 @@ use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Realm\RealmResolverInterface;
+use RZ\Roadiz\CoreBundle\Repository\NodesSourcesRepository;
 use Symfony\Bundle\SecurityBundle\Security;
 
 final class AttributeValueRealmExtension implements QueryCollectionExtensionInterface, QueryItemExtensionInterface
 {
     public function __construct(
         private readonly Security $security,
-        private readonly RealmResolverInterface $realmResolver
+        private readonly RealmResolverInterface $realmResolver,
+        private readonly NodesSourcesRepository $nodesSourcesRepository,
     ) {
     }
 
-    public function applyToCollection(QueryBuilder $queryBuilder, QueryNameGeneratorInterface $queryNameGenerator, string $resourceClass, Operation $operation = null, array $context = []): void
+    public function applyToCollection(QueryBuilder $queryBuilder, QueryNameGeneratorInterface $queryNameGenerator, string $resourceClass, ?Operation $operation = null, array $context = []): void
     {
         $this->addWhere($queryBuilder, $resourceClass);
     }
 
-    public function applyToItem(QueryBuilder $queryBuilder, QueryNameGeneratorInterface $queryNameGenerator, string $resourceClass, array $identifiers, Operation $operation = null, array $context = []): void
+    public function applyToItem(QueryBuilder $queryBuilder, QueryNameGeneratorInterface $queryNameGenerator, string $resourceClass, array $identifiers, ?Operation $operation = null, array $context = []): void
     {
         $this->addWhere($queryBuilder, $resourceClass);
     }
 
     private function addWhere(QueryBuilder $queryBuilder, string $resourceClass): void
     {
-        if ($resourceClass !== AttributeValue::class || $this->security->isGranted('ROLE_ACCESS_NODE_ATTRIBUTES')) {
+        if (AttributeValue::class !== $resourceClass || $this->security->isGranted('ROLE_ACCESS_NODE_ATTRIBUTES')) {
             return;
         }
+
+        $rootAlias = $queryBuilder->getRootAliases()[0];
+
+        /*
+         * Values of a node the current user cannot read, with the same realm rules as its node-sources.
+         */
+        $this->nodesSourcesRepository->filterByDeniedRealms($queryBuilder, sprintf('IDENTITY(%s.node)', $rootAlias));
 
         /*
          * Filter out all attribute values requiring a realm for anonymous users.
          */
-        $rootAlias = $queryBuilder->getRootAliases()[0];
         if ($this->security->isGranted('IS_ANONYMOUS')) {
             $queryBuilder->andWhere($queryBuilder->expr()->isNull(sprintf('%s.realm', $rootAlias)));
+
             return;
         }
 

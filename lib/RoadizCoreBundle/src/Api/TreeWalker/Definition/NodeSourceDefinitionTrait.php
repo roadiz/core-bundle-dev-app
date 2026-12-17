@@ -49,6 +49,8 @@ trait NodeSourceDefinitionTrait
             ->addOrderBy('node.position', 'ASC')
             ->setParameter('parent', $parent->getNode())
             ->setParameter('translation', $parent->getTranslation());
+        // Same realm rules as every other node-source read: children_count follows
+        $repository->filterByDeniedRealms($qb, 'node.id');
 
         if ($this->onlyVisible) {
             $qb->andWhere('node.visible = :visible')

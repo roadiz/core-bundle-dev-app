@@ -22,12 +22,14 @@ use RZ\Roadiz\CoreBundle\Exception\SolrServerNotAvailableException;
 use RZ\Roadiz\CoreBundle\Logger\Entity\Log;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
+use RZ\Roadiz\CoreBundle\Preview\User\PreviewUser;
 use RZ\Roadiz\CoreBundle\Realm\RealmResolverInterface;
 use RZ\Roadiz\CoreBundle\SearchEngine\NodeSourceSearchHandlerInterface;
 use RZ\Roadiz\CoreBundle\SearchEngine\SearchResultsInterface;
 use RZ\Roadiz\CoreBundle\SearchEngine\SolrSearchResultItem;
 use RZ\Roadiz\CoreBundle\SearchEngine\SolrSearchResults;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\Attribute\Required;
@@ -46,6 +48,7 @@ class NodesSourcesRepository extends StatusAwareRepository
      * Setter-injected: generated node-type repositories forward a fixed constructor call.
      */
     private ?RealmResolverInterface $realmResolver = null;
+    private ?RequestStack $requestStack = null;
 
     /**
      * @param ManagerRegistry $registry
@@ -71,6 +74,12 @@ class NodesSourcesRepository extends StatusAwareRepository
         $this->realmResolver = $realmResolver;
     }
 
+    #[Required]
+    public function setRequestStack(RequestStack $requestStack): void
+    {
+        $this->requestStack = $requestStack;
+    }
+
     /**
      * Keeps the given node-source ids that realms let the current user read, with the
      * same rules as NodesSourcesRealmExtension: nodes gated by a DENY realm the user is
@@ -83,8 +92,97 @@ class NodesSourcesRepository extends StatusAwareRepository
      */
     public function findIdsNotDeniedByRealms(array $ids): array
     {
-        if ([] === $ids || null === $this->realmResolver) {
+        $realmIds = [] === $ids ? null : $this->getDeniedRealmIds(false);
+        if (null === $realmIds) {
             return array_map(intval(...), $ids);
+        }
+
+        $qb = $this->createQueryBuilder(self::NODESSOURCES_ALIAS);
+        $qb->select(self::NODESSOURCES_ALIAS . '.id')
+            ->andWhere($qb->expr()->in(self::NODESSOURCES_ALIAS . '.id', ':ids'))
+            ->setParameter('ids', $ids);
+        $this->applyDeniedRealms($qb, 'IDENTITY(' . self::NODESSOURCES_ALIAS . '.node)', $realmIds);
+
+        return array_map(intval(...), $qb->getQuery()->getSingleColumnResult());
+    }
+
+    /**
+     * Keeps the given node-source ids with the same realm rules as findBy() and findOneBy()
+     * (see filterByDeniedRealms()): unlike findIdsNotDeniedByRealms(), back-end users are not
+     * filtered, so that parents read in the back office stay visible. Publication status is
+     * not checked.
+     *
+     * @param array<int|string> $ids
+     *
+     * @return array<int>
+     */
+    public function findIdsNotFilteredByRealms(array $ids): array
+    {
+        $realmIds = [] === $ids ? null : $this->getDeniedRealmIds(true);
+        if (null === $realmIds) {
+            return array_map(intval(...), $ids);
+        }
+
+        $qb = $this->createQueryBuilder(self::NODESSOURCES_ALIAS);
+        $qb->select(self::NODESSOURCES_ALIAS . '.id')
+            ->andWhere($qb->expr()->in(self::NODESSOURCES_ALIAS . '.id', ':ids'))
+            ->setParameter('ids', $ids);
+        $this->applyDeniedRealms($qb, 'IDENTITY(' . self::NODESSOURCES_ALIAS . '.node)', $realmIds);
+
+        return array_map(intval(...), $qb->getQuery()->getSingleColumnResult());
+    }
+
+    /**
+     * Excludes node-sources gated by a DENY realm the current user is not granted, and
+     * blocks (non-reachable node-types) of nodes gated by such a HIDE_BLOCKS realm, so that
+     * findBy/findOneBy/countBy and every other read path (tree walkers, attribute values…)
+     * offer the same protection as the API Platform endpoints.
+     *
+     * Skipped for back-end users (not for preview tokens, handed to front-ends): realms gate
+     * public delivery, not back-office edition. Skipped too when the repository displays all
+     * node statuses, for system reads, and outside of any HTTP request (console commands,
+     * Messenger workers), which carry no token and would be denied every realm.
+     *
+     * @param string $nodeIdExpression DQL expression of the node id to check, the node alias joined
+     *                                 by alterQueryBuilderWithAuthorizationChecker() by default
+     */
+    public function filterByDeniedRealms(QueryBuilder $qb, string $nodeIdExpression = self::NODE_ALIAS . '.id'): void
+    {
+        $realmIds = $this->getDeniedRealmIds(true);
+        if (null !== $realmIds) {
+            $this->applyDeniedRealms($qb, $nodeIdExpression, $realmIds);
+        }
+    }
+
+    /**
+     * DENY and HIDE_BLOCKS realm ids denied to the current user, or null when the realm
+     * filter adds no condition, so that callers can skip their query. Only reads cached
+     * realm decisions.
+     *
+     * @param bool $skipBackendUsers Rules of filterByDeniedRealms(): no filter for back-end
+     *                               users (except preview tokens), when all statuses are displayed
+     *                               nor outside of any HTTP request
+     *
+     * @return array{0: array<int|string|null>, 1: array<int|string|null>}|null
+     */
+    private function getDeniedRealmIds(bool $skipBackendUsers): ?array
+    {
+        if (null === $this->realmResolver) {
+            return null;
+        }
+        if (
+            $skipBackendUsers
+            && (
+                true === $this->isDisplayingAllNodesStatuses()
+                // An anonymous visitor has no token either: only a missing main request means a system read.
+                || (null !== $this->requestStack && null === $this->requestStack->getMainRequest())
+                || (
+                    $this->security->isGranted('ROLE_BACKEND_USER')
+                    && !PreviewUser::isPreviewToken($this->security->getToken())
+                )
+            )
+        ) {
+            return null;
         }
 
         $deniedRealmIds = [];
@@ -96,23 +194,25 @@ class NodesSourcesRepository extends StatusAwareRepository
                 $hidingBlocksRealmIds[] = $realm->getId();
             }
         }
-        if ([] === $deniedRealmIds && [] === $hidingBlocksRealmIds) {
-            return array_map(intval(...), $ids);
-        }
 
-        $qb = $this->createQueryBuilder(self::NODESSOURCES_ALIAS);
-        $qb->select(self::NODESSOURCES_ALIAS . '.id')
-            ->andWhere($qb->expr()->in(self::NODESSOURCES_ALIAS . '.id', ':ids'))
-            ->setParameter('ids', $ids);
+        return [] === $deniedRealmIds && [] === $hidingBlocksRealmIds ? null : [$deniedRealmIds, $hidingBlocksRealmIds];
+    }
+
+    /**
+     * @param array{0: array<int|string|null>, 1: array<int|string|null>} $realmIds see getDeniedRealmIds()
+     */
+    private function applyDeniedRealms(QueryBuilder $qb, string $nodeIdExpression, array $realmIds): void
+    {
+        [$deniedRealmIds, $hidingBlocksRealmIds] = $realmIds;
         if ([] !== $deniedRealmIds) {
             $qb->andWhere($qb->expr()->notIn(
-                'IDENTITY(' . self::NODESSOURCES_ALIAS . '.node)',
+                $nodeIdExpression,
                 sprintf('SELECT IDENTITY(rn.node) FROM %s rn WHERE rn.realm IN (:deniedRealmIds)', RealmNode::class)
             ))->setParameter('deniedRealmIds', $deniedRealmIds);
         }
         if ([] !== $hidingBlocksRealmIds) {
             $qb->andWhere($qb->expr()->notIn(
-                'IDENTITY(' . self::NODESSOURCES_ALIAS . '.node)',
+                $nodeIdExpression,
                 sprintf(
                     'SELECT IDENTITY(hbrn.node) FROM %s hbrn INNER JOIN hbrn.node hbn INNER JOIN hbn.nodeType hbnt '
                     . 'WHERE hbrn.realm IN (:hidingBlocksRealmIds) AND hbnt.reachable = false',
@@ -120,8 +220,6 @@ class NodesSourcesRepository extends StatusAwareRepository
                 )
             ))->setParameter('hidingBlocksRealmIds', $hidingBlocksRealmIds);
         }
-
-        return array_map(intval(...), $qb->getQuery()->getSingleColumnResult());
     }
 
     /**
@@ -320,8 +418,27 @@ class NodesSourcesRepository extends StatusAwareRepository
         $limit = null,
         $offset = null
     ): QueryBuilder {
+        return $this->buildContextualQuery($criteria, $orderBy, $limit, $offset, true);
+    }
+
+    /**
+     * getContextualQuery() body, with or without the realm filter: findOneByIgnoringRealms() only skips it.
+     *
+     * @param int|null $limit
+     * @param int|null $offset
+     */
+    private function buildContextualQuery(
+        array &$criteria,
+        ?array $orderBy,
+        $limit,
+        $offset,
+        bool $realmFiltered
+    ): QueryBuilder {
         $qb = $this->createQueryBuilder(static::NODESSOURCES_ALIAS);
         $this->alterQueryBuilderWithAuthorizationChecker($qb, static::NODESSOURCES_ALIAS);
+        if ($realmFiltered) {
+            $this->filterByDeniedRealms($qb);
+        }
         $qb->addSelect(static::NODE_ALIAS);
         /*
          * Filtering by tag
@@ -364,6 +481,7 @@ class NodesSourcesRepository extends StatusAwareRepository
     {
         $qb = $this->createQueryBuilder(static::NODESSOURCES_ALIAS);
         $this->alterQueryBuilderWithAuthorizationChecker($qb, static::NODESSOURCES_ALIAS);
+        $this->filterByDeniedRealms($qb);
         /*
          * Filtering by tag
          */
@@ -478,12 +596,28 @@ class NodesSourcesRepository extends StatusAwareRepository
         array $criteria,
         array $orderBy = null
     ): ?NodesSources {
-        $qb = $this->getContextualQuery(
-            $criteria,
-            $orderBy,
-            1,
-            null
-        );
+        return $this->findOneByCriteria($criteria, $orderBy, true);
+    }
+
+    /**
+     * findOneBy() without the realm filter, for path resolution only: a node-source gated by a realm
+     * must still resolve, so that its caller answers 401 (realm challenge) instead of 404.
+     *
+     * @throws \Doctrine\ORM\NonUniqueResultException
+     */
+    public function findOneByIgnoringRealms(array $criteria): ?NodesSources
+    {
+        return $this->findOneByCriteria($criteria, null, false);
+    }
+
+    /**
+     * @throws \Doctrine\ORM\NonUniqueResultException
+     */
+    private function findOneByCriteria(array $criteria, ?array $orderBy, bool $realmFiltered): ?NodesSources
+    {
+        $qb = $realmFiltered
+            ? $this->getContextualQuery($criteria, $orderBy, 1, null)
+            : $this->buildContextualQuery($criteria, $orderBy, 1, null, false);
         /*
          * Eagerly fetch UrlAliases
          * to limit SQL query count
@@ -790,6 +924,7 @@ class NodesSourcesRepository extends StatusAwareRepository
             ->setCacheable(true);
 
         $this->alterQueryBuilderWithAuthorizationChecker($qb);
+        $this->filterByDeniedRealms($qb);
 
         $qb->setParameter('fieldName', $field->getName())
             ->setParameter('nodeA', $nodesSources->getNode())
@@ -820,6 +955,7 @@ class NodesSourcesRepository extends StatusAwareRepository
             ->setCacheable(true);
 
         $this->alterQueryBuilderWithAuthorizationChecker($qb);
+        $this->filterByDeniedRealms($qb);
 
         $qb->setParameter('fieldName', $fieldName)
             ->setParameter('nodeA', $nodesSources->getNode())
