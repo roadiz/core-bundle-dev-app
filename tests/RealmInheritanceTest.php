@@ -25,6 +25,7 @@ use RZ\Roadiz\CoreBundle\Node\NodeDuplicator;
 use RZ\Roadiz\CoreBundle\Node\NodeMover;
 use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
+use RZ\Roadiz\CoreBundle\Realm\RealmNodeInheritance;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -260,6 +261,41 @@ final class RealmInheritanceTest extends ApiTestCase
         );
 
         $this->assertRealmNode($child, $realm, RealmInterface::INHERITANCE_AUTO);
+    }
+
+    public function testAutoRealmNodeReplacedInTheSameFlushIsKept(): void
+    {
+        $realm = $this->createRealm();
+        $parent = $this->createNode();
+        $child = $this->createNode($parent);
+        $this->join($parent, $realm);
+        $em = $this->em();
+        $em->remove($this->realmNode($child, $realm) ?? throw new \LogicException());
+        $em->persist((new RealmNode())->setNode($child)->setRealm($realm)->setInheritanceType(RealmInterface::INHERITANCE_AUTO));
+        $em->flush();
+        $em->clear();
+
+        $this->assertRealmNode($child, $realm, RealmInterface::INHERITANCE_AUTO);
+    }
+
+    public function testApplyStopsOnParentCycle(): void
+    {
+        $realm = $this->createRealm();
+        $first = $this->createNode();
+        $second = $this->createNode($first);
+        $this->join($first, $realm);
+        $connection = $this->em()->getConnection();
+        // A parent cycle stored in database, out of reach of the entities.
+        $connection->executeStatement('UPDATE nodes SET parent_node_id = ? WHERE id = ?', [$second->getId(), $first->getId()]);
+        set_time_limit(30);
+
+        try {
+            static::getContainer()->get(RealmNodeInheritance::class)->apply($first);
+            $this->assertRealmNode($second, $realm, RealmInterface::INHERITANCE_AUTO);
+        } finally {
+            set_time_limit(0);
+            $connection->executeStatement('UPDATE nodes SET parent_node_id = NULL WHERE id = ?', [$first->getId()]);
+        }
     }
 
     /**

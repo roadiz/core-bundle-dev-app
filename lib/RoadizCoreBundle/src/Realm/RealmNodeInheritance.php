@@ -77,6 +77,13 @@ final readonly class RealmNodeInheritance
             }
         }
         $existingRows = $this->savedRealmIdsByNode($insertions, $insertedNodes);
+        /** @var array<int, array<int, RealmNode>> $removedAutoRealmNodes saved AUTO realm nodes removed by the flush */
+        $removedAutoRealmNodes = [];
+        foreach ($unitOfWork->getScheduledEntityDeletions() as $entity) {
+            if ($entity instanceof RealmNode && null !== $entity->getId() && RealmInterface::INHERITANCE_AUTO === $entity->getInheritanceType()) {
+                $removedAutoRealmNodes[(int) $entity->getNode()->getId()][(int) $entity->getRealm()->getId()] = $entity;
+            }
+        }
         foreach ($insertions as $entity) {
             if (!$entity instanceof RealmNode) {
                 continue;
@@ -86,7 +93,13 @@ final readonly class RealmNodeInheritance
                 RealmInterface::INHERITANCE_AUTO === $entity->getInheritanceType()
                 && isset($existingRows[(int) $node->getId()][(int) $entity->getRealm()->getId()])
             ) {
-                // Already inherited and written: an AUTO realm node saved again by hand would be a duplicate.
+                // Already inherited and written: an AUTO realm node saved again by hand would be a duplicate. When
+                // the saved one is removed by the same flush, its removal is cancelled instead: inserts run before
+                // deletions, the unique key would refuse the new one.
+                $removed = $removedAutoRealmNodes[(int) $node->getId()][(int) $entity->getRealm()->getId()] ?? null;
+                if (null !== $removed) {
+                    $unitOfWork->persist($removed);
+                }
                 $unitOfWork->detach($entity);
                 continue;
             }
@@ -379,7 +392,15 @@ final readonly class RealmNodeInheritance
         }
         /** @var array<int, string> $realmNames */
         $realmNames = [];
+        /** @var array<int, true> $visited */
+        $visited = [];
         while ([] !== $level) {
+            // A parent cycle stored in database would walk the same nodes forever.
+            $level = array_values(array_filter($level, fn (array $item) => !isset($visited[$item['id']])));
+            if ([] === $level) {
+                break;
+            }
+            $visited += array_fill_keys(array_column($level, 'id'), true);
             $rowsByNode = [];
             foreach (self::withBehaviours($this->realmNodeRepository->findInheritanceRowsByNodeIds(array_column($level, 'id'), $realmId), $behaviours) as $row) {
                 $rowsByNode[$row['nodeId']][] = $row;

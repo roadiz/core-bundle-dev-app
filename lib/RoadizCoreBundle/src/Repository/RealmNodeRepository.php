@@ -6,6 +6,7 @@ namespace RZ\Roadiz\CoreBundle\Repository;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
@@ -145,8 +146,8 @@ final class RealmNodeRepository extends EntityRepository
 
     /**
      * Inserts an AUTO realm node for each of these nodes not already in the realm, in bulk, without entities.
-     * A realm node written meanwhile by another process is kept (MySQL and MariaDB only); unlike INSERT IGNORE, other
-     * errors such as foreign key ones still fail.
+     * A realm node written meanwhile by another process is kept; unlike INSERT IGNORE, other errors such as foreign
+     * key ones still fail.
      *
      * @param array<int> $nodeIds
      *
@@ -155,17 +156,33 @@ final class RealmNodeRepository extends EntityRepository
     public function insertAutoRealmNodes(int $realmId, array $nodeIds): int
     {
         $connection = $this->getEntityManager()->getConnection();
-        $table = $this->getClassMetadata()->getTableName();
+        $metadata = $this->getClassMetadata();
+        $table = $metadata->getTableName();
         $nodeTable = $this->getEntityManager()->getClassMetadata(Node::class)->getTableName();
+        $sql = sprintf(
+            'INSERT INTO %1$s (node_id, realm_id, inheritance_type) SELECT n.id, :realmId, :auto FROM %2$s n'
+            .' WHERE n.id IN (:nodeIds) ON DUPLICATE KEY UPDATE %1$s.id = %1$s.id',
+            $table,
+            $nodeTable
+        );
+        if ($connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            // Ids come from a sequence unless the column is an identity one.
+            [$idColumn, $idValue] = $metadata->isIdGeneratorSequence()
+                ? ['id, ', sprintf('nextval(%s), ', $connection->quote($metadata->sequenceGeneratorDefinition['sequenceName'] ?? ''))]
+                : ['', ''];
+            $sql = sprintf(
+                'INSERT INTO %1$s (%3$snode_id, realm_id, inheritance_type) SELECT %4$sn.id, :realmId, :auto FROM %2$s n'
+                .' WHERE n.id IN (:nodeIds) ON CONFLICT (node_id, realm_id) DO NOTHING',
+                $table,
+                $nodeTable,
+                $idColumn,
+                $idValue
+            );
+        }
         $inserted = 0;
         foreach (array_chunk(array_values(array_unique($nodeIds)), 1000) as $chunk) {
             $inserted += (int) $connection->executeStatement(
-                sprintf(
-                    'INSERT INTO %1$s (node_id, realm_id, inheritance_type) SELECT n.id, :realmId, :auto FROM %2$s n'
-                    .' WHERE n.id IN (:nodeIds) ON DUPLICATE KEY UPDATE %1$s.id = %1$s.id',
-                    $table,
-                    $nodeTable
-                ),
+                $sql,
                 ['realmId' => $realmId, 'auto' => RealmInterface::INHERITANCE_AUTO, 'nodeIds' => $chunk],
                 ['realmId' => ParameterType::INTEGER, 'nodeIds' => ArrayParameterType::INTEGER]
             );
