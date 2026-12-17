@@ -138,13 +138,13 @@ final class RealmVoter extends Voter
 
     /**
      * Verify a submitted password against the stored password.
-     * Supports bcrypt hashes (new) and falls back to timing-safe comparison for legacy plaintext passwords.
+     * Supports hashed passwords (new) and falls back to timing-safe comparison for legacy plaintext
+     * passwords only: a stored hash is never accepted as the password itself.
      */
     private function verifyPassword(string $submittedPassword, string $storedPassword): bool
     {
-        // New bcrypt-hashed passwords
-        if (\password_verify($submittedPassword, $storedPassword)) {
-            return true;
+        if (null !== \password_get_info($storedPassword)['algo']) {
+            return \password_verify($submittedPassword, $storedPassword);
         }
 
         // Legacy plaintext passwords: use timing-safe comparison

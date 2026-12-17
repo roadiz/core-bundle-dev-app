@@ -31,6 +31,7 @@ fields:
     -
         name: realm_a_secret
         excludeFromTranslation: true
+        indexed: true
         serializationGroups:
             - realm_a
         label: 'Secret realm_a'

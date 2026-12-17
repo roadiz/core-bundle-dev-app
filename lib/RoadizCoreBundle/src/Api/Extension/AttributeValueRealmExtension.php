@@ -12,6 +12,7 @@ use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Realm\RealmResolverInterface;
+use RZ\Roadiz\CoreBundle\Repository\NodesSourcesRepository;
 use Symfony\Bundle\SecurityBundle\Security;
 
 final readonly class AttributeValueRealmExtension implements QueryCollectionExtensionInterface, QueryItemExtensionInterface
@@ -19,6 +20,7 @@ final readonly class AttributeValueRealmExtension implements QueryCollectionExte
     public function __construct(
         private Security $security,
         private RealmResolverInterface $realmResolver,
+        private NodesSourcesRepository $nodesSourcesRepository,
     ) {
     }
 
@@ -40,10 +42,16 @@ final readonly class AttributeValueRealmExtension implements QueryCollectionExte
             return;
         }
 
+        $rootAlias = $queryBuilder->getRootAliases()[0];
+
+        /*
+         * Values of a node the current user cannot read, with the same realm rules as its node-sources.
+         */
+        $this->nodesSourcesRepository->filterByDeniedRealms($queryBuilder, sprintf('IDENTITY(%s.node)', $rootAlias));
+
         /*
          * Filter out all attribute values requiring a realm for anonymous users.
          */
-        $rootAlias = $queryBuilder->getRootAliases()[0];
         if ($this->security->isGranted('IS_ANONYMOUS')) {
             $queryBuilder->andWhere($queryBuilder->expr()->isNull(sprintf('%s.realm', $rootAlias)));
 
