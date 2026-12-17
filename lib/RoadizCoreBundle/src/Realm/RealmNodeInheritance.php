@@ -33,7 +33,7 @@ use Symfony\Contracts\Cache\TagAwareCacheInterface;
  * @phpstan-type RepositoryRow array{id: int, nodeId: int, realmId: int, inheritanceType: string, behaviour: string, realmName: string}
  * @phpstan-type State array{root: array<int, true>, block: array<int, true>}
  * @phpstan-type Missing array{nodeId: int, realmId: int, realmName: string}
- * @phpstan-type Result array{missing: list<Missing>, removed: list<Missing>, written: int, kept: list<int>, inserted: list<int>}
+ * @phpstan-type Result array{missing: list<Missing>, removed: list<Missing>, written: int, kept: list<int>, nodeIds: list<int>}
  */
 final class RealmNodeInheritance
 {
@@ -197,7 +197,7 @@ final class RealmNodeInheritance
                 $behaviours,
             );
             $written += $result['written'];
-            array_push($inserted, ...$result['inserted']);
+            array_push($inserted, ...$result['nodeIds']);
         }
         foreach ($joinedNodes as [$node, $realmId]) {
             $result = $this->walk(
@@ -214,12 +214,12 @@ final class RealmNodeInheritance
                 $behaviours,
             );
             $written += $result['written'];
-            array_push($inserted, ...$result['inserted']);
+            array_push($inserted, ...$result['nodeIds']);
         }
         foreach ($behaviours as $realmId => $behaviour) {
             $result = $this->onBehaviourChange($manager, $realmId, $behaviour, $behaviours);
             $written += $result['written'];
-            array_push($inserted, ...$result['inserted']);
+            array_push($inserted, ...$result['nodeIds']);
         }
         if ($written > 0) {
             $this->invalidateCache($inserted, flushing: true);
@@ -234,8 +234,8 @@ final class RealmNodeInheritance
      *
      * @param array<int, string> $behaviours new behaviours of saved realms
      *
-     * @return array{written: int, inserted: list<int>} the number of realm nodes written and removed, and the ids of
-     *                                                  the nodes getting one
+     * @return array{written: int, nodeIds: list<int>} the number of realm nodes written and removed, and the ids of
+     *                                                 the nodes getting or losing one
      */
     private function onBehaviourChange(EntityManagerInterface $manager, int $realmId, string $behaviour, array $behaviours): array
     {
@@ -250,10 +250,10 @@ final class RealmNodeInheritance
             // Pruning reads the whole subtree: blocks of a node in a NONE realm are not passed down anything.
             $result = $this->walkFrom($node, $realmId, prune: $prune, descendAll: $prune, behaviours: $behaviours);
             $written += $result['written'];
-            array_push($inserted, ...$result['inserted']);
+            array_push($inserted, ...$result['nodeIds']);
         }
 
-        return ['written' => $written, 'inserted' => $inserted];
+        return ['written' => $written, 'nodeIds' => $inserted];
     }
 
     /**
@@ -264,7 +264,7 @@ final class RealmNodeInheritance
         $result = $this->walkFrom($node, $realmId, descendAll: true);
         $written = $result['written'];
         if ($written > 0) {
-            $this->invalidateCache($result['inserted']);
+            $this->invalidateCache($result['nodeIds']);
         }
 
         return $written;
@@ -281,7 +281,7 @@ final class RealmNodeInheritance
     {
         $result = $this->walkFrom($node, $realmId, prune: true, descendAll: true, leaving: array_fill_keys($leavingRealmNodeIds, true));
         $written = $result['written'];
-        $inserted = $result['inserted'];
+        $inserted = $result['nodeIds'];
         if ([] !== $result['kept']) {
             // Still inherited: the realm node leaving the realm stays, as an AUTO one.
             $manager = $this->manager();
@@ -314,7 +314,7 @@ final class RealmNodeInheritance
     {
         $result = $this->walk($this->nodeRepository->findTreeLevel(null), [], null, $prune, true, [], $dryRun);
         if ($result['written'] > 0) {
-            $this->invalidateCache($result['inserted']);
+            $this->invalidateCache($result['nodeIds']);
         }
 
         return ['missing' => $result['missing'], 'removed' => $result['removed']];
@@ -395,7 +395,7 @@ final class RealmNodeInheritance
         array $realms = [],
         array $behaviours = [],
     ): array {
-        $result = ['missing' => [], 'removed' => [], 'written' => 0, 'kept' => [], 'inserted' => []];
+        $result = ['missing' => [], 'removed' => [], 'written' => 0, 'kept' => [], 'nodeIds' => []];
         if (null !== $realmId) {
             // Other realms are not walked: their realm nodes are left as they are.
             $parentStates = array_map(fn (array $state) => [
@@ -429,6 +429,7 @@ final class RealmNodeInheritance
             $states = [];
             $toInsert = [];
             $toDelete = [];
+            $deletedNodeIds = [];
             foreach ($level as $item) {
                 $nodeId = $item['id'];
                 $parentState = $parentStates[$item['parentId'] ?? 0] ?? ['root' => [], 'block' => []];
@@ -446,6 +447,7 @@ final class RealmNodeInheritance
                         $result['kept'][] = (int) $row['id'];
                     } elseif ($prune && !$isExpected && RealmInterface::INHERITANCE_AUTO === $row['inheritanceType']) {
                         $toDelete[] = (int) $row['id'];
+                        $deletedNodeIds[] = $nodeId;
                         $result['removed'][] = ['nodeId' => $nodeId, 'realmId' => $row['realmId'], 'realmName' => $row['realmName']];
                     }
                 }
@@ -464,7 +466,7 @@ final class RealmNodeInheritance
                 foreach ($toInsert as $insertRealmId => $nodeIds) {
                     if ($insertRealmId > 0) {
                         $result['written'] += $this->realmNodeRepository->insertAutoRealmNodes($insertRealmId, $nodeIds);
-                        array_push($result['inserted'], ...$nodeIds);
+                        array_push($result['nodeIds'], ...$nodeIds);
                         continue;
                     }
                     // A realm saved by the flush in progress: its realm nodes are part of it.
@@ -477,6 +479,7 @@ final class RealmNodeInheritance
                 }
                 if ([] !== $toDelete) {
                     $result['written'] += $this->realmNodeRepository->deleteByIds($toDelete);
+                    array_push($result['nodeIds'], ...$deletedNodeIds);
                 }
             }
             // Only nodes passing a realm down get their children read (all of them with $descendAll): a node already
@@ -637,15 +640,15 @@ final class RealmNodeInheritance
     }
 
     /**
-     * Bulk writes raise no Doctrine event: realm decisions are invalidated here, and public responses of the nodes
-     * getting a realm node purged, after the flush when in one.
+     * Bulk writes raise no Doctrine event: realm decisions are invalidated here, public responses of the nodes getting
+     * or losing a realm node purged, and these nodes reported (search index), after the flush when in one.
      *
-     * @param list<int> $insertedNodeIds
+     * @param list<int> $nodeIds
      */
-    private function invalidateCache(array $insertedNodeIds, bool $flushing = false): void
+    private function invalidateCache(array $nodeIds, bool $flushing = false): void
     {
         $this->cache->invalidateTags([RealmResolver::CACHE_TAG]);
-        $this->realmCacheInvalidation->purgeNodes($insertedNodeIds, $flushing);
+        $this->realmCacheInvalidation->purgeNodes($nodeIds, $flushing);
     }
 
     private function manager(): EntityManagerInterface
