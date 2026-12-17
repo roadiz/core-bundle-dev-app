@@ -280,6 +280,37 @@ per-request timestamp) so that consecutive requests share the same filter query
 string and benefit from Solr's filter cache.
 :::
 
+#### Realms
+
+Every node-source document holds the ids of its node's realms (inherited ones included) in
+`node_realm_ids_is`. For users who are not back-office users, searches add filter queries on this field: node-sources
+gated by a DENY realm the user is not granted are left out, and so are blocks (non-reachable node-types) gated by such
+a HIDE_BLOCKS realm.
+
+::: warning Schema prerequisite: the `*_is` dynamic field
+`node_realm_ids_is` resolves through the `*_is` dynamic field (multi-valued integers). Solr's `_default` configset
+declares it, but `solr:init` does not add it: a project with its own schema must declare it. Without it:
+
+- Solr rejects every update request holding a node-source whose node is in a realm (`unknown field
+  'node_realm_ids_is'`): these node-sources, and the documents sent in the same request, are not indexed. Node-sources
+  without any realm send no value and are indexed as before;
+- as soon as a DENY or HIDE_BLOCKS realm is denied to the current user, every search fails (`undefined field
+  node_realm_ids_is`).
+
+Check the schema, add the dynamic field if missing, then run `bin/console solr:reindex` (replace `roadiz` with your core
+or collection name):
+
+```shell
+docker compose exec app curl -s 'http://solr:8983/solr/roadiz/schema/dynamicfields/*_is'
+docker compose exec app curl -s -X POST -H 'Content-Type: application/json' \
+    --data '{"add-dynamic-field": {"name": "*_is", "type": "pints", "indexed": true, "stored": true, "multiValued": true}}' \
+    http://solr:8983/solr/roadiz/schema
+```
+
+The `pints` field type must exist too (it does in the `_default` configset). Roadiz also relies on the `*_i`, `*_b`,
+`*_s`, `*_ss`, `*_dt` and `*_txt` dynamic fields.
+:::
+
 ### Faceted search
 
 Search responses embed a `facets` object alongside `hydra:member`, so you can
