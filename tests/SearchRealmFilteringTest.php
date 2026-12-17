@@ -366,7 +366,7 @@ final class SearchRealmFilteringTest extends KernelTestCase
             $block->setTitle($term.'blocktitle');
             $block->setContent($term.'secret');
             $em->flush();
-            self::assertSame([], $this->realmIds($block), 'The block must be in no realm.');
+            self::assertSame($this->realmIds($page), $this->realmIds($block), 'The block inherits the realms of its page only.');
 
             $text = $this->withFieldSerializationGroups('BasicBlock', 'content', ['Realm-A'], fn () => $this->indexDocument($page)['collection_txt_en'] ?? '');
             self::assertIsString($text);

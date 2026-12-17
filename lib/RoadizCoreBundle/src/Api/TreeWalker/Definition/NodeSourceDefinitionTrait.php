@@ -44,6 +44,8 @@ trait NodeSourceDefinitionTrait
             $alias
         );
         $repository->joinNodeOnce($qb, $alias);
+        // Same realm rules as every other node-source read: children_count follows
+        $repository->filterByDeniedRealms($qb);
         $qb->select([$alias, EntityRepository::NODE_ALIAS])
             ->andWhere(EntityRepository::NODE_ALIAS.'.parent = :parent')
             ->andWhere($alias.'.translation = :translation')

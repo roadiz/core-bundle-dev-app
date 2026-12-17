@@ -75,7 +75,8 @@ final class RealmVoter extends Voter
             return false;
         }
 
+        // Timing-safe comparison: plaintext realm passwords are compared as they are stored
         return $request->query->has(self::PASSWORD_QUERY_PARAMETER)
-            && $request->query->get(self::PASSWORD_QUERY_PARAMETER) === $subject->getPlainPassword();
+            && \hash_equals((string) $subject->getPlainPassword(), (string) $request->query->get(self::PASSWORD_QUERY_PARAMETER));
     }
 }
