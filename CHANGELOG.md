@@ -2,6 +2,16 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.3.61](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.60...v2.3.61) - 2026-12-17
+
+### Bug Fixes
+
+- **(generator)** no API filters on hidden fields - ([fd1593c](https://github.com/roadiz/core-bundle-dev-app/commit/fd1593cbb91aad1590311bf04a44ea5f805568ca))
+- **(realm)** reindex nodes of bulk-written realms - ([6bd90af](https://github.com/roadiz/core-bundle-dev-app/commit/6bd90af0921f1e1978ee3d02a601a63ee2aa2e3b))
+- **(realm)** harden reads, caches and inheritance - ([a483530](https://github.com/roadiz/core-bundle-dev-app/commit/a4835307c003d11f66d0ebe7887fceea07938cbd))
+- **(realm)** keep realm re-joined before its clean - ([3a9b42e](https://github.com/roadiz/core-bundle-dev-app/commit/3a9b42efde9c98b02e1a4014b80e7c17e61e529b))
+
+
 ## [2.3.60](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.59...v2.3.60) - 2026-12-15
 
 ### Bug Fixes
