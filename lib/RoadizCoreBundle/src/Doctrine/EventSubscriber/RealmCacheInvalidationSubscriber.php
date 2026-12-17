@@ -17,6 +17,7 @@ use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Event\Realm\RealmNodesBulkWrittenEvent;
 use RZ\Roadiz\CoreBundle\Message\PurgeReverseProxyCacheMessage;
 use RZ\Roadiz\CoreBundle\Realm\RealmResolver;
 use RZ\Roadiz\CoreBundle\Repository\RealmNodeRepository;
@@ -24,6 +25,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Exception\ExceptionInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Contracts\Cache\TagAwareCacheInterface;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -46,6 +48,8 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
     private array $realmIdsToPurge = [];
     /** @var array<int|string, int|string> */
     private array $nodeIdsToPurge = [];
+    /** @var array<int, int> nodes of the realm nodes written in bulk during the flush */
+    private array $bulkNodeIds = [];
 
     public function __construct(
         private readonly TagAwareCacheInterface $cache,
@@ -57,6 +61,7 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
         #[Autowire(service: 'api_platform.http_cache.purger')]
         private readonly ?PurgerInterface $purger = null,
         private readonly int $batchSize = 1000,
+        private readonly ?EventDispatcherInterface $eventDispatcher = null,
     ) {
     }
 
@@ -105,6 +110,7 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
         $realmsChanged = $this->realmsChanged;
         $realmIds = $this->realmIdsToPurge;
         $nodeIds = $this->nodeIdsToPurge;
+        $bulkNodeIds = $this->bulkNodeIds;
         $this->reset();
 
         if ($realmsChanged) {
@@ -119,13 +125,15 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
         } catch (\Throwable $exception) {
             $this->logger->error($exception->getMessage());
         }
+        $this->dispatchBulkWritten(array_values($bulkNodeIds));
     }
 
     /**
-     * Realm nodes written in bulk SQL, without entities, raise no Doctrine event: their writer reports
-     * their nodes here. During a flush, they are purged after it, with the flushed ones; otherwise at once.
+     * Realm nodes written or removed in bulk SQL, without entities, raise no Doctrine event: their writer
+     * reports their nodes here. During a flush, they are purged and RealmNodesBulkWrittenEvent dispatched
+     * after it, with the flushed ones; otherwise at once.
      *
-     * @param array<int|string> $nodeIds
+     * @param array<int> $nodeIds
      */
     public function purgeNodes(array $nodeIds, bool $flushing = false): void
     {
@@ -136,6 +144,7 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
             $this->realmsChanged = true;
             foreach ($nodeIds as $nodeId) {
                 $this->nodeIdsToPurge[$nodeId] = $nodeId;
+                $this->bulkNodeIds[$nodeId] = $nodeId;
             }
 
             return;
@@ -143,6 +152,24 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
         $this->cache->invalidateTags([RealmResolver::CACHE_TAG]);
         foreach (array_chunk(array_values($nodeIds), max(1, $this->batchSize)) as $chunk) {
             $this->purgeNodeSources([], $chunk);
+        }
+        $this->dispatchBulkWritten(array_values(array_unique($nodeIds)));
+    }
+
+    /**
+     * Its listeners (search index) must not fail the writer: the realm nodes are written already.
+     *
+     * @param list<int> $nodeIds
+     */
+    private function dispatchBulkWritten(array $nodeIds): void
+    {
+        if ([] === $nodeIds || null === $this->eventDispatcher) {
+            return;
+        }
+        try {
+            $this->eventDispatcher->dispatch(new RealmNodesBulkWrittenEvent($nodeIds));
+        } catch (\Throwable $exception) {
+            $this->logger->error($exception->getMessage());
         }
     }
 
@@ -222,6 +249,7 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
         $this->realmsChanged = false;
         $this->realmIdsToPurge = [];
         $this->nodeIdsToPurge = [];
+        $this->bulkNodeIds = [];
     }
 
     private function addNode(?Node $node): void

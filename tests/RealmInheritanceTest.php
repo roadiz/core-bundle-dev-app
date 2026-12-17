@@ -21,6 +21,7 @@ use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\NodeJoinedRealmEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\NodeLeftRealmEvent;
+use RZ\Roadiz\CoreBundle\Event\Realm\RealmNodesBulkWrittenEvent;
 use RZ\Roadiz\CoreBundle\EventSubscriber\RealmNodeInheritanceSubscriber;
 use RZ\Roadiz\CoreBundle\Form\RealmNodeType;
 use RZ\Roadiz\CoreBundle\Message\CleanRealmNodeInheritanceMessage;
@@ -36,6 +37,8 @@ use RZ\Roadiz\CoreBundle\Realm\RealmNodeInheritance;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\RealmNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\SearchEngine\Message\SolrReindexMessage;
+use RZ\Roadiz\CoreBundle\SearchEngine\Subscriber\SolariumSubscriber;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapter;
@@ -514,6 +517,72 @@ final class RealmInheritanceTest extends ApiTestCase
         $container->get(RealmNodeInheritance::class)->rebuild();
         $this->assertRealmNode($child, $realm, RealmInterface::INHERITANCE_AUTO);
         self::assertContains($childSourceId, $purged->getArrayCopy(), 'Realm node rebuilt in bulk not purged.');
+    }
+
+    /**
+     * Realm nodes written or removed in bulk raise no Doctrine event: their nodes are reported, and reindexed so that
+     * their search documents get (or lose) the realm ids.
+     */
+    public function testBulkWrittenRealmNodesAreReportedAndReindexed(): void
+    {
+        $container = static::getContainer();
+        $dispatcher = $container->get(EventDispatcherInterface::class);
+        self::assertContains(
+            'onRealmNodesBulkWritten',
+            array_map(fn ($listener) => \is_array($listener) && $listener[0] instanceof SolariumSubscriber ? $listener[1] : null, $dispatcher->getListeners(RealmNodesBulkWrittenEvent::class)),
+            'The search index does not listen to bulk-written realm nodes.'
+        );
+        // The async transport is not handled in tests: reindex messages are captured as the search subscriber sends them.
+        $bus = new class implements MessageBusInterface {
+            /** @var list<int> */
+            public array $nodeIds = [];
+
+            public function dispatch(object $message, array $stamps = []): Envelope
+            {
+                $envelope = Envelope::wrap($message, $stamps);
+                $message = $envelope->getMessage();
+                if ($message instanceof SolrReindexMessage && Node::class === $message->getClassname()) {
+                    $this->nodeIds[] = (int) $message->getIdentifier();
+                }
+
+                return $envelope;
+            }
+        };
+        $solarium = new SolariumSubscriber($bus, null, $container->get(AllStatusesNodeRepository::class));
+        $reported = new \ArrayObject();
+        $listener = function (RealmNodesBulkWrittenEvent $event) use ($reported, $solarium): void {
+            foreach ($event->getNodeIds() as $nodeId) {
+                $reported->append($nodeId);
+            }
+            $solarium->onRealmNodesBulkWritten($event);
+        };
+        $dispatcher->addListener(RealmNodesBulkWrittenEvent::class, $listener);
+        try {
+            $realm = $this->createRealm();
+            $parent = $this->createNode();
+            $child = $this->createNode($parent);
+            $grandChild = $this->createNode($child);
+            $descendantIds = [(int) $child->getId(), (int) $grandChild->getId()];
+
+            $this->join($parent, $realm);
+            self::assertEqualsCanonicalizing($descendantIds, $reported->getArrayCopy(), 'ROOT join on a saved subtree not reported.');
+            self::assertEmpty(array_diff([...$descendantIds, (int) $parent->getId()], $bus->nodeIds), 'Descendants joining a realm in bulk not reindexed.');
+
+            foreach ([$child, $grandChild] as $node) {
+                $this->em()->remove($this->realmNode($node, $realm) ?? throw new \LogicException());
+            }
+            $stale = $this->createNode();
+            $this->em()->persist((new RealmNode())->setNode($stale)->setRealm($realm)->setInheritanceType(RealmInterface::INHERITANCE_AUTO));
+            $this->em()->flush();
+            $reported->exchangeArray([]);
+            $bus->nodeIds = [];
+            $container->get(RealmNodeInheritance::class)->rebuild(prune: true);
+            $expected = [...$descendantIds, (int) $stale->getId()];
+            self::assertEqualsCanonicalizing($expected, array_values(array_intersect($reported->getArrayCopy(), $expected)), 'Rebuild not reported.');
+            self::assertEmpty(array_diff($expected, $bus->nodeIds), 'Realm nodes rebuilt or pruned in bulk not reindexed.');
+        } finally {
+            $dispatcher->removeListener(RealmNodesBulkWrittenEvent::class, $listener);
+        }
     }
 
     public function testRebuildCommandWritesMissingRealmNodes(): void
