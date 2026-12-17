@@ -49,12 +49,48 @@ When you attach a realm to a node you choose how it propagates to child nodes:
 
 | Inheritance constant | Value | Behaviour |
 |---|---|---|
-| `INHERITANCE_NONE` | `none` | Realm applies only to the exact node it is attached to |
-| `INHERITANCE_AUTO` | `auto` | Realm is inherited automatically by all descendant nodes (default) |
-| `INHERITANCE_ROOT` | `root` | Realm marks only the root of an inheritance subtree; children inherit it via async processing |
+| `INHERITANCE_NONE` | `none` | Realm applies to the exact node it is attached to (and its blocks, see below) |
+| `INHERITANCE_AUTO` | `auto` | Realm node written by Roadiz on nodes inheriting a realm; it cannot be chosen when attaching a node |
+| `INHERITANCE_ROOT` | `root` | Realm marks the root of an inheritance subtree: every descendant inherits it |
 
-Inheritance changes are processed asynchronously through Symfony Messenger
-(`ApplyRealmNodeInheritanceMessage`, `CleanRealmNodeInheritanceMessage`).
+Inherited realm nodes (`auto`) are written in the same request as the change:
+
+- every descendant of a node holding a realm as `root` inherits it, including nodes created, moved or pasted
+  later under it;
+- blocks (nodes whose node-type is not reachable) of a node in a `deny` or `hide_blocks` realm inherit it, whatever
+  the inheritance type, as they are part of the node.
+
+Changing a realm behaviour from `none` to `deny` or `hide_blocks` writes, in the same request, the inherited realm
+nodes of the blocks of the nodes holding the realm as `none`. Changing it back to `none` removes them, walking the
+whole subtree of these nodes.
+
+Symfony Messenger messages (`ApplyRealmNodeInheritanceMessage`, `CleanRealmNodeInheritanceMessage`) then reconcile
+inherited realm nodes asynchronously, and remove the ones no longer inherited when a node leaves a realm or is moved
+out of a protected subtree.
+
+Inherited realm nodes of existing descendants are written in bulk SQL during the flush. When the flush does not run
+in a transaction, they are written right before it: if the flush then fails, they stay and over-protect nodes until
+`realms:inheritance:rebuild --prune` runs. Bulk writes skip realm nodes written meanwhile by another process (MySQL and
+MariaDB only).
+
+### Rebuilding inherited realm nodes
+
+`realms:inheritance:rebuild` writes every missing inherited realm node of the whole node tree. It is idempotent and
+writes one tree level at a time in bulk, each statement committed on its own, so it can be stopped and run again. Run
+it after upgrading, or if Messenger messages were lost. Use `--dry-run` to list the missing realm nodes without
+writing them.
+
+Without `--prune` it never removes a realm node. With `--prune` it also removes the `auto` realm nodes no longer
+inherited, with the rule used when a node leaves a realm. An `auto` realm node added by hand in earlier versions
+cannot be told apart from an inherited one, so it is removed too: give such nodes a `none` realm node instead.
+Combine with `--dry-run` to list them first.
+
+```shell
+bin/console realms:inheritance:rebuild --dry-run
+bin/console realms:inheritance:rebuild
+bin/console realms:inheritance:rebuild --prune --dry-run
+bin/console realms:inheritance:rebuild --prune
+```
 
 ---
 
@@ -83,8 +119,8 @@ Inheritance changes are processed asynchronously through Symfony Messenger
 
 1. Open any node in the node tree editor.
 2. Go to the **Realms** tab on the node settings panel.
-3. Select the realm and choose the inheritance type.
-4. Save — the back office fires `NodeJoinedRealmEvent` and schedules inheritance propagation if needed.
+3. Select the realm and choose the inheritance type (`root` or `none`).
+4. Save — the back office fires `NodeJoinedRealmEvent` and writes the inherited realm nodes of the node descendants.
 
 To detach, click the delete button next to the realm entry on the same tab.
 This fires `NodeLeftRealmEvent` and triggers cleanup of inherited realm nodes.

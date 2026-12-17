@@ -20,6 +20,7 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\Constraints\Choice;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -30,7 +31,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * Changes are saved in one transaction. NodeJoinedRealmEvent is dispatched after the flush; NodeLeftRealmEvent
  * before the removal is flushed, while the realm node still has its id; both inside the transaction. The realm
- * inheritance of the node descendants is updated asynchronously, after the commit.
+ * nodes the node descendants inherit are written in the transaction when the node joins a realm; they are removed
+ * asynchronously, after the commit, when it leaves a realm.
  */
 final readonly class NodeRealmManager
 {
@@ -46,7 +48,8 @@ final readonly class NodeRealmManager
     }
 
     /**
-     * A node joins a realm once: joining it again is a violation, as an unknown inheritance type.
+     * A node joins a realm once: joining it again is a violation, as an unknown inheritance type or AUTO (written by
+     * Roadiz on inheriting nodes only: one written by hand would be removed when inherited realm nodes are cleaned).
      *
      * @throws AccessDeniedException when the actor may not change the node realms
      */
@@ -58,7 +61,7 @@ final readonly class NodeRealmManager
     /**
      * @throws ReadOnlyActorException    when the actor is read-only
      * @throws AccessDeniedException     when the actor may not change the node realms
-     * @throws ValidationFailedException when the node already joined the realm or the inheritance type is unknown
+     * @throws ValidationFailedException when the node already joined the realm or the inheritance type is unknown or AUTO
      */
     public function join(Actor $actor, Node $node, Realm $realm, string $inheritanceType = RealmInterface::INHERITANCE_ROOT): RealmNode
     {
@@ -119,9 +122,16 @@ final readonly class NodeRealmManager
             ->setInheritanceType($inheritanceType);
 
         return [
-            new CheckResult($this->validator->validate($realmNode), [
-                self::path($realmNode) => ['from' => null, 'to' => $inheritanceType],
-            ]),
+            new CheckResult($this->validator->startContext()
+                ->validate($realmNode)
+                ->atPath('inheritanceType')
+                ->validate($inheritanceType, new Choice(choices: [
+                    RealmInterface::INHERITANCE_ROOT,
+                    RealmInterface::INHERITANCE_NONE,
+                ]))
+                ->getViolations(), [
+                    self::path($realmNode) => ['from' => null, 'to' => $inheritanceType],
+                ]),
             $realmNode,
         ];
     }

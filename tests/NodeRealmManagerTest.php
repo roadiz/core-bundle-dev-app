@@ -163,6 +163,36 @@ final class NodeRealmManagerTest extends WebTestCase
         self::assertCount(1, $this->realmNodes($node));
     }
 
+    public function testJoiningWithAutoInheritanceIsAViolation(): void
+    {
+        $node = $this->createNode('auto');
+        $realm = $this->createRealm('a');
+
+        $check = $this->manager()->checkJoin(Actor::system(), $node, $realm, RealmInterface::INHERITANCE_AUTO);
+        self::assertFalse($check->isValid());
+        self::assertSame('inheritanceType', $check->violations->get(0)->getPropertyPath());
+        try {
+            $this->manager()->join(Actor::system(), $node, $realm, RealmInterface::INHERITANCE_AUTO);
+            self::fail('AUTO realm nodes are written by Roadiz only.');
+        } catch (ValidationFailedException) {
+        }
+        self::assertCount(0, $this->realmNodes($node));
+        self::assertTrue($this->manager()->checkJoin(Actor::system(), $node, $realm, RealmInterface::INHERITANCE_NONE)->isValid());
+    }
+
+    public function testBackofficeRealmsFormDoesNotOfferAutoInheritance(): void
+    {
+        $node = $this->createNode('form-auto');
+        $this->login(self::ROLES);
+
+        $crawler = $this->client->request('GET', '/rz-admin/nodes/realms/'.$node->getId());
+        self::assertResponseIsSuccessful();
+        $choices = $crawler->filter('select[name="realm_node[inheritanceType]"] option')->each(
+            fn ($option) => $option->attr('value')
+        );
+        self::assertSame([RealmInterface::INHERITANCE_ROOT, RealmInterface::INHERITANCE_NONE], $choices);
+    }
+
     public function testJoinDispatchesAfterFlushAndSendsInheritanceAfterCommit(): void
     {
         $node = $this->createNode('join');

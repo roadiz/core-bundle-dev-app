@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Message\Handler;
 
-use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Message\CleanRealmNodeInheritanceMessage;
-use RZ\Roadiz\CoreBundle\Model\RealmInterface;
-use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Realm\RealmNodeInheritance;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
-use RZ\Roadiz\CoreBundle\Repository\RealmNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\RealmRepository;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
@@ -18,11 +15,9 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 final readonly class CleanRealmNodeInheritanceMessageHandler
 {
     public function __construct(
-        private ManagerRegistry $managerRegistry,
         private AllStatusesNodeRepository $allStatusesNodeRepository,
-        private RealmNodeRepository $realmNodeRepository,
         private RealmRepository $realmRepository,
-        private NodeOffspringResolverInterface $nodeOffspringResolver,
+        private RealmNodeInheritance $realmNodeInheritance,
     ) {
     }
 
@@ -42,48 +37,10 @@ final readonly class CleanRealmNodeInheritanceMessageHandler
         }
 
         /*
-         * Messages are handled asynchronously, in any order: check the realm
-         * nodes as they are now. If the node or one of its ancestors holds the
-         * realm as ROOT, its whole offspring still inherits it. The realm node
-         * that left is already removed: this message is sent after the commit,
-         * so a ROOT realm node on the node itself means it joined the realm again.
+         * Messages are handled asynchronously, in any order: the realm nodes are checked as they are now. The realm
+         * node that left is already removed, as this message is sent after the commit: a realm node on the node
+         * itself means it joined the realm again.
          */
-        $lineageIds = [];
-        for ($ancestor = $node; null !== $ancestor; $ancestor = $ancestor->getParent()) {
-            $lineageIds[] = $ancestor->getId();
-        }
-        foreach ($this->realmNodeRepository->findByNodeIdsAndRealmId($lineageIds, $message->getRealmId()) as $realmNode) {
-            if (RealmInterface::INHERITANCE_ROOT === $realmNode->getInheritanceType()) {
-                return;
-            }
-        }
-
-        $childrenIds = $this->nodeOffspringResolver->getAllOffspringIds($node);
-        $realmNodes = $this->realmNodeRepository->findByNodeIdsAndRealmId(
-            $childrenIds,
-            $message->getRealmId()
-        );
-
-        /*
-         * Offspring holding the realm as ROOT keep it, and so does their own offspring.
-         */
-        $keptNodeIds = [];
-        foreach ($realmNodes as $realmNode) {
-            $rootNode = $realmNode->getNode();
-            if (RealmInterface::INHERITANCE_ROOT === $realmNode->getInheritanceType()) {
-                $keptNodeIds[$rootNode->getId()] = true;
-                foreach ($this->nodeOffspringResolver->getAllOffspringIds($rootNode) as $offspringId) {
-                    $keptNodeIds[$offspringId] = true;
-                }
-            }
-        }
-
-        foreach ($realmNodes as $realmNode) {
-            if (!isset($keptNodeIds[$realmNode->getNode()->getId()])) {
-                $this->managerRegistry->getManager()->remove($realmNode);
-            }
-        }
-
-        $this->managerRegistry->getManager()->flush();
+        $this->realmNodeInheritance->clean($node, $message->getRealmId());
     }
 }
