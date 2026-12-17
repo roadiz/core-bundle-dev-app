@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\SolrBundle\EventListener;
 
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
+use RZ\Roadiz\CoreBundle\Preview\User\PreviewUser;
 use RZ\Roadiz\CoreBundle\Realm\RealmResolverInterface;
 use RZ\Roadiz\SolrBundle\Event\NodeSourceSearchQueryEvent;
 use RZ\Roadiz\SolrBundle\Event\NodesSources\NodesSourcesIndexingEvent;
@@ -16,7 +17,7 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  * included) in `node_realm_ids_is`. Searches leave out the documents gated by a realm
  * the current user is not granted, with the same rules as NodesSourcesRepository:
  * a DENY realm hides the node-source, a HIDE_BLOCKS realm hides blocks (non-reachable
- * node-types). Back-end users are not filtered.
+ * node-types). Back-end users are not filtered, preview tokens are.
  *
  * Node-sources in a realm hiding content (deny or hide_blocks) stay searchable,
  * but only by their title: every other text field is stripped before indexing,
@@ -65,7 +66,7 @@ final readonly class NodeSourceSearchRealmFilterSubscriber implements EventSubsc
 
     public function onSearchQuery(NodeSourceSearchQueryEvent $event): void
     {
-        if ($this->security->isGranted('ROLE_BACKEND_USER')) {
+        if ($this->security->isGranted('ROLE_BACKEND_USER') && !PreviewUser::isPreviewToken($this->security->getToken())) {
             return;
         }
 

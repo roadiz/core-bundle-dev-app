@@ -23,6 +23,7 @@ use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
+use RZ\Roadiz\CoreBundle\Preview\User\PreviewUser;
 use RZ\Roadiz\CoreBundle\Realm\RealmResolverInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Contracts\EventDispatcher\Event;
@@ -317,7 +318,7 @@ class NodesSourcesRepository extends StatusAwareRepository
      */
     public function findIdsNotDeniedByRealms(array $ids): array
     {
-        if ([] === $ids || null === $this->realmResolver || !$this->realmResolver->hasRealms()) {
+        if ([] === $ids || null === $this->getDeniedRealmConditions()) {
             return array_map(intval(...), $ids);
         }
 
@@ -345,11 +346,50 @@ class NodesSourcesRepository extends StatusAwareRepository
      * RealmsAwareWebResponseOutputDataTransformerTrait::injectRealms() and returns 401;
      * filtering here too would make the row invisible earlier and surface as a 404 instead.
      * Its Twig front-end caller (NodeUrlMatcher) is covered by NodesSourcesRealmSubscriber (401).
+     *
+     * Public so that every other read path (tree walkers, attribute values…) applies the
+     * same rules: $nodeIdExpression is the DQL expression of the node id to check, the
+     * node alias joined by joinNodeOnce() by default.
      */
-    private function filterByDeniedRealms(QueryBuilder $qb): void
+    public function filterByDeniedRealms(QueryBuilder $qb, string $nodeIdExpression = self::NODE_ALIAS.'.id'): void
     {
-        if (null === $this->realmResolver) {
+        $conditions = $this->getDeniedRealmConditions();
+        if (null === $conditions) {
             return;
+        }
+
+        if ([] !== $conditions['deniedRealmIds']) {
+            $qb->andWhere($qb->expr()->notIn(
+                $nodeIdExpression,
+                sprintf('SELECT IDENTITY(rn.node) FROM %s rn WHERE rn.realm IN (:deniedRealmIds)', RealmNode::class)
+            ))->setParameter('deniedRealmIds', $conditions['deniedRealmIds']);
+        }
+
+        if ([] === $conditions['hidingBlocksRealmIds']) {
+            return;
+        }
+
+        $qb->andWhere($qb->expr()->notIn(
+            $nodeIdExpression,
+            sprintf(
+                'SELECT IDENTITY(hbrn.node) FROM %s hbrn INNER JOIN hbrn.node hbn WHERE hbrn.realm IN (:hidingBlocksRealmIds) AND hbn.nodeTypeName IN (:blockNodeTypeNames)',
+                RealmNode::class
+            )
+        ))
+            ->setParameter('hidingBlocksRealmIds', $conditions['hidingBlocksRealmIds'])
+            ->setParameter('blockNodeTypeNames', $conditions['blockNodeTypeNames']);
+    }
+
+    /**
+     * Realms filterByDeniedRealms() has to exclude, or null when it adds no condition,
+     * so that callers can skip their query. Only reads cached realm decisions.
+     *
+     * @return array{deniedRealmIds: array, hidingBlocksRealmIds: array, blockNodeTypeNames: array<string>}|null
+     */
+    private function getDeniedRealmConditions(): ?array
+    {
+        if (null === $this->realmResolver || !$this->realmResolver->hasRealms()) {
+            return null;
         }
 
         /*
@@ -358,9 +398,11 @@ class NodesSourcesRepository extends StatusAwareRepository
          * plain-password Realm can never be granted from Rozier — no challenge is
          * ever submitted there — so filtering here makes every gated node
          * uneditable, surfacing as a 404 instead of a 403.
+         * A preview token is not a back-office session: it is handed to a front-end
+         * and must never lift realms.
          */
-        if ($this->security->isGranted('ROLE_BACKEND_USER')) {
-            return;
+        if ($this->security->isGranted('ROLE_BACKEND_USER') && !PreviewUser::isPreviewToken($this->security->getToken())) {
+            return null;
         }
 
         /*
@@ -371,39 +413,31 @@ class NodesSourcesRepository extends StatusAwareRepository
          * request may leave set for the next public request of a long-running worker.
          */
         if ($this instanceof AllStatusesNodesSourcesRepository) {
-            return;
+            return null;
         }
 
         $deniedRealms = $this->realmResolver->getDeniedRealms();
         $deniedRealmIds = $this->getRealmIds($deniedRealms, RealmInterface::BEHAVIOUR_DENY);
-        if ([] !== $deniedRealmIds) {
-            $qb->andWhere($qb->expr()->notIn(
-                static::NODE_ALIAS.'.id',
-                sprintf('SELECT IDENTITY(rn.node) FROM %s rn WHERE rn.realm IN (:deniedRealmIds)', RealmNode::class)
-            ))->setParameter('deniedRealmIds', $deniedRealmIds);
-        }
-
         $hidingBlocksRealmIds = $this->getRealmIds($deniedRealms, RealmInterface::BEHAVIOUR_HIDE_BLOCKS);
-        if ([] === $hidingBlocksRealmIds || null === $this->nodeTypes) {
-            return;
+        $blockNodeTypeNames = [];
+        if ([] !== $hidingBlocksRealmIds && null !== $this->nodeTypes) {
+            $blockNodeTypeNames = array_values(array_map(
+                fn (NodeType $nodeType) => $nodeType->getName(),
+                $this->nodeTypes->allReachable(false)
+            ));
         }
-        $blockNodeTypeNames = array_map(
-            fn (NodeType $nodeType) => $nodeType->getName(),
-            $this->nodeTypes->allReachable(false)
-        );
         if ([] === $blockNodeTypeNames) {
-            return;
+            $hidingBlocksRealmIds = [];
+        }
+        if ([] === $deniedRealmIds && [] === $hidingBlocksRealmIds) {
+            return null;
         }
 
-        $qb->andWhere($qb->expr()->notIn(
-            static::NODE_ALIAS.'.id',
-            sprintf(
-                'SELECT IDENTITY(hbrn.node) FROM %s hbrn INNER JOIN hbrn.node hbn WHERE hbrn.realm IN (:hidingBlocksRealmIds) AND hbn.nodeTypeName IN (:blockNodeTypeNames)',
-                RealmNode::class
-            )
-        ))
-            ->setParameter('hidingBlocksRealmIds', $hidingBlocksRealmIds)
-            ->setParameter('blockNodeTypeNames', $blockNodeTypeNames);
+        return [
+            'deniedRealmIds' => $deniedRealmIds,
+            'hidingBlocksRealmIds' => $hidingBlocksRealmIds,
+            'blockNodeTypeNames' => $blockNodeTypeNames,
+        ];
     }
 
     /**

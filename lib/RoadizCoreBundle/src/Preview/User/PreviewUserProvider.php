@@ -26,7 +26,7 @@ final readonly class PreviewUserProvider implements PreviewUserProviderInterface
         }
 
         if (!$this->security->isGranted($this->previewResolver->getRequiredRole())) {
-            throw new AccessDeniedException('Cannot create a preview user proxy from a user that is not allowed to preview.');
+            throw new AccessDeniedException(sprintf('Cannot create a preview user proxy: preview requires the "%s" role (roadiz_core.previewRequiredRoleName), add it under ROLE_BACKEND_USER in security.role_hierarchy.', $this->previewResolver->getRequiredRole()));
         }
 
         return new PreviewUser($this->security->getUser()->getUserIdentifier(), [

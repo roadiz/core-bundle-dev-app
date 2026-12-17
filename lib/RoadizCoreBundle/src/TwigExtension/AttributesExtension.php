@@ -13,6 +13,8 @@ use RZ\Roadiz\CoreBundle\Model\AttributeGroupInterface;
 use RZ\Roadiz\CoreBundle\Model\AttributeInterface;
 use RZ\Roadiz\CoreBundle\Model\AttributeValueInterface;
 use RZ\Roadiz\CoreBundle\Model\AttributeValueTranslationInterface;
+use RZ\Roadiz\CoreBundle\Realm\RealmResolverInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 use Twig\Error\SyntaxError;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFilter;
@@ -21,8 +23,11 @@ use Twig\TwigTest;
 
 final class AttributesExtension extends AbstractExtension
 {
-    public function __construct(private readonly EntityManagerInterface $entityManager)
-    {
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        private readonly Security $security,
+        private readonly RealmResolverInterface $realmResolver,
+    ) {
     }
 
     #[\Override]
@@ -132,6 +137,9 @@ final class AttributesExtension extends AbstractExtension
 
         /** @var AttributeValueInterface $attributeValue */
         foreach ($attributeValues as $attributeValue) {
+            if (!$this->isReadable($attributeValue)) {
+                continue;
+            }
             $attributeValueTranslation = $attributeValue->getAttributeValueTranslation($translation);
             if (null !== $attributeValueTranslation) {
                 $attributeValueTranslations[] = $attributeValueTranslation;
@@ -141,6 +149,18 @@ final class AttributesExtension extends AbstractExtension
         }
 
         return $attributeValueTranslations;
+    }
+
+    /**
+     * Same rule as the attribute values API: a value bound to a realm is only shown to its granted users.
+     */
+    private function isReadable(AttributeValueInterface $attributeValue): bool
+    {
+        $realm = $attributeValue->getRealm();
+
+        return null === $realm
+            || $this->security->isGranted('ROLE_ACCESS_NODE_ATTRIBUTES')
+            || $this->realmResolver->isGranted($realm);
     }
 
     /**

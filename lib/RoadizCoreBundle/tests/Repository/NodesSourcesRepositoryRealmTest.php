@@ -7,10 +7,13 @@ namespace RZ\Roadiz\CoreBundle\Tests\Repository;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
+use Lexik\Bundle\JWTAuthenticationBundle\Security\Authenticator\Token\JWTPostAuthenticationToken;
+use Lexik\Bundle\JWTAuthenticationBundle\Security\User\JWTUser;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
+use RZ\Roadiz\CoreBundle\Preview\User\PreviewUser;
 use RZ\Roadiz\CoreBundle\Realm\RealmResolverInterface;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodesSourcesRepository;
@@ -31,15 +34,21 @@ final class NodesSourcesRepositoryRealmTest extends KernelTestCase
         self::bootKernel();
     }
 
-    private function createRepository(bool $isBackendUser, array $deniedRealms, bool $allStatuses = false): NodesSourcesRepository
+    private function createRepository(bool $isBackendUser, array $deniedRealms, bool $allStatuses = false, bool $previewToken = false): NodesSourcesRepository
     {
         $security = $this->createMock(Security::class);
         $security->method('isGranted')->willReturnCallback(
             fn (mixed $attribute): bool => 'ROLE_BACKEND_USER' === $attribute && $isBackendUser
         );
+        if ($previewToken) {
+            $token = new JWTPostAuthenticationToken(new JWTUser('preview-user', ['ROLE_BACKEND_USER']), 'api', ['ROLE_BACKEND_USER'], 'jwt');
+            $token->setAttribute(PreviewUser::JWT_CLAIM, true);
+            $security->method('getToken')->willReturn($token);
+        }
 
         $realmResolver = $this->createMock(RealmResolverInterface::class);
         $realmResolver->method('getDeniedRealms')->willReturn($deniedRealms);
+        $realmResolver->method('hasRealms')->willReturn([] !== $deniedRealms);
 
         /** @var ManagerRegistry $registry */
         $registry = static::getContainer()->get(ManagerRegistry::class);
@@ -74,8 +83,7 @@ final class NodesSourcesRepositoryRealmTest extends KernelTestCase
         $em = static::getContainer()->get(EntityManagerInterface::class);
         $queryBuilder = $em->createQueryBuilder()->select('ns')->from(NodesSources::class, 'ns');
 
-        $method = new \ReflectionMethod($repository, 'filterByDeniedRealms');
-        $method->invoke($repository, $queryBuilder);
+        $repository->filterByDeniedRealms($queryBuilder);
 
         return $queryBuilder;
     }
@@ -98,6 +106,19 @@ final class NodesSourcesRepositoryRealmTest extends KernelTestCase
 
         self::assertStringNotContainsString('NOT IN', $queryBuilder->getDQL());
         self::assertNull($queryBuilder->getParameter('deniedRealmIds'));
+    }
+
+    /*
+     * A preview JWT carries the preview role (ROLE_BACKEND_USER by default) but is handed
+     * to a front-end: it must never lift realms.
+     */
+    public function testPreviewTokenIsFilteredByDeniedRealms(): void
+    {
+        $queryBuilder = $this->filterByDeniedRealms(
+            $this->createRepository(isBackendUser: true, deniedRealms: [$this->createDenyRealm(1)], previewToken: true)
+        );
+
+        self::assertSame([1], $queryBuilder->getParameter('deniedRealmIds')?->getValue());
     }
 
     public function testHideBlocksRealmExcludesOnlyBlocksForAnonymousUsers(): void

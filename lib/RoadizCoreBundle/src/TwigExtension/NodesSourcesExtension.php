@@ -196,9 +196,12 @@ final class NodesSourcesExtension extends AbstractExtension
     }
 
     /**
+     * Parent read with the repository rules (publication, realms): null when the
+     * current user cannot read it.
+     *
      * @throws RuntimeError
      */
-    public function getParent(?NodesSources $ns = null): ?NodesSources
+    public function getParent(?NodesSources $ns = null, bool $displayNotPublished = false): ?NodesSources
     {
         if (null === $ns) {
             if ($this->throwExceptions) {
@@ -208,7 +211,17 @@ final class NodesSourcesExtension extends AbstractExtension
             return null;
         }
 
-        return $ns->getParent();
+        $parentNode = $ns->getNode()->getParent();
+        if (null === $parentNode) {
+            return null;
+        }
+
+        $repository = $displayNotPublished ? $this->notPublishedNodesSourcesRepository : $this->nodesSourcesRepository;
+
+        return $repository->findOneBy([
+            'node' => $parentNode,
+            'translation' => $ns->getTranslation(),
+        ]);
     }
 
     /**

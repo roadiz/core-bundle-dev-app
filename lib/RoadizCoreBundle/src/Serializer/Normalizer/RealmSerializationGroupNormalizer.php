@@ -9,6 +9,7 @@ use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Realm\RealmResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\RealmVoter;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\Serializer\Normalizer\AbstractObjectNormalizer;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
 use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
@@ -18,7 +19,16 @@ final class RealmSerializationGroupNormalizer implements NormalizerInterface, No
 {
     use NormalizerAwareTrait;
 
+    /**
+     * Holds the object id of the node-source being normalized: nested node-sources
+     * share the context and must be evaluated for their own realms.
+     */
     private const string ALREADY_CALLED = 'REALM_SERIALIZER_NORMALIZER_ALREADY_CALLED';
+    /**
+     * Serialization groups granted to the node-source being normalized, to be taken
+     * back from the context of its nested node-sources.
+     */
+    private const string GRANTED_GROUPS = 'REALM_SERIALIZER_NORMALIZER_GRANTED_GROUPS';
 
     public function __construct(
         private readonly Security $security,
@@ -33,8 +43,8 @@ final class RealmSerializationGroupNormalizer implements NormalizerInterface, No
         if (!$data instanceof NodesSources) {
             return false;
         }
-        // Make sure we're not called twice
-        if (isset($context[self::ALREADY_CALLED])) {
+        // Make sure we're not called twice for the same node-source
+        if (($context[self::ALREADY_CALLED] ?? null) === spl_object_id($data)) {
             return false;
         }
 
@@ -53,15 +63,37 @@ final class RealmSerializationGroupNormalizer implements NormalizerInterface, No
     public function normalize(mixed $data, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
         $this->stopwatch->start('realm-serialization-group-normalizer', 'serializer');
-        $realms = $this->getAuthorizedRealmsForObject($data);
-
-        foreach ($realms as $realm) {
-            if (!empty($realm->getSerializationGroup())) {
-                $context['groups'][] = $realm->getSerializationGroup();
+        $incomingGroups = array_values((array) ($context['groups'] ?? []));
+        $groups = array_values(array_diff($incomingGroups, $context[self::GRANTED_GROUPS] ?? []));
+        $grantedGroups = [];
+        foreach ($this->getAuthorizedRealmsForObject($data) as $realm) {
+            $group = $realm->getSerializationGroup();
+            if (!empty($group) && !\in_array($group, $groups, true)) {
+                $groups[] = $grantedGroups[] = $group;
             }
         }
 
-        $context[self::ALREADY_CALLED] = true;
+        if ([] === $groups) {
+            unset($context['groups']);
+        } else {
+            $context['groups'] = $groups;
+        }
+        /*
+         * The serializer caches allowed attributes by cache_key, which a child context inherits from
+         * its parent: once groups change, it must be computed again from them. Markers below must not
+         * be part of it, or every node-source would get its own key.
+         */
+        if ($groups !== $incomingGroups && false !== ($context['cache_key'] ?? null)) {
+            unset($context['cache_key']);
+        }
+        $context[AbstractObjectNormalizer::EXCLUDE_FROM_CACHE_KEY] = array_values(array_unique([
+            // AbstractObjectNormalizer default exclusion (protected CIRCULAR_REFERENCE_LIMIT_COUNTERS)
+            ...($context[AbstractObjectNormalizer::EXCLUDE_FROM_CACHE_KEY] ?? ['circular_reference_limit_counters']),
+            self::ALREADY_CALLED,
+            self::GRANTED_GROUPS,
+        ]));
+        $context[self::GRANTED_GROUPS] = $grantedGroups;
+        $context[self::ALREADY_CALLED] = spl_object_id($data);
         $this->stopwatch->stop('realm-serialization-group-normalizer');
 
         return $this->normalizer->normalize($data, $format, $context);
