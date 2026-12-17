@@ -12,6 +12,7 @@ use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Realm\RealmResolverInterface;
+use RZ\Roadiz\CoreBundle\Repository\NodesSourcesRepository;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Bundle\SecurityBundle\Security;
 
@@ -64,6 +65,14 @@ final class AttributeValueRealmExtensionTest extends KernelTestCase
         return $resolver;
     }
 
+    private function createNodesSourcesRepository(): NodesSourcesRepository
+    {
+        /** @var NodesSourcesRepository $repository */
+        $repository = static::getContainer()->get(NodesSourcesRepository::class);
+
+        return $repository;
+    }
+
     private function createRealm(int $id): RealmInterface
     {
         $realm = $this->createMock(RealmInterface::class);
@@ -78,6 +87,7 @@ final class AttributeValueRealmExtensionTest extends KernelTestCase
         $extension = new AttributeValueRealmExtension(
             $this->createSecurity(hasAttributeRole: false, isAnonymous: true),
             $this->createRealmResolver(),
+            $this->createNodesSourcesRepository(),
         );
 
         $extension->applyToCollection($queryBuilder, new QueryNameGenerator(), AttributeValue::class);
@@ -93,6 +103,7 @@ final class AttributeValueRealmExtensionTest extends KernelTestCase
         $extension = new AttributeValueRealmExtension(
             $this->createSecurity(hasAttributeRole: false, isAnonymous: false),
             $this->createRealmResolver([$this->createRealm(1), $this->createRealm(2)]),
+            $this->createNodesSourcesRepository(),
         );
 
         $extension->applyToCollection($queryBuilder, new QueryNameGenerator(), AttributeValue::class);
@@ -111,6 +122,7 @@ final class AttributeValueRealmExtensionTest extends KernelTestCase
         $extension = new AttributeValueRealmExtension(
             $this->createSecurity(hasAttributeRole: true, isAnonymous: false),
             $this->createRealmResolver(),
+            $this->createNodesSourcesRepository(),
         );
 
         $extension->applyToCollection($queryBuilder, new QueryNameGenerator(), AttributeValue::class);
@@ -126,6 +138,7 @@ final class AttributeValueRealmExtensionTest extends KernelTestCase
         $extension = new AttributeValueRealmExtension(
             $this->createSecurity(hasAttributeRole: false, isAnonymous: true),
             $this->createRealmResolver(),
+            $this->createNodesSourcesRepository(),
         );
 
         $extension->applyToCollection($queryBuilder, new QueryNameGenerator(), Node::class);
@@ -139,6 +152,7 @@ final class AttributeValueRealmExtensionTest extends KernelTestCase
         $extension = new AttributeValueRealmExtension(
             $this->createSecurity(hasAttributeRole: false, isAnonymous: true),
             $this->createRealmResolver(),
+            $this->createNodesSourcesRepository(),
         );
 
         $extension->applyToItem($queryBuilder, new QueryNameGenerator(), AttributeValue::class, ['id' => 1]);

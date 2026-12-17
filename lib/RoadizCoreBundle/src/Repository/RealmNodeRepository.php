@@ -8,6 +8,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -44,6 +45,45 @@ final class RealmNodeRepository extends EntityRepository
             ->setParameter('realmId', $realmId);
 
         return $qb->getQuery()->getResult();
+    }
+
+    /**
+     * Ids and node-type names of the node-sources of the given nodes and of the nodes of the given realms, as scalars
+     * (no entity hydrated), in one query.
+     *
+     * @param array<int|string> $realmIds
+     * @param array<int|string> $nodeIds
+     *
+     * @return list<array{id: int, nodeTypeName: string}>
+     */
+    public function findNodeSourceIdsByRealmsOrNodes(array $realmIds, array $nodeIds): array
+    {
+        if ([] === $realmIds && [] === $nodeIds) {
+            return [];
+        }
+
+        $qb = $this->getEntityManager()->createQueryBuilder();
+        $qb->select('ns.id AS id', 'n.nodeTypeName AS nodeTypeName')
+            ->from(NodesSources::class, 'ns')
+            ->innerJoin('ns.node', 'n');
+        $conditions = [];
+        if ([] !== $nodeIds) {
+            $conditions[] = $qb->expr()->in('ns.node', ':nodeIds');
+            $qb->setParameter('nodeIds', array_values($nodeIds));
+        }
+        if ([] !== $realmIds) {
+            $conditions[] = $qb->expr()->in(
+                'ns.node',
+                sprintf('SELECT IDENTITY(rn.node) FROM %s rn WHERE rn.realm IN (:realmIds)', RealmNode::class)
+            );
+            $qb->setParameter('realmIds', array_values($realmIds));
+        }
+        $qb->andWhere($qb->expr()->orX(...$conditions));
+
+        return array_values(array_map(
+            fn (array $row) => ['id' => (int) $row['id'], 'nodeTypeName' => (string) $row['nodeTypeName']],
+            $qb->getQuery()->getScalarResult()
+        ));
     }
 
     /**
