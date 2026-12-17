@@ -12,6 +12,8 @@ use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
+use RZ\Roadiz\CoreBundle\Event\Realm\NodeLeftRealmEvent;
+use RZ\Roadiz\CoreBundle\EventSubscriber\RealmNodeInheritanceSubscriber;
 use RZ\Roadiz\CoreBundle\Message\ApplyRealmNodeInheritanceMessage;
 use RZ\Roadiz\CoreBundle\Message\CleanRealmNodeInheritanceMessage;
 use RZ\Roadiz\CoreBundle\Message\Handler\ApplyRealmNodeInheritanceMessageHandler;
@@ -132,6 +134,83 @@ final class NodeDuplicateRealmInheritanceTest extends KernelTestCase
         self::assertCount(0, $rows->findBy(['node' => $source->getId(), 'realm' => $realmId]));
         self::assertCount(1, $rows->findBy(['node' => $nestedRoot->getId(), 'realm' => $realmId]));
         self::assertCount(1, $rows->findBy(['node' => $nestedChild->getId(), 'realm' => $realmId]));
+    }
+
+    public function testCleanHandledAfterRootRejoinKeepsTheRealm(): void
+    {
+        $parent = $this->createNode();
+        $child = $this->createNode($parent);
+        $realm = $this->createRealm([
+            [$parent, RealmInterface::INHERITANCE_ROOT],
+            [$child, RealmInterface::INHERITANCE_AUTO],
+        ]);
+        $realmId = $realm->getId();
+        $parentId = $parent->getId();
+        $childId = $child->getId();
+        $rows = $this->em()->getRepository(RealmNode::class);
+
+        // The parent leaves the realm, as RealmNodeController does.
+        $left = $rows->findOneBy(['node' => $parent, 'realm' => $realm]) ?? throw new \LogicException();
+        $this->em()->remove($left);
+        $clean = $this->leftRealmMessage($left);
+        $this->em()->flush();
+
+        // It joins the realm again before a worker handles the Clean message.
+        $this->em()->persist((new RealmNode())->setNode($parent)->setRealm($realm)->setInheritanceType(RealmInterface::INHERITANCE_ROOT));
+        $this->em()->flush();
+        self::getContainer()->get(CleanRealmNodeInheritanceMessageHandler::class)($clean);
+
+        $this->em()->clear();
+        self::assertCount(1, $rows->findBy(['node' => $parentId, 'realm' => $realmId]));
+        self::assertCount(1, $rows->findBy(['node' => $childId, 'realm' => $realmId]));
+    }
+
+    public function testCleanHandledBeforeLeaveFlushStillRemovesTheRealm(): void
+    {
+        $parent = $this->createNode();
+        $child = $this->createNode($parent);
+        $realm = $this->createRealm([
+            [$parent, RealmInterface::INHERITANCE_ROOT],
+            [$child, RealmInterface::INHERITANCE_AUTO],
+        ]);
+        $realmId = $realm->getId();
+        $parentId = $parent->getId();
+        $childId = $child->getId();
+        $rows = $this->em()->getRepository(RealmNode::class);
+
+        $left = $rows->findOneBy(['node' => $parent, 'realm' => $realm]) ?? throw new \LogicException();
+        $this->em()->remove($left);
+        self::getContainer()->get(CleanRealmNodeInheritanceMessageHandler::class)($this->leftRealmMessage($left));
+        $this->em()->flush();
+
+        $this->em()->clear();
+        self::assertCount(0, $rows->findBy(['node' => $parentId, 'realm' => $realmId]));
+        self::assertCount(0, $rows->findBy(['node' => $childId, 'realm' => $realmId]));
+    }
+
+    /**
+     * The Clean message RealmNodeInheritanceSubscriber sends when the realm node leaves its realm.
+     */
+    private function leftRealmMessage(RealmNode $left): CleanRealmNodeInheritanceMessage
+    {
+        $bus = new class implements MessageBusInterface {
+            /** @var list<object> */
+            public array $messages = [];
+
+            #[\Override]
+            public function dispatch(object $message, array $stamps = []): Envelope
+            {
+                $envelope = Envelope::wrap($message, $stamps);
+                $this->messages[] = $envelope->getMessage();
+
+                return $envelope;
+            }
+        };
+        (new RealmNodeInheritanceSubscriber($bus))->onNodeLeftRealm(new NodeLeftRealmEvent($left));
+        $message = $bus->messages[0] ?? null;
+        self::assertInstanceOf(CleanRealmNodeInheritanceMessage::class, $message);
+
+        return $message;
     }
 
     /**

@@ -43,19 +43,27 @@ final readonly class CleanRealmNodeInheritanceMessageHandler
 
         /*
          * Messages are handled asynchronously, in any order: check the realm
-         * nodes as they are now. If one of the node ancestors still holds the
-         * realm as ROOT, its whole offspring still inherits it. The node own
-         * realm node is ignored: it is the one leaving the realm, and may not
-         * be flushed yet.
+         * nodes as they are now. If the node or one of its ancestors holds the
+         * realm as ROOT, its whole offspring still inherits it. The realm node
+         * leaving the realm is ignored, as it may not be flushed yet. When the
+         * message does not tell which one it is, every node own realm node is.
          */
-        $ancestorIds = [];
-        for ($ancestor = $node->getParent(); null !== $ancestor; $ancestor = $ancestor->getParent()) {
-            $ancestorIds[] = $ancestor->getId();
+        $lineageIds = [];
+        for ($ancestor = $node; null !== $ancestor; $ancestor = $ancestor->getParent()) {
+            $lineageIds[] = $ancestor->getId();
         }
-        foreach ($realmNodeRepository->findByNodeIdsAndRealmId($ancestorIds, $message->getRealmId()) as $realmNode) {
-            if (RealmInterface::INHERITANCE_ROOT === $realmNode->getInheritanceType()) {
-                return;
+        foreach ($realmNodeRepository->findByNodeIdsAndRealmId($lineageIds, $message->getRealmId()) as $realmNode) {
+            if (RealmInterface::INHERITANCE_ROOT !== $realmNode->getInheritanceType()) {
+                continue;
             }
+            if (
+                $realmNode->getNode()->getId() === $node->getId()
+                && (null === $message->getRealmNodeId() || (string) $realmNode->getId() === (string) $message->getRealmNodeId())
+            ) {
+                continue;
+            }
+
+            return;
         }
 
         $childrenIds = $this->nodeOffspringResolver->getAllOffspringIds($node);
