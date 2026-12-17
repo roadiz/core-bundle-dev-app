@@ -53,13 +53,20 @@ final readonly class CachedNodeOffspringResolver implements CachedNodeOffspringR
         $this->cache->deleteItem(self::CACHE_PREFIX.$node->getId());
         if ($this->cache instanceof TagAwareCacheInterface) {
             /*
-             * If cache pool supports tags, we can invalidate all nodes at once.
+             * Offspring lists holding this node (its former ancestors after a move) are tagged with it.
              */
             $this->cache->invalidateTags([self::CACHE_TAG_PREFIX.$node->getId()]);
-        } elseif ($node instanceof Node) {
-            $ancestorsId = $this->allStatusesNodeRepository->findAllParentsIdByNode($node);
-            foreach ($ancestorsId as $ancestorId) {
-                $this->cache->deleteItem(self::CACHE_PREFIX.$ancestorId);
+        }
+        /*
+         * Offspring lists of its current ancestors do not hold a new or moved node yet. Ancestors are read from the
+         * entities, not from the cached ancestors query.
+         */
+        if ($node instanceof Node) {
+            // Remember visited ancestors: a parent cycle stored in database must not loop forever.
+            $visited = [spl_object_id($node) => true];
+            for ($ancestor = $node->getParent(); null !== $ancestor && !isset($visited[spl_object_id($ancestor)]); $ancestor = $ancestor->getParent()) {
+                $visited[spl_object_id($ancestor)] = true;
+                $this->cache->deleteItem(self::CACHE_PREFIX.$ancestor->getId());
             }
         }
     }

@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Repository;
 
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
+use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -40,5 +44,112 @@ final class RealmNodeRepository extends EntityRepository
             ->setParameter('realmId', $realmId);
 
         return $qb->getQuery()->getResult();
+    }
+
+    /**
+     * Realm nodes of these nodes, as scalars (no entity hydrated), optionally for one realm only.
+     *
+     * @param array<int|string|null> $nodeIds
+     *
+     * @return list<array{id: int, nodeId: int, realmId: int, inheritanceType: string, behaviour: string, realmName: string}>
+     */
+    public function findInheritanceRowsByNodeIds(array $nodeIds, int|string|null $realmId = null): array
+    {
+        $rows = [];
+        foreach (array_chunk(array_values(array_filter($nodeIds)), 1000) as $chunk) {
+            $qb = $this->createQueryBuilder('rn')
+                ->select(
+                    'rn.id AS id',
+                    'IDENTITY(rn.node) AS nodeId',
+                    'r.id AS realmId',
+                    'rn.inheritanceType AS inheritanceType',
+                    'r.behaviour AS behaviour',
+                    'r.name AS realmName'
+                )
+                ->innerJoin('rn.realm', 'r');
+            $qb->andWhere($qb->expr()->in('rn.node', ':nodeIds'))->setParameter('nodeIds', $chunk);
+            if (null !== $realmId) {
+                $qb->andWhere($qb->expr()->eq('rn.realm', ':realmId'))->setParameter('realmId', $realmId);
+            }
+            foreach ($qb->getQuery()->getScalarResult() as $row) {
+                $rows[] = [
+                    'id' => (int) $row['id'],
+                    'nodeId' => (int) $row['nodeId'],
+                    'realmId' => (int) $row['realmId'],
+                    'inheritanceType' => (string) $row['inheritanceType'],
+                    'behaviour' => (string) $row['behaviour'],
+                    'realmName' => (string) $row['realmName'],
+                ];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return list<int> ids of the nodes holding the realm with this inheritance type
+     */
+    public function findNodeIdsByRealmAndInheritanceType(int $realmId, string $inheritanceType): array
+    {
+        $rows = $this->createQueryBuilder('rn')
+            ->select('IDENTITY(rn.node) AS nodeId')
+            ->andWhere('rn.realm = :realmId')
+            ->andWhere('rn.inheritanceType = :inheritanceType')
+            ->setParameter('realmId', $realmId)
+            ->setParameter('inheritanceType', $inheritanceType)
+            ->getQuery()
+            ->getScalarResult();
+
+        return array_values(array_map(fn (array $row) => (int) $row['nodeId'], $rows));
+    }
+
+    /**
+     * Inserts an AUTO realm node for each of these nodes not already in the realm, in bulk, without entities.
+     * A realm node written meanwhile by another process is kept (MySQL and MariaDB only); unlike INSERT IGNORE, other
+     * errors such as foreign key ones still fail.
+     *
+     * @param array<int> $nodeIds
+     *
+     * @return int the number of realm nodes inserted
+     */
+    public function insertAutoRealmNodes(int $realmId, array $nodeIds): int
+    {
+        $connection = $this->getEntityManager()->getConnection();
+        $table = $this->getClassMetadata()->getTableName();
+        $nodeTable = $this->getEntityManager()->getClassMetadata(Node::class)->getTableName();
+        $inserted = 0;
+        foreach (array_chunk(array_values(array_unique($nodeIds)), 1000) as $chunk) {
+            $inserted += (int) $connection->executeStatement(
+                sprintf(
+                    'INSERT INTO %1$s (node_id, realm_id, inheritance_type) SELECT n.id, :realmId, :auto FROM %2$s n'
+                    .' WHERE n.id IN (:nodeIds) ON DUPLICATE KEY UPDATE %1$s.id = %1$s.id',
+                    $table,
+                    $nodeTable
+                ),
+                ['realmId' => $realmId, 'auto' => RealmInterface::INHERITANCE_AUTO, 'nodeIds' => $chunk],
+                ['realmId' => ParameterType::INTEGER, 'nodeIds' => ArrayParameterType::INTEGER]
+            );
+        }
+
+        return $inserted;
+    }
+
+    /**
+     * @param array<int> $ids
+     *
+     * @return int the number of realm nodes deleted
+     */
+    public function deleteByIds(array $ids): int
+    {
+        $deleted = 0;
+        foreach (array_chunk(array_values($ids), 1000) as $chunk) {
+            $qb = $this->createQueryBuilder('rn')->delete();
+            $deleted += (int) $qb->andWhere($qb->expr()->in('rn.id', ':ids'))
+                ->setParameter('ids', $chunk)
+                ->getQuery()
+                ->execute();
+        }
+
+        return $deleted;
     }
 }
