@@ -224,4 +224,15 @@ final class RealmNodeRepository extends EntityRepository
             $qb->getQuery()->getScalarResult()
         ));
     }
+
+    /**
+     * Node-source classes by discriminator value (lowercase node-type name), to build node-source IRIs from the rows
+     * of findNodeSourceIdsByRealmsOrNodes() without hydrating them.
+     *
+     * @return array<class-string>
+     */
+    public function getNodeSourceClasses(): array
+    {
+        return $this->getEntityManager()->getClassMetadata(NodesSources::class)->discriminatorMap;
+    }
 }

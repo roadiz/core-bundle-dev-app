@@ -30,6 +30,7 @@ use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\AbstractRealmNodeEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\NodeJoinedRealmEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\NodeLeftRealmEvent;
+use RZ\Roadiz\CoreBundle\Event\Realm\RealmNodesBulkWrittenEvent;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationDeletedEvent;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
@@ -80,6 +81,7 @@ final readonly class SolariumSubscriber implements EventSubscriberInterface, Res
             NodeTaggedEvent::class => 'onSolariumNodeUpdate',
             NodeJoinedRealmEvent::class => 'onSolariumRealmNodeUpdate',
             NodeLeftRealmEvent::class => 'onSolariumRealmNodeUpdate',
+            RealmNodesBulkWrittenEvent::class => 'onRealmNodesBulkWritten',
             NodeCreatedEvent::class => 'onSolariumNodeUpdate',
             TagUpdatedEvent::class => 'onSolariumTagUpdate', // Possibly too greedy if lots of nodes tagged
             DocumentCreatedEvent::class => 'onSolariumDocumentUpdate',
@@ -202,6 +204,17 @@ final readonly class SolariumSubscriber implements EventSubscriberInterface, Res
     public function onSolariumRealmNodeUpdate(AbstractRealmNodeEvent $event): void
     {
         $this->defer(new SolrReindexMessage(Node::class, $event->getRealmNode()->getNode()->getId()));
+    }
+
+    /**
+     * Realm nodes written in bulk SQL raise no Doctrine event: their nodes are reindexed. The event comes once they
+     * are committed: messages are sent at once.
+     */
+    public function onRealmNodesBulkWritten(RealmNodesBulkWrittenEvent $event): void
+    {
+        foreach (array_unique($event->getNodeIds()) as $nodeId) {
+            $this->messageBus->dispatch(new Envelope(new SolrReindexMessage(Node::class, $nodeId)));
+        }
     }
 
     /**
