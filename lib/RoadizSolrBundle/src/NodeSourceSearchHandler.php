@@ -51,10 +51,10 @@ class NodeSourceSearchHandler extends AbstractSearchHandler implements NodeSourc
     }
 
     /**
-     * Node-sources gated by a realm stay indexed by their title (see
-     * NodeSourceSearchRealmFilterSubscriber), which also leaves out the ones gated by a
-     * realm the current user is not granted. Documents indexed before their realm ids
-     * were (until the next `solr:reindex`) are dropped here, as API collections do:
+     * Node-sources gated by a realm stay indexed (see NodeSourceSearchRealmFilterSubscriber),
+     * which also leaves out the ones gated by a realm the current user is not granted.
+     * Documents indexed before their realm ids were (until the next `solr:reindex`) are
+     * dropped here, as API collections do:
      * the result count is lowered by the dropped documents, facets are not.
      */
     #[\Override]

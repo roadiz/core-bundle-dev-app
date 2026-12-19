@@ -69,4 +69,16 @@ final class RealmRepository extends EntityRepository
 
         return intval($qb->getQuery()->getSingleScalarResult());
     }
+
+    /**
+     * @return array<string> the serialization groups of all realms
+     */
+    public function findSerializationGroups(): array
+    {
+        $qb = $this->createQueryBuilder('r');
+        $qb->select('DISTINCT r.serializationGroup')
+            ->andWhere($qb->expr()->isNotNull('r.serializationGroup'));
+
+        return array_map(strval(...), $qb->getQuery()->getSingleColumnResult());
+    }
 }

@@ -19,11 +19,16 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  * a DENY realm hides the node-source, a HIDE_BLOCKS realm hides blocks (non-reachable
  * node-types). Back-end users are not filtered, preview tokens are.
  *
- * Node-sources in a realm hiding content (deny or hide_blocks) stay searchable,
- * but only by their title: every other text field is stripped before indexing,
- * so protected content never reaches Solr nor its highlighting. Other fields (tags,
- * typed node-type fields) are kept for filters and facets: the filter queries above
- * leave them out of searches for users the realm does not grant.
+ * Reachable node-sources in a realm hiding content (deny or hide_blocks) index their
+ * own text in full, so granted users find them by their content: the filter queries
+ * above leave them out for the others. Their document only aggregates the text of
+ * children sharing their DENY realms, never gated blocks text in public pages (see
+ * TreeWalkerIndexingEventSubscriber; SolariumSubscriber reindexes ancestors on realm changes).
+ *
+ * Blocks in such a realm stay searchable only by their title: every other text field
+ * is stripped before indexing. Other fields (tags, typed node-type fields) are kept
+ * for filters and facets. Fields reserved to realm serialization groups, whatever the
+ * realm behaviour, are never indexed (see ReservedFieldResolver).
  */
 final readonly class NodeSourceSearchRealmFilterSubscriber implements EventSubscriberInterface
 {
@@ -45,11 +50,7 @@ final readonly class NodeSourceSearchRealmFilterSubscriber implements EventSubsc
         $assoc = $event->getAssociations();
         $assoc[self::REALM_IDS_FIELD] = array_values(array_map(fn (RealmInterface $realm) => $realm->getId(), $realms));
 
-        $protectedRealms = array_filter(
-            $realms,
-            fn (RealmInterface $realm) => RealmInterface::BEHAVIOUR_NONE !== $realm->getBehaviour()
-        );
-        if ([] !== $protectedRealms) {
+        if ($this->mustStripText($event->getNodeSource()->isReachable(), $realms)) {
             $assoc = array_filter(
                 $assoc,
                 fn (string $key) => str_starts_with($key, 'title') || !preg_match('/(_txt(_[a-z]+)?|_t)$/', $key),
@@ -62,6 +63,23 @@ final readonly class NodeSourceSearchRealmFilterSubscriber implements EventSubsc
         }
 
         $event->setAssociations($assoc);
+    }
+
+    /**
+     * @param RealmInterface[] $realms
+     */
+    private function mustStripText(bool $reachable, array $realms): bool
+    {
+        if ($reachable) {
+            return false;
+        }
+        foreach ($realms as $realm) {
+            if (RealmInterface::BEHAVIOUR_NONE !== $realm->getBehaviour()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function onSearchQuery(NodeSourceSearchQueryEvent $event): void

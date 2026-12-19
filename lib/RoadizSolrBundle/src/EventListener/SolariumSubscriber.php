@@ -13,6 +13,7 @@ use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
@@ -33,6 +34,7 @@ use RZ\Roadiz\CoreBundle\Event\Realm\NodeLeftRealmEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\RealmNodesBulkWrittenEvent;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationDeletedEvent;
+use RZ\Roadiz\CoreBundle\Repository\NodeRepository;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
 use RZ\Roadiz\Documents\Events\DocumentInFolderEvent;
@@ -42,6 +44,7 @@ use RZ\Roadiz\Documents\Events\FilterDocumentEvent;
 use RZ\Roadiz\SolrBundle\Message\AbstractSolrMessage;
 use RZ\Roadiz\SolrBundle\Message\SolrDeleteMessage;
 use RZ\Roadiz\SolrBundle\Message\SolrReindexMessage;
+use RZ\Roadiz\SolrBundle\ReservedFieldResolver;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -64,6 +67,7 @@ final readonly class SolariumSubscriber implements EventSubscriberInterface, Res
     public function __construct(
         private MessageBusInterface $messageBus,
         private ?DeferredEffects $deferredEffects = null,
+        private ?ReservedFieldResolver $reservedFieldResolver = null,
     ) {
     }
 
@@ -98,15 +102,62 @@ final readonly class SolariumSubscriber implements EventSubscriberInterface, Res
     /**
      * Realm ids are indexed with node-sources: a node joining or leaving a realm is
      * reindexed once the flush is committed, inherited realm nodes included (they are
-     * saved without any event).
+     * saved without any event). So are the nodes of a realm whose behaviour changes.
+     *
+     * Fields holding a realm serialization group are not indexed (see ReservedFieldResolver):
+     * when a realm group is created, changed or deleted, the nodes of the node-types holding
+     * it are reindexed, with their ancestors aggregating their text.
      */
     public function onFlush(OnFlushEventArgs $event): void
     {
         $unitOfWork = $event->getObjectManager()->getUnitOfWork();
+        $groups = [];
         foreach ([...$unitOfWork->getScheduledEntityInsertions(), ...$unitOfWork->getScheduledEntityDeletions()] as $entity) {
             // A node created in the same flush has no id yet: NodeCreatedEvent indexes it.
             if ($entity instanceof RealmNode && null !== $entity->getNode()->getId()) {
-                $this->defer(new SolrReindexMessage(Node::class, $entity->getNode()->getId()));
+                $this->deferNodeReindex($entity->getNode());
+            }
+            if ($entity instanceof Realm) {
+                $groups[] = $entity->getSerializationGroup();
+            }
+        }
+        foreach ($unitOfWork->getScheduledEntityUpdates() as $entity) {
+            if (!$entity instanceof Realm) {
+                continue;
+            }
+            $changeSet = $unitOfWork->getEntityChangeSet($entity);
+            if (isset($changeSet['serializationGroup'])) {
+                $groups = [...$groups, ...$changeSet['serializationGroup']];
+            }
+            if (!isset($changeSet['behaviour'])) {
+                continue;
+            }
+            foreach ($entity->getRealmNodes() as $realmNode) {
+                $this->deferNodeReindex($realmNode->getNode());
+            }
+        }
+
+        $nodeTypeNames = $this->reservedFieldResolver?->getNodeTypeNamesHoldingGroups($groups) ?? [];
+        if ([] === $nodeTypeNames) {
+            return;
+        }
+        /** @var NodeRepository $nodeRepository */
+        $nodeRepository = $event->getObjectManager()->getRepository(Node::class);
+        foreach ($nodeRepository->findIdsWithAncestorsByNodeTypeNames($nodeTypeNames) as $nodeId) {
+            $this->defer(new SolrReindexMessage(Node::class, $nodeId));
+        }
+    }
+
+    /**
+     * Reachable node-sources aggregate the text of their blocks and children in their
+     * document (see TreeWalkerIndexingEventSubscriber), recursively through reachable
+     * children: when a node realm changes, its ancestors documents are stale too.
+     */
+    private function deferNodeReindex(Node $node): void
+    {
+        for ($current = $node; null !== $current; $current = $current->getParent()) {
+            if (null !== $current->getId()) {
+                $this->defer(new SolrReindexMessage(Node::class, $current->getId()));
             }
         }
     }
@@ -203,7 +254,7 @@ final readonly class SolariumSubscriber implements EventSubscriberInterface, Res
 
     public function onSolariumRealmNodeUpdate(AbstractRealmNodeEvent $event): void
     {
-        $this->defer(new SolrReindexMessage(Node::class, $event->getRealmNode()->getNode()->getId()));
+        $this->deferNodeReindex($event->getRealmNode()->getNode());
     }
 
     /**
