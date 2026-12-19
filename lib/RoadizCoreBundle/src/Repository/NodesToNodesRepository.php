@@ -33,4 +33,23 @@ final class NodesToNodesRepository extends EntityRepository
 
         return is_numeric($latestPosition) ? (int) $latestPosition : 0;
     }
+
+    /**
+     * References to the node from the node reference fields of other nodes, with their referencing node, sorted by
+     * node-type and field name.
+     *
+     * @return list<NodesToNodes>
+     */
+    public function findReferencesToNode(Node $node): array
+    {
+        return $this->createQueryBuilder('ntn')
+            ->addSelect('a')
+            ->innerJoin('ntn.nodeA', 'a')
+            ->andWhere('ntn.nodeB = :node')
+            ->orderBy('a.nodeTypeName')
+            ->addOrderBy('ntn.fieldName')
+            ->setParameter('node', $node)
+            ->getQuery()
+            ->getResult();
+    }
 }

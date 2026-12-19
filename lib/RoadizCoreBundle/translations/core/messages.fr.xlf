@@ -437,6 +437,14 @@
                 <source>node_source.unpublished_at.in.%locale%.will.be.lost</source>
                 <target state="final">La date de dépublication en %locale% sera perdue : le nouveau type de nœud ne la gère pas.</target>
             </trans-unit>
+            <trans-unit id="node.referenced.by.%count%.%nodeType%.in.%field%.not.accepting.%type%" xml:space="preserve" approved="yes">
+                <source>node.referenced.by.%count%.%nodeType%.in.%field%.not.accepting.%type%</source>
+                <target state="final">%count% nœud(s) %nodeType% référencent ce nœud dans leur champ %field%, qui n’accepte pas le type de nœud %type%.</target>
+            </trans-unit>
+            <trans-unit id="node_type.%type%.does.not.allow.existing.children.%types%" xml:space="preserve" approved="yes">
+                <source>node_type.%type%.does.not.allow.existing.children.%types%</source>
+                <target state="final">Le type de nœud %type% n’autorise pas les types de certains enfants existants (%types%) : ils ne pourront plus être dupliqués sur place ni déplacés sous un nœud de ce type.</target>
+            </trans-unit>
             <trans-unit id="node_type.%type%.is.not.proposed.under.parent" xml:space="preserve" approved="yes">
                 <source>node_type.%type%.is.not.proposed.under.parent</source>
                 <target state="final">Le type de nœud %type% n’est pas proposé sous le nœud parent.</target>

@@ -173,7 +173,7 @@ final readonly class NodeSourceFieldRules
      *
      * @return list<string>
      */
-    private static function listDefaultValues(NodeTypeField $field): array
+    public static function listDefaultValues(NodeTypeField $field): array
     {
         return array_values(array_filter(
             array_map(fn (mixed $value) => trim(\is_scalar($value) ? (string) $value : ''), $field->getDefaultValuesAsArray()),

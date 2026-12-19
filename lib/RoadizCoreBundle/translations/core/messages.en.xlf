@@ -437,6 +437,14 @@
                 <source>node_source.unpublished_at.in.%locale%.will.be.lost</source>
                 <target state="final">The unpublication date in %locale% will be lost: the new node type does not manage it.</target>
             </trans-unit>
+            <trans-unit id="node.referenced.by.%count%.%nodeType%.in.%field%.not.accepting.%type%" xml:space="preserve" approved="yes">
+                <source>node.referenced.by.%count%.%nodeType%.in.%field%.not.accepting.%type%</source>
+                <target state="final">%count% %nodeType% node(s) reference this node in their %field% field, which does not accept the %type% node type.</target>
+            </trans-unit>
+            <trans-unit id="node_type.%type%.does.not.allow.existing.children.%types%" xml:space="preserve" approved="yes">
+                <source>node_type.%type%.does.not.allow.existing.children.%types%</source>
+                <target state="final">Node type %type% does not allow the types of some existing children (%types%): they will no longer be duplicated in place or moved under a node of this type.</target>
+            </trans-unit>
             <trans-unit id="node_type.%type%.is.not.proposed.under.parent" xml:space="preserve" approved="yes">
                 <source>node_type.%type%.is.not.proposed.under.parent</source>
                 <target state="final">Node type %type% is not proposed under the parent node.</target>

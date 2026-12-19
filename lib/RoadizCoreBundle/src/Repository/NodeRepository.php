@@ -1069,6 +1069,22 @@ SQL
     }
 
     /**
+     * Distinct node-type names of the children of a node, whatever their status.
+     *
+     * @return list<string>
+     */
+    public function findChildrenNodeTypeNames(Node $parent): array
+    {
+        return array_values(array_map(strval(...), $this->createQueryBuilder('n')
+            ->select('DISTINCT n.nodeTypeName')
+            ->andWhere('n.parent = :parent')
+            ->orderBy('n.nodeTypeName')
+            ->setParameter('parent', $parent)
+            ->getQuery()
+            ->getSingleColumnResult()));
+    }
+
+    /**
      * Use by UniqueEntity Validator to bypass node status query filtering.
      * Status flags are restored before returning.
      *

@@ -10,10 +10,11 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.24.0`**, which is read-only apart from personal token management,
+This page describes contract version **`0.25.0`**, which is read-only apart from personal token management,
 [preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states,
 [bulk actions](#bulk-actions), [node creation](#node-creation), [node settings](#node-settings),
-[node moves](#node-move), [node duplication](#node-duplication), [node statuses](#node-status-and-trash),
+[node moves](#node-move), [node duplication](#node-duplication), [node transtype](#node-transtype),
+[node statuses](#node-status-and-trash),
 [node tags](#node-tags) and [preview URLs](#preview-url).
 :::
 
@@ -544,7 +545,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.24.0",
+    "apiVersion": "0.25.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -595,6 +596,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`), `NodeVoter::CREATE` | Create a node under the node (`?dryRun=1` checks only), see [Node creation](#node-creation) |
 | POST   | `/api/admin/nodes/{id}/move`                             | `NodeVoter::READ` (else `404`), `NodeVoter::MOVE`, `NodeVoter::CREATE` on the parent | Move the node (`?dryRun=1` checks only), see [Node move](#node-move) |
 | POST   | `/api/admin/nodes/{id}/duplicate`                        | `NodeVoter::READ` (else `404`), `NodeVoter::DUPLICATE`, `NodeVoter::CREATE` on the parent | Duplicate the node and its children (`?dryRun=1` checks only), see [Node duplication](#node-duplication) |
+| POST   | `/api/admin/nodes/{id}/transtype`                        | `NodeVoter::READ` (else `404`), `NodeVoter::TRANSTYPE` | Change the node-type of the node (`?dryRun=1` lists the warnings), see [Node transtype](#node-transtype) |
 | PUT    | `/api/admin/nodes/{id}/tags`                             | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_TAGS` | Replace the node tags (`?dryRun=1` checks only), see [Node tags](#node-tags) |
 | POST   | `/api/admin/nodes/{id}/{transition}`                     | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then the transition rights | `publish`, `reject`, `review`, `archive`, `unarchive` or `undelete` (`?recursive=1`, `?dryRun=1`), see [Node status and trash](#node-status-and-trash) |
 | GET    | `/api/admin/tree`                                        | `NodeVoter::READ_AT_ROOT`          | Root nodes and children down to `?depth=` (default 1); refused to chrooted users                        |
@@ -828,6 +830,32 @@ curl -X POST 'https://example.com/api/admin/nodes/12/duplicate' \
   token may only dry run (`403` otherwise).
 - The whole subtree is copied in the request, synchronously and without any size limit, as in the back-office:
   duplicating a large subtree may be slow or time out.
+
+### Node transtype
+
+`POST /api/admin/nodes/{id}/transtype` changes the node-type of a node, as the back-office "Transtype" action. Run it
+with `?dryRun=1` first: the warnings list what the new type does not fit.
+
+```bash
+curl -X POST 'https://example.com/api/admin/nodes/12/transtype?dryRun=1' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"nodeType": "Article"}'
+```
+
+- The node must be readable (`404`) and the user granted `NodeVoter::TRANSTYPE` on it (the node settings role, `403`).
+- `422` on `nodeType` for an unknown node-type, the current one, or one whose node-source class is not generated.
+- The node keeps its id, place, children, tags and realms. Its node-sources are replaced by node-sources of the new
+  type, which keep the values of the fields of the same name and type, the documents, URL aliases and redirections.
+  The response is a `200` with the node, as `/api/admin/nodes/{id}`.
+- `?dryRun=1` writes nothing and answers `200` with `changes` (`nodes/{id}/nodeType` as `{from, to}`) and
+  translated `warnings`, which never block the transtype:
+    - each non-empty value that will be lost, per locale, and an unpublication date the new type does not manage;
+    - the new type is not proposed, or not allowed (`allowedChildren`), under the parent;
+    - node reference fields of other nodes point to the node but do not accept the new type (their `defaultValues`),
+      with the number of nodes per field;
+    - the `allowedChildren` of the new type exclude types of existing children: they can no longer be duplicated in
+      place or moved under a node of this type.
+- A read-only token may only dry run (`403` otherwise).
 
 ### Node status and trash
 

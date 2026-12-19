@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
+use App\GeneratedEntity\NSPage;
 use App\Story\Persona;
 use App\Story\PersonaStory;
 use App\Tests\Helper\PersonaClientTrait;
@@ -15,6 +16,7 @@ use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -32,6 +34,7 @@ use Zenstruck\Foundry\Test\Factories;
  * `POST /api/admin/nodes/{id}/{transition}` and `DELETE /api/admin/nodes/{id}` (NodeStatusTransitioner): EDIT_CONTENT
  * (DELETE), then the transition rights on each node.
  * `PUT /api/admin/nodes/{id}/tags` (NodeTagger): EDIT_TAGS, then ATTACH on each new tag.
+ * `POST /api/admin/nodes/{id}/transtype` (NodeTranstyperService): TRANSTYPE.
  */
 final class NodeWritesTest extends ApiTestCase
 {
@@ -636,6 +639,90 @@ final class NodeWritesTest extends ApiTestCase
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['changes' => ['nodes/'.$node.'/tags' => ['from' => [], 'to' => [$tag]]], 'warnings' => []], $result);
         self::assertSame([], $this->tagIds($node));
+    }
+
+    public function testTranstypeKeepsIdAndValues(): void
+    {
+        $node = $this->createNode();
+        $this->setContent($node, 'Kept content');
+
+        $result = $this->post('/api/admin/nodes/'.$node.'/transtype', Persona::ADMIN, ['nodeType' => 'Article']);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([$node, 'Article', 'Kept content'], [$result['id'], $result['nodeType'], $result['sources'][0]['fields']['content'] ?? null]);
+
+        foreach (['Article', 'Unknown'] as $nodeType) {
+            $problem = $this->post('/api/admin/nodes/'.$node.'/transtype', Persona::ADMIN, ['nodeType' => $nodeType]);
+            self::assertProblemJson(422);
+            self::assertSame(['nodeType'], array_column($problem['violations'], 'propertyPath'), $nodeType);
+        }
+    }
+
+    public function testTranstypeDryRunWarnsAndWritesNothing(): void
+    {
+        $node = $this->createNode();
+        $this->setContent($node, 'Lost content');
+        // Menu allows Menu, MenuLink and Page children only; MenuLink references accept Page and Article only.
+        $this->createNode($node, 'Neutral');
+        $this->createMenuLinkTo($node);
+        $uri = '/api/admin/nodes/'.$node.'/transtype';
+
+        // Without the settings role, TRANSTYPE is refused; a read-only token may only dry run.
+        $this->post($uri, Persona::EDITOR, ['nodeType' => 'Menu']);
+        self::assertProblemJson(403);
+        $this->post($uri, Persona::ADMIN, ['nodeType' => 'Menu'], readOnly: true);
+        self::assertProblemJson(403);
+        $result = $this->post($uri.'?dryRun=1', Persona::ADMIN, ['nodeType' => 'Menu'], readOnly: true);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['nodes/'.$node.'/nodeType' => ['from' => 'Page', 'to' => 'Menu']], $result['changes']);
+        $warnings = implode("\n", $result['warnings']);
+        foreach (['content', 'link_internal_reference', 'Neutral'] as $expected) {
+            self::assertStringContainsString($expected, $warnings);
+        }
+        self::assertSame('Page', $this->setting($node, 'nodetype_name'));
+    }
+
+    public function testChrootedTranstyperIsLimitedToItsChroot(): void
+    {
+        $chroot = $this->createNode();
+        $inside = $this->createNode($chroot);
+        $outside = $this->createNode();
+        $secret = $this->createUser(['ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_SETTING'], $chroot);
+
+        $this->post('/api/admin/nodes/'.$outside.'/transtype', $secret, ['nodeType' => 'Article']);
+        self::assertProblemJson(404);
+        self::assertSame('Page', $this->setting($outside, 'nodetype_name'));
+
+        // A referencing node outside the chroot is neither shown nor counted.
+        $this->createMenuLinkTo($inside);
+        $uri = '/api/admin/nodes/'.$inside.'/transtype?dryRun=1';
+        $warnings = $this->post($uri, $secret, ['nodeType' => 'Menu'])['warnings'];
+        self::assertResponseStatusCodeSame(200);
+        self::assertStringNotContainsString('link_internal_reference', implode("\n", $warnings));
+        self::assertStringContainsString('link_internal_reference', implode("\n", $this->post($uri, Persona::ADMIN, ['nodeType' => 'Menu'])['warnings']));
+
+        $this->post('/api/admin/nodes/'.$inside.'/transtype', $secret, ['nodeType' => 'Article']);
+        self::assertResponseStatusCodeSame(200);
+    }
+
+    /**
+     * Creates a MenuLink at the root whose `link_internal_reference` field references the node.
+     */
+    private function createMenuLinkTo(int $node): void
+    {
+        $link = $this->createNode(nodeType: 'MenuLink');
+        $field = static::getContainer()->get(NodeTypes::class)->get('MenuLink')?->getFieldByName('link_internal_reference');
+        self::assertNotNull($field);
+        $em = $this->em();
+        $em->persist(new NodesToNodes($em->find(Node::class, $link) ?? throw new \LogicException(), $em->find(Node::class, $node) ?? throw new \LogicException(), $field));
+        $em->flush();
+    }
+
+    private function setContent(int $node, string $content): void
+    {
+        $source = $this->em()->find(Node::class, $node)?->getNodeSources()->first();
+        self::assertInstanceOf(NSPage::class, $source);
+        $source->setContent($content);
+        $this->em()->flush();
     }
 
     /**

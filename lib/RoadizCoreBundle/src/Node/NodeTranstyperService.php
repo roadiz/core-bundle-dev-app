@@ -14,13 +14,18 @@ use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
+use RZ\Roadiz\CoreBundle\Entity\StackType;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\NodeSource\NodeSourceFieldDenormalizer;
+use RZ\Roadiz\CoreBundle\NodeSource\NodeSourceFieldRules;
+use RZ\Roadiz\CoreBundle\Repository\NodeRepository;
+use RZ\Roadiz\CoreBundle\Repository\NodesToNodesRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeFieldVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -37,8 +42,10 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * name and type, the documents (position, hotspot and crop alignment included), URL aliases and redirections.
  * The same node type and a node type whose node-source class is not generated are violations. check() warns, per
  * translation, about each non-empty value that will be lost, about an unpublication date the new type does not
- * manage, and when the new type is not proposed or not allowed under the parent node (ChildTypePolicy); nothing is
- * written to check it.
+ * manage, when the new type is not proposed or not allowed under the parent node (ChildTypePolicy), when node
+ * reference fields of other nodes point to the node but do not accept the new type (only the nodes the actor may
+ * read and the fields it may view), and when the `allowedChildren` of the new type exclude types of the current
+ * children; nothing is written to check it.
  *
  * Changes are saved in one transaction: NodesSourcesDeletedEvent is dispatched for each old node-source before its
  * removal, NodeUpdatedEvent and NodesSourcesUpdatedEvent after the flush; external effects are sent after the
@@ -61,6 +68,8 @@ final readonly class NodeTranstyperService
         private EventDispatcherInterface $eventDispatcher,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
+        private NodeRepository $nodeRepository,
+        private NodesToNodesRepository $nodesToNodesRepository,
     ) {
     }
 
@@ -82,7 +91,7 @@ final readonly class NodeTranstyperService
 
         return new CheckResult($violations, [
             sprintf('nodes/%s/nodeType', $node->getId()) => ['from' => $node->getNodeTypeName(), 'to' => $nodeType->getName()],
-        ], $this->warnings($node, $nodeType));
+        ], $this->warnings($actor, $node, $nodeType));
     }
 
     /**
@@ -124,7 +133,7 @@ final readonly class NodeTranstyperService
     /**
      * @return list<string>
      */
-    private function warnings(Node $node, NodeType $nodeType): array
+    private function warnings(Actor $actor, Node $node, NodeType $nodeType): array
     {
         $warnings = [];
         $parent = $node->getParent();
@@ -134,6 +143,43 @@ final readonly class NodeTranstyperService
         // A warning only: a transtyped node keeps its place.
         if (!$this->childTypePolicy->isAllowed($parent, $nodeType->getName())) {
             $warnings[] = $this->translator->trans('node_type.%type%.is.not.allowed.under.parent', ['%type%' => $nodeType->getName()]);
+        }
+        // Warnings only: existing references and children are kept. Referencing nodes the actor may not read, and
+        // fields it may not view, are neither shown nor counted.
+        $referrers = [];
+        foreach ($this->nodesToNodesRepository->findReferencesToNode($node) as $reference) {
+            $referrer = $reference->getNodeA();
+            $referrers[$referrer->getNodeTypeName()][$reference->getFieldName()][(int) $referrer->getId()] = $referrer;
+        }
+        foreach ($referrers as $referrerType => $fields) {
+            foreach ($fields as $fieldName => $nodes) {
+                $field = $this->nodeTypes->get($referrerType)?->getFieldByName($fieldName);
+                $accepted = null !== $field ? NodeSourceFieldRules::listDefaultValues($field) : [];
+                if ([] === $accepted || \in_array($nodeType->getName(), $accepted, true)
+                    || !$this->authorizationChecker->isGranted($actor, NodeTypeFieldVoter::VIEW, $field)) {
+                    continue;
+                }
+                $count = \count(array_filter($nodes, fn (Node $referrer) => $this->authorizationChecker->isGranted($actor, NodeVoter::READ, $referrer)));
+                if ($count > 0) {
+                    $warnings[] = $this->translator->trans('node.referenced.by.%count%.%nodeType%.in.%field%.not.accepting.%type%', [
+                        '%count%' => $count,
+                        '%nodeType%' => $referrerType,
+                        '%field%' => $fieldName,
+                        '%type%' => $nodeType->getName(),
+                    ]);
+                }
+            }
+        }
+        $excludedChildren = array_filter(
+            $this->nodeRepository->findChildrenNodeTypeNames($node),
+            fn (string $childType) => !$this->childTypePolicy->isAllowedByNodeType($nodeType->getName(), $childType)
+                && !$node->getStackTypes()->exists(fn (int $key, StackType $stackType) => $stackType->getNodeTypeName() === $childType),
+        );
+        if ([] !== $excludedChildren) {
+            $warnings[] = $this->translator->trans('node_type.%type%.does.not.allow.existing.children.%types%', [
+                '%type%' => $nodeType->getName(),
+                '%types%' => implode(', ', $excludedChildren),
+            ]);
         }
 
         $lostFields = [];

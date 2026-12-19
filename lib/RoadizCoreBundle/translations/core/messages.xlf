@@ -450,6 +450,14 @@
                 <source>node_source.unpublished_at.in.%locale%.will.be.lost</source>
                 <target />
             </trans-unit>
+            <trans-unit id="node.referenced.by.%count%.%nodeType%.in.%field%.not.accepting.%type%" xml:space="preserve">
+                <source>node.referenced.by.%count%.%nodeType%.in.%field%.not.accepting.%type%</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node_type.%type%.does.not.allow.existing.children.%types%" xml:space="preserve">
+                <source>node_type.%type%.does.not.allow.existing.children.%types%</source>
+                <target />
+            </trans-unit>
             <trans-unit id="node_type.%type%.is.not.proposed.under.parent" xml:space="preserve">
                 <source>node_type.%type%.is.not.proposed.under.parent</source>
                 <target />

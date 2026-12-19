@@ -148,6 +148,29 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeDuplicateProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
+            # Transtype (NodeTranstyperService): what the new type does not fit is only warned, the node keeps its place.
+            admin_node_transtype:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/transtype
+                uriVariables: [id]
+                status: 200
+                openapi:
+                    summary: Changes the node-type of a node.
+                description: |
+                    Changes the node-type of the node (NodeVoter::READ, else 404, then TRANSTYPE) to `nodeType`:
+                    its node-sources are replaced, keeping the values of the fields of the same name and type,
+                    documents, URL aliases and redirections; the node id is kept. An unknown node-type, the
+                    current one or one without a node-source class is a 422. 200 with the node; `dryRun=1`
+                    checks only and lists in `warnings` the values that will be lost and when the new type is
+                    not proposed or not allowed under the parent, is not accepted by node reference fields
+                    pointing to the node, or does not allow the types of its children.
+                throwOnNotFound: true
+                security: "is_granted('TRANSTYPE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTranstypeInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTranstypeProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
             # Tags (NodeTagger): EDIT_TAGS on the node, then ATTACH on each newly linked tag.
             admin_node_tags_put:
                 class: ApiPlatform\Metadata\Put
