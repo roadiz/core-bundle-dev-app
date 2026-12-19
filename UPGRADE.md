@@ -125,6 +125,10 @@ This is a short guide. Every change is detailed in
     access to HaveIBeenPwned need `framework.validation.not_compromised_password: false`; settings and attribute
     imports (`bin/console install`, `app:install`) save everything or nothing.
 11. **Clear the caches and restart the workers** (`bin/console cache:clear`, `bin/console messenger:stop-workers`).
+12. **Coming from 2.7.66 or older**, run the commands of the 2.7 patch versions you skip:
+    `bin/console realms:inheritance:rebuild --dry-run` then `bin/console realms:inheritance:rebuild` (2.7.66),
+    `bin/console documents:size` (2.7.67), then `bin/console solr:reindex` (2.7.64 to 2.7.66). See
+    [Search and realms](#search-and-realms-since-2764) and the following 2.7 sections.
 
 ## Optional `roadiz/api-bundle`
 
@@ -628,6 +632,75 @@ Services no longer keep request state between two requests or Messenger messages
   may include documents indexed before the upgrade.
 - `GlobalNodeSourceSearchHandler` now leaves out node-sources gated by a realm the current user is not granted, also
   without Solr. It takes a new optional `NodesSourcesRepository` constructor argument (autowired).
+
+### Search indexing and realms (since 2.7.65)
+
+- **Run `bin/console solr:reindex` after upgrading.**
+- Node-type fields whose serialization groups are *all* realm serialization groups are only serialized for users
+  granted one of these realms: they are no longer indexed in Solr, nor highlighted, whatever node-source holds them.
+- Keep such fields to realm groups only: a field also holding a group that is neither a realm group nor used by any
+  API context (e.g. `realm_a` and `premium_extra`) is only served to realm members, yet it is still indexed.
+- Creating or deleting a realm, or changing its serialization group, reindexes the nodes of the node-types holding the
+  old or new group, with their ancestors. Changing the serialization groups of a node-type field (node-type YAML
+  files) does not: run `solr:reindex` afterwards.
+- Deleting a realm or renaming its group makes the fields holding only its former group indexable again; the API then
+  serves them to nobody, which is intended.
+- Blocks and children gated by a `deny` or `hide_blocks` realm, and their descendants, are no longer aggregated in
+  a public parent document.
+- `SolariumNodeSource::getFieldsAssoc()` and `NodesSourcesIndexingEvent` keep their signatures.
+
+### Realms (since 2.7.66)
+
+- **Inherited realm nodes are written with the node.** A node created, moved or duplicated (with placement) under a
+  node holding a realm as `root`, and the descendants of a node joining a realm as `root`, get their `auto` realm nodes
+  in the same flush, no longer only once a Messenger worker handles the inheritance messages (they now only
+  reconcile). Blocks (non-reachable node-types) of a node in a `deny` or `hide_blocks` realm inherit it whatever its
+  inheritance type; changing a realm behaviour from or to `none` writes or removes these block realm nodes.
+- **After upgrading, run `bin/console realms:inheritance:rebuild --dry-run`, then
+  `bin/console realms:inheritance:rebuild`**: it writes the inherited realm nodes missing from existing data.
+  `--prune` also removes the `auto` realm nodes no longer inherited, including the ones set by hand: review the
+  `--dry-run --prune` list first, and give such nodes a `root` or `none` realm node instead.
+- The back-office realm node form no longer offers the `auto` inheritance type.
+- **Then run `bin/console solr:reindex`**: realm nodes written in bulk (by the rebuild command, or for saved
+  descendants) do not reindex their node-sources, and documents indexed before the upgrade may lack their realms.
+- Realms now apply to every node-source read path, with the same rules as API collections: breadcrumbs
+  (`NodesSourcesBreadcrumbsFactory`, web responses), the Twig `|parent` filter, tree walkers (blocks, menus,
+  `children_count`), attribute values (`/api/attribute_values`, `node_source_attributes()` and the `attributes`
+  filters), node-source references, and nested node-sources, which no longer inherit the realm serialization groups
+  of their parent. Unpublished parents are still returned, as before.
+- Preview JWTs (`createPreviewJwt()`) carry a `preview` claim: they never lift realms, in repository reads and Solr
+  searches alike, even with the back-office roles of the user who created them. Preview JWTs issued before the upgrade
+  have no such claim and keep the back-office exemption until they expire (`lexik_jwt_authentication.token_ttl`,
+  1 hour by default); rotate the JWT key pair to revoke them at once (this revokes every JWT).
+- Changing a realm behaviour, type, role, password or serialization group, and adding or removing realm nodes, purge
+  the API cache (node cache tags) and reverse proxy pages of the affected node-sources, by batches. Deleting a user
+  invalidates cached realm decisions.
+- A stored realm password hash is no longer accepted as the password itself; legacy plaintext passwords are still
+  compared in constant time.
+- **Generated node-source entities no longer get API filters** (search, order, range, date, boolean, exists, and the
+  exact search of many-to-one and many-to-many fields) on fields excluded from serialization or serialized in none of
+  `nodes_sources`, `nodes_sources_<field group>`, `nodes_sources_base` or `nodes_sources_default`. **Run
+  `bin/console generate:nsentities`**, review and commit the generated classes, then clear the cache. Minor BC break:
+  a public field serialized only in a custom group (e.g. `[event_list]`) loses its filters, and its query parameters
+  are then silently ignored (unfiltered collection). To keep them, add `nodes_sources_base` to the field
+  serialization groups (node-type YAML files) and regenerate the entities.
+- `NodesSourcesRepository::filterByDeniedRealms()` is now public. In 2.8, `CleanRealmNodeInheritanceMessage` is sent
+  once the realm node removal is committed: messages queued by 2.7.66 to 2.7.68 cannot be decoded by 2.8, so let the
+  workers empty their queues before upgrading (see [Upgrade steps](#upgrade-steps)).
+
+### Documents and custom forms (since 2.7.67)
+
+- **Replacing a document file refreshes its metadata.** Size, duration, average colour and file hash are reset and
+  computed again from the new file, and the raw document of the previous file is deleted (in 2.8, unless the previous
+  file is kept as an `original_` document, which then gets the raw document: `DocumentFileReplacer::replace()`). During
+  the request, the image size is only read from the file header, when its orientation is certain
+  (`DocumentSizeReader::readFromHeader()`); `DocumentSizeMessageHandler` now always computes the size of local images
+  again, even when one is set (except embeds, which keep the size given by their platform). Documents replaced before
+  this version may keep a wrong size: run `bin/console documents:size` to fix them.
+- **A custom-form field keeps its technical name once saved.** Renaming its label no longer renames it, so answers,
+  exports and webhook mappings keep pointing at it; set a new name explicitly to rename it. Two fields of a form never
+  share a name (in 2.8, a derived name gets a numeric suffix, and an explicit name must be unused). A new field is
+  placed after the last one, and deleting a field removes its key from the webhook field mapping.
 
 ## Deprecations
 

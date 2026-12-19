@@ -2,6 +2,46 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.7.68](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.67...v2.7.68) - 2026-12-19
+
+### Bug Fixes
+
+- **(rozier)** alignment ratio, duplicate button - ([4ed95d5](https://github.com/roadiz/core-bundle-dev-app/commit/4ed95d5d35924477972fc42e8914f9155673d172))
+
+
+## [2.7.67](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.66...v2.7.67) - 2026-12-19
+
+### Bug Fixes
+
+- document replace and custom form fields - ([02bd589](https://github.com/roadiz/core-bundle-dev-app/commit/02bd5892576b8e46a3a03316e497b41faab6e6d5))
+
+
+## [2.7.66](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.65...v2.7.66) - 2026-12-17
+
+### Bug Fixes
+
+- **(generator)** no API filters on hidden fields - ([98cc628](https://github.com/roadiz/core-bundle-dev-app/commit/98cc628f9c955c6f61ef2d0fbe1ec05d95b04f7c))
+- **(realm)** purge pages of bulk-written realm nodes - ([591a3df](https://github.com/roadiz/core-bundle-dev-app/commit/591a3dfb2a5afc2db403297cb171f967f3729c63))
+- **(realm)** handle cycles, re-adds and PostgreSQL - ([9280fd2](https://github.com/roadiz/core-bundle-dev-app/commit/9280fd2c6e0bc3efe821426fa7fc7202ebdf06ca))
+- **(realm)** apply realms on every read path - ([d047504](https://github.com/roadiz/core-bundle-dev-app/commit/d047504f4623083f4dc834686eb8b1129174013a))
+- **(realm)** write inherited realm nodes on save - ([9b4c004](https://github.com/roadiz/core-bundle-dev-app/commit/9b4c0045dab709423cf23884e24015b1bd5205ab))
+- **(realm)** keep realm re-joined before its clean - ([5edcfbd](https://github.com/roadiz/core-bundle-dev-app/commit/5edcfbd260d668b0715e958e96e11584cb460fc6))
+
+
+## [2.7.65](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.64...v2.7.65) - 2026-12-15
+
+### Bug Fixes
+
+- **(solr)** skip realm fields, reindex ancestors - ([df3fcbd](https://github.com/roadiz/core-bundle-dev-app/commit/df3fcbd5f353a3baf88ed04b55bd0ba2c5fd0d01))
+
+
+## [2.7.64](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.63...v2.7.64) - 2026-12-14
+
+### Bug Fixes
+
+- **(solr)** filter realms in search results - ([0442edf](https://github.com/roadiz/core-bundle-dev-app/commit/0442edf360603c2eb1288f1390ab80c329b047c3))
+
+
 ## [2.7.63](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.62...v2.7.63) - 2026-12-06
 
 ### Bug Fixes
