@@ -1,122 +1,148 @@
 # Building a back-office client
 
-This page maps the screens of a back-office application built on the [API Bundle](./api-bundle.md) administration
-surface (`/api/admin/*`) to the endpoints that serve them. For each screen, **Available** lists the endpoints you can
-call today; **Planned** lists what is not available yet. Planned endpoints have no final path or contract: do not rely
-on them before they are documented in the [endpoint reference](./api-bundle.md#endpoint-reference).
+This page is a guide for developers building a back-office application (for example a single-page application served
+from its own origin) on the [API Bundle](./api-bundle.md) administration surface, `/api/admin/*`. It covers what the
+client must handle; every endpoint, field and status code is detailed in the
+[endpoint reference](./api-bundle.md#endpoint-reference).
 
-The administration surface is read-only for now: every screen can display data, no screen can save it yet.
+It describes contract version **`0.16.0`**. Sites may run different versions: read `apiVersion` from
+`GET /api/admin/me` or `GET /api/admin/capabilities` for each site the client connects to.
 
-## Connecting to one or several sites
+## Declaring the client on each site
 
-A back-office application served from its own origin can connect to several Roadiz sites. Each site declares the
-application:
+Each site enables the surface and its firewalls (see
+[Enabling the administration surface](./api-bundle.md#enabling-the-administration-surface)), then declares the client
+origin and its login callback:
 
-| Need                                  | Available                                                                                                                                                  |
-|---------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Cross-origin calls                    | `roadiz_api.admin.cors_allow_origins`, see [Browser applications (CORS)](./api-bundle.md#cors)                                                             |
-| Login (authorization code with PKCE)  | `/rz-admin/cli/authorize`, then `POST /api/cli/token/exchange`, with a declared redirect URI, see [Browser application login](./api-bundle.md#web-login) |
-| Contract version, current user        | `GET /api/admin/me` (`apiVersion`, roles, chroot, current token)                                                                                          |
-| Log out                               | `DELETE /api/admin/me/tokens/{id}` on the current token, see [Listing and revoking your tokens](./api-bundle.md#listing-and-revoking-your-tokens)          |
+```yaml
+# config/packages/roadiz_api.yaml
+roadiz_api:
+    admin:
+        enabled: true
+        cors_allow_origins: ['https://admin.example.com']
+        web_redirect_uris: ['https://admin.example.com/auth/callback']
+        web_token_lifetime: 8 # hours, 24 at most
+```
 
-Check `apiVersion` for each site: sites may run different versions of the contract.
+- `cors_allow_origins` requires `nelmio/cors-bundle`. It allows `GET`, `POST`, `PUT`, `PATCH` and `DELETE` with the
+  `Authorization` and `Content-Type` headers on `^/api/(admin|cli)/`, and exposes the `Link`, `Retry-After` and
+  `WWW-Authenticate` response headers. See [Browser applications (CORS)](./api-bundle.md#cors).
+- `web_redirect_uris` are matched character for character, and their origins must be listed in `cors_allow_origins`.
+- Both lists are read when the container is built: environment variables are not supported.
 
-## Navigation and permissions
+## Authentication
 
-| Available                                                                                                   | Planned                                                                       |
-|-------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
-| `GET /api/admin/me` (roles), `GET /api/admin/capabilities` (roles, `SEARCH`, `READ_AT_ROOT`, `CREATE_AT_ROOT`) | Registry of the listings the user may open, entities of third-party bundles included |
+`/api/admin/*` only accepts **personal API tokens** (`rzp_…`), sent in the `Authorization: Bearer` header. JWTs issued
+by `/api/token`, session cookies and `remember_me` are refused: the `api_admin` firewall uses the `access_token`
+authenticator with `ApiTokenHandler` only, and the container does not compile otherwise (see
+[Why JWT is not accepted](./api-bundle.md#why-jwt-is-not-accepted)).
 
-Hide what the user cannot do from [capabilities](./api-bundle.md#capabilities-and-versioning) rather than waiting for
-a `403`.
+A browser application logs in with the **authorization code flow with PKCE** (`S256`, public client, no secret):
 
-## Node tree (explorer)
+1. Generate a `code_verifier` and a `state` with `crypto.getRandomValues()`, then open
+   `/rz-admin/cli/authorize?response_type=code&redirect_uri=…&code_challenge=…&code_challenge_method=S256&state=…`
+   (optional `client_name` and `read_only=1`; `expires_in` is refused for browser applications).
+2. The user approves on the site back-office, which requires a login of less than 15 minutes.
+3. On the callback, check `state`, then `POST /api/cli/token/exchange` with `code`, `code_verifier` and the same
+   `redirect_uri`. The code is valid once, for 60 seconds. The `201` response holds the `token`
+   (`"createdFrom": "web"`), its `id` and `expiresAt`.
 
-| Available                                                                                                                                                                          | Planned                                                                                    |
-|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
-| `GET /api/admin/tree`, `GET /api/admin/nodes/{id}/tree`, `GET /api/admin/nodes/{id}/children` (children count, proposed child types, paging), see [Node tree](./api-bundle.md#node-tree) | Create at a position, move, duplicate, delete; context menu actions                        |
-| `GET /api/admin/nodes?path=` to select the node of a public URL                                                                                                                    | Ancestors of a node in its item (breadcrumb, selecting a block's page in the tree)         |
+There is no refresh token: the token lives `web_token_lifetime` hours, then the client runs the flow again. Keep it in
+memory, or at most in `sessionStorage`. To log out, revoke the current token with `DELETE /api/admin/me/tokens/{id}`
+(its id is `token.id` in `GET /api/admin/me`). Tokens are also revoked when the user's password or email changes, when
+the account is disabled or locked, and when two-factor authentication is activated or disabled: treat a `401`
+carrying `WWW-Authenticate: Bearer error="invalid_token"` as "log in again". Details in
+[Browser application login](./api-bundle.md#web-login) and [Automatic revocation](./api-bundle.md#automatic-revocation).
 
-## Node list (table, filters, views)
+A **read-only** token gets a `403` on every `POST`, `PUT`, `PATCH` and `DELETE`, except revoking itself and `?dryRun=1`
+on the operations that support a dry run (see [Read-only tokens](./api-bundle.md#read-only-tokens)).
 
-| Available                                                                                                                                                              | Planned                                                                                                     |
-|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------|
-| `GET /api/admin/nodes` with `nodeType[]`, `status[]`, `parent`, `tags[]`, `search`, dates, `order[…]`, see [Nodes](./api-bundle.md#nodes)                             | Value filters on any field of a node-type, server-side facets, "missing value" filters                      |
-| `GET /api/admin/node_types`, `GET /api/admin/node_types/{name}` (fields, to build columns and filters)                                                                 | Saved views, personal or shared                                                                             |
-|                                                                                                                                                                        | Bulk actions on selected items or on every item matching the filters, with a dry run                       |
-|                                                                                                                                                                        | Where a node-type can be created (parents proposing it), container filter                                   |
+## Bootstrapping the interface
 
-## Node editor (inspector)
+These endpoints describe the user and what the interface should offer, before any content is loaded:
 
-| Available                                                                                                                                       | Planned                                                                       |
-|-------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
-| `GET /api/admin/nodes/{id}` (settings and translated sources, relations included)                                                              | Create a node, edit its settings and translated content                       |
-| `GET /api/admin/node_types/{name}` (fields with their group, `universal`, `required`, choices and proposed node-types)                                                                  | Status changes (publish, archive…), tags, attributes, realms, translation      |
-| `GET /api/admin/node_types/{name}/fields/{field}/candidates`, see [Relation field candidates](./api-bundle.md#relation-field-candidates)          | Preview URL of a draft, preview of unsaved content                            |
-| `GET /api/admin/capabilities?node={id}` (what the user may do on this node)                                                                     |                                                                               |
-| `GET /api/admin/nodes/{id}/translation_diff`, see [Translation diff](./api-bundle.md#translation-diff)                                           |                                                                               |
-| `GET /api/admin/nodes/{id}/usage`, see [Usage](./api-bundle.md#usage)                                                                           |                                                                               |
-| `GET /api/admin/nodes/{id}/logs`, `GET /api/admin/nodes/{id}/versions`, `GET /api/admin/node_sources/{id}/versions[/{version}]`, see [History and versions](./api-bundle.md#history-and-versions) |                     |
-| `GET /api/admin/nodes/{id}/export`, see [Node export](./api-bundle.md#node-export)                                                              |                                                                               |
+| Endpoint                                  | Use                                                                                                        |
+|-------------------------------------------|------------------------------------------------------------------------------------------------------------|
+| `GET /api/admin/me`                       | `apiVersion`, user `id` and `username`, effective `roles`, `chroot`, current `token`, unread `inbox` count |
+| `GET /api/admin/capabilities[?node={id}]` | Node attributes (`SEARCH`, `READ_AT_ROOT`, `CREATE_AT_ROOT`, or per node `EDIT_*`, `PUBLISH`, `DELETE`…) and `creatable` node-types and entities, see [Capabilities and versioning](./api-bundle.md#capabilities-and-versioning) |
+| `GET /api/admin/listings`                 | Listings the user may open, with the filters each one accepts, see [Listings](./api-bundle.md#listings)   |
+| `GET /api/admin/node_types[/{name}]`      | Node-type schemas and the fields the user may view, to build columns, filters and forms                    |
+| `GET /api/admin/translations`             | Languages, default first                                                                                   |
+| `GET /api/admin/reports`                  | Reports the user may run, `?counts=true` for their counts, see [Reports](./api-bundle.md#reports)         |
+| `GET /api/admin/me/preferences`           | Opaque per-user JSON document owned by the client, see [Preferences](./api-bundle.md#preferences)         |
 
-## Documents (media library)
+Hide what the user cannot do from these answers rather than waiting for a `403`. A read-only token gets every write
+attribute as `false` and empty `creatable` lists.
 
-| Available                                                                                                                                                                               | Planned                                                                  |
-|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
-| `GET /api/admin/documents` with `search`, `mimeType`, `folder`, `private`, `orphan`, `duplicate`, `order[…]`; `GET /api/admin/documents/{id}`, see [Documents, folders and tags](./api-bundle.md#documents-folders-and-tags) | Upload, embed, file replacement, edit, delete                            |
-| `GET /api/admin/folders`, `GET /api/admin/folders/{id}`, `GET /api/admin/folders/tree`, `GET /api/admin/folders/{id}/tree`, `GET /api/admin/folders/{id}/export`                                                          | Link documents to folders, in bulk                                       |
-| `GET /api/admin/documents/{id}/usage`                                                                                                                                                   | Thumbnail URLs, preview of private documents, "without folder" filter    |
-| `GET /api/admin/documents/{id}/logs`, `GET /api/admin/folders/{id}/logs`, `GET /api/admin/document_translations/{id}/versions[/{version}]`                                              |                                                                          |
+## Conventions
 
-## Tags
+- **Format**: JSON-LD by default (`hydra:member`, `hydra:totalItems`, `hydra:view`), plain JSON with
+  `Accept: application/json`. Null values are always serialized. Select fields with `properties[]`.
+  See [Responses](./api-bundle.md#responses).
+- **Errors**: every error is an `application/problem+json` document. An item the user may not read answers `404`, not
+  `403`, and is left out of collections and their totals. Invalid input is a `400` or a `422`. See
+  [Errors](./api-bundle.md#errors) and [Security model](./api-bundle.md#security-model).
+- **Pagination**: `page` and `itemsPerPage` (at most 100 unless the operation sets another maximum). See
+  [Pagination](./api-bundle.md#pagination).
+- **Filters and sorting**: each listing declares its filters in `/api/admin/listings`, typed `string`, `strings`,
+  `boolean`, `id`, `ids`, `locale`, `dateRange`, `map`, `enum` or `enums`. The node, document, folder and tag
+  listings sort with `order[{field}]=asc|desc`, then by id; node field values are filtered with
+  `fields.{field}[{operator}]=…`. See [Node filters](./api-bundle.md#node-filters) and
+  [Document filters](./api-bundle.md#document-filters).
+- **Facets**: `GET /api/admin/listings/{key}/facets?facets[]=…` counts the readable items of a listing by value, with
+  the same filters as its collection (node listing: `status`, `visible`, `fields.{field}`). See
+  [Facets](./api-bundle.md#facets).
+- **Caching and concurrency**: every response is sent with `Cache-Control: no-store, private`, except
+  the signed preview of a private image (`thumbnailUrl`), cached by the browser until its URL expires (see
+  [Documents, folders and tags](./api-bundle.md#documents-folders-and-tags)). Responses may carry
+  an `ETag` (API Platform default), but no admin write checks `If-Match`: writes are last-write-wins, and a `PUT`
+  replaces the whole document.
+- **Rate limits**, per user: 600 reads and 60 writes per minute (a `dryRun=1` request counts as a write), then a `429`
+  with `Retry-After`. See [Security model](./api-bundle.md#security-model).
+- **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
+  /views/{id}/signal`) and bulk actions accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
+  preferences) ignore it and always write. With a dry run, nothing is written; the response is
+  the error of the real request, or a `200` describing the planned `changes` and `warnings`. Use it to preview a
+  change before the user confirms it.
 
-| Available                                                                                                                                         | Planned                                |
-|---------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------|
-| `GET /api/admin/tags`, `GET /api/admin/tags/{id}`, `GET /api/admin/tags/tree`, `GET /api/admin/tags/{id}/tree`, `GET /api/admin/tags/{id}/export` | Create, edit, move, delete, bulk edits |
-| `GET /api/admin/tags/{id}/usage` (tagged nodes)                                                                                                   | Tagging nodes from the tag screen      |
-| `GET /api/admin/tags/{id}/logs`, `GET /api/admin/tag_translations/{id}/versions[/{version}]`                                                      |                                        |
+## What the client can do today
 
-## Custom forms
+### Read
 
-| Available                                                       | Planned                                                                                        |
-|-----------------------------------------------------------------|------------------------------------------------------------------------------------------------|
-| `GET /api/admin/custom_forms/{id}/usage` (nodes using the form) | Forms, fields and their translations; ordering; answers listing; CRM mapping of each field     |
+| Screen                   | Endpoints (reference)                                                                                                                                  |
+|--------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Node tree                | `/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` ([Node tree](./api-bundle.md#node-tree))                                                           |
+| Node list                | `/nodes` ([Nodes](./api-bundle.md#nodes)), facets, [saved views](./api-bundle.md#saved-views)                                                          |
+| Node editor (read only)  | `/nodes/{id}`, `/node_types/{name}/fields/{field}/candidates`, `/node_types/{name}/parents`, `/nodes/{id}/translation_diff`, `/nodes/{id}/export` ([Relation field candidates](./api-bundle.md#relation-field-candidates), [Creation places](./api-bundle.md#creation-places), [Translation diff](./api-bundle.md#translation-diff), [Node export](./api-bundle.md#node-export)) |
+| Documents, folders, tags | `/documents[/{id}]`, `/folders[/{id}]`, `/tags[/{id}]`; folders and tags also have `/tree`, `/{id}/tree` and `/{id}/export` ([Documents, folders and tags](./api-bundle.md#documents-folders-and-tags)) |
+| Usage                    | `/documents/{id}/usage`, `/nodes/{id}/usage`, `/tags/{id}/usage`, `/custom_forms/{id}/usage` ([Usage](./api-bundle.md#usage))                           |
+| History and versions     | `/logs`, `…/{id}/logs`, `…/{id}/versions[/{version}]` ([History and versions](./api-bundle.md#history-and-versions))                                   |
+| Search, command palette  | `/search?search=` ([Search](./api-bundle.md#search))                                                                                                   |
+| Dashboard                | `/stats`, `/reports/{key}`, `/me/inbox` ([Statistics](./api-bundle.md#statistics), [Reports](./api-bundle.md#reports), [Inbox](./api-bundle.md#inbox)) |
 
-## Users and groups
+Paths are relative to `/api/admin`.
 
-| Available                                                       | Planned                                                                      |
-|-----------------------------------------------------------------|------------------------------------------------------------------------------|
-| `GET /api/admin/me`, `GET /api/admin/me/tokens[/{id}]`, `DELETE /api/admin/me/tokens/{id}` | Users, groups, roles, chroot, two-factor reset, tokens of other users |
+### Write
 
-## Search and command palette
+Writes are limited to the user's own workspace and two bulk actions:
 
-| Available                                                                                                   | Planned                                                                         |
-|-------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------|
-| `GET /api/admin/search?search=` (node-sources, documents, tags, extensible), see [Search](./api-bundle.md#search) | More searched content (users, forms, settings, third-party entities); list of what the user may create |
+| Feature                         | Endpoints (reference)                                                                                                                                   |
+|---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Log out, revoke own tokens      | `DELETE /me/tokens/{id}` ([Listing and revoking your tokens](./api-bundle.md#listing-and-revoking-your-tokens))                                         |
+| Preferences                     | `PUT /me/preferences` ([Preferences](./api-bundle.md#preferences))                                                                                      |
+| Saved views, personal or shared | `POST /views`, `PUT` and `DELETE /views/{id}`; their items with `GET /views/{id}/items` ([Saved views](./api-bundle.md#saved-views))                    |
+| Signals on a view               | `PUT` and `DELETE /views/{id}/signal`, `POST …/signal/subscribe`, `…/mute`, `…/evaluate` ([Signals](./api-bundle.md#signals))                           |
+| Inbox state                     | `POST /me/inbox/{id}/read`, `…/unread`, `…/archive`, `POST /me/inbox/read-all` ([Inbox](./api-bundle.md#inbox))                                         |
+| Node status, in bulk            | `POST /nodes/bulk/{action}`: `publish`, `reject`, `review`, `archive`, `unarchive`, `delete`, `undelete` ([Bulk actions](./api-bundle.md#bulk-actions)) |
+| Documents in folders, in bulk   | `POST /documents/bulk/{action}`: `link_folders`, `unlink_folders` ([Bulk actions](./api-bundle.md#bulk-actions))                                       |
 
-## Dashboard and site health
+Bulk actions select items by `ids` **or** by the `filters` of the listing ("select all"), at most 200 per request.
+Each item is voted with the user's rights; refused items are counted, and only readable ones are listed in
+`refusedIds`.
 
-| Available                                                                                                     | Planned                            |
-|---------------------------------------------------------------------------------------------------------------|------------------------------------|
-| `GET /api/admin/stats`, see [Statistics](./api-bundle.md#statistics)                                          | Counts of every report in one call |
-| `GET /api/admin/reports`, `GET /api/admin/reports/{key}` (missing translations, SEO metadata, broken links…), see [Reports](./api-bundle.md#reports) | Signals and inbox built on saved views |
+### Not available yet
 
-## Activity
-
-| Available                                                                                                      | Planned                                                    |
-|----------------------------------------------------------------------------------------------------------------|------------------------------------------------------------|
-| History of one node, document, folder, tag or translation (`…/{id}/logs`)                                      | Site-wide activity listing, filtered and grouped (day, user, type, action) |
-
-## Languages and settings
-
-| Available                                                                                                 | Planned                                     |
-|-----------------------------------------------------------------------------------------------------------|---------------------------------------------|
-| `GET /api/admin/translations`, `GET /api/admin/translations/{id}`, `GET /api/admin/translations/{id}/logs` | Edit languages, settings, cache operations  |
-
-## Preferences
-
-| Available | Planned                                                                                          |
-|-----------|--------------------------------------------------------------------------------------------------|
-| —         | Per-user preferences stored by the site (list or grid display per type, visible filters, theme) |
-
-Until then, keep preferences on the client side.
+Creating or editing nodes and their translated content, uploading or editing documents, and editing tags, folders,
+custom forms, users, groups, settings and languages are not part of the administration API yet: they are planned for
+later contract versions. Until then, send users to the Rozier back-office for these actions, and check `apiVersion`
+before relying on a new endpoint.
