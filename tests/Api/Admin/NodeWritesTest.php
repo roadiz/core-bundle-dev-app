@@ -376,6 +376,20 @@ final class NodeWritesTest extends ApiTestCase
         self::assertSame([], $this->children($target));
     }
 
+    public function testMoveRoleMovesWithoutSettingsRole(): void
+    {
+        $node = $this->createNode();
+        $target = $this->createNode();
+        $uri = '/api/admin/nodes/'.$node.'/move';
+
+        $this->post($uri, $this->createUser(['ROLE_ACCESS_NODES']), ['parent' => $target]);
+        self::assertProblemJson(403);
+        $moved = $this->post($uri, $this->createUser(['ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_MOVE']), ['parent' => $target]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame($target, $moved['node']['parent']);
+        self::assertSame([$node], $this->children($target));
+    }
+
     public function testDuplicateNextToOriginalAndPaste(): void
     {
         $parent = $this->createNode();
@@ -730,7 +744,7 @@ final class NodeWritesTest extends ApiTestCase
      *
      * @return string personal token secret
      */
-    private function createUser(array $roles, int $chroot): string
+    private function createUser(array $roles, ?int $chroot = null): string
     {
         $user = new User();
         $user->setUsername('node-writes-'.uniqid().'@test.test');
@@ -738,7 +752,7 @@ final class NodeWritesTest extends ApiTestCase
         $user->setPassword('not-used');
         $user->setUserRoles(['ROLE_BACKEND_USER', ...$roles]);
         $user->setEnabled(true);
-        $user->setChroot($this->em()->find(Node::class, $chroot));
+        $user->setChroot(null !== $chroot ? $this->em()->find(Node::class, $chroot) : null);
         $this->em()->persist($user);
         $this->em()->flush();
         $this->users[] = (int) $user->getId();

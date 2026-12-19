@@ -175,6 +175,37 @@ final class NodeTranstyperServiceTest extends WebTestCase
         self::assertContains($translator->trans('node_source.unpublished_at.in.%locale%.will.be.lost', ['%locale%' => $locale]), $warnings);
     }
 
+    /**
+     * Documents fields need ROLE_ACCESS_DOCUMENTS to be viewed (NodeTypeFieldVoter::VIEW).
+     */
+    public function testLostValuesOfUnviewableFieldsAreNotNamed(): void
+    {
+        $document = (new Document())->setFilename($this->prefix.'.jpg')->setMimeType('image/jpeg')->setFolder('nts');
+        $this->em()->persist($document);
+        $this->em()->flush();
+        $this->created[] = [Document::class, (int) $document->getId()];
+        $source = $this->createSource('Page', 'unviewable');
+        $this->em()->persist(new NodesSourcesDocuments($source, $document, $this->nodeType('Page')->getFieldByName('images')));
+        $this->em()->flush();
+        $node = $this->reload($source->getNode());
+        $lost = static::getContainer()->get(TranslatorInterface::class)->trans('node_source.field.%field%.in.%locale%.will.be.lost', [
+            '%field%' => 'images',
+            '%locale%' => $source->getTranslation()->getLocale(),
+        ]);
+
+        $hidden = static::getContainer()->get(TranslatorInterface::class)->trans('node_source.hidden_fields.in.%locale%.will.be.lost', [
+            '%locale%' => $source->getTranslation()->getLocale(),
+        ]);
+
+        // Without the field name, the actor is still told that hidden values will be lost.
+        $warnings = $this->service()->check($this->actor(), $node, $this->nodeType('Neutral'))->warnings;
+        self::assertNotContains($lost, $warnings);
+        self::assertContains($hidden, $warnings);
+        $warnings = $this->service()->check($this->actor([...self::TRANSTYPE_ROLES, 'ROLE_ACCESS_DOCUMENTS']), $node, $this->nodeType('Neutral'))->warnings;
+        self::assertContains($lost, $warnings);
+        self::assertNotContains($hidden, $warnings);
+    }
+
     public function testTranstypeDispatchesEventsInTransaction(): void
     {
         $source = $this->createSource('Page', 'events');

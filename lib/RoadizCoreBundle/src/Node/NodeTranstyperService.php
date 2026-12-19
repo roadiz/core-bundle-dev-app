@@ -41,7 +41,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Its node-sources are replaced by node-sources of the new type, which keep the values of the fields of the same
  * name and type, the documents (position, hotspot and crop alignment included), URL aliases and redirections.
  * The same node type and a node type whose node-source class is not generated are violations. check() warns, per
- * translation, about each non-empty value that will be lost, about an unpublication date the new type does not
+ * translation, about each non-empty value that will be lost (only in fields the actor may view), about an
+ * unpublication date the new type does not
  * manage, when the new type is not proposed or not allowed under the parent node (ChildTypePolicy), when node
  * reference fields of other nodes point to the node but do not accept the new type (only the nodes the actor may
  * read and the fields it may view), and when the `allowedChildren` of the new type exclude types of the current
@@ -182,14 +183,21 @@ final readonly class NodeTranstyperService
             ]);
         }
 
+        // Lost values of fields the actor may not view are only reported without their names.
         $lostFields = [];
+        $hiddenLostFields = [];
         /** @var NodeTypeField $field */
         foreach ($this->nodeTypes->get($node->getNodeTypeName())?->getFields() ?? [] as $field) {
             $match = $nodeType->getFieldByName($field->getName());
             $kept = null !== $match && $match->getType() === $field->getType()
                 && (!$field->isVirtual() || \in_array($field->getType(), self::KEPT_VIRTUAL_TYPES, true));
-            if (!$kept) {
+            if ($kept) {
+                continue;
+            }
+            if ($this->authorizationChecker->isGranted($actor, NodeTypeFieldVoter::VIEW, $field)) {
                 $lostFields[] = $field;
+            } else {
+                $hiddenLostFields[] = $field;
             }
         }
         /** @var NodesSources $source */
@@ -202,6 +210,13 @@ final readonly class NodeTranstyperService
                         '%field%' => $field->getName(),
                         '%locale%' => $locale,
                     ]);
+                }
+            }
+            foreach ($hiddenLostFields as $field) {
+                $value = $this->denormalizer->normalize($field, $this->denormalizer->current($source, $field));
+                if (!\in_array($value, [null, '', [], false], true)) {
+                    $warnings[] = $this->translator->trans('node_source.hidden_fields.in.%locale%.will.be.lost', ['%locale%' => $locale]);
+                    break;
                 }
             }
             if (null !== $source->getUnpublishedAt() && !$nodeType->isUnpublishable()) {

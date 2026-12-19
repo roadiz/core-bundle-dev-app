@@ -433,6 +433,10 @@
                 <source>node_source.field.%field%.in.%locale%.will.be.lost</source>
                 <target state="final">The value of field “%field%” in %locale% will be lost: the new node type has no such field.</target>
             </trans-unit>
+            <trans-unit id="node_source.hidden_fields.in.%locale%.will.be.lost" xml:space="preserve" approved="yes">
+                <source>node_source.hidden_fields.in.%locale%.will.be.lost</source>
+                <target state="final">Values of fields you cannot view in %locale% will be lost: the new node type has no such fields.</target>
+            </trans-unit>
             <trans-unit id="node_source.unpublished_at.in.%locale%.will.be.lost" xml:space="preserve" approved="yes">
                 <source>node_source.unpublished_at.in.%locale%.will.be.lost</source>
                 <target state="final">The unpublication date in %locale% will be lost: the new node type does not manage it.</target>
