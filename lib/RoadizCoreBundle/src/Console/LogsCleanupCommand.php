@@ -20,7 +20,7 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
 #[AsCronTask(expression: '0 3 * * *', jitter: 120, arguments: '--erase -n -q')]
 #[AsCommand(
     name: 'logs:cleanup',
-    description: 'Clean up logs entries <info>older than 6 months</info> from database.',
+    description: 'Clean up logs entries <info>older than 3 months</info> from database.',
 )]
 final class LogsCleanupCommand extends Command
 {
