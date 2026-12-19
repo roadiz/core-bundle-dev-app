@@ -10,9 +10,12 @@ use League\Flysystem\FilesystemOperator;
 use League\Flysystem\MountManager;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
+use RZ\Roadiz\Documents\Models\DisplayableInterface;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\Documents\Models\FileHashInterface;
 use RZ\Roadiz\Documents\Models\FolderInterface;
+use RZ\Roadiz\Documents\Models\SizeableInterface;
+use RZ\Roadiz\Documents\Models\TimeableInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -317,7 +320,17 @@ abstract class AbstractDocumentFactory
             }
         }
 
-        if (DownloadedFile::sanitizeFilename($this->getFileName()) == $document->getFilename()) {
+        $newFilename = DownloadedFile::sanitizeFilename($this->getFileName());
+        $rawDocument = $document->getRawDocument();
+        if (
+            $newFilename == $document->getFilename()
+            // Never write over the raw document file: it is deleted with the raw document.
+            || (
+                null !== $rawDocument
+                && $newFilename === $rawDocument->getFilename()
+                && $rawDocument->getMountFolderPath() === $document->getMountFolderPath()
+            )
+        ) {
             $previousFolder = $document->getMountFolderPath();
 
             if (null !== $previousFolder && $this->documentsStorage->directoryExists($previousFolder)) {
@@ -338,10 +351,36 @@ abstract class AbstractDocumentFactory
             $document->setMimeType($file->getMimeType() ?? '');
         }
         $this->parseSvgMimeType($document);
+        $this->refreshFileMetadata($file, $document);
         $this->sanitizeSvgFileIfNeeded($file, $document);
         $this->moveFile($file, $document);
 
         return $document;
+    }
+
+    /**
+     * Metadata derived from the previous file must not survive a file replacement: read what is cheap
+     * from the new file right away, and reset the rest so document message handlers compute it again.
+     */
+    private function refreshFileMetadata(File $file, DocumentInterface $document): void
+    {
+        if ($document instanceof SizeableInterface) {
+            // Size handlers skip documents that already have a size.
+            $document->setImageWidth(0);
+            $document->setImageHeight(0);
+        }
+        if ($document instanceof TimeableInterface) {
+            $document->setMediaDuration(0);
+        }
+        if ($document instanceof DisplayableInterface) {
+            $document->setImageAverageColor(null);
+        }
+        if ($document instanceof FileHashInterface) {
+            // Same hash as getDocument() so duplicate detection never serves this document for its previous file.
+            $fileHash = hash_file($this->getHashAlgorithm(), $file->getPathname());
+            $document->setFileHash(false !== $fileHash ? $fileHash : null);
+            $document->setFileHashAlgorithm(false !== $fileHash ? $this->getHashAlgorithm() : null);
+        }
     }
 
     /**

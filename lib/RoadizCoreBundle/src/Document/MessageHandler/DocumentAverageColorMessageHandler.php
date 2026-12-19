@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Document\MessageHandler;
 
 use Doctrine\Persistence\ManagerRegistry;
-use Intervention\Image\Exceptions\DriverException;
+use Intervention\Image\Exceptions\RuntimeException as ImageException;
 use Intervention\Image\ImageManager;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\FilesystemOperator;
@@ -53,7 +53,7 @@ final class DocumentAverageColorMessageHandler extends AbstractLockingDocumentMe
             $documentStream = $this->documentsStorage->readStream($mountPath);
             $mediumColor = (new AverageColorResolver())->getAverageColor($this->imageManager->read($documentStream));
             $document->setImageAverageColor($mediumColor);
-        } catch (DriverException|FilesystemException $exception) {
+        } catch (ImageException|FilesystemException $exception) {
             $this->messengerLogger->warning(
                 'Document file is not a readable image.',
                 [
