@@ -32,7 +32,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * A locked node, a move under the node itself or one of its descendants, and a sibling reference outside the
  * new parent are refused, as a node-type not allowed under a new parent (ChildTypePolicy). NodePathChangedEvent
  * (when the node URLs existed), NodeUpdatedEvent and NodesSourcesUpdatedEvent are dispatched after the flush,
- * inside the transaction.
+ * inside the transaction. moveAndReport() also returns the node URLs before the move that NodePathChangedEvent
+ * carried, i.e. the redirected paths (only in `prod`, see NodeRedirectionSubscriber).
  */
 final readonly class NodeMoverService
 {
@@ -102,10 +103,22 @@ final readonly class NodeMoverService
      */
     public function move(Actor $actor, Node $node, LeafMoveInput $input): Node
     {
+        return $this->moveAndReport($actor, $node, $input)->node;
+    }
+
+    /**
+     * @param LeafMoveInput<Node> $input
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not move the node or create under the new parent
+     * @throws ValidationFailedException when the move is refused
+     */
+    public function moveAndReport(Actor $actor, Node $node, LeafMoveInput $input): NodeMoveResult
+    {
         $this->authorizationChecker->denyUnlessWritable($actor);
         $this->check($actor, $node, $input)->throwIfInvalid($node);
 
-        return $this->transactionRunner->run(function () use ($actor, $node, $input): Node {
+        return $this->transactionRunner->run(function () use ($actor, $node, $input): NodeMoveResult {
             $oldPaths = [];
             try {
                 if ($this->nodeTypes->get($node->getNodeTypeName())?->isReachable()) {
@@ -119,6 +132,8 @@ final readonly class NodeMoverService
 
             if (\count($oldPaths) > 0 && !$node->isHome()) {
                 $this->eventDispatcher->dispatch(new NodePathChangedEvent($node, $oldPaths));
+            } else {
+                $oldPaths = [];
             }
             $this->eventDispatcher->dispatch(new NodeUpdatedEvent($node));
             foreach ($node->getNodeSources() as $nodeSource) {
@@ -131,7 +146,7 @@ final readonly class NodeMoverService
             }
             $this->logger->info($this->translator->trans('node.%name%.was_moved', ['%name%' => $node->getNodeName()]), $context);
 
-            return $node;
+            return new NodeMoveResult($node, $oldPaths);
         });
     }
 

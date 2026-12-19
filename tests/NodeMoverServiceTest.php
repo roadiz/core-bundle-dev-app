@@ -8,14 +8,17 @@ use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\Node\NodePathChangedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
+use RZ\Roadiz\CoreBundle\Node\NodeMover;
 use RZ\Roadiz\CoreBundle\Node\NodeMoverService;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
+use RZ\Roadiz\CoreBundle\Repository\RedirectionRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
@@ -227,6 +230,34 @@ final class NodeMoverServiceTest extends WebTestCase
             [$first->getId(), $node->getId(), $second->getId()],
             array_map(fn (Node $child) => $child->getId(), $this->reload($target)->getChildren()->toArray()),
         );
+    }
+
+    /**
+     * moveAndReport() returns the paths NodePathChangedEvent carried; NodeRedirectionSubscriber redirects them only
+     * in prod, so the redirection is created here as it does.
+     */
+    public function testMoveReportsPreviousPathsOfRedirections(): void
+    {
+        $node = $this->createNode('paths');
+        $target = $this->createNode('paths-target');
+        $paths = self::collectEvents(NodePathChangedEvent::class);
+
+        $result = $this->service()->moveAndReport($this->actor(self::MOVE_ROLES), $node, new LeafMoveInput($target));
+
+        self::assertSame($node, $result->node);
+        self::assertCount(1, $paths);
+        self::assertSame($paths[0]->getPaths(), $result->previousPaths);
+        $previous = array_values($result->previousPaths);
+        self::assertCount(1, $previous);
+        self::assertStringEndsWith('/'.$this->prefix.'-paths', $previous[0]);
+
+        static::getContainer()->get(NodeMover::class)->redirectAll($node, $result->previousPaths);
+        $this->em()->flush();
+        $repository = static::getContainer()->get(RedirectionRepository::class);
+        $redirections = $repository->findByQueries([...$previous, '/not-a-redirection']);
+        self::assertSame([$previous[0]], array_map(fn (Redirection $redirection) => $redirection->getQuery(), $redirections));
+        self::assertSame($node->getNodeSources()->first(), $redirections[0]->getRedirectNodeSource());
+        self::assertSame([], $repository->findByQueries([]));
     }
 
     public function testBackofficeMovesBeforeNextSibling(): void

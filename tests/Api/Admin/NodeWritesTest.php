@@ -11,9 +11,12 @@ use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
+use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
+use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use Zenstruck\Foundry\Test\Factories;
 
@@ -21,6 +24,7 @@ use Zenstruck\Foundry\Test\Factories;
  * `POST /api/admin/nodes/{id}/children` and `POST /api/admin/nodes` (NodeCreator): the parent is read as the node
  * item (404 outside the chroot), then CREATE (CREATE_AT_ROOT at the root) is voted.
  * `PATCH /api/admin/nodes/{id}` (NodeUpdater): EDIT_CONTENT, then a right per changed setting.
+ * `POST /api/admin/nodes/{id}/move` (NodeMoverService): MOVE, then CREATE on the parent; unreadable references are 404.
  */
 final class NodeWritesTest extends ApiTestCase
 {
@@ -32,6 +36,8 @@ final class NodeWritesTest extends ApiTestCase
 
     /** @var list<int> */
     private array $created = [];
+    /** @var list<int> */
+    private array $users = [];
     private int $maxLogId = 0;
 
     #[\Override]
@@ -45,6 +51,13 @@ final class NodeWritesTest extends ApiTestCase
     {
         $em = $this->em();
         $em->clear();
+        foreach ($this->users as $id) {
+            $user = $em->find(User::class, $id);
+            if (null !== $user) {
+                $em->remove($user);
+                $em->flush();
+            }
+        }
         foreach (array_reverse($this->created) as $id) {
             $node = $em->find(Node::class, $id);
             if (null !== $node) {
@@ -255,6 +268,116 @@ final class NodeWritesTest extends ApiTestCase
         self::assertSame(415, $response->getStatusCode());
     }
 
+    public function testMoveUnderParentAndAmongSiblings(): void
+    {
+        $parent = $this->createNode();
+        $a = $this->createNode($parent);
+        $b = $this->createNode($parent);
+        $node = $this->createNode();
+        $uri = '/api/admin/nodes/'.$node.'/move';
+
+        $moved = $this->post($uri, Persona::ADMIN, ['parent' => $parent, 'after' => $a]);
+        self::assertResponseStatusCodeSame(200);
+        // Redirections are only created in prod, for a published node.
+        self::assertSame([$node, $parent, []], [$moved['node']['id'], $moved['node']['parent'], $moved['redirections']]);
+        self::assertSame([$a, $node, $b], $this->children($parent));
+
+        // Without parent, the node stays under its current parent.
+        $this->post($uri, Persona::ADMIN, ['before' => $a]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([$node, $a, $b], $this->children($parent));
+
+        self::assertNull($this->post($uri, Persona::ADMIN, ['parent' => null])['node']['parent']);
+        self::assertSame([$a, $b], $this->children($parent));
+    }
+
+    public function testInvalidMovesAreViolations(): void
+    {
+        $node = $this->createNode();
+        $child = $this->createNode($node);
+        $target = $this->createNode();
+        $stranger = $this->createNode();
+        $locked = $this->createNode();
+        $this->connection()->executeStatement('UPDATE nodes SET locked = 1 WHERE id = ?', [$locked]);
+        $menu = $this->createNode(nodeType: 'Menu');
+        $neutral = $this->createNode(nodeType: 'Neutral');
+
+        foreach ([
+            'locked' => [$locked, ['parent' => $target]],
+            'parent' => [$node, ['parent' => $child]],
+            'after' => [$node, ['parent' => $target, 'after' => $stranger]],
+            // Menu allows Menu, MenuLink and Page children only.
+            'parent ' => [$neutral, ['parent' => $menu]],
+        ] as $path => [$moved, $body]) {
+            $problem = $this->post('/api/admin/nodes/'.$moved.'/move', Persona::ADMIN, $body);
+            self::assertProblemJson(422);
+            self::assertSame([trim($path)], array_column($problem['violations'], 'propertyPath'), $path);
+        }
+        self::assertSame([], $this->children($target));
+        self::assertSame([], $this->children($menu));
+    }
+
+    public function testChrootedMoverIsLimitedToItsChroot(): void
+    {
+        $chroot = $this->createNode();
+        $inside = $this->createNode($chroot);
+        $insideTarget = $this->createNode($chroot);
+        $outside = $this->createNode();
+        $secret = $this->createUser(['ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_SETTING'], $chroot);
+
+        foreach ([
+            [$inside, ['parent' => $outside]],
+            [$inside, ['parent' => $chroot, 'after' => $outside]],
+            [$outside, ['parent' => $insideTarget]],
+        ] as [$moved, $body]) {
+            $this->post('/api/admin/nodes/'.$moved.'/move', $secret, $body);
+            self::assertProblemJson(404);
+        }
+        self::assertSame([], $this->children($outside));
+
+        $this->post('/api/admin/nodes/'.$inside.'/move', $secret, ['parent' => $insideTarget]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([$inside], $this->children($insideTarget));
+    }
+
+    public function testMoveReadOnlyTokenMayOnlyDryRun(): void
+    {
+        $node = $this->createNode();
+        $target = $this->createNode();
+        $uri = '/api/admin/nodes/'.$node.'/move';
+
+        // Without the settings role, MOVE is refused.
+        $this->post($uri, Persona::EDITOR, ['parent' => $target]);
+        self::assertProblemJson(403);
+        $this->post($uri, Persona::ADMIN, ['parent' => $target], readOnly: true);
+        self::assertProblemJson(403);
+        $result = $this->post($uri.'?dryRun=1', Persona::ADMIN, ['parent' => $target], readOnly: true);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['changes' => ['nodes/'.$node.'/parent' => ['from' => null, 'to' => $target]], 'warnings' => []], $result);
+        self::assertSame([], $this->children($target));
+    }
+
+    /**
+     * @param list<string> $roles
+     *
+     * @return string personal token secret
+     */
+    private function createUser(array $roles, int $chroot): string
+    {
+        $user = new User();
+        $user->setUsername('node-writes-'.uniqid().'@test.test');
+        $user->setEmail($user->getUsername());
+        $user->setPassword('not-used');
+        $user->setUserRoles(['ROLE_BACKEND_USER', ...$roles]);
+        $user->setEnabled(true);
+        $user->setChroot($this->em()->find(Node::class, $chroot));
+        $this->em()->persist($user);
+        $this->em()->flush();
+        $this->users[] = (int) $user->getId();
+
+        return static::getContainer()->get(ApiTokenIssuer::class)->issue($user, 'node writes test', ApiTokenOrigin::CONSOLE, false)['secret'];
+    }
+
     /**
      * @param array<string, mixed> $body
      *
@@ -277,15 +400,16 @@ final class NodeWritesTest extends ApiTestCase
     }
 
     /**
+     * @param Persona|string       $persona a persona, or a personal token secret
      * @param array<string, mixed> $body
      *
      * @return array<string, mixed>
      */
-    private function post(string $uri, Persona $persona, array $body, bool $readOnly = false): array
+    private function post(string $uri, Persona|string $persona, array $body, bool $readOnly = false): array
     {
         $this->em()->clear();
         $response = self::createClient()->request('POST', $uri, [
-            'auth_bearer' => self::personaApiToken($persona, $readOnly)['secret'],
+            'auth_bearer' => $persona instanceof Persona ? self::personaApiToken($persona, $readOnly)['secret'] : $persona,
             'headers' => ['Accept' => 'application/json'],
             'json' => (object) $body,
         ]);

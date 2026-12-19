@@ -42,6 +42,20 @@ final class RedirectionRepository extends EntityRepository
     }
 
     /**
+     * @param list<string> $queries
+     *
+     * @return list<Redirection> the redirections of these queries (paths), sorted by id
+     */
+    public function findByQueries(array $queries): array
+    {
+        if ([] === $queries) {
+            return [];
+        }
+
+        return array_values($this->findBy(['query' => $queries], ['id' => 'ASC']));
+    }
+
+    /**
      * @return array<string, int> the id of every redirection, keyed by query and sorted by query
      */
     public function findIdsByQuery(): array

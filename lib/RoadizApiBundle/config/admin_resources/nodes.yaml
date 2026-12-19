@@ -87,6 +87,29 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeCreateProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
+            # Move (NodeMoverService): MOVE on the node, then CREATE on the parent (CREATE_AT_ROOT at the root).
+            admin_node_move:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/move
+                uriVariables: [id]
+                status: 200
+                openapi:
+                    summary: Moves a node.
+                description: |
+                    Moves the node (NodeVoter::READ, else 404, then MOVE) under `parent` (absent: the current
+                    parent, `null`: the root; CREATE on it, CREATE_AT_ROOT at the root), just `before` or
+                    `after` a sibling (a child of the parent), else at `position`. An unreadable parent or
+                    sibling is a 404; a locked node, a move under the node itself or a descendant, an invalid
+                    sibling or a node-type not allowed under the new parent is a 422. 200 with `node` and the
+                    `redirections` from its former paths; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('MOVE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeMoveInput
+                output: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeMove
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeMoveProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
     # Subtree export: same filtering as the node item, descendants restricted to the chroot.
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeExport:
         shortName: AdminNodeExport
