@@ -2,6 +2,13 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.7.67](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.66...v2.7.67) - 2026-12-19
+
+### Bug Fixes
+
+- document replace and custom form fields - ([02bd589](https://github.com/roadiz/core-bundle-dev-app/commit/02bd5892576b8e46a3a03316e497b41faab6e6d5))
+
+
 ## [2.7.66](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.65...v2.7.66) - 2026-12-17
 
 ### Bug Fixes
