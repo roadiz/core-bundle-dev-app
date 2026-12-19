@@ -9,7 +9,8 @@ use RZ\Roadiz\CoreBundle\Enum\FieldType;
 
 /**
  * Values of a custom form field, as CustomFormManager::createField() and updateField() set them. A null name is
- * derived from the label on creation (made unique within the custom form) and left unchanged on edition.
+ * derived from the label on creation (made unique within the custom form) and left unchanged on edition, where an
+ * explicit name must be the stored one: the name is frozen once saved.
  */
 final class CustomFormFieldInput
 {

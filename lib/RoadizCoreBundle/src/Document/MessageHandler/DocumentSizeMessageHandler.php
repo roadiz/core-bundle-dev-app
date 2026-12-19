@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Document\MessageHandler;
 
 use Doctrine\Persistence\ManagerRegistry;
-use Intervention\Image\Exceptions\DriverException;
-use Intervention\Image\ImageManager;
-use League\Flysystem\FilesystemException;
 use League\Flysystem\FilesystemOperator;
 use Psr\Log\LoggerInterface;
+use RZ\Roadiz\CoreBundle\Document\DocumentSizeReader;
 use RZ\Roadiz\CoreBundle\Document\Message\AbstractDocumentMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentSizeMessage;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
@@ -21,7 +19,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 final class DocumentSizeMessageHandler extends AbstractLockingDocumentMessageHandler
 {
     public function __construct(
-        private readonly ImageManager $imageManager,
+        private readonly DocumentSizeReader $documentSizeReader,
         LockFactory $lockFactory,
         ManagerRegistry $managerRegistry,
         LoggerInterface $messengerLogger,
@@ -33,39 +31,17 @@ final class DocumentSizeMessageHandler extends AbstractLockingDocumentMessageHan
     #[\Override]
     protected function supports(DocumentInterface $document): bool
     {
-        return $document->isLocal() && $document->isImage() && !$document->isSvg();
+        return $this->documentSizeReader->supports($document);
     }
 
     #[\Override]
     protected function processMessage(AbstractDocumentMessage $message, DocumentInterface $document): void
     {
-        $mountPath = $document->getMountPath();
-
-        if (null === $mountPath) {
+        // An embed keeps the media size given by its platform: its file is only the thumbnail.
+        if ($document->isEmbed() && $document instanceof SizeableInterface && $document->getImageWidth() > 0 && $document->getImageHeight() > 0) {
             return;
         }
-
-        if (!$document instanceof SizeableInterface) {
-            return;
-        }
-
-        // If media size is already set, do nothing.
-        if ($document->getImageWidth() > 0 && $document->getImageHeight() > 0) {
-            return;
-        }
-
-        try {
-            $imageProcess = $this->imageManager->read($this->documentsStorage->readStream($mountPath));
-            $document->setImageWidth($imageProcess->width());
-            $document->setImageHeight($imageProcess->height());
-        } catch (DriverException|FilesystemException $exception) {
-            $this->messengerLogger->warning(
-                'Document file is not a readable image.',
-                [
-                    'path' => $mountPath,
-                    'message' => $exception->getMessage(),
-                ]
-            );
-        }
+        // Always decoded otherwise, even with a size: the size read from the header on replacement is provisional.
+        $this->documentSizeReader->read($document);
     }
 }

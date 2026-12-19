@@ -27,7 +27,7 @@ final class HandlerFactoryTest extends KernelTestCase
 
         self::assertInstanceOf(CustomFormFieldHandler::class, $first);
         self::assertNotSame($first, $second);
-        // Without flushing, cleanPositions() returns the field count of the handled custom form plus one.
+        // Without flushing, cleanPositions() returns the position after the last field of the handled custom form.
         self::assertSame(2.0, $first->cleanPositions(false));
         self::assertSame(4.0, $second->cleanPositions(false));
     }
@@ -38,6 +38,7 @@ final class HandlerFactoryTest extends KernelTestCase
         $field = null;
         for ($i = 0; $i < $fieldCount; ++$i) {
             $field = (new CustomFormField())->setCustomForm($customForm);
+            $field->setPosition($i + 1);
         }
         \assert($field instanceof CustomFormField);
 

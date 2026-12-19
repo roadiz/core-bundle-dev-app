@@ -503,7 +503,7 @@ final readonly class CustomFormManager
     /**
      * @throws ReadOnlyActorException    when the actor is read-only
      * @throws AccessDeniedException     when the actor may not edit the field
-     * @throws ValidationFailedException when a value is invalid or the explicit name is already used
+     * @throws ValidationFailedException when a value is invalid or the explicit name is not the stored one
      */
     public function updateField(Actor $actor, CustomFormField $field, CustomFormFieldInput $input): CustomFormField
     {
@@ -801,7 +801,10 @@ final readonly class CustomFormManager
         $name = $this->fieldName($customForm, $field, $input);
         if (('' === $name && (null !== $input->name || '' !== trim($input->label))) || mb_strlen($name) > 250) {
             $violations->add($this->violation('This value is not valid.', $input, null !== $input->name ? 'name' : 'label'));
-        } elseif (null !== $input->name && $name !== $field?->getName() && \in_array($name, $customForm->getFieldsNames(), true)) {
+        } elseif (null !== $field && $name !== $field->getName()) {
+            // Frozen once saved: the name keys the webhook field mapping and the answers submitted by front-ends.
+            $violations->add($this->violation('This value is not valid.', $input, 'name'));
+        } elseif (null !== $input->name && null === $field && \in_array($name, $customForm->getFieldsNames(), true)) {
             $violations->add($this->violation('This value is already used.', $input, 'name'));
         }
 

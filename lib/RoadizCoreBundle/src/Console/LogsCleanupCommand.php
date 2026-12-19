@@ -20,10 +20,12 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
 #[AsCronTask(expression: '0 3 * * *', jitter: 120, arguments: '--erase -n -q')]
 #[AsCommand(
     name: 'logs:cleanup',
-    description: 'Clean up logs entries <info>older than 6 months</info> from database.',
+    description: 'Clean up logs entries <info>older than '.self::DEFAULT_SINCE.'</info> from database.',
 )]
 final class LogsCleanupCommand extends Command
 {
+    private const string DEFAULT_SINCE = '3 months';
+
     public function __construct(
         private readonly ManagerRegistry $managerRegistry,
         ?string $name = null,
@@ -44,7 +46,7 @@ final class LogsCleanupCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $now = new \DateTime('now');
-        $since = '-3 months';
+        $since = '-'.self::DEFAULT_SINCE;
         if (\is_string($input->getOption('since'))) {
             $since = '-'.$input->getOption('since');
         }

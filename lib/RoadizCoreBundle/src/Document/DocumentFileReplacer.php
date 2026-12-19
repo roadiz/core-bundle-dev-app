@@ -32,14 +32,16 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Votes DocumentVoter::EDIT and READ. The new file is stored in a new folder, with its MIME type detected from its
  * content; the previous file is deleted once the change is committed (DocumentStorageSubscriber), or kept as a new
  * "original_" document, which also takes over the raw document (a clone: no DocumentCreatedEvent, which would process
- * its raw again). DocumentFileUpdatedEvent and DocumentUpdatedEvent are dispatched after the flush, inside the
- * transaction. The file hash is recomputed. New files are deleted if the transaction rolls back.
+ * its raw again); a raw document which is not kept is deleted. DocumentFileUpdatedEvent and DocumentUpdatedEvent are
+ * dispatched after the flush, inside the transaction. The file hash is recomputed, the image size read from the file
+ * header. New files are deleted if the transaction rolls back.
  */
 final readonly class DocumentFileReplacer
 {
     public function __construct(
         private DocumentFactory $documentFactory,
         private DocumentFileRules $documentFileRules,
+        private DocumentSizeReader $documentSizeReader,
         private FilesystemOperator $documentsStorage,
         private ManagerRegistry $managerRegistry,
         private ActorAuthorizationChecker $authorizationChecker,
@@ -89,21 +91,28 @@ final readonly class DocumentFileReplacer
 
         return $this->transactionRunner->run(function () use ($actor, $document, $file, $keepPrevious): Document {
             $previous = $keepPrevious && $document->isLocal() ? $this->keepPrevious($document) : null;
+            $raw = $document->getRawDocument();
+            if (null === $previous && null !== $raw) {
+                // The raw document is the previous original: the raw handler would downscale it over the new file.
+                $document->setRawDocument(null);
+                $this->manager()->flush();
+                $this->manager()->remove($raw);
+            }
 
             // Read before the factory moves the file away.
             $detectedMimeType = $file->getMimeType();
-            // The stored hash must describe the new content, or uploading the previous file would reuse this document.
-            $hash = hash_file('sha256', $file->getPathname());
-            if (false !== $hash) {
-                $document->setFileHash($hash);
-                $document->setFileHashAlgorithm('sha256');
-            }
+            // Also replaces the hash, and clears the size and duration of the previous file.
             $this->documentFactory->replaceFile($document, $file);
             $document->setMimeType(DocumentFileRules::mimeType($detectedMimeType, $document->getMimeType()));
             $path = $document->getMountPath();
             if (null !== $path) {
                 // The replacing file is always stored in a new folder.
                 $this->deferredEffects->onRollback(fn () => $this->documentsStorage->deleteDirectory(\dirname($path)));
+            }
+            // From the header only, when certain: callers such as the adjust editor answer with it. Not for an embed,
+            // whose size the handler keeps once set: left at 0, it is decoded by the handler.
+            if (!$document->isEmbed()) {
+                $this->documentSizeReader->readFromHeader($document);
             }
             $this->manager()->flush();
 

@@ -24,6 +24,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\EntityHandler\CustomFormHandler;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
 use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
@@ -35,6 +36,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * CustomFormManager votes CustomFormVoter for an explicit actor, checks without any effect, keeps the technical name
@@ -587,8 +589,8 @@ final class CustomFormManagerTest extends WebTestCase
             new CustomFormFieldInput('Email', type: FieldType::JSON_T, name: 'email2'),
         )->violations));
         self::assertSame(['label'], $this->paths($this->manager()->checkCreateField($actor, $this->reload($customForm), new CustomFormFieldInput(''))->violations));
-        $this->manager()->updateField($actor, $this->reloadField($third), new CustomFormFieldInput('Phone', name: 'phone'));
-        self::assertSame('phone', $this->reloadField($third)->getName());
+        $phone = $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('Phone', name: 'phone'));
+        self::assertSame('phone', $phone->getName());
     }
 
     public function testFieldDeletionAndTypeChangeWarnAboutAnswerValues(): void
@@ -653,6 +655,75 @@ final class CustomFormManagerTest extends WebTestCase
         $positions = array_map(fn (CustomFormField $f) => $f->getPosition(), $this->reload($customForm)->getFields()->toArray());
         self::assertSame(['b', 'a', 'c'], $this->reload($customForm)->getFieldsNames());
         self::assertSame([1.0, 2.0, 3.0], $positions);
+    }
+
+    public function testNewFieldIsPlacedAfterTheLastOne(): void
+    {
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $actor = $this->actor(self::DELETE_ROLES);
+        foreach (['a', 'b', 'c'] as $label) {
+            $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput($label));
+        }
+        $b = $this->reload($customForm)->getFields()->get(1);
+        self::assertInstanceOf(CustomFormField::class, $b);
+        // Deleting a field leaves a gap: positions 1 and 3.
+        $this->manager()->deleteField($actor, $b);
+
+        $d = $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('d'));
+
+        self::assertSame(4.0, $d->getPosition());
+        self::assertSame(['a', 'c', 'd'], $this->reload($customForm)->getFieldsNames());
+        self::assertSame(5.0, (new CustomFormHandler($this->em()))->setCustomForm($this->reload($customForm))->cleanFieldsPositions(false));
+    }
+
+    public function testPersistedFieldNameIsNeverRenamed(): void
+    {
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $actor = $this->actor(self::ROLES);
+        $field = $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('Email'));
+        $stored = $this->reload($customForm);
+        $stored->setWebhookFieldMapping(['email' => 'email_address']);
+        $this->em()->flush();
+
+        // The name keys the webhook mapping and the submitted answers: it is frozen once saved.
+        self::assertSame(['name'], $this->paths($this->manager()->checkUpdateField($actor, $this->reloadField($field), new CustomFormFieldInput('Email', name: 'courriel'))->violations));
+        try {
+            $this->manager()->updateField($actor, $this->reloadField($field), new CustomFormFieldInput('Courriel', name: 'courriel'));
+            self::fail('A persisted field must not be renamed.');
+        } catch (ValidationFailedException) {
+            $this->addToAssertionCount(1);
+        }
+        self::assertSame(['email', ['email' => 'email_address']], [$this->reloadField($field)->getName(), $this->reload($customForm)->getWebhookFieldMapping()]);
+
+        // Its own name is still accepted.
+        $this->manager()->updateField($actor, $this->reloadField($field), new CustomFormFieldInput('Courriel', name: 'email'));
+        self::assertSame(['Courriel', 'email'], [$this->reloadField($field)->getLabel(), $this->reloadField($field)->getName()]);
+    }
+
+    public function testDeletedFieldLeavesTheWebhookMapping(): void
+    {
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $actor = $this->actor(self::DELETE_ROLES);
+        $email = $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('Email'));
+        $phone = $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('Phone'));
+        $stored = $this->reload($customForm);
+        $stored->setWebhookFieldMapping(['email' => 'email_address', 'phone' => 'phone_number']);
+        $this->em()->flush();
+
+        // Through the manager (explicit removal)...
+        $this->manager()->deleteField($actor, $this->reloadField($email));
+        self::assertSame(['phone' => 'phone_number'], $this->reload($customForm)->getWebhookFieldMapping());
+        // ...and through the ORM alone (orphan removal).
+        $stored = $this->reload($customForm);
+        $field = $this->em()->find(CustomFormField::class, $phone->getId());
+        self::assertInstanceOf(CustomFormField::class, $field);
+        $stored->removeField($field);
+        $this->em()->flush();
+        self::assertSame([], $this->reload($customForm)->getWebhookFieldMapping());
+
+        // A new field of the same name is not mapped by a previous one.
+        $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('Email'));
+        self::assertSame([], $this->reload($customForm)->getWebhookFieldMapping());
     }
 
     public function testEmbeddedChangesPurgeTheCacheOnceCommitted(): void

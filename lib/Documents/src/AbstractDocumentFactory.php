@@ -10,9 +10,12 @@ use League\Flysystem\FilesystemOperator;
 use League\Flysystem\MountManager;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
+use RZ\Roadiz\Documents\Models\DisplayableInterface;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\Documents\Models\FileHashInterface;
 use RZ\Roadiz\Documents\Models\FolderInterface;
+use RZ\Roadiz\Documents\Models\SizeableInterface;
+use RZ\Roadiz\Documents\Models\TimeableInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -322,6 +325,8 @@ abstract class AbstractDocumentFactory
      * Replaces the file of an existing document. Be careful, this method does not flush.
      *
      * The new file is stored in a new folder; the previous file is left in place until the change is flushed.
+     * Metadata derived from the previous file is replaced: the hash is read from the new file (before the SVG
+     * sanitization), the size, duration and average color are cleared for message handlers to compute them again.
      *
      * @throws FilesystemException
      * @throws DocumentTypeNotAllowedException
@@ -348,10 +353,34 @@ abstract class AbstractDocumentFactory
             $document->setMimeType($file->getMimeType() ?? '');
         }
         $this->parseSvgMimeType($document);
+        // Hashed before the SVG sanitization, as createFromFile() does: duplicates are found by the uploaded content.
+        $this->replaceDerivedMetadata($document, $file);
         $this->sanitizeSvgFileIfNeeded($file, $document);
         $this->moveFile($file, $document);
 
         return $document;
+    }
+
+    /**
+     * Size handlers skip documents which already have a size: the previous one must not survive.
+     */
+    private function replaceDerivedMetadata(DocumentInterface $document, File $file): void
+    {
+        $fileHash = hash_file($this->getHashAlgorithm(), $file->getPathname());
+        if ($document instanceof FileHashInterface && false !== $fileHash) {
+            $document->setFileHash($fileHash);
+            $document->setFileHashAlgorithm($this->getHashAlgorithm());
+        }
+        if ($document instanceof SizeableInterface) {
+            $document->setImageWidth(0);
+            $document->setImageHeight(0);
+        }
+        if ($document instanceof TimeableInterface) {
+            $document->setMediaDuration(0);
+        }
+        if ($document instanceof DisplayableInterface) {
+            $document->setImageAverageColor(null);
+        }
     }
 
     /**

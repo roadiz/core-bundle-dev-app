@@ -38,10 +38,12 @@ final class CustomFormHandler extends AbstractHandler
         $criteria->orderBy(['position' => Order::Ascending]);
         $fields = $this->customForm->getFields()->matching($criteria);
         $i = 1;
+        $lastPosition = 0.0;
         foreach ($fields as $field) {
             if ($setPositions) {
                 $field->setPosition($i);
             }
+            $lastPosition = $field->getPosition();
             ++$i;
         }
 
@@ -49,6 +51,7 @@ final class CustomFormHandler extends AbstractHandler
             $this->objectManager->flush();
         }
 
-        return $i;
+        // Without renumbering, positions may have gaps: the field count would not be after the last one.
+        return $lastPosition + 1;
     }
 }

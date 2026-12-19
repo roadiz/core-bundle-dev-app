@@ -27,6 +27,7 @@ use RZ\Roadiz\RozierBundle\TranslateAssistant\TranslateAssistantInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -34,6 +35,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Translates one node with the translate assistant for the user who asked for it, then sends one message per child.
+ * The user's token is set for the translation, so versions and logs are attributed to them, then restored.
  *
  * The user is reloaded and voted again through NodeTranslatorService: a message whose user no longer exists, is
  * disabled or may no longer translate the node is refused without retry. So is a message without user (queued
@@ -53,6 +55,7 @@ final readonly class TranslateNodeMessageHandler
         private MessageBusInterface $bus,
         private LogTrail $logTrail,
         private TranslatorInterface $translator,
+        private TokenStorageInterface $tokenStorage,
     ) {
     }
 
@@ -79,8 +82,25 @@ final readonly class TranslateNodeMessageHandler
             throw new UnrecoverableMessageHandlingException('Translation does not exist');
         }
 
-        $actor = $this->actor($entityManager, $message);
+        $token = $this->token($entityManager, $message);
+        // Versions and logs written for this message are the user's. The token never outlives the message: workers
+        // handle the next one with the same token storage.
+        $previousToken = $this->tokenStorage->getToken();
+        $this->tokenStorage->setToken($token);
+        try {
+            $this->translate($message, $node, $sourceTranslation, $destinationTranslation, Actor::fromToken($token));
+        } finally {
+            $this->tokenStorage->setToken($previousToken);
+        }
+    }
 
+    private function translate(
+        TranslateNodeMessage $message,
+        Node $node,
+        Translation $sourceTranslation,
+        Translation $destinationTranslation,
+        Actor $actor,
+    ): void {
         // Already translated (resumed subtree): skip the node, still translate its children.
         if (null === $this->allStatusesNodesSourcesRepository->findOneByNodeAndTranslation($node, $destinationTranslation)) {
             try {
@@ -120,7 +140,7 @@ final readonly class TranslateNodeMessageHandler
         }
     }
 
-    private function actor(EntityManagerInterface $entityManager, TranslateNodeMessage $message): Actor
+    private function token(EntityManagerInterface $entityManager, TranslateNodeMessage $message): UsernamePasswordToken
     {
         if (null === $message->getUserId()) {
             throw new UnrecoverableMessageHandlingException('Translation message has no user to vote for');
@@ -130,7 +150,7 @@ final readonly class TranslateNodeMessageHandler
             throw new UnrecoverableMessageHandlingException('Translation user does not exist or is disabled');
         }
 
-        return Actor::fromToken(new UsernamePasswordToken($user, 'main', $user->getRoles()));
+        return new UsernamePasswordToken($user, 'main', $user->getRoles());
     }
 
     /**

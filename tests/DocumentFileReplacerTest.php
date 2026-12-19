@@ -92,6 +92,34 @@ final class DocumentFileReplacerTest extends WebTestCase
         self::assertFalse($this->storage()->fileExists($oldPath), 'Deleted after the commit.');
     }
 
+    public function testReplaceDropsMetadataOfThePreviousFile(): void
+    {
+        $document = $this->createDocument();
+        $document->setImageWidth(800)->setImageHeight(600)->setMediaDuration(12)->setImageAverageColor('#ff0000');
+        $this->em()->flush();
+
+        $this->replacer()->replace(Actor::system(), $document, $this->file($this->prefix.'.png', base64_decode(self::PNG)));
+
+        // The raster size is read from the new file: handlers skip a document which already has one.
+        self::assertSame([1, 1, 0, null], [$document->getImageWidth(), $document->getImageHeight(), $document->getMediaDuration(), $document->getImageAverageColor()]);
+
+        $this->replacer()->replace(Actor::system(), $document, $this->file($this->prefix.'.csv', 'a,b'));
+
+        self::assertSame([0, 0], [$document->getImageWidth(), $document->getImageHeight()]);
+    }
+
+    public function testReplaceHashesTheUploadedSvgBeforeSanitization(): void
+    {
+        $document = $this->createDocument();
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="1" height="1"/></svg>';
+
+        $this->replacer()->replace(Actor::system(), $document, $this->file($this->prefix.'.svg', $svg));
+
+        // As on creation: uploading the same file again finds this document.
+        self::assertStringNotContainsString('<script', $this->storage()->read((string) $document->getMountPath()));
+        self::assertSame(hash('sha256', $svg), $document->getFileHash());
+    }
+
     public function testCheckHasNoEffectAndActorsAreChecked(): void
     {
         $document = $this->createDocument();
@@ -142,6 +170,42 @@ final class DocumentFileReplacerTest extends WebTestCase
         self::assertFalse($this->storage()->fileExists($oldPath));
     }
 
+    public function testReplaceWithoutKeepingPreviousDeletesTheRawDocument(): void
+    {
+        $raw = $this->createDocument('raw');
+        [$rawId, $rawPath] = [$raw->getId(), (string) $raw->getMountPath()];
+        $document = $this->createDocument();
+        $document->setRawDocument($raw);
+        $this->em()->flush();
+
+        $this->replacer()->replace(Actor::system(), $document, $this->file($this->prefix.'.png', base64_decode(self::PNG)));
+
+        // The raw handler would otherwise downscale the previous original over the new file.
+        self::assertNull($document->getRawDocument());
+        $this->em()->clear();
+        self::assertNull($this->em()->find(Document::class, $rawId));
+        self::assertFalse($this->storage()->fileExists($rawPath));
+    }
+
+    public function testNewFileNamedLikeTheDeletedRawIsKept(): void
+    {
+        $document = $this->createDocument();
+        // A raw document shares the folder of its document.
+        $raw = (new Document())->setFolder($document->getFolder())->setFilename($this->prefix.'.raw.png')->setMimeType('image/png');
+        $this->storage()->write((string) $raw->getMountPath(), 'raw content');
+        $this->em()->persist($raw);
+        $document->setRawDocument($raw);
+        $this->em()->flush();
+        $rawPath = (string) $raw->getMountPath();
+
+        $this->replacer()->replace(Actor::system(), $document, $this->file($this->prefix.'.raw.png', base64_decode(self::PNG)));
+
+        // The new file is always stored in a new folder: deleting the raw file never deletes it.
+        self::assertNotSame($rawPath, $document->getMountPath());
+        self::assertSame(base64_decode(self::PNG), $this->storage()->read((string) $document->getMountPath()));
+        self::assertFalse($this->storage()->fileExists($rawPath));
+    }
+
     public function testRolledBackReplacementKeepsEverything(): void
     {
         $raw = $this->createDocument('raw');
@@ -176,7 +240,7 @@ final class DocumentFileReplacerTest extends WebTestCase
     {
         $document = $this->createDocument();
         // The adjust form is rendered for images only.
-        $document->setMimeType('image/png');
+        $document->setMimeType('image/png')->setImageWidth(800)->setImageHeight(600);
         $this->em()->flush();
         $this->login(self::ROLES);
 
@@ -190,6 +254,8 @@ final class DocumentFileReplacerTest extends WebTestCase
         $data = json_decode((string) $this->client->getResponse()->getContent(), true);
         self::assertIsArray($data);
         self::assertArrayHasKey('path', $data);
+        // The editor is sized with the new file.
+        self::assertSame([1, 1], [$data['imageWidth'] ?? null, $data['imageHeight'] ?? null]);
     }
 
     private function createDocument(string $suffix = ''): Document

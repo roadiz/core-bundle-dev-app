@@ -12,6 +12,7 @@ use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Entity\UserLogEntry;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Node\NodeTranslationInput;
@@ -36,6 +37,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -257,6 +259,44 @@ final class NodeTranslatorServiceTest extends WebTestCase
         self::assertNull($this->findSource($node, $other));
     }
 
+    public function testHandlerAttributesVersionsAndLogsToTheMessageUserAndRestoresTheToken(): void
+    {
+        $other = $this->createTranslation();
+        $node = $this->createNode('handler-author');
+        $user = $this->createUser(self::TRANSLATE_ROLES);
+        $tokenStorage = static::getContainer()->get(TokenStorageInterface::class);
+        $tokenStorage->setToken(null);
+        // The translation log is written with the token of this moment (DoctrineHandler).
+        $authors = [];
+        static::getContainer()->get('event_dispatcher')->addListener(NodesSourcesCreatedEvent::class, function () use ($tokenStorage, &$authors): void {
+            $authors[] = $tokenStorage->getToken()?->getUserIdentifier();
+        });
+
+        $this->handler()(new TranslateNodeMessage($node->getId(), $this->default()->getId(), $other->getId(), false, $user->getId()));
+
+        self::assertSame([$user->getUserIdentifier()], $authors);
+        self::assertNull($tokenStorage->getToken(), 'The token never leaks to the next message.');
+        $source = $this->findSource($node, $other);
+        self::assertNotNull($source);
+        $version = $this->em()->getRepository(UserLogEntry::class)->findOneBy([
+            'objectClass' => $this->em()->getClassMetadata($source::class)->getName(),
+            'objectId' => (string) $source->getId(),
+        ]);
+        self::assertInstanceOf(UserLogEntry::class, $version);
+        self::assertSame($user->getUserIdentifier(), $version->getUsername());
+
+        // A failing message restores the previous token too.
+        $previous = new UsernamePasswordToken($this->createUser(self::TRANSLATE_ROLES), 'main', []);
+        $tokenStorage->setToken($previous);
+        try {
+            $this->handler(failing: true)(new TranslateNodeMessage($this->createNode('handler-author-failing')->getId(), $this->default()->getId(), $other->getId(), false, $user->getId()));
+            self::fail('A quota failure must not be retried.');
+        } catch (UnrecoverableMessageHandlingException) {
+        }
+        self::assertSame($previous, $tokenStorage->getToken());
+        $tokenStorage->setToken(null);
+    }
+
     public function testHandlerLogsAssistantFailureAfterRollback(): void
     {
         $other = $this->createTranslation();
@@ -411,6 +451,7 @@ final class NodeTranslatorServiceTest extends WebTestCase
             $container->get(MessageBusInterface::class),
             $container->get(LogTrail::class),
             $container->get(TranslatorInterface::class),
+            $container->get(TokenStorageInterface::class),
         );
     }
 
