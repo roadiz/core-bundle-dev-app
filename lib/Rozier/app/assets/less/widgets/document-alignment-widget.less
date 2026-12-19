@@ -141,6 +141,9 @@
 }
 
 .document-alignment-widget__image {
+    // The width and height attributes only give the aspect ratio: max sizes must scale both.
+    width: auto;
+    height: auto;
     max-height: 60vh;
     user-select: none;
     pointer-events: none;
