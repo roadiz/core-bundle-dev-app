@@ -22,6 +22,7 @@ security:
             - ROLE_ACCESS_LIVE_PREVIEW
             - ROLE_ACCESS_NODES
             - ROLE_ACCESS_NODES_DELETE
+            - ROLE_ACCESS_NODES_MOVE
             - ROLE_ACCESS_NODES_SETTING
             - ROLE_ACCESS_NODES_STATUS
             - ROLE_ACCESS_NODETYPES

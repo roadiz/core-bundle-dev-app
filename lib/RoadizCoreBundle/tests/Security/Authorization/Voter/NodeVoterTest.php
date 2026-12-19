@@ -584,8 +584,8 @@ final class NodeVoterTest extends TestCase
 
     /**
      * Same roles as the back-office: status changes need the nodes role (workflow guard) and the status role,
-     * restoring needs the nodes role and the delete role, moving, transtyping and the home node need the
-     * node setting role, translating needs the nodes role.
+     * restoring needs the nodes role and the delete role, transtyping and the home node need the node setting
+     * role, moving needs the node setting or the node move role, translating needs the nodes role.
      *
      * @return iterable<string, array{list<string>, list<string>}>
      */
@@ -602,6 +602,8 @@ final class NodeVoterTest extends TestCase
         yield 'delete only' => [['ROLE_ACCESS_NODES_DELETE'], [NodeVoter::DELETE]];
         yield 'nodes + delete' => [['ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_DELETE'], [...$content, NodeVoter::DELETE, NodeVoter::UNDELETE]];
         yield 'setting only' => [['ROLE_ACCESS_NODES_SETTING'], $setting];
+        yield 'move only' => [['ROLE_ACCESS_NODES_MOVE'], [NodeVoter::MOVE]];
+        yield 'nodes + move' => [['ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_MOVE'], [...$content, NodeVoter::MOVE]];
         yield 'superadmin' => [['ROLE_SUPERADMIN'], self::WORKFLOW_ATTRIBUTES];
     }
 

@@ -18,6 +18,8 @@
                    href="{{ path('nodesEditPage', { nodeId:node.id }) }}">
                     <i class="uk-icon-rz-pencil"></i> {% trans %}edit.node{% endtrans %}
                 </a>
+            {%- endif -%}
+            {% if is_granted('MOVE', node) %}
                 {%- if not node.Locked -%}
                     <button
                         type="button"

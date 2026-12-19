@@ -18,6 +18,8 @@ use RZ\Roadiz\CoreBundle\Node\NodeMoverService;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -35,6 +37,7 @@ final class NodeMoverServiceTest extends WebTestCase
     use EffectsCollectorTrait;
 
     private const array MOVE_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_SETTING'];
+    private const array MOVE_ONLY_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_MOVE'];
 
     private KernelBrowser $client;
     private string $prefix;
@@ -129,6 +132,39 @@ final class NodeMoverServiceTest extends WebTestCase
 
         $this->service()->move(Actor::system(), $inside, new LeafMoveInput($outside));
         self::assertSame($outside->getId(), $this->reload($inside)->getParent()?->getId());
+    }
+
+    /**
+     * ROLE_ACCESS_NODES_MOVE grants moving without the node settings: transtyping and settings stay denied,
+     * CREATE on the new parent and the user chroot still apply.
+     */
+    public function testMoveRoleMovesWithoutSettings(): void
+    {
+        $chroot = $this->createNode('move-chroot');
+        $node = $this->createNode('move-node', $chroot);
+        $target = $this->createNode('move-target', $chroot);
+        $outside = $this->createNode('move-outside');
+        $actor = $this->actor(self::MOVE_ONLY_ROLES);
+        $checker = static::getContainer()->get(ActorAuthorizationChecker::class);
+
+        self::assertTrue($checker->isGranted($actor, NodeVoter::MOVE, $node));
+        self::assertFalse($checker->isGranted($actor, NodeVoter::EDIT_SETTING, $node));
+        self::assertFalse($checker->isGranted($actor, NodeVoter::TRANSTYPE, $node));
+
+        foreach ([
+            'move role without nodes role' => [$this->actor(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES_MOVE']), $target],
+            'parent outside chroot' => [$this->actor(self::MOVE_ONLY_ROLES, chroot: $chroot), $outside],
+            'chroot itself' => [$this->actor(self::MOVE_ONLY_ROLES, chroot: $node), $target],
+        ] as $label => [$denied, $parent]) {
+            try {
+                $this->service()->check($denied, $node, new LeafMoveInput($parent));
+                self::fail($label.': the move must be denied.');
+            } catch (AccessDeniedException) {
+            }
+        }
+
+        $this->service()->move($this->actor(self::MOVE_ONLY_ROLES, chroot: $chroot), $node, new LeafMoveInput($target));
+        self::assertSame($target->getId(), $this->reload($node)->getParent()?->getId());
     }
 
     public function testRefusedMovesWriteNothing(): void

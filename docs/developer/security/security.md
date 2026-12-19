@@ -84,6 +84,7 @@ These roles are defined in the `config/packages/security.yaml` file.
 | `ROLE_ACCESS_NODE_ATTRIBUTES`          | Grants nodes attributes management (feature flag)                    |
 | `ROLE_ACCESS_NODES`                    | Grants nodes-sources creation and edition                            |
 | `ROLE_ACCESS_NODES_DELETE`             | Grants nodes and nodes-sources deletion                              |
+| `ROLE_ACCESS_NODES_MOVE`               | Grants moving nodes in tree, without editing their settings          |
 | `ROLE_ACCESS_NODES_SETTING`            | Grants nodes settings edition and position in tree                   |
 | `ROLE_ACCESS_NODES_STATUS`             | Grants node publication (status)                                     |
 | `ROLE_ACCESS_NODETYPES`                | Grants node-types decoration and access definitions (Typescript)     |

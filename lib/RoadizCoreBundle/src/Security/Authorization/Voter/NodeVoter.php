@@ -364,9 +364,14 @@ class NodeVoter extends Voter
         return $this->canEditContent($node, $token, $vote) && $this->canDelete($node, $token, $vote);
     }
 
+    /*
+     * ROLE_ACCESS_NODES_MOVE grants moving without editing node settings.
+     */
     protected function canMove(NodeInterface $node, TokenInterface $token, ?Vote $vote = null): bool
     {
-        return $this->canEditSetting($node, $token, $vote);
+        // Delegates to canEditSetting() so that project overrides denying settings keep denying moves.
+        return $this->canEditSetting($node, $token, $vote)
+            || $this->isGrantedWithUserChroot($node, $token, 'ROLE_ACCESS_NODES_MOVE', false, $vote);
     }
 
     /*
