@@ -175,7 +175,8 @@
                     "PKSA-8kfs-m8zw-ggzs",
                     "PKSA-3ncz-km6v-5vjr",
                     "PKSA-gs8r-6kz6-pp56",
-                    "PKSA-gnn4-pxdg-q76m"
+                    "PKSA-gnn4-pxdg-q76m",
+                    "PKSA-h4jw-3vfp-6m6r"
                 ],
                 "ignore": [
                     "api-platform/core"
@@ -187,7 +188,8 @@
                 "PKSA-8kfs-m8zw-ggzs",
                 "PKSA-3ncz-km6v-5vjr",
                 "PKSA-gs8r-6kz6-pp56",
-                "PKSA-gnn4-pxdg-q76m"
+                "PKSA-gnn4-pxdg-q76m",
+                "PKSA-h4jw-3vfp-6m6r"
             ]
         }
     },
