@@ -661,8 +661,8 @@ Services no longer keep request state between two requests or Messenger messages
   `--prune` also removes the `auto` realm nodes no longer inherited, including the ones set by hand: review the
   `--dry-run --prune` list first, and give such nodes a `root` or `none` realm node instead.
 - The back-office realm node form no longer offers the `auto` inheritance type.
-- **Then run `bin/console solr:reindex`**: realm nodes written in bulk (by the rebuild command, or for saved
-  descendants) do not reindex their node-sources, and documents indexed before the upgrade may lack their realms.
+- **Then run `bin/console solr:reindex`**: documents indexed before the upgrade may lack their realms, and the
+  ancestors aggregating the text of realm nodes written in bulk are not reindexed.
 - Realms now apply to every node-source read path, with the same rules as API collections: breadcrumbs
   (`NodesSourcesBreadcrumbsFactory`, web responses), the Twig `|parent` filter, tree walkers (blocks, menus,
   `children_count`), attribute values (`/api/attribute_values`, `node_source_attributes()` and the `attributes`
