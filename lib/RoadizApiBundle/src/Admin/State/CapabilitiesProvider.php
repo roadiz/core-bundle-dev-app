@@ -14,6 +14,7 @@ use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
+use RZ\Roadiz\CoreBundle\Node\ChildTypePolicy;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -82,6 +83,7 @@ final readonly class CapabilitiesProvider implements ProviderInterface
         private AdminNodeRepository $nodeRepository,
         private DecoratedNodeTypes $nodeTypes,
         private ProposedChildTypes $proposedChildTypes,
+        private ChildTypePolicy $childTypePolicy,
     ) {
     }
 
@@ -109,7 +111,8 @@ final readonly class CapabilitiesProvider implements ProviderInterface
     /**
      * Node-types and entities the actor may create: at the root, the visible node-types (as the
      * back-office creation form) and the entities of CREATABLE_ENTITIES; under a node, the
-     * node-types proposed for its children (as the back-office tree).
+     * node-types proposed for its children (as the back-office tree) its node-type allows
+     * (ChildTypePolicy), empty when none.
      *
      * @return array{nodeTypes: list<string>, entities: list<string>}
      */
@@ -117,7 +120,10 @@ final readonly class CapabilitiesProvider implements ProviderInterface
     {
         $nodeTypes = match (true) {
             null !== $node => $this->authorizationChecker->isGranted(NodeVoter::CREATE, $node)
-                ? $this->proposedChildTypes->forNodes([(int) $node->getId() => $node->getNodeTypeName()])[(int) $node->getId()]
+                ? array_values(array_filter(
+                    $this->proposedChildTypes->forNodes([(int) $node->getId() => $node->getNodeTypeName()])[(int) $node->getId()],
+                    fn (string $name) => $this->childTypePolicy->isAllowed($node, $name),
+                ))
                 : [],
             $this->authorizationChecker->isGranted(NodeVoter::CREATE_AT_ROOT) => array_map(fn (NodeType $nodeType) => $nodeType->getName(), $this->nodeTypes->allVisible()),
             default => [],

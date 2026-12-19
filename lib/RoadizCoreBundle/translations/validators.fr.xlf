@@ -246,6 +246,10 @@
                 <source>The node-source class of this node type does not exist.</source>
                 <target state="final">La classe de source de nœud de ce type de nœud n’existe pas.</target>
             </trans-unit>
+            <trans-unit id="The &quot;{{ type }}&quot; node type is not allowed under the parent node." xml:space="preserve" approved="yes">
+                <source>The "{{ type }}" node type is not allowed under the parent node.</source>
+                <target state="final">Le type de nœud « {{ type }} » n’est pas autorisé sous le nœud parent.</target>
+            </trans-unit>
             <trans-unit id="The reference must be another attribute value of the same node." xml:space="preserve" approved="yes">
                 <source>The reference must be another attribute value of the same node.</source>
                 <target state="final">La référence doit être une autre valeur d’attribut du même nœud.</target>

@@ -35,6 +35,12 @@ To add a new node type, follow these steps:
    # quick add, API without "visible"). Changing it never touches existing nodes.
    nodesVisibleByDefault: true
 
+   # 'allowedChildren' is an optional list of node-type names (default: absent, no rule).
+   # Only these node-types, plus the parent node stack types, can be created, moved, duplicated or pasted
+   # under nodes of this type. An empty list allows no children. Root nodes have no rule, and changing
+   # the node-type of a node only warns.
+   # allowedChildren: [Page, Article]
+
    # 'publishable' is an optional boolean.
    # When true, node-sources get a "publishedAt" date-time field (scheduled publication).
    publishable: false

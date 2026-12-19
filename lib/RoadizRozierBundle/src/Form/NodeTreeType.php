@@ -10,6 +10,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Node\ChildTypePolicy;
 use RZ\Roadiz\RozierBundle\Widget\TreeWidgetFactory;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
@@ -32,6 +33,7 @@ final class NodeTreeType extends AbstractType
         private readonly RequestStack $requestStack,
         private readonly TreeWidgetFactory $treeWidgetFactory,
         private readonly DecoratedNodeTypes $nodeTypesBag,
+        private readonly ChildTypePolicy $childTypePolicy,
     ) {
     }
 
@@ -63,6 +65,9 @@ final class NodeTreeType extends AbstractType
         $nodeTypes = array_values(array_filter(array_map(fn (string $nodeTypeName) => $this->nodeTypesBag->get($nodeTypeName), $defaultValues)));
 
         $view->vars['linkedTypes'] = $nodeTypes;
+        // Quick add buttons: only the linked types allowed under the node, existing children stay displayed.
+        $node = $options['nodeSource']->getNode();
+        $view->vars['creatableTypes'] = array_values(array_filter($nodeTypes, fn (NodeType $nodeType) => $this->childTypePolicy->isAllowed($node, $nodeType->getName())));
 
         $nodeTree = $this->treeWidgetFactory->createNodeTree(
             $options['nodeSource']->getNode(),

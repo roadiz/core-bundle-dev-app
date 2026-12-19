@@ -37,7 +37,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * name and type, the documents (position, hotspot and crop alignment included), URL aliases and redirections.
  * The same node type and a node type whose node-source class is not generated are violations. check() warns, per
  * translation, about each non-empty value that will be lost, about an unpublication date the new type does not
- * manage, and when the new type is not proposed under the parent node; nothing is written to check it.
+ * manage, and when the new type is not proposed or not allowed under the parent node (ChildTypePolicy); nothing is
+ * written to check it.
  *
  * Changes are saved in one transaction: NodesSourcesDeletedEvent is dispatched for each old node-source before its
  * removal, NodeUpdatedEvent and NodesSourcesUpdatedEvent after the flush; external effects are sent after the
@@ -51,6 +52,7 @@ final readonly class NodeTranstyperService
     public function __construct(
         private NodeTranstyper $nodeTranstyper,
         private DecoratedNodeTypes $nodeTypes,
+        private ChildTypePolicy $childTypePolicy,
         private NodeTypeClassLocatorInterface $nodeTypeClassLocator,
         private NodeSourceFieldDenormalizer $denormalizer,
         private ManagerRegistry $managerRegistry,
@@ -126,17 +128,12 @@ final readonly class NodeTranstyperService
     {
         $warnings = [];
         $parent = $node->getParent();
-        if (null !== $parent) {
-            $proposed = [];
-            /** @var NodeTypeField $field */
-            foreach ($this->nodeTypes->get($parent->getNodeTypeName())?->getFields() ?? [] as $field) {
-                if ($field->isChildrenNodes()) {
-                    $proposed = [...$proposed, ...$field->getDefaultValuesAsArray()];
-                }
-            }
-            if ([] !== $proposed && !\in_array($nodeType->getName(), $proposed, true)) {
-                $warnings[] = $this->translator->trans('node_type.%type%.is.not.proposed.under.parent', ['%type%' => $nodeType->getName()]);
-            }
+        if (null !== $parent && !$this->childTypePolicy->isProposed($parent, $nodeType->getName())) {
+            $warnings[] = $this->translator->trans('node_type.%type%.is.not.proposed.under.parent', ['%type%' => $nodeType->getName()]);
+        }
+        // A warning only: a transtyped node keeps its place.
+        if (!$this->childTypePolicy->isAllowed($parent, $nodeType->getName())) {
+            $warnings[] = $this->translator->trans('node_type.%type%.is.not.allowed.under.parent', ['%type%' => $nodeType->getName()]);
         }
 
         $lostFields = [];

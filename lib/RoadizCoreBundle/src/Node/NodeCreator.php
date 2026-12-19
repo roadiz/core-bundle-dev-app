@@ -21,6 +21,8 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\ConstraintViolationList;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -29,8 +31,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * The actor must be granted CREATE on the parent (CREATE_AT_ROOT without parent), the status role on the parent
  * to set a status or display flags other than the defaults (the node-type default for the visibility, plus the
- * deletion role for the deleted status), and the tags role plus TagVoter::ATTACH to tag the new node. The node is created in one transaction; NodeCreatedEvent and
- * NodesSourcesCreatedEvent are dispatched after the flush, inside the transaction.
+ * deletion role for the deleted status), and the tags role plus TagVoter::ATTACH to tag the new node. A node-type not
+ * allowed under the parent (ChildTypePolicy) is a violation. The node is created in one transaction; NodeCreatedEvent
+ * and NodesSourcesCreatedEvent are dispatched after the flush, inside the transaction.
  */
 final readonly class NodeCreator
 {
@@ -40,6 +43,7 @@ final readonly class NodeCreator
         private NodeChrootResolver $chrootResolver,
         private ManagerRegistry $managerRegistry,
         private ActorAuthorizationChecker $authorizationChecker,
+        private ChildTypePolicy $childTypePolicy,
         private TransactionRunner $transactionRunner,
         private EventDispatcherInterface $eventDispatcher,
         private TranslatorInterface $translator,
@@ -78,26 +82,33 @@ final readonly class NodeCreator
             $this->authorizationChecker->denyAccessUnlessGranted($actor, TagVoter::ATTACH, $input->tag);
         }
 
-        return new CheckResult();
+        $violations = new ConstraintViolationList();
+        if (null !== $violation = $this->childTypePolicy->violation($input->parent, $input->nodeType->getName(), $input, 'nodeType')) {
+            $violations->add($violation);
+        }
+
+        return new CheckResult($violations);
     }
 
     /**
      * @param (\Closure(): NodesSources)|null      $build  builds the new node-source (persisted, not flushed) instead of
      *                                                     the default build from $input, for controllers with their own
      *                                                     building ($input title, tag and pushToTop are then ignored);
-     *                                                     a node built under another parent is voted again
+     *                                                     a node built under another parent is voted again, and
+     *                                                     its node-type is checked against its real parent
      * @param (\Closure(NodesSources): mixed)|null $events dispatches the events after the flush, instead of
      *                                                     NodeCreatedEvent and NodesSourcesCreatedEvent
      *
      * @return NodesSources the first node-source of the new node
      *
-     * @throws ReadOnlyActorException when the actor is read-only
-     * @throws AccessDeniedException  when the actor may not create the node as described
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not create the node as described
+     * @throws ValidationFailedException when the node-type is not allowed under the parent
      */
     public function create(Actor $actor, NodeCreationInput $input, ?\Closure $build = null, ?\Closure $events = null): NodesSources
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
-        $this->check($actor, $input);
+        $this->check($actor, $input)->throwIfInvalid($input);
 
         return $this->transactionRunner->run(function () use ($actor, $input, $build, $events): NodesSources {
             if (null !== $build) {
@@ -105,6 +116,9 @@ final readonly class NodeCreator
                 $parent = $source->getNode()->getParent();
                 if ($parent !== $input->parent) {
                     $this->denyUnlessCanCreateUnder($actor, $parent);
+                }
+                if (null !== $violation = $this->childTypePolicy->violation($parent, $source->getNode()->getNodeTypeName(), $input, 'nodeType')) {
+                    throw new ValidationFailedException($input, new ConstraintViolationList([$violation]));
                 }
             } else {
                 $source = $this->build($input);

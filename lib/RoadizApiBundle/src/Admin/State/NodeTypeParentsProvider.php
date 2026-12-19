@@ -11,13 +11,14 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTypeParents;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
+use RZ\Roadiz\CoreBundle\Node\ChildTypePolicy;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * `GET /api/admin/node_types/{name}/parents`: node-types whose `children-nodes` fields propose the
- * node-type (ProposedChildTypes, fields filtered by NodeTypeFieldVoter::VIEW), and whether the
- * actor may create at the root. Null (404) for an unknown node-type.
+ * node-type (ProposedChildTypes, fields filtered by NodeTypeFieldVoter::VIEW) and allow it
+ * (ChildTypePolicy, `allowedChildren`), and whether the actor may create at the root. Null (404) for an unknown node-type.
  *
  * @implements ProviderInterface<AdminNodeTypeParents>
  */
@@ -27,6 +28,7 @@ final readonly class NodeTypeParentsProvider implements ProviderInterface
         private AdminAuthentication $adminAuthentication,
         private DecoratedNodeTypes $nodeTypes,
         private ProposedChildTypes $proposedChildTypes,
+        private ChildTypePolicy $childTypePolicy,
         private AuthorizationCheckerInterface $authorizationChecker,
     ) {
     }
@@ -46,7 +48,10 @@ final readonly class NodeTypeParentsProvider implements ProviderInterface
 
         $parents = [];
         foreach ($this->nodeTypes->allSorted() as $parent) {
-            if (\in_array($name, $this->proposedChildTypes->fieldDefaults($parent->getName()), true)) {
+            if (
+                \in_array($name, $this->proposedChildTypes->fieldDefaults($parent->getName()), true)
+                && $this->childTypePolicy->isAllowedByNodeType($parent->getName(), $name)
+            ) {
                 $parents[] = $parent->getName();
             }
         }

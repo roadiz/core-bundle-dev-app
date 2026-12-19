@@ -14,6 +14,7 @@ use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
@@ -666,6 +667,24 @@ final class ReportsTest extends ApiTestCase
         self::assertSame([[$group, 'Neutral', $home]], array_map(fn (array $item) => [$item['node'], $item['nodeType'], $item['parent']['id']], $this->members($uri, Persona::EDITOR)));
         $this->addStackType($group, 'GroupBlock');
         self::assertSame(['GroupBlock'], $this->item($this->members($uri, Persona::EDITOR), $child)['proposedNodeTypes']);
+    }
+
+    /**
+     * `allowedChildren` does not change what a parent proposes: a parent allowing none of its
+     * proposed node-types is still checked against them.
+     */
+    public function testUnproposedBlocksIgnoreAllowedChildren(): void
+    {
+        [$group, $child] = [$this->nodeId($this->nodeName('Feature group block')), $this->nodeId($this->nodeName('Feature child block'))];
+        $this->update('nodes', $child, ['nodetype_name' => 'AliasBlock']);
+        $client = self::createClient();
+        $client->disableReboot();
+        $secret = self::personaApiToken(Persona::EDITOR)['secret'];
+        // Not reset between requests, unlike DecoratedNodeTypes cloned from it.
+        self::getContainer()->get(NodeTypes::class)->get('GroupBlock')?->setAllowedChildren(['Page']);
+
+        $items = $client->request('GET', '/api/admin/reports/unproposed_blocks', ['auth_bearer' => $secret])->toArray()['hydra:member'];
+        self::assertSame([[$child, $group, ['BasicBlock']]], array_map(fn (array $item) => [$item['node'], $item['parent']['id'], $item['proposedNodeTypes']], $items));
     }
 
     /**

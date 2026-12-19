@@ -441,6 +441,10 @@
                 <source>node_type.%type%.is.not.proposed.under.parent</source>
                 <target state="final">Node type %type% is not proposed under the parent node.</target>
             </trans-unit>
+            <trans-unit id="node_type.%type%.is.not.allowed.under.parent" xml:space="preserve" approved="yes">
+                <source>node_type.%type%.is.not.allowed.under.parent</source>
+                <target state="final">Node type %type% is not allowed under the parent node.</target>
+            </trans-unit>
             <trans-unit id="document.%name%.uploaded" xml:space="preserve" approved="yes">
                 <source>document.%name%.uploaded</source>
                 <target state="final">Document “%name%” has been uploaded.</target>

@@ -490,13 +490,13 @@
             <div class="drawer-widget-nav__title label">{{ label|trans }}</div>
         </div>
         <div class="drawer-widget-nav__content">
-            {% if linkedTypes|length %}
+            {% if creatableTypes|length %}
                 <ul class="uk-navbar-nav">
                     <li class="children-nodes-quick-creation"
                         data-uk-dropdown="{mode:'click'}">
                         <div class="uk-button"><i class="uk-icon-rz-plus-simple"></i></div>
                         <div class="uk-dropdown uk-dropdown-navbar">
-                            {% for linkedType in linkedTypes %}
+                            {% for linkedType in creatableTypes %}
                                 <button type="button" class="uk-button uk-button-small"
                                    data-children-node-type="{{ linkedType.name }}"
                                    data-children-parent-node="{{ nodeTree.rootNode.id }}"

@@ -10,6 +10,7 @@ use Doctrine\Persistence\ObjectRepository;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
@@ -39,6 +40,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -53,6 +55,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkController
 {
+    use FormViolationsTrait;
+
     protected ?Tag $tag = null;
     protected ?Node $shadowContainer = null;
 
@@ -359,7 +363,7 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
             translation: $this->translationRepository->findDefault() ?? throw new \RuntimeException('No default translation found.'),
             parent: $this->getShadowContainer(),
         );
-        // Items are created under the shadow container.
+        // Votes now: items are created under the shadow container. Its violations are shown on submit.
         $nodeCreator->check($this->getActor(), $creationInput);
 
         $input = $this->createInputDto();
@@ -371,23 +375,28 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
              * Creates and populates item from input DTO and request, then dispatches the creation events
              * once the item is flushed.
              */
-            $item = $nodeCreator->create(
-                $this->getActor(),
-                $creationInput,
-                build: fn (): NodesSources => $this->populateItem($input, $request),
-                // @phpstan-ignore-next-line argument.type (the item built by populateItem() is a TEntity)
-                events: fn (NodesSources $item): mixed => $this->dispatchSingleOrMultipleEvent($this->createCreateEvent($item)),
-            );
+            try {
+                $item = $nodeCreator->create(
+                    $this->getActor(),
+                    $creationInput,
+                    build: fn (): NodesSources => $this->populateItem($input, $request),
+                    // @phpstan-ignore-next-line argument.type (the item built by populateItem() is a TEntity)
+                    events: fn (NodesSources $item): mixed => $this->dispatchSingleOrMultipleEvent($this->createCreateEvent($item)),
+                );
 
-            $this->addFlash('confirm', $this->translator->trans(
-                '%namespace%.%item%.was_created',
-                [
-                    '%item%' => $this->getEntityName($item),
-                    '%namespace%' => $this->translator->trans($this->getNamespace()),
-                ]
-            ));
+                $this->addFlash('confirm', $this->translator->trans(
+                    '%namespace%.%item%.was_created',
+                    [
+                        '%item%' => $this->getEntityName($item),
+                        '%namespace%' => $this->translator->trans($this->getNamespace()),
+                    ]
+                ));
 
-            return $this->redirectToEditPage($item);
+                return $this->redirectToEditPage($item);
+            } catch (ValidationFailedException $exception) {
+                // A node-type not allowed under the shadow container.
+                $this->addViolations($form, new CheckResult($exception->getViolations()));
+            }
         }
 
         $this->assignation['form'] = $form->createView();

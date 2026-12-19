@@ -35,7 +35,8 @@ final readonly class AdminCapabilities implements AdminResourceInterface
         /**
          * What this token may create, both lists empty for a read-only token. `nodeTypes`:
          * names of the node-types creatable at the root (visible ones, CREATE_AT_ROOT), or under
-         * `node` (the ones proposed for its children, CREATE), sorted by name. `entities`: keys of
+         * `node` (the ones proposed for its children and allowed by its node-type `allowedChildren`,
+         * CREATE; empty when none), sorted by name. `entities`: keys of
          * the entities created without a parent (`custom_forms`, `documents`, `folders`, `groups`,
          * `settings`, `tags`, `users`, `webhooks`) whose creation role is granted, empty with
          * `node`.

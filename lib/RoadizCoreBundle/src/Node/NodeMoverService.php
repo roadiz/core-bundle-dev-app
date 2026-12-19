@@ -30,8 +30,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * The actor must be granted MOVE on the node, and CREATE on the new parent (CREATE_AT_ROOT without parent).
  * A locked node, a move under the node itself or one of its descendants, and a sibling reference outside the
- * new parent are refused. NodePathChangedEvent (when the node URLs existed), NodeUpdatedEvent and
- * NodesSourcesUpdatedEvent are dispatched after the flush, inside the transaction.
+ * new parent are refused, as a node-type not allowed under a new parent (ChildTypePolicy). NodePathChangedEvent
+ * (when the node URLs existed), NodeUpdatedEvent and NodesSourcesUpdatedEvent are dispatched after the flush,
+ * inside the transaction.
  */
 final readonly class NodeMoverService
 {
@@ -39,6 +40,7 @@ final readonly class NodeMoverService
         private NodeMover $nodeMover,
         private NodeTypes $nodeTypes,
         private ActorAuthorizationChecker $authorizationChecker,
+        private ChildTypePolicy $childTypePolicy,
         private TransactionRunner $transactionRunner,
         private EventDispatcherInterface $eventDispatcher,
         private TranslatorInterface $translator,
@@ -72,6 +74,10 @@ final readonly class NodeMoverService
         }
         foreach ($input->invalidSiblings($node) as $field) {
             $violations->add($this->violation($node, 'The "{{ field }}" node must be another child of the new parent.', $field, ['{{ field }}' => $field]));
+        }
+        // Only a new parent: a node already under its parent stays movable among its siblings.
+        if ($node->getParent() !== $input->parent && null !== $violation = $this->childTypePolicy->violation($input->parent, $node->getNodeTypeName(), $node, 'parent')) {
+            $violations->add($violation);
         }
 
         $changes = [];

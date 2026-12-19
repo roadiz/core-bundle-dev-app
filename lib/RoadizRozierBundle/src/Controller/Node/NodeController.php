@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\ObjectManager;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -34,6 +35,7 @@ use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use RZ\Roadiz\RozierBundle\Breadcrumbs\BreadcrumbsItemFactoryInterface;
 use RZ\Roadiz\RozierBundle\Controller\Ajax\AbstractAjaxController;
+use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
 use RZ\Roadiz\RozierBundle\Controller\NodeControllerTrait;
 use RZ\Roadiz\RozierBundle\Security\LocalPath;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
@@ -53,6 +55,7 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
@@ -60,6 +63,7 @@ final class NodeController extends AbstractController
 {
     use NodeControllerTrait;
     use NodeBulkActionTrait;
+    use FormViolationsTrait;
 
     /**
      * @param class-string<AbstractType> $nodeFormTypeClass
@@ -409,6 +413,9 @@ final class NodeController extends AbstractController
                 );
             } catch (EntityAlreadyExistsException|\InvalidArgumentException $e) {
                 $form->addError(new FormError($e->getMessage()));
+            } catch (ValidationFailedException $e) {
+                // A node-type not allowed under the parent.
+                $this->addViolations($form, new CheckResult($e->getViolations()));
             }
         }
 
@@ -472,6 +479,9 @@ final class NodeController extends AbstractController
                 );
             } catch (EntityAlreadyExistsException|\InvalidArgumentException $e) {
                 $form->addError(new FormError($e->getMessage()));
+            } catch (ValidationFailedException $e) {
+                // A node-type not allowed under the parent.
+                $this->addViolations($form, new CheckResult($e->getViolations()));
             }
         }
 
@@ -734,6 +744,10 @@ final class NodeController extends AbstractController
                 ],
                 Response::HTTP_CREATED,
             );
+        } catch (ValidationFailedException $e) {
+            $msg = implode(' ', array_map(fn ($violation) => (string) $violation->getMessage(), iterator_to_array($e->getViolations())));
+            $this->logTrail->publishErrorMessage($request, $msg);
+            throw new UnprocessableEntityHttpException($msg);
         } catch (\Exception $e) {
             $msg = $this->translator->trans($e->getMessage());
             $this->logTrail->publishErrorMessage($request, $msg);

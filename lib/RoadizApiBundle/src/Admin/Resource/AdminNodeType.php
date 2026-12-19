@@ -16,6 +16,7 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 final readonly class AdminNodeType implements AdminResourceInterface
 {
     /**
+     * @param list<string>|null        $allowedChildren
      * @param list<AdminNodeTypeField> $fields
      */
     public function __construct(
@@ -29,6 +30,11 @@ final readonly class AdminNodeType implements AdminResourceInterface
         public bool $visible,
         /** Visibility of the new nodes of this type created without an explicit one. */
         public bool $nodesVisibleByDefault,
+        /**
+         * Node-type names allowed for the children of the nodes of this type, besides the parent stack
+         * types: null for no rule, empty for no children.
+         */
+        public ?array $allowedChildren,
         /** Whether nodes of this type have a publication date. */
         public bool $publishable,
         /** Whether nodes of this type have their own URL. */

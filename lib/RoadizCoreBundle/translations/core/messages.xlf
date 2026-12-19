@@ -454,6 +454,10 @@
                 <source>node_type.%type%.is.not.proposed.under.parent</source>
                 <target />
             </trans-unit>
+            <trans-unit id="node_type.%type%.is.not.allowed.under.parent" xml:space="preserve">
+                <source>node_type.%type%.is.not.allowed.under.parent</source>
+                <target />
+            </trans-unit>
             <trans-unit id="document.%name%.uploaded" xml:space="preserve">
                 <source>document.%name%.uploaded</source>
                 <target />

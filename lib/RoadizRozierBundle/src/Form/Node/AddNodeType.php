@@ -9,6 +9,7 @@ use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Form\DataTransformer\NodeTypeTransformer;
 use RZ\Roadiz\CoreBundle\Form\NodeStatesType;
 use RZ\Roadiz\CoreBundle\Form\NodeTypesType;
+use RZ\Roadiz\CoreBundle\Node\ChildTypePolicy;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Event\SubmitEvent;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
@@ -22,8 +23,10 @@ use Symfony\Component\Validator\Constraints\NotNull;
 
 final class AddNodeType extends AbstractType
 {
-    public function __construct(private readonly NodeTypeTransformer $nodeTypeTransformer)
-    {
+    public function __construct(
+        private readonly NodeTypeTransformer $nodeTypeTransformer,
+        private readonly ChildTypePolicy $childTypePolicy,
+    ) {
     }
 
     #[\Override]
@@ -43,8 +46,12 @@ final class AddNodeType extends AbstractType
         ]);
 
         if (true === $options['showNodeType']) {
+            $data = $options['data'] ?? null;
+            $parent = $data instanceof Node ? $data->getParent() : null;
             $builder->add('nodeTypeName', NodeTypesType::class, [
                 'label' => 'nodeType',
+                // Only the node-types allowed under the new node parent.
+                'choice_filter' => fn (?string $name) => null === $name || $this->childTypePolicy->isAllowed($parent, $name),
                 'constraints' => [
                     new NotNull(),
                     new NotBlank(),

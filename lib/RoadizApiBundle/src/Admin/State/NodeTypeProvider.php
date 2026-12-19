@@ -73,6 +73,7 @@ final readonly class NodeTypeProvider implements ProviderInterface
             $nodeType->getColor(),
             $nodeType->isVisible(),
             $nodeType->isNodesVisibleByDefault(),
+            $nodeType->getAllowedChildren(),
             $nodeType->isPublishable(),
             $nodeType->isReachable(),
             $nodeType->isHidingNodes(),

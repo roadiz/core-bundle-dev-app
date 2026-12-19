@@ -43,6 +43,14 @@ final class NodeType implements NodeTypeInterface, \Stringable
      */
     #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
     private bool $nodesVisibleByDefault = true;
+    /**
+     * Node-type names allowed for the children of the nodes of this type (the parent stack types are allowed too):
+     * null for no rule, an empty list for no children.
+     *
+     * @var list<string>|null
+     */
+    #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
+    private ?array $allowedChildren = null;
     #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
     private bool $publishable = false;
     #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
@@ -156,6 +164,24 @@ final class NodeType implements NodeTypeInterface, \Stringable
     public function setNodesVisibleByDefault(bool $nodesVisibleByDefault): static
     {
         $this->nodesVisibleByDefault = $nodesVisibleByDefault;
+
+        return $this;
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    public function getAllowedChildren(): ?array
+    {
+        return $this->allowedChildren;
+    }
+
+    /**
+     * @param list<string>|null $allowedChildren
+     */
+    public function setAllowedChildren(?array $allowedChildren): static
+    {
+        $this->allowedChildren = $allowedChildren;
 
         return $this;
     }

@@ -247,6 +247,10 @@
                 <source>The node-source class of this node type does not exist.</source>
                 <target />
             </trans-unit>
+            <trans-unit id="The &quot;{{ type }}&quot; node type is not allowed under the parent node." xml:space="preserve">
+                <source>The "{{ type }}" node type is not allowed under the parent node.</source>
+                <target />
+            </trans-unit>
             <trans-unit id="The reference must be another attribute value of the same node." xml:space="preserve">
                 <source>The reference must be another attribute value of the same node.</source>
                 <target />

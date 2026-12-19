@@ -533,7 +533,8 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 - `nodeTypes`: without parameter, the visible node-types if `CREATE_AT_ROOT` is granted (as the back-office creation
   form); with `?node={id}`, the node-types proposed for its children (`children-nodes` fields the user may view, and
-  stack types, as the back-office tree) if `CREATE` is granted on the node. Sorted by name.
+  stack types, as the back-office tree) allowed by its node-type `allowedChildren`, if `CREATE` is granted on the
+  node. Sorted by name; empty when none is creatable.
 - `entities`: without parameter, the entities created without a parent whose creation role the user holds:
   `custom_forms` (`ROLE_ACCESS_CUSTOMFORMS`), `documents` and `folders` (`ROLE_ACCESS_DOCUMENTS`), `groups`
   (`ROLE_ACCESS_GROUPS`), `settings` (`ROLE_ACCESS_SETTINGS`), `tags` (`ROLE_ACCESS_TAGS`), `users`
@@ -704,8 +705,8 @@ curl 'https://example.com/api/admin/nodes?nodeType[]=Page&status[]=draft&status[
 { "name": "BasicBlock", "parents": ["Article", "GroupBlock", "Page"], "root": false }
 ```
 
-- `parents`: node-types whose `children-nodes` fields (those the user may view) propose this type, sorted by name,
-  as `proposedChildTypes` in the tree. Stack types set on single nodes are not listed.
+- `parents`: node-types whose `children-nodes` fields (those the user may view) propose this type and whose
+  `allowedChildren` allow it, sorted by name. Stack types set on single nodes are not listed.
 - `root`: whether the user may create a node at the root (`NodeVoter::CREATE_AT_ROOT`), `false` for a read-only
   token. The right to create under a given node is in `/api/admin/capabilities?node={id}`.
 
@@ -713,7 +714,8 @@ curl 'https://example.com/api/admin/nodes?nodeType[]=Page&status[]=draft&status[
 
 Each tree node exposes `id`, `nodeName`, `nodeType`, `status`, `visible`, `position`, its translations (`sources`,
 with `id`, `locale` and `title`), `childrenCount`, `proposedChildTypes` (a hint, not enforced: defaults of the node-type
-`children-nodes` fields, then the node stack types), `children` and `childrenNext`.
+`children-nodes` fields, then the node stack types, `allowedChildren` not applied: see `creatable` in
+`/api/admin/capabilities?node={id}`), `children` and `childrenNext`.
 
 - Children and counts only include nodes the user may read, deleted nodes excluded, sorted by position then id.
 - Each level holds at most `?childrenPerPage=` children (default 50, max 100); `childrenCount` is always the total.

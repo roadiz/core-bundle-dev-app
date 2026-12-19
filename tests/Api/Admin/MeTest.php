@@ -10,6 +10,7 @@ use App\Story\PersonaStory;
 use App\Tests\Helper\PersonaClientTrait;
 use RZ\Roadiz\ApiBundle\RoadizApiBundle;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
+use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use Zenstruck\Foundry\Test\Factories;
@@ -146,5 +147,39 @@ final class MeTest extends ApiTestCase
         self::assertSame($blocks, $creatable(Persona::EDITOR));
         self::assertSame($blocks, $creatable(Persona::EDITOR_CHROOTED));
         self::assertSame(['nodeTypes' => [], 'entities' => []], $creatable(Persona::EDITOR, true));
+    }
+
+    /**
+     * Under a node whose node-type has allowedChildren: only the proposed node-types it allows.
+     */
+    public function testNodeCapabilitiesFollowAllowedChildren(): void
+    {
+        $menuId = self::getContainer()->get('doctrine')->getConnection()
+            ->fetchOne("SELECT id FROM nodes WHERE nodetype_name = 'Menu' ORDER BY id LIMIT 1");
+        $creatable = self::createClient()->request('GET', '/api/admin/capabilities?node='.$menuId, [
+            'auth_bearer' => self::personaApiToken(Persona::SUPERADMIN)['secret'],
+        ])->toArray()['creatable'];
+
+        self::assertSame(['nodeTypes' => ['Menu', 'MenuLink', 'Page'], 'entities' => []], $creatable);
+    }
+
+    /**
+     * Under a node whose node-type allows none of its proposed node-types: nothing is creatable (not
+     * everything), while the tree keeps proposing them as a hint.
+     */
+    public function testNodeCapabilitiesWithoutAllowedProposal(): void
+    {
+        $menuId = self::getContainer()->get('doctrine')->getConnection()
+            ->fetchOne("SELECT id FROM nodes WHERE nodetype_name = 'Menu' ORDER BY id LIMIT 1");
+        $client = self::createClient();
+        $client->disableReboot();
+        $secret = self::personaApiToken(Persona::SUPERADMIN)['secret'];
+        // Not reset between requests, unlike DecoratedNodeTypes cloned from it.
+        self::getContainer()->get(NodeTypes::class)->get('Menu')?->setAllowedChildren(['Neutral']);
+
+        $creatable = $client->request('GET', '/api/admin/capabilities?node='.$menuId, ['auth_bearer' => $secret])->toArray()['creatable'];
+        self::assertSame(['nodeTypes' => [], 'entities' => []], $creatable);
+        $tree = $client->request('GET', '/api/admin/nodes/'.$menuId.'/tree', ['auth_bearer' => $secret])->toArray();
+        self::assertSame(['Menu', 'MenuLink', 'Page', 'ArticleContainer', 'Fields'], $tree['proposedChildTypes']);
     }
 }

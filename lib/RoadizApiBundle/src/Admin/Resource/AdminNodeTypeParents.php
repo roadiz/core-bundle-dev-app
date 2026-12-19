@@ -21,8 +21,8 @@ final readonly class AdminNodeTypeParents implements AdminResourceInterface
         /** Node-type name (identifier), e.g. `Page`. */
         public string $name,
         /**
-         * Names of the node-types proposing this one in a `children-nodes` field the user may view,
-         * sorted by name. Stack types of single nodes are not listed.
+         * Names of the node-types proposing this one in a `children-nodes` field the user may view
+         * and allowing it (`allowedChildren`), sorted by name. Stack types of single nodes are not listed.
          */
         public array $parents,
         /** Whether the user may create a node at the root (CREATE_AT_ROOT), false for a read-only token. */

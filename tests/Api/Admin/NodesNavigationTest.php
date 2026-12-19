@@ -70,6 +70,9 @@ final class NodesNavigationTest extends ApiTestCase
         self::assertTrue($parents['root']);
 
         self::assertSame(['Menu'], $this->get('/api/admin/node_types/Menu/parents', Persona::SUPERADMIN)['parents']);
+        // Menu proposes ArticleContainer and Fields in its field, but its allowedChildren do not list them.
+        self::assertSame(['Menu'], $this->get('/api/admin/node_types/Page/parents', Persona::SUPERADMIN)['parents']);
+        self::assertSame([], $this->get('/api/admin/node_types/ArticleContainer/parents', Persona::SUPERADMIN)['parents']);
         // Root creation is a write: refused to read-only tokens, and to chrooted users.
         self::assertFalse($this->get('/api/admin/node_types/BasicBlock/parents', Persona::SUPERADMIN, true)['root']);
         self::assertFalse($this->get('/api/admin/node_types/BasicBlock/parents', Persona::EDITOR_CHROOTED)['root']);

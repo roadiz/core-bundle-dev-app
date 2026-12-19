@@ -36,6 +36,8 @@ final class NodeTypesTest extends ApiTestCase
         self::assertFalse($page['publishable']);
         self::assertTrue($page['nodesVisibleByDefault']);
         self::assertFalse($this->getSchema('Neutral', Persona::EDITOR)['nodesVisibleByDefault']);
+        self::assertNull($page['allowedChildren']);
+        self::assertSame(['Menu', 'MenuLink', 'Page'], $this->getSchema('Menu', Persona::EDITOR)['allowedChildren']);
         $fields = array_column($page['fields'], null, 'name');
         self::assertSame([
             '@type' => 'AdminNodeTypeField',

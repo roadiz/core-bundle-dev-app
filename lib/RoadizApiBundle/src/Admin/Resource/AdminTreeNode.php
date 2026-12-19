@@ -38,7 +38,8 @@ final readonly class AdminTreeNode implements AdminResourceInterface
         public int $childrenCount,
         /**
          * Node-types proposed for children, as a hint (not enforced): defaults of the node-type
-         * `children-nodes` fields, then the node stack types. Empty when nothing is proposed.
+         * `children-nodes` fields, then the node stack types, `allowedChildren` not applied (see
+         * `creatable` in `/api/admin/capabilities?node=`). Empty when nothing is proposed.
          */
         public array $proposedChildTypes,
         /**

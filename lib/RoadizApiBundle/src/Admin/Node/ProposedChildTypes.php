@@ -16,7 +16,9 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 /**
  * Node-types proposed for the children of a node, as the back-office tree proposes them: the
  * defaults of the `children-nodes` fields of its node-type the actor may view
- * (NodeTypeFieldVoter::VIEW), then its stack types.
+ * (NodeTypeFieldVoter::VIEW), then its stack types. A hint: `allowedChildren` is not applied
+ * (ChildTypePolicy::isAllowed() tells the creatable ones), so that an empty list keeps meaning
+ * "nothing proposed".
  */
 final readonly class ProposedChildTypes
 {
