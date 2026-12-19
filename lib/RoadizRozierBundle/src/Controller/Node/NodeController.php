@@ -484,7 +484,8 @@ final class NodeController extends AbstractController
     }
 
     /**
-     * Creates the node bound to an add form: its flags and status set by the form are kept.
+     * Creates the node bound to an add form: its flags and status set by the form are kept. Without a visibility
+     * field (the default add form), the new node takes its node-type default.
      */
     private function createFromForm(NodeCreator $nodeCreator, Actor $actor, FormInterface $form, TranslationInterface $translation, Node $node): Node
     {
@@ -497,6 +498,7 @@ final class NodeController extends AbstractController
             parent: $node->getParent(),
             title: (string) $form->get('title')->getData(),
             node: $node,
+            visible: $form->has('visible') ? $node->isVisible() : null,
         ))->getNode();
     }
 

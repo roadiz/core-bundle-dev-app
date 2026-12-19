@@ -32,6 +32,7 @@ final class NodeTypeConfiguration implements ConfigurationInterface
                 ->integerNode('defaultTtl')->defaultValue(60)->end()
                 ->scalarNode('description')->end()
                 ->booleanNode('visible')->defaultTrue()->end()
+                ->booleanNode('nodesVisibleByDefault')->defaultTrue()->end()
                 ->booleanNode('publishable')->defaultFalse()->end()
                 ->booleanNode('unpublishable')->defaultFalse()->end()
                 ->booleanNode('attributable')->defaultFalse()->end()

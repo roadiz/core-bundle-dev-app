@@ -28,8 +28,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Creates a node with its first node-source on behalf of an actor.
  *
  * The actor must be granted CREATE on the parent (CREATE_AT_ROOT without parent), the status role on the parent
- * to set a status or display flags other than the defaults (plus the deletion role for the deleted status), and the
- * tags role plus TagVoter::ATTACH to tag the new node. The node is created in one transaction; NodeCreatedEvent and
+ * to set a status or display flags other than the defaults (the node-type default for the visibility, plus the
+ * deletion role for the deleted status), and the tags role plus TagVoter::ATTACH to tag the new node. The node is created in one transaction; NodeCreatedEvent and
  * NodesSourcesCreatedEvent are dispatched after the flush, inside the transaction.
  */
 final readonly class NodeCreator
@@ -56,8 +56,8 @@ final readonly class NodeCreator
 
         $node = $input->node;
         if (
-            null !== $node
-            && (NodeStatus::DRAFT !== $node->getStatus() || $node->isLocked() || $node->isShadow() || !$node->isVisible() || $node->isHidingChildren())
+            (null !== $input->visible && $input->visible !== $this->isVisibleByDefault($input))
+            || (null !== $node && (NodeStatus::DRAFT !== $node->getStatus() || $node->isLocked() || $node->isShadow() || $node->isHidingChildren()))
         ) {
             // The new node does not exist yet: vote on its parent. The actor chroot itself is excluded from
             // EDIT_STATUS while its children are not, so at root or under the chroot the status role is enough.
@@ -68,7 +68,7 @@ final readonly class NodeCreator
                 $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::EDIT_STATUS, $input->parent);
             }
             // A node created in the trash is a deleted node: the deletion role is required too.
-            if (NodeStatus::DELETED === $node->getStatus()) {
+            if (NodeStatus::DELETED === $node?->getStatus()) {
                 $this->authorizationChecker->denyAccessUnlessGranted($actor, 'ROLE_ACCESS_NODES_DELETE');
             }
         }
@@ -133,6 +133,7 @@ final readonly class NodeCreator
     {
         $node = $input->node ?? new Node();
         $node->setNodeTypeName($input->nodeType->getName());
+        $node->setVisible($input->visible ?? $this->isVisibleByDefault($input));
         $title = $input->title ?? sprintf(
             '%s %s',
             $this->nodeTypes->get($input->nodeType->getName())?->getDisplayName() ?? $input->nodeType->getName(),
@@ -148,6 +149,11 @@ final readonly class NodeCreator
         $this->nodeFactory->create($title, $input->nodeType, $input->translation, $node, $input->parent);
 
         return $node->getNodeSources()->first() ?: throw new \LogicException('The new node has no node-source.');
+    }
+
+    private function isVisibleByDefault(NodeCreationInput $input): bool
+    {
+        return $this->nodeTypes->get($input->nodeType->getName())?->isNodesVisibleByDefault() ?? true;
     }
 
     private function denyUnlessCanCreateUnder(Actor $actor, ?Node $parent): void

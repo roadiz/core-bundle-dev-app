@@ -38,6 +38,11 @@ final class NodeType implements NodeTypeInterface, \Stringable
     private ?string $description = null;
     #[SymfonySerializer\Groups(['node_type:display', 'node_type', 'node_type:import']),]
     private bool $visible = true;
+    /**
+     * Visibility given to the nodes of this type created without an explicit one (changing it never touches existing nodes).
+     */
+    #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
+    private bool $nodesVisibleByDefault = true;
     #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
     private bool $publishable = false;
     #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
@@ -139,6 +144,18 @@ final class NodeType implements NodeTypeInterface, \Stringable
     public function setVisible(bool $visible): static
     {
         $this->visible = $visible;
+
+        return $this;
+    }
+
+    public function isNodesVisibleByDefault(): bool
+    {
+        return $this->nodesVisibleByDefault;
+    }
+
+    public function setNodesVisibleByDefault(bool $nodesVisibleByDefault): static
+    {
+        $this->nodesVisibleByDefault = $nodesVisibleByDefault;
 
         return $this;
     }

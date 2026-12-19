@@ -22,8 +22,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 /**
  * Back-office node workflow honours each node permission separately:
  * trashing and restoring a node through the status endpoint requires the delete permission,
- * status, locked, shadow, visible and hideChildren are only set at creation by users allowed to edit statuses
- * under the new node parent (a project NodeVoter is honoured),
+ * status, locked, shadow and hideChildren are only set at creation by users allowed to edit statuses
+ * under the new node parent (a project NodeVoter is honoured), the visibility being the node-type default,
  * and a node cannot be moved under itself, one of its descendants or an existing cycle.
  */
 final class NodeWorkflowGuardsTest extends WebTestCase

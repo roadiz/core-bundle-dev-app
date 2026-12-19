@@ -58,11 +58,7 @@ final class AddNodeType extends AbstractType
             'required' => false,
             'help' => 'dynamic_node_name_will_follow_any_title_change_on_default_translation',
         ]);
-        $builder->add('visible', CheckboxType::class, [
-            'label' => 'node.visible',
-            'help' => 'node.visible.help',
-            'required' => false,
-        ]);
+        // No visibility: the new node takes its node-type default (nodesVisibleByDefault), changed afterwards in its settings.
         $builder->add('hideChildren', CheckboxType::class, [
             'label' => 'node.hideChildren',
             'help' => 'node.hideChildren.help',

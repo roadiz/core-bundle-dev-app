@@ -58,6 +58,7 @@ final readonly class UniqueNodeGenerator
         $node = new Node();
         $node->setNodeTypeName($nodeType->getName());
         $node->setTtl($nodeType->getDefaultTtl());
+        $node->setVisible($nodeType->isNodesVisibleByDefault());
 
         if (null !== $tag) {
             $node->addTag($tag);

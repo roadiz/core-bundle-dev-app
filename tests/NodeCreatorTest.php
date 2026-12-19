@@ -17,6 +17,9 @@ use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesCreatedEvent;
 use RZ\Roadiz\CoreBundle\Node\NodeCreationInput;
 use RZ\Roadiz\CoreBundle\Node\NodeCreator;
+use RZ\Roadiz\CoreBundle\Node\NodeDuplicatorService;
+use RZ\Roadiz\CoreBundle\Node\NodeTranstyperService;
+use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
@@ -265,16 +268,88 @@ final class NodeCreatorTest extends WebTestCase
         $this->em()->flush();
     }
 
+    /**
+     * nodesVisibleByDefault (Neutral: false in its YAML, Page: key absent, true) applies to new nodes without an
+     * explicit visibility; an explicit one wins and needs the status role only when it differs from that default.
+     */
+    public function testNewNodesTakeTheirTypeVisibilityByDefault(): void
+    {
+        self::assertFalse($this->nodeType('Neutral')->isNodesVisibleByDefault());
+        self::assertTrue($this->nodeType('Page')->isNodesVisibleByDefault());
+
+        $parent = $this->createParent('visibility');
+        $editor = $this->actor(self::ROLES);
+
+        // An editor without the status role creates hidden nodes of a hidden-by-default type.
+        $hidden = $this->creator()->create($editor, $this->input($parent, nodeType: 'Neutral'))->getNode();
+        $hiddenExplicit = $this->creator()->create($editor, $this->input($parent, nodeType: 'Neutral', visible: false))->getNode();
+        $pageShown = $this->creator()->create($editor, $this->input($parent, visible: true))->getNode();
+
+        foreach (['Neutral' => true, 'Page' => false] as $nodeType => $visible) {
+            try {
+                $this->creator()->check($editor, $this->input($parent, nodeType: $nodeType, visible: $visible));
+                self::fail($nodeType.': a visibility other than the type default needs the status role.');
+            } catch (AccessDeniedException) {
+            }
+        }
+        $statusEditor = $this->actor([...self::ROLES, 'ROLE_ACCESS_NODES_STATUS']);
+        $shown = $this->creator()->create($statusEditor, $this->input($parent, nodeType: 'Neutral', visible: true))->getNode();
+        // Other creation paths apply the default too.
+        $generated = static::getContainer()->get(UniqueNodeGenerator::class)->generate($this->nodeType('Neutral'), $this->translation(), $parent)->getNode();
+        $page = $this->creator()->create(Actor::system(), $this->input($parent))->getNode();
+
+        self::assertFalse($this->reload($hidden)->isVisible());
+        self::assertFalse($this->reload($hiddenExplicit)->isVisible());
+        self::assertTrue($this->reload($pageShown)->isVisible());
+        self::assertTrue($this->reload($shown)->isVisible());
+        self::assertFalse($this->reload($generated)->isVisible());
+
+        // Duplication and transtyping keep the current value, whatever the type default.
+        $duplicate = static::getContainer()->get(NodeDuplicatorService::class)->duplicate(Actor::system(), $this->reload($shown));
+        self::assertTrue($this->reload($duplicate)->isVisible());
+        static::getContainer()->get(NodeTranstyperService::class)->transtype(Actor::system(), $this->reload($page), $this->nodeType('Neutral'));
+        $transtyped = $this->reload($page);
+        self::assertSame('Neutral', $transtyped->getNodeTypeName());
+        self::assertTrue($transtyped->isVisible());
+    }
+
+    public function testBackofficeAddHasNoVisibilityAndAppliesTypeDefault(): void
+    {
+        $nodesSourcesCreated = self::collectEvents(NodesSourcesCreatedEvent::class);
+        $this->login([...self::ROLES, 'ROLE_SUPERADMIN']);
+
+        $crawler = $this->client->request('GET', '/rz-admin/nodes/add/'.$this->translation()->getId());
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('[name="childnode[visible]"]'));
+        $form = $crawler->filter('form#add-node-form')->form();
+        $form['childnode[title]'] = $this->prefix.' hidden';
+        $form['childnode[nodeTypeName]'] = 'Neutral';
+        $this->client->submit($form);
+
+        self::assertResponseRedirects();
+        self::assertCount(1, $nodesSourcesCreated);
+        $node = $this->reload($nodesSourcesCreated[0]->getNodeSource()->getNode());
+        $this->created[] = [Node::class, (int) $node->getId()];
+        self::assertFalse($node->isVisible());
+    }
+
     private function input(
         ?Node $parent,
         ?Tag $tag = null,
         bool $pushToTop = false,
         ?Node $node = null,
+        string $nodeType = 'Page',
+        ?bool $visible = null,
     ): NodeCreationInput {
-        $nodeType = static::getContainer()->get(NodeTypes::class)->get('Page');
-        self::assertNotNull($nodeType);
+        return new NodeCreationInput($this->nodeType($nodeType), $this->translation(), $parent, null, $tag, $pushToTop, $node, $visible);
+    }
 
-        return new NodeCreationInput($nodeType, $this->translation(), $parent, null, $tag, $pushToTop, $node);
+    private function nodeType(string $name): NodeType
+    {
+        $nodeType = static::getContainer()->get(NodeTypes::class)->get($name);
+        self::assertInstanceOf(NodeType::class, $nodeType);
+
+        return $nodeType;
     }
 
     /**

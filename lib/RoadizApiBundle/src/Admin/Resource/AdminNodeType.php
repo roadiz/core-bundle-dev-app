@@ -27,6 +27,8 @@ final readonly class AdminNodeType implements AdminResourceInterface
         public ?string $color,
         /** Whether nodes of this type are shown in the back-office tree. */
         public bool $visible,
+        /** Visibility of the new nodes of this type created without an explicit one. */
+        public bool $nodesVisibleByDefault,
         /** Whether nodes of this type have a publication date. */
         public bool $publishable,
         /** Whether nodes of this type have their own URL. */

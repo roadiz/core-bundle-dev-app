@@ -14,7 +14,10 @@ use RZ\Roadiz\CoreBundle\Entity\Tag;
  * titled $title (a unique title is generated when null), optionally tagged and pushed before its siblings.
  *
  * $node is a new, unpersisted node prepared by the caller (a back-office form): its status and display flags
- * are kept, and voted when they differ from the defaults.
+ * are kept, and voted when they differ from the defaults, except its visibility.
+ *
+ * $visible is the new node visibility: null for its node-type default (NodeType::isNodesVisibleByDefault()),
+ * voted when it differs from that default.
  */
 final readonly class NodeCreationInput
 {
@@ -26,6 +29,7 @@ final readonly class NodeCreationInput
         public ?Tag $tag = null,
         public bool $pushToTop = false,
         public ?Node $node = null,
+        public ?bool $visible = null,
     ) {
     }
 }

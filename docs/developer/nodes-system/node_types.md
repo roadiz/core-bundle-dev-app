@@ -30,6 +30,11 @@ To add a new node type, follow these steps:
    # 'visible' is an optional boolean.
    visible: true
 
+   # 'nodesVisibleByDefault' is an optional boolean (default true).
+   # Visibility given to new nodes of this type created without an explicit one (back-office add forms,
+   # quick add, API without "visible"). Changing it never touches existing nodes.
+   nodesVisibleByDefault: true
+
    # 'publishable' is an optional boolean.
    # When true, node-sources get a "publishedAt" date-time field (scheduled publication).
    publishable: false
