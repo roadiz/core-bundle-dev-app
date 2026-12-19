@@ -6,6 +6,7 @@ namespace RZ\Roadiz\Migrations;
 
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
+use RZ\Roadiz\CoreBundle\Repository\UserLogEntryRepository;
 
 /**
  * Convert user_log_entries.data from PHP-serialized (legacy DBAL "array" type) to JSON.
@@ -38,6 +39,10 @@ final class Version20260602204708 extends AbstractMigration
                 continue;
             }
 
+            if (\is_array($value)) {
+                // Dates are unserialized as incomplete objects: store them as the {date, timezone_type, timezone} form.
+                $value = array_map(UserLogEntryRepository::normalizeLegacyDate(...), $value);
+            }
             $json = json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             $this->addSql(
                 'UPDATE user_log_entries SET data = :data WHERE id = :id',

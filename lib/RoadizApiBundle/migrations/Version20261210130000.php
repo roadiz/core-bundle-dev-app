@@ -14,6 +14,13 @@ final class Version20261210130000 extends AbstractMigration
         return 'Added api_views table for saved views of administration listings';
     }
 
+    #[\Override]
+    public function isTransactional(): bool
+    {
+        // MySQL and MariaDB commit each DDL statement.
+        return false;
+    }
+
     public function up(Schema $schema): void
     {
         $this->addSql('CREATE TABLE api_views (id INT AUTO_INCREMENT NOT NULL, owner_id INT DEFAULT NULL, name VARCHAR(255) NOT NULL, description LONGTEXT DEFAULT NULL, resource_class VARCHAR(255) NOT NULL, operation VARCHAR(64) DEFAULT NULL, filters JSON NOT NULL, display JSON DEFAULT NULL, shared TINYINT(1) NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, INDEX IDX_3565C8577E3C61F9 (owner_id), INDEX idx_api_views_resource (resource_class, operation), INDEX idx_api_views_shared (shared, resource_class), PRIMARY KEY(id)) DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_ci` ENGINE = InnoDB');

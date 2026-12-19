@@ -14,6 +14,13 @@ final class Version20261210090000 extends AbstractMigration
         return 'Keep one attribute value translation per attribute value and translation';
     }
 
+    #[\Override]
+    public function isTransactional(): bool
+    {
+        // MySQL and MariaDB commit each DDL statement.
+        return false;
+    }
+
     public function up(Schema $schema): void
     {
         /*

@@ -14,6 +14,13 @@ final class Version20261209120000 extends AbstractMigration
         return 'Added api_user_preferences table for back-office preferences (one JSON document per user)';
     }
 
+    #[\Override]
+    public function isTransactional(): bool
+    {
+        // MySQL and MariaDB commit each DDL statement.
+        return false;
+    }
+
     public function up(Schema $schema): void
     {
         $this->addSql('CREATE TABLE api_user_preferences (user_id INT NOT NULL, preferences JSON NOT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id)) DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_ci` ENGINE = InnoDB');

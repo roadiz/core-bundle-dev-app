@@ -27,6 +27,13 @@ final class Version20260713120000 extends AbstractMigration
         return 'Add built-in unpublished_at field and indexes on nodes_sources for scheduled content expiration.';
     }
 
+    #[\Override]
+    public function isTransactional(): bool
+    {
+        // MySQL and MariaDB commit each DDL statement.
+        return false;
+    }
+
     public function up(Schema $schema): void
     {
         $table = $schema->getTable('nodes_sources');

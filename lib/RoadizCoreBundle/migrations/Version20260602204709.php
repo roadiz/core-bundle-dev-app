@@ -17,6 +17,13 @@ final class Version20260602204709 extends AbstractMigration
         return 'Fixed column types and uuid column comment';
     }
 
+    #[\Override]
+    public function isTransactional(): bool
+    {
+        // MySQL and MariaDB commit each DDL statement.
+        return false;
+    }
+
     public function up(Schema $schema): void
     {
         // this up() migration is auto-generated, please modify it to your needs

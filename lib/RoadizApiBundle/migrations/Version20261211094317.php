@@ -14,6 +14,13 @@ final class Version20261211094317 extends AbstractMigration
         return 'Added api_signals table (signal of a saved view) and its targeted users and groups, subscribers and mutes';
     }
 
+    #[\Override]
+    public function isTransactional(): bool
+    {
+        // MySQL and MariaDB commit each DDL statement.
+        return false;
+    }
+
     public function up(Schema $schema): void
     {
         $options = 'DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_ci` ENGINE = InnoDB';

@@ -19,6 +19,13 @@ final class Version20261213104729 extends AbstractMigration
         return 'Add the missing group_name_canonical index on custom_form_fields.';
     }
 
+    #[\Override]
+    public function isTransactional(): bool
+    {
+        // MySQL and MariaDB commit each DDL statement.
+        return false;
+    }
+
     public function up(Schema $schema): void
     {
         if (!$schema->getTable('custom_form_fields')->hasIndex('IDX_4A3782EC4BAF07A4')) {

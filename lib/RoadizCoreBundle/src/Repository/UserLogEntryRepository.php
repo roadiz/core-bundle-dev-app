@@ -164,11 +164,34 @@ final class UserLogEntryRepository extends LogEntryRepository implements Service
     }
 
     /**
+     * Turns a date converted from the legacy PHP-serialized data (unserialized without allowed classes)
+     * into the `{date, timezone_type, timezone}` form of the JSON data: the `__PHP_Incomplete_Class`
+     * object, or its JSON form carrying a `__PHP_Incomplete_Class_Name` key. Other values are returned as is.
+     */
+    public static function normalizeLegacyDate(mixed $value): mixed
+    {
+        $array = $value instanceof \__PHP_Incomplete_Class ? (array) $value : $value;
+        if (
+            !\is_array($array)
+            || !\in_array($array['__PHP_Incomplete_Class_Name'] ?? null, [\DateTime::class, \DateTimeImmutable::class], true)
+        ) {
+            return $value;
+        }
+        unset($array['__PHP_Incomplete_Class_Name']);
+        $keys = array_keys($array);
+        sort($keys);
+
+        return ['date', 'timezone', 'timezone_type'] === $keys ? $array : $value;
+    }
+
+    /**
      * Entry data is stored as JSON (DBAL 4 `array` type): dates come back as
-     * `{date, timezone_type, timezone}` arrays. Legacy PHP-serialized entries keep their objects.
+     * `{date, timezone_type, timezone}` arrays, with a `__PHP_Incomplete_Class_Name` key when converted
+     * from 2.7 data before the 2.8 migrations were fixed.
      */
     private static function reviveDate(mixed $value): mixed
     {
+        $value = self::normalizeLegacyDate($value);
         if (!\is_array($value) || 3 !== \count($value) || !\array_key_exists('timezone_type', $value)
             || !\is_string($value['date'] ?? null) || !\is_string($value['timezone'] ?? null)) {
             return $value;

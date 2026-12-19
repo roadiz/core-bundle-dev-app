@@ -14,6 +14,13 @@ final class Version20261210100000 extends AbstractMigration
         return 'Add custom form and custom form field translations, and the locale of custom form answers';
     }
 
+    #[\Override]
+    public function isTransactional(): bool
+    {
+        // MySQL and MariaDB commit each DDL statement.
+        return false;
+    }
+
     public function up(Schema $schema): void
     {
         $this->addSql('CREATE TABLE custom_form_translations (id INT AUTO_INCREMENT NOT NULL, custom_form_id INT NOT NULL, translation_id INT NOT NULL, display_name VARCHAR(250) DEFAULT NULL, description LONGTEXT DEFAULT NULL, email LONGTEXT DEFAULT NULL, group_labels JSON DEFAULT NULL, UNIQUE INDEX cform_translation_unique (custom_form_id, translation_id), INDEX IDX_5EBFF56858AFF2B0 (custom_form_id), INDEX IDX_5EBFF5689CAA2B25 (translation_id), PRIMARY KEY(id)) DEFAULT CHARACTER SET utf8mb4 COLLATE `utf8mb4_unicode_ci` ENGINE = InnoDB');
