@@ -23,6 +23,8 @@ readonly class AdminNode implements AdminResourceInterface
         public int $id,
         /** Unique node name, used in paths when the node-source has no URL alias. */
         public string $nodeName,
+        /** Whether the node name follows the default node-source title. */
+        public bool $dynamicNodeName,
         /** Node-type name, see `/api/admin/node_types/{name}`. */
         public string $nodeType,
         /** `draft`, `pending`, `published`, `archived` or `deleted`. */

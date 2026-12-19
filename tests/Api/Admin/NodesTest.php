@@ -86,7 +86,7 @@ final class NodesTest extends ApiTestCase
         $member = $collection['hydra:member'][0];
         self::assertSame('/api/admin/nodes/'.$member['id'], $member['@id']);
         self::assertSame([
-            '@id', '@type', 'id', 'nodeName', 'nodeType', 'status', 'visible', 'locked', 'shadow', 'home',
+            '@id', '@type', 'id', 'nodeName', 'dynamicNodeName', 'nodeType', 'status', 'visible', 'locked', 'shadow', 'home',
             'hideChildren', 'childrenOrder', 'childrenOrderDirection', 'ttl', 'position', 'parent',
             'createdAt', 'updatedAt', 'sources', 'ancestors',
         ], array_keys($member));

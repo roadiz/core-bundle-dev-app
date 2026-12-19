@@ -10,9 +10,9 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.17.0`**, which is read-only apart from personal token management,
+This page describes contract version **`0.18.0`**, which is read-only apart from personal token management,
 [preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states,
-[bulk actions](#bulk-actions) and [node creation](#node-creation).
+[bulk actions](#bulk-actions), [node creation](#node-creation) and [node settings](#node-settings).
 :::
 
 ## Features
@@ -542,7 +542,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.17.0",
+    "apiVersion": "0.18.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -587,6 +587,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/node_types/{name}/fields/{field}/candidates` | `ROLE_ACCESS_NODES`                | Values a relation field accepts (`id`, `label`), `?search=`                                             |
 | GET    | `/api/admin/nodes`                                       | `NodeVoter::SEARCH`                | Readable nodes of any status but `deleted`, sorted by id, see [filters](#node-filters)                 |
 | GET    | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`)     | Node, node-sources and their field values                                                               |
+| PATCH  | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then a right per setting | Update the node settings (`?dryRun=1` checks only), see [Node settings](#node-settings) |
 | POST   | `/api/admin/nodes`                                       | `NodeVoter::CREATE_AT_ROOT`        | Create a node at the root (`?dryRun=1` checks only), see [Node creation](#node-creation)                |
 | POST   | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`), `NodeVoter::CREATE` | Create a node under the node (`?dryRun=1` checks only), see [Node creation](#node-creation) |
 | GET    | `/api/admin/tree`                                        | `NodeVoter::READ_AT_ROOT`          | Root nodes and children down to `?depth=` (default 1); refused to chrooted users                        |
@@ -635,7 +636,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 
 ### Nodes
 
-A node exposes its settings (`nodeName`, `nodeType`, `status`, `visible`, `locked`, `shadow`, `home`, `position`,
+A node exposes its settings (`nodeName`, `dynamicNodeName`, `nodeType`, `status`, `visible`, `locked`, `shadow`, `home`, `position`,
 `parent`…) and its node-sources (one per translation, default first, with `id`, `locale`, `title`, `publishedAt`,
 `unpublishedAt` and `fields`). On the item endpoint, `fields` holds the node-type field values; it is `null` in collections.
 
@@ -727,6 +728,36 @@ curl -X POST 'https://example.com/api/admin/nodes/12/children' \
   (`403`).
 - `422` for an unknown node-type or locale, a node-type not allowed under the parent (`allowedChildren`), or a
   sibling that is not a child of the parent; a sibling the user may not read is a `404`.
+
+### Node settings
+
+`PATCH /api/admin/nodes/{id}` updates the node settings, as the back-office settings form does. The body is
+`application/merge-patch+json` (`415` for another content type): an absent or `null` property is unchanged, an
+unknown property is ignored.
+
+```bash
+curl -X PATCH 'https://example.com/api/admin/nodes/12' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/merge-patch+json' \
+    -d '{"visible": false, "ttl": 10}'
+```
+
+| Property                                         | Right (`NodeVoter`) | Description                                                                 |
+|--------------------------------------------------|---------------------|-----------------------------------------------------------------------------|
+| `nodeName`                                       | `EDIT_SETTING`      | Slugified, unique among nodes                                               |
+| `dynamicNodeName`                                | `EDIT_SETTING`      | Whether the node name follows the default node-source title                 |
+| `childrenOrder`                                  | `EDIT_SETTING`      | `position`, `nodeName`, `createdAt`, `updatedAt` or `ns.publishedAt`         |
+| `childrenOrderDirection`                         | `EDIT_SETTING`      | `ASC` or `DESC`                                                             |
+| `ttl`                                            | `EDIT_SETTING`      | HTTP cache time-to-live, in minutes, 0 or more                              |
+| `visible`, `hideChildren`, `locked`, `shadow`    | `EDIT_STATUS`       | Locking a node stops its dynamic node name; a shadow node is also locked     |
+| `home`                                           | `EDIT_HOME`         | Refused to chrooted users                                                   |
+
+- The node must be readable (`404`) and the user granted `NodeVoter::EDIT_CONTENT` on it (`403`). Only the
+  properties that change are then voted, each with its right (`403`): an editor with the status right alone may
+  hide a node, but not change its TTL.
+- The response is a `200` with the node, as `/api/admin/nodes/{id}`. `?dryRun=1` writes nothing and answers `200`
+  with `{changes, warnings}`, changes keyed `nodes/{id}/{property}` as `{from, to}`; a read-only token may only dry
+  run (`403` otherwise).
+- `422` for a node name already used, an unknown `childrenOrder` or `childrenOrderDirection`, or a negative `ttl`.
 
 ### Creation places
 

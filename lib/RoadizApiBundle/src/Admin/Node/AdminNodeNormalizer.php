@@ -64,6 +64,7 @@ final readonly class AdminNodeNormalizer
             $node,
             $node->getId() ?? throw new \LogicException('Only persisted nodes are exposed.'),
             $node->getNodeName(),
+            $node->isDynamicNodeName(),
             $node->getNodeTypeName(),
             $node->getStatus()->getLabel(),
             $node->isVisible(),

@@ -28,6 +28,7 @@ final readonly class AdminNodeExport extends AdminNode
             $node->getEntity(),
             $node->id,
             $node->nodeName,
+            $node->dynamicNodeName,
             $node->nodeType,
             $node->status,
             $node->visible,

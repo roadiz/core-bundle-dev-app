@@ -20,6 +20,7 @@ use Zenstruck\Foundry\Test\Factories;
 /**
  * `POST /api/admin/nodes/{id}/children` and `POST /api/admin/nodes` (NodeCreator): the parent is read as the node
  * item (404 outside the chroot), then CREATE (CREATE_AT_ROOT at the root) is voted.
+ * `PATCH /api/admin/nodes/{id}` (NodeUpdater): EDIT_CONTENT, then a right per changed setting.
  */
 final class NodeWritesTest extends ApiTestCase
 {
@@ -167,6 +168,112 @@ final class NodeWritesTest extends ApiTestCase
         $first = $this->post($uri, Persona::EDITOR, ['nodeType' => 'Page', 'placement' => ['position' => 'first']])['id'];
 
         self::assertSame([$first, $beforeA, $a, $afterA, $b], $this->children($parent));
+    }
+
+    /**
+     * The status right alone toggles visibility, not the TTL; only changed settings are voted.
+     */
+    public function testSettingsAreVotedPerChangedField(): void
+    {
+        $node = $this->createNode();
+        $uri = '/api/admin/nodes/'.$node;
+        $ttl = (int) $this->setting($node, 'ttl');
+
+        $this->patch($uri, Persona::EDITOR, ['visible' => false]);
+        self::assertProblemJson(403);
+        // Unchanged, absent or null values are not voted; unknown properties are ignored.
+        $same = $this->patch($uri, Persona::EDITOR, ['visible' => true, 'ttl' => null, 'unknown' => 1]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([true, $ttl], [$same['visible'], $same['ttl']]);
+
+        self::assertFalse($this->patch($uri, Persona::PUBLISHER, ['visible' => false])['visible']);
+        self::assertResponseStatusCodeSame(200);
+        $this->patch($uri, Persona::PUBLISHER, ['visible' => true, 'ttl' => 5]);
+        self::assertProblemJson(403);
+        self::assertSame([0, $ttl], [(int) $this->setting($node, 'visible'), (int) $this->setting($node, 'ttl')]);
+
+        $updated = $this->patch($uri, Persona::ADMIN, ['nodeName' => 'API Settings Node', 'dynamicNodeName' => false, 'ttl' => $ttl + 5, 'childrenOrder' => 'nodeName', 'childrenOrderDirection' => 'DESC']);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(
+            ['api-settings-node', false, $ttl + 5, 'nodeName', 'DESC'],
+            [$updated['nodeName'], $updated['dynamicNodeName'], $updated['ttl'], $updated['childrenOrder'], $updated['childrenOrderDirection']],
+        );
+    }
+
+    public function testChrootedEditorMayNotSetHome(): void
+    {
+        $chroot = $this->em()->getRepository(Node::class)->findOneBy(['nodeName' => PersonaStory::CHROOT_NODE_NAME]);
+        self::assertInstanceOf(Node::class, $chroot);
+
+        $this->patch('/api/admin/nodes/'.$chroot->getId(), Persona::EDITOR_CHROOTED, ['home' => true]);
+        self::assertProblemJson(403);
+        $this->patch('/api/admin/nodes/'.$this->createNode(), Persona::EDITOR_CHROOTED, ['visible' => false]);
+        self::assertProblemJson(404);
+    }
+
+    public function testInvalidSettingsAreViolations(): void
+    {
+        $node = $this->createNode();
+        $other = $this->createNode();
+        $otherName = (string) $this->setting($other, 'node_name');
+
+        foreach ([
+            'nodeName' => ['nodeName' => $otherName],
+            'childrenOrder' => ['childrenOrder' => 'title'],
+            'ttl' => ['ttl' => -1],
+        ] as $path => $body) {
+            $problem = $this->patch('/api/admin/nodes/'.$node, Persona::ADMIN, $body);
+            self::assertProblemJson(422);
+            self::assertSame([$path], array_column($problem['violations'], 'propertyPath'), $path);
+        }
+        self::assertNotSame($otherName, $this->setting($node, 'node_name'));
+    }
+
+    public function testSettingsReadOnlyTokenMayOnlyDryRun(): void
+    {
+        $node = $this->createNode();
+        $uri = '/api/admin/nodes/'.$node;
+
+        $this->patch($uri, Persona::PUBLISHER, ['visible' => false], readOnly: true);
+        self::assertProblemJson(403);
+        $result = $this->patch($uri.'?dryRun=1', Persona::PUBLISHER, ['visible' => false], readOnly: true);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['changes' => ['nodes/'.$node.'/visible' => ['from' => true, 'to' => false]], 'warnings' => []], $result);
+        // A dry run votes as the real request.
+        $this->patch($uri.'?dryRun=1', Persona::PUBLISHER, ['ttl' => 5], readOnly: true);
+        self::assertProblemJson(403);
+        self::assertSame(1, (int) $this->setting($node, 'visible'));
+    }
+
+    public function testSettingsNeedMergePatch(): void
+    {
+        $response = self::createClient()->request('PATCH', '/api/admin/nodes/'.$this->createNode(), [
+            'auth_bearer' => self::personaApiToken(Persona::PUBLISHER)['secret'],
+            'headers' => ['Accept' => 'application/json', 'Content-Type' => 'application/json'],
+            'body' => '{"visible": false}',
+        ]);
+        self::assertSame(415, $response->getStatusCode());
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return array<string, mixed>
+     */
+    private function patch(string $uri, Persona $persona, array $body, bool $readOnly = false): array
+    {
+        $this->em()->clear();
+
+        return self::createClient()->request('PATCH', $uri, [
+            'auth_bearer' => self::personaApiToken($persona, $readOnly)['secret'],
+            'headers' => ['Accept' => 'application/json', 'Content-Type' => 'application/merge-patch+json'],
+            'body' => json_encode((object) $body, \JSON_THROW_ON_ERROR),
+        ])->toArray(false);
+    }
+
+    private function setting(int $node, string $column): mixed
+    {
+        return $this->connection()->fetchOne('SELECT '.$column.' FROM nodes WHERE id = ?', [$node]);
     }
 
     /**

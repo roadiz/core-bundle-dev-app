@@ -5,7 +5,7 @@ from its own origin) on the [API Bundle](./api-bundle.md) administration surface
 client must handle; every endpoint, field and status code is detailed in the
 [endpoint reference](./api-bundle.md#endpoint-reference).
 
-It describes contract version **`0.17.0`**. Sites may run different versions: read `apiVersion` from
+It describes contract version **`0.18.0`**. Sites may run different versions: read `apiVersion` from
 `GET /api/admin/me` or `GET /api/admin/capabilities` for each site the client connects to.
 
 ## Declaring the client on each site
@@ -100,7 +100,7 @@ attribute as `false` and empty `creatable` lists.
 - **Rate limits**, per user: 600 reads and 60 writes per minute (a `dryRun=1` request counts as a write), then a `429`
   with `Retry-After`. See [Security model](./api-bundle.md#security-model).
 - **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
-  /views/{id}/signal`), bulk actions and node creation accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
+  /views/{id}/signal`), bulk actions, node creation and node settings accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
   preferences) ignore it and always write. With a dry run, nothing is written; the response is
   the error of the real request, or a `200` describing the planned `changes` and `warnings`. Use it to preview a
   change before the user confirms it.
@@ -124,7 +124,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, two bulk actions and node creation:
+Writes are limited to the user's own workspace, two bulk actions, node creation and node settings:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -134,6 +134,7 @@ Writes are limited to the user's own workspace, two bulk actions and node creati
 | Signals on a view               | `PUT` and `DELETE /views/{id}/signal`, `POST …/signal/subscribe`, `…/mute`, `…/evaluate` ([Signals](./api-bundle.md#signals))                           |
 | Inbox state                     | `POST /me/inbox/{id}/read`, `…/unread`, `…/archive`, `POST /me/inbox/read-all` ([Inbox](./api-bundle.md#inbox))                                         |
 | Node creation                   | `POST /nodes/{id}/children`, `POST /nodes` at the root ([Node creation](./api-bundle.md#node-creation))                                                |
+| Node settings                   | `PATCH /nodes/{id}` in `application/merge-patch+json` ([Node settings](./api-bundle.md#node-settings))                                                 |
 | Node status, in bulk            | `POST /nodes/bulk/{action}`: `publish`, `reject`, `review`, `archive`, `unarchive`, `delete`, `undelete` ([Bulk actions](./api-bundle.md#bulk-actions)) |
 | Documents in folders, in bulk   | `POST /documents/bulk/{action}`: `link_folders`, `unlink_folders` ([Bulk actions](./api-bundle.md#bulk-actions))                                       |
 
@@ -143,7 +144,7 @@ Each item is voted with the user's rights; refused items are counted, and only r
 
 ### Not available yet
 
-Editing nodes and their translated content, uploading or editing documents, and editing tags, folders,
+Editing node content and translations, moving nodes, uploading or editing documents, and editing tags, folders,
 custom forms, users, groups, settings and languages are not part of the administration API yet: they are planned for
 later contract versions. Until then, send users to the Rozier back-office for these actions, and check `apiVersion`
 before relying on a new endpoint.

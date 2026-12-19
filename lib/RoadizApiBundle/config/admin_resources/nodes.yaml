@@ -28,6 +28,30 @@ resources:
                 uriTemplate: /admin/nodes/{id}
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+            # Settings (NodeUpdater votes each changed field): EDIT_CONTENT only as a guard, so that an
+            # editor with the status right alone may still hide a node.
+            admin_nodes_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/nodes/{id}
+                # Declared here: a project may not configure api_platform.patch_formats.
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates the node settings.
+                description: |
+                    Updates the node settings (NodeVoter::READ, else 404, then EDIT_CONTENT), in
+                    `application/merge-patch+json`: an absent or `null` property is unchanged, an unknown one
+                    ignored. `nodeName`, `dynamicNodeName`, `childrenOrder`, `childrenOrderDirection` and `ttl` need
+                    the settings right, `visible`, `hideChildren`, `locked` and `shadow` the status right, `home`
+                    the home right (refused to chrooted users): 403 for a changed property the user may not set.
+                    A node name already used, an unknown `childrenOrder` or a negative `ttl` is a 422. 200 with
+                    the node; `dryRun=1` checks only.
+                security: "is_granted('EDIT_CONTENT', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSettingsInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeSettingsProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
             # Creations (NodeCreator): the parent is read as the node item (404 outside the chroot).
             admin_nodes_post:
                 class: ApiPlatform\Metadata\Post
