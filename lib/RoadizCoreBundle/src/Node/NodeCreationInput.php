@@ -8,6 +8,7 @@ use RZ\Roadiz\Contracts\NodeType\NodeTypeInterface;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 
 /**
  * What to create: a node of $nodeType under $parent (null for the root) with one node-source in $translation,
@@ -18,6 +19,9 @@ use RZ\Roadiz\CoreBundle\Entity\Tag;
  *
  * $visible is the new node visibility: null for its node-type default (NodeType::isNodesVisibleByDefault()),
  * voted when it differs from that default.
+ *
+ * $placement puts the new node first, last, or before or after a sibling (a child of $parent); null appends it,
+ * or puts it first with $pushToTop.
  */
 final readonly class NodeCreationInput
 {
@@ -30,6 +34,7 @@ final readonly class NodeCreationInput
         public bool $pushToTop = false,
         public ?Node $node = null,
         public ?bool $visible = null,
+        public ?PositionPlacement $placement = null,
     ) {
     }
 }

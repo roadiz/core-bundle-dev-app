@@ -73,7 +73,7 @@ final readonly class NodeFactory
          * Name node against policy
          */
         $nodeName = $this->nodeNamePolicy->getCanonicalNodeName($source);
-        if (empty($nodeName)) {
+        if ('' === $nodeName) {
             throw new \RuntimeException('Node name is empty.');
         }
         if (true === $this->allStatusesNodeRepository->exists($nodeName)) {

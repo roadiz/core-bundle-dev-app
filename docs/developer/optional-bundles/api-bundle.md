@@ -10,9 +10,9 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.16.0`**, which is read-only apart from personal token management,
-[preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states and
-[bulk actions](#bulk-actions).
+This page describes contract version **`0.17.0`**, which is read-only apart from personal token management,
+[preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states,
+[bulk actions](#bulk-actions) and [node creation](#node-creation).
 :::
 
 ## Features
@@ -542,7 +542,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.16.0",
+    "apiVersion": "0.17.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -587,6 +587,8 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/node_types/{name}/fields/{field}/candidates` | `ROLE_ACCESS_NODES`                | Values a relation field accepts (`id`, `label`), `?search=`                                             |
 | GET    | `/api/admin/nodes`                                       | `NodeVoter::SEARCH`                | Readable nodes of any status but `deleted`, sorted by id, see [filters](#node-filters)                 |
 | GET    | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`)     | Node, node-sources and their field values                                                               |
+| POST   | `/api/admin/nodes`                                       | `NodeVoter::CREATE_AT_ROOT`        | Create a node at the root (`?dryRun=1` checks only), see [Node creation](#node-creation)                |
+| POST   | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`), `NodeVoter::CREATE` | Create a node under the node (`?dryRun=1` checks only), see [Node creation](#node-creation) |
 | GET    | `/api/admin/tree`                                        | `NodeVoter::READ_AT_ROOT`          | Root nodes and children down to `?depth=` (default 1); refused to chrooted users                        |
 | GET    | `/api/admin/nodes/{id}/tree`                             | `NodeVoter::READ` (else `404`)     | Node and children down to `?depth=` (default 1, 0 for none)                                            |
 | GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
@@ -696,6 +698,35 @@ curl 'https://example.com/api/admin/nodes?nodeType=Event&fields.sold_out[eq]=fal
 curl 'https://example.com/api/admin/nodes?nodeType[]=Page&status[]=draft&status[]=pending&order[updatedAt]=desc' \
     -H "Authorization: Bearer $API_TOKEN"
 ```
+
+### Node creation
+
+`POST /api/admin/nodes/{id}/children` creates a node and its first node-source under a node, `POST /api/admin/nodes`
+at the root, as the back-office does:
+
+```bash
+curl -X POST 'https://example.com/api/admin/nodes/12/children' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"nodeType": "Page", "locale": "en", "title": "About us", "placement": {"position": "after", "sibling": 15}}'
+```
+
+| Property       | Description                                                                                         |
+|----------------|-----------------------------------------------------------------------------------------------------|
+| `nodeType`     | Node-type name (required), allowed under the parent (see [Creation places](#creation-places))       |
+| `locale`       | Language of the node-source (default: the default translation)                                      |
+| `title`        | Title of the node-source (default: the node-type name and a unique suffix); the node name derives from it |
+| `visible`      | Default: the node-type `nodesVisibleByDefault`                                                      |
+| `hideChildren`, `locked` | Default: `false`                                                                          |
+| `placement`    | `{"position": "first"\|"last"\|"before"\|"after", "sibling": id}`, last by default; `sibling` is required with `before` and `after` |
+
+- The response is a `201` with the new node, as `/api/admin/nodes/{id}`. `?dryRun=1` writes nothing and answers
+  `200` with `{changes, warnings}`: a read-only token may only dry run (`403` otherwise).
+- The parent must be readable (`404`, e.g. outside the chroot) and the user granted `NodeVoter::CREATE` on it
+  (`403`); at the root, `NodeVoter::CREATE_AT_ROOT` (`403` for a chrooted user).
+- A visibility other than the node-type default, `hideChildren` or `locked` needs the status right on the parent
+  (`403`).
+- `422` for an unknown node-type or locale, a node-type not allowed under the parent (`allowedChildren`), or a
+  sibling that is not a child of the parent; a sibling the user may not read is a `404`.
 
 ### Creation places
 

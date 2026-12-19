@@ -15,6 +15,7 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesCreatedEvent;
+use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use RZ\Roadiz\CoreBundle\Node\NodeCreationInput;
 use RZ\Roadiz\CoreBundle\Node\NodeCreator;
 use RZ\Roadiz\CoreBundle\Node\NodeDuplicatorService;
@@ -27,6 +28,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * NodeCreator votes CREATE on the parent, the status role for non-default flags and the tags role for a tag,
@@ -173,6 +175,60 @@ final class NodeCreatorTest extends WebTestCase
         }
         self::assertSame([$second->getId(), $first->getId(), $last->getId()], array_keys($positions));
         self::assertEquals([1.0, 2.0, 3.0], array_values($positions));
+    }
+
+    /**
+     * A placement puts the new node first, last, or before or after a sibling, and renumbers the siblings.
+     */
+    public function testPlacementPositionsTheNewNode(): void
+    {
+        $parent = $this->createParent('placement');
+        $a = $this->creator()->create(Actor::system(), $this->input($parent))->getNode();
+        $b = $this->creator()->create(Actor::system(), $this->input($parent))->getNode();
+        $afterA = $this->creator()->create(Actor::system(), $this->input($parent, placement: PositionPlacement::after($a)))->getNode();
+        $beforeA = $this->creator()->create(Actor::system(), $this->input($parent, placement: PositionPlacement::before($a)))->getNode();
+        $first = $this->creator()->create(Actor::system(), $this->input($parent, placement: PositionPlacement::first()))->getNode();
+        $last = $this->creator()->create(Actor::system(), $this->input($parent, placement: PositionPlacement::last()))->getNode();
+
+        $positions = [];
+        foreach ($this->reload($parent)->getChildren() as $child) {
+            $positions[$child->getId()] = $child->getPosition();
+        }
+        self::assertSame(array_map(fn (Node $node) => $node->getId(), [$first, $beforeA, $a, $afterA, $b, $last]), array_keys($positions));
+        self::assertEquals([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], array_values($positions));
+    }
+
+    public function testSiblingMustBeAChildOfTheParent(): void
+    {
+        $parent = $this->createParent('sibling');
+        $other = $this->createParent('sibling-other');
+        $stranger = $this->creator()->create(Actor::system(), $this->input($other))->getNode();
+
+        foreach ([$stranger, $parent] as $sibling) {
+            $result = $this->creator()->check(Actor::system(), $this->input($parent, placement: PositionPlacement::before($sibling)));
+            self::assertSame(['placement.sibling'], array_map(fn ($violation) => $violation->getPropertyPath(), iterator_to_array($result->violations)));
+        }
+        try {
+            $this->creator()->create(Actor::system(), $this->input($parent, placement: PositionPlacement::after($stranger)));
+            self::fail('A sibling outside the parent must be refused.');
+        } catch (ValidationFailedException) {
+        }
+        self::assertCount(0, $this->reload($parent)->getChildren());
+    }
+
+    public function testTitleMustNameTheNode(): void
+    {
+        $parent = $this->createParent('blank-title');
+
+        $result = $this->creator()->check(Actor::system(), $this->input($parent, title: '!!!'));
+        self::assertSame(['title'], array_map(fn ($violation) => $violation->getPropertyPath(), iterator_to_array($result->violations)));
+        try {
+            $this->creator()->create(Actor::system(), $this->input($parent, title: '!!!'));
+            self::fail('A title without letters or digits must be refused.');
+        } catch (ValidationFailedException) {
+        }
+
+        self::assertStringStartsWith('0', $this->creator()->create(Actor::system(), $this->input($parent, title: '0'))->getNode()->getNodeName());
     }
 
     public function testBackofficeAddKeepsNodeTypeAndTtl(): void
@@ -340,8 +396,10 @@ final class NodeCreatorTest extends WebTestCase
         ?Node $node = null,
         string $nodeType = 'Page',
         ?bool $visible = null,
+        ?PositionPlacement $placement = null,
+        ?string $title = null,
     ): NodeCreationInput {
-        return new NodeCreationInput($this->nodeType($nodeType), $this->translation(), $parent, null, $tag, $pushToTop, $node, $visible);
+        return new NodeCreationInput($this->nodeType($nodeType), $this->translation(), $parent, $title, $tag, $pushToTop, $node, $visible, $placement);
     }
 
     private function nodeType(string $name): NodeType
