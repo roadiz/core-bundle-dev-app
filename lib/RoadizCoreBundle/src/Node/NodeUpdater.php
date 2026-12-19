@@ -35,7 +35,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Each changed field is voted: EDIT_STATUS for the display and lock flags, EDIT_HOME for home, EDIT_SETTING for
  * the others. Changes are saved in one transaction; NodePathChangedEvent (when the node URLs changed),
  * NodeVisibilityChangedEvent (when visibility changed) and NodeUpdatedEvent are dispatched after the flush,
- * inside the transaction.
+ * inside the transaction. checkMany() and applyMany() change the visibility of several nodes (bulk actions), with
+ * the same events for each changed node.
  */
 final readonly class NodeUpdater
 {
@@ -131,6 +132,73 @@ final readonly class NodeUpdater
     }
 
     /**
+     * Checks changing the visibility of several nodes; each node is voted EDIT_STATUS, as the back-office toggle.
+     *
+     * @param list<Node> $nodes
+     *
+     * @throws AccessDeniedException when the actor may not change the status flags of one of the nodes
+     */
+    public function checkMany(Actor $actor, array $nodes, bool $visible): CheckResult
+    {
+        return new CheckResult(changes: $this->planVisibility($actor, $nodes, $visible)[0]);
+    }
+
+    /**
+     * Changes the visibility of several nodes, in one transaction; nodes already in this visibility are left unchanged.
+     *
+     * @param list<Node> $nodes
+     *
+     * @return int how many nodes changed
+     *
+     * @throws ReadOnlyActorException when the actor is read-only
+     * @throws AccessDeniedException  when the actor may not change the status flags of one of the nodes
+     */
+    public function applyMany(Actor $actor, array $nodes, bool $visible): int
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        [, $changed] = $this->planVisibility($actor, $nodes, $visible);
+        if ([] === $changed) {
+            return 0;
+        }
+
+        $this->transactionRunner->run(function () use ($actor, $changed, $visible): void {
+            // Invisible nodes are left out of their descendants' URLs: paths are read before any change, as update().
+            $oldPaths = array_map($this->paths(...), $changed);
+            foreach ($changed as $node) {
+                $node->setVisible($visible);
+            }
+            $this->managerRegistry->getManagerForClass(Node::class)?->flush();
+            foreach ($changed as $i => $node) {
+                $this->dispatch($actor, $node, $oldPaths[$i], true);
+            }
+        });
+
+        return \count($changed);
+    }
+
+    /**
+     * Votes every node, then lists those whose visibility changes.
+     *
+     * @param list<Node> $nodes
+     *
+     * @return array{array<string, array{from: bool, to: bool}>, list<Node>}
+     */
+    private function planVisibility(Actor $actor, array $nodes, bool $visible): array
+    {
+        $changes = [];
+        $changed = [];
+        foreach ($nodes as $node) {
+            $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::EDIT_STATUS, $node);
+            if ($node->isVisible() !== $visible) {
+                $changes[sprintf('nodes/%s/visible', $node->getId())] = ['from' => $node->isVisible(), 'to' => $visible];
+                $changed[] = $node;
+            }
+        }
+
+        return [$changes, $changed];
+    }
+
+    /**
      * @throws ReadOnlyActorException when the actor is read-only
      * @throws AccessDeniedException  when the actor may not change the node settings
      */
@@ -167,7 +235,14 @@ final readonly class NodeUpdater
     private function flushAndDispatch(Actor $actor, Node $node, array $oldPaths, bool $visibilityChanged): void
     {
         $this->managerRegistry->getManagerForClass(Node::class)?->flush();
+        $this->dispatch($actor, $node, $oldPaths, $visibilityChanged);
+    }
 
+    /**
+     * @param array<string, string> $oldPaths
+     */
+    private function dispatch(Actor $actor, Node $node, array $oldPaths, bool $visibilityChanged): void
+    {
         if (\count($oldPaths) > 0 && !$node->isHome()) {
             $this->eventDispatcher->dispatch(new NodePathChangedEvent($node, $oldPaths));
         }

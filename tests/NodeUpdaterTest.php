@@ -228,6 +228,26 @@ final class NodeUpdaterTest extends WebTestCase
         self::assertTrue($handler->hasInfoThatContains($renamed));
     }
 
+    public function testApplyManyDispatchesWhatUpdateDispatchesForVisibility(): void
+    {
+        $parent = $this->createNode('bulk-parent');
+        $this->createNode('bulk-child', $parent);
+        $hidden = $this->createNode('bulk-hidden');
+        $hidden->setVisible(false);
+        $this->em()->flush();
+        $paths = self::collectEvents(NodePathChangedEvent::class);
+        $visibility = self::collectEvents(NodeVisibilityChangedEvent::class);
+        $updated = self::collectEvents(NodeUpdatedEvent::class);
+
+        $changed = $this->updater()->applyMany(Actor::system(), [$parent, $hidden], false);
+
+        self::assertSame(1, $changed);
+        foreach ([$paths, $visibility, $updated] as $events) {
+            self::assertSame([$parent], array_map(fn ($event) => $event->getNode(), $events->getArrayCopy()));
+        }
+        self::assertFalse($this->reload($parent)->isVisible());
+    }
+
     public function testLockAndShadowKeepTheNodeName(): void
     {
         $node = $this->createNode('lock');

@@ -22,6 +22,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
@@ -41,8 +42,8 @@ final class BulkActionsTest extends ApiTestCase
     protected static ?bool $alwaysBootKernel = true;
 
     private string $token;
-    /** @var array{nodes: list<int>, sources: list<int>, documents: list<int>, folders: list<int>, custom_forms: list<int>} */
-    private array $created = ['nodes' => [], 'sources' => [], 'documents' => [], 'folders' => [], 'custom_forms' => []];
+    /** @var array{nodes: list<int>, sources: list<int>, documents: list<int>, folders: list<int>, custom_forms: list<int>, tags: list<int>} */
+    private array $created = ['nodes' => [], 'sources' => [], 'documents' => [], 'folders' => [], 'custom_forms' => [], 'tags' => []];
     private int $maxLogId = 0;
 
     #[\Override]
@@ -67,7 +68,7 @@ final class BulkActionsTest extends ApiTestCase
         $connection = $this->connection();
         $types = ['ids' => ArrayParameterType::INTEGER];
         $connection->executeStatement('DELETE FROM documents_folders WHERE document_id IN (:ids)', ['ids' => [0, ...$this->created['documents']]], $types);
-        foreach (['custom_forms', 'documents', 'folders'] as $table) {
+        foreach (['custom_forms', 'documents', 'folders', 'tags'] as $table) {
             $connection->executeStatement(\sprintf('DELETE FROM %s WHERE id IN (:ids)', $table), ['ids' => [0, ...$this->created[$table]]], $types);
         }
         $connection->executeStatement('DELETE FROM log WHERE id > ?', [$this->maxLogId]);
@@ -218,6 +219,76 @@ final class BulkActionsTest extends ApiTestCase
     }
 
     /**
+     * `editor` reads the nodes but may not change their status flags (EDIT_STATUS): every node is refused.
+     */
+    public function testVisibilityIsVotedPerNode(): void
+    {
+        $first = $this->createNode();
+        $second = $this->createNode();
+        $this->bulk('/api/admin/nodes/bulk/show', Persona::PUBLISHER, ['ids' => [$first, $second]]);
+        self::assertSame([true, true], [$this->node($first)->isVisible(), $this->node($second)->isVisible()]);
+
+        $result = $this->bulk('/api/admin/nodes/bulk/hide', Persona::EDITOR, ['ids' => [$first, $second]]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([0, 2, [$first, $second], []], [$result['accepted'], $result['refused'], $result['refusedIds'], $result['changes']]);
+
+        $result = $this->bulk('/api/admin/nodes/bulk/hide?dryRun=1', Persona::PUBLISHER, ['ids' => [$first, $second]]);
+        self::assertSame([2, 0], [$result['accepted'], $result['refused']]);
+        self::assertSame(['from' => true, 'to' => false], $result['changes']['nodes/'.$first.'/visible']);
+        self::assertTrue($this->node($first)->isVisible());
+
+        $result = $this->bulk('/api/admin/nodes/bulk/hide', Persona::PUBLISHER, ['ids' => [$first, $second]]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([false, false], [$this->node($first)->isVisible(), $this->node($second)->isVisible()]);
+        // Already hidden: accepted, without change.
+        $result = $this->bulk('/api/admin/nodes/bulk/hide', Persona::PUBLISHER, ['ids' => [$first]]);
+        self::assertSame([1, []], [$result['accepted'], $result['changes']]);
+
+        $result = $this->bulk('/api/admin/nodes/bulk/show', Persona::PUBLISHER, ['filters' => ['nodeName' => $this->nodeName($first)]]);
+        self::assertSame([1, 1], [$result['matched'], $result['accepted']]);
+        self::assertSame([true, false], [$this->node($first)->isVisible(), $this->node($second)->isVisible()]);
+
+        $this->bulk('/api/admin/nodes/bulk/hide', Persona::PUBLISHER, ['ids' => range(1, AdminBulkProcessor::MAX_ITEMS + 1)]);
+        self::assertProblemJson(422);
+    }
+
+    public function testTagsAreLinkedAndUnlinked(): void
+    {
+        $first = $this->createNode();
+        $second = $this->createNode();
+        $tag = $this->createTag();
+        $other = $this->createTag();
+        $uri = '/api/admin/nodes/bulk/';
+
+        $result = $this->bulk($uri.'tag?dryRun=1', Persona::EDITOR, ['ids' => [$first, $second], 'parameters' => ['tags' => [$tag]]]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([2, 0], [$result['accepted'], $result['refused']]);
+        self::assertSame(['from' => [], 'to' => [$tag]], $result['changes']['nodes/'.$first.'/tags']);
+        self::assertSame([[], []], [$this->tagIds($first), $this->tagIds($second)]);
+
+        $this->bulk($uri.'tag', Persona::EDITOR, ['ids' => [$first], 'parameters' => ['tags' => [$other]]]);
+        $this->bulk($uri.'tag', Persona::EDITOR, ['ids' => [$first, $second], 'parameters' => ['tags' => [$tag]]]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([[$other, $tag], [$tag]], [$this->tagIds($first), $this->tagIds($second)]);
+
+        // Already tagged: accepted, without change.
+        $result = $this->bulk($uri.'tag', Persona::EDITOR, ['ids' => [$first, $second], 'parameters' => ['tags' => [$tag]]]);
+        self::assertSame([2, []], [$result['accepted'], $result['changes']]);
+
+        $result = $this->bulk($uri.'untag', Persona::EDITOR, ['ids' => [$first, $second], 'parameters' => ['tags' => [$tag]]]);
+        self::assertSame(['from' => [$other, $tag], 'to' => [$other]], $result['changes']['nodes/'.$first.'/tags']);
+        self::assertSame([[$other], []], [$this->tagIds($first), $this->tagIds($second)]);
+
+        $this->bulk($uri.'tag', Persona::EDITOR, ['ids' => [$first], 'parameters' => ['tags' => [$tag, 999999999]]]);
+        self::assertProblemJson(404);
+        foreach ([[], ['tags' => []], ['tags' => ['abc']]] as $parameters) {
+            $this->bulk($uri.'untag', Persona::EDITOR, ['ids' => [$first], 'parameters' => $parameters]);
+            self::assertProblemJson(422);
+        }
+        self::assertSame([[$other], []], [$this->tagIds($first), $this->tagIds($second)]);
+    }
+
+    /**
      * @param array<string, mixed> $body
      *
      * @return array<string, mixed>
@@ -263,6 +334,38 @@ final class BulkActionsTest extends ApiTestCase
         self::assertInstanceOf(Node::class, $node);
 
         return $node->getStatus();
+    }
+
+    /**
+     * @phpstan-impure
+     */
+    private function node(int $nodeId): Node
+    {
+        $this->em()->clear();
+        $node = $this->em()->find(Node::class, $nodeId);
+        self::assertInstanceOf(Node::class, $node);
+
+        return $node;
+    }
+
+    /**
+     * @return list<int>
+     *
+     * @phpstan-impure
+     */
+    private function tagIds(int $nodeId): array
+    {
+        return array_map(fn (Tag $tag) => (int) $tag->getId(), $this->node($nodeId)->getTags()->getValues());
+    }
+
+    private function createTag(): int
+    {
+        $tag = (new Tag())->setTagName($this->token.'-'.\count($this->created['tags']));
+        $this->em()->persist($tag);
+        $this->em()->flush();
+        $this->created['tags'][] = (int) $tag->getId();
+
+        return (int) $tag->getId();
     }
 
     private function nodeName(int $nodeId): string

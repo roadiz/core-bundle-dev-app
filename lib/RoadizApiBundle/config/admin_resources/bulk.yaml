@@ -14,8 +14,10 @@ resources:
                 uriVariables: [action]
                 description: |
                     Applies a node workflow transition (`publish`, `reject`, `review`, `archive`,
-                    `unarchive`, `delete` with descendants, `undelete`) to nodes selected by `ids` or by
-                    the `filters` of `/api/admin/nodes`, each one voted. `?dryRun=1` writes nothing.
+                    `unarchive`, `delete` with descendants, `undelete`), shows or hides nodes (`show`,
+                    `hide`), or links or unlinks tags (`tag`, `untag`, `parameters.tags` listing tag ids),
+                    on nodes selected by `ids` or by the `filters` of `/api/admin/nodes`, each one voted.
+                    `?dryRun=1` writes nothing.
                 security: "is_granted('SEARCH')"
                 input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
                 read: false

@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.22.0`**, which is read-only apart from personal token management,
+This page describes contract version **`0.23.0`**, which is read-only apart from personal token management,
 [preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states,
 [bulk actions](#bulk-actions), [node creation](#node-creation), [node settings](#node-settings),
 [node moves](#node-move), [node duplication](#node-duplication), [node statuses](#node-status-and-trash) and
@@ -544,7 +544,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.22.0",
+    "apiVersion": "0.23.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -621,7 +621,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/views`                                       | `ViewVoter::CREATE`                | Save a view (`?dryRun=1` checks only)                                                                   |
 | PUT    | `/api/admin/views/{id}`                                  | `ViewVoter::EDIT`                  | Replace the definition of a view (`?dryRun=1` checks only)                                              |
 | DELETE | `/api/admin/views/{id}`                                  | `ViewVoter::DELETE`                | Delete a view (`?dryRun=1` checks only)                                                                 |
-| POST   | `/api/admin/nodes/bulk/{action}`                         | `NodeVoter::SEARCH`, each node voted | Node status transitions on selected nodes, `?dryRun=1`, see [Bulk actions](#bulk-actions)            |
+| POST   | `/api/admin/nodes/bulk/{action}`                         | `NodeVoter::SEARCH`, each node voted | Node status transitions, visibility and tags on selected nodes, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/documents/bulk/{action}`                     | `ROLE_ACCESS_DOCUMENTS`, each document voted | Add documents to folders or remove them, `?dryRun=1`, see [Bulk actions](#bulk-actions)       |
 | GET    | `/api/admin/listings/{key}/facets?facets[]=`             | role of the listing (else `403`)   | Readable items of a listing counted by value, see [Facets](#facets)                                     |
 | GET    | `/api/admin/views/{id}/signal`                           | `ViewVoter::READ` (else `404`)     | Signal of the view, with the state of the current user (`recipient`, `muted`), see [Signals](#signals)  |
@@ -2057,11 +2057,14 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
 | Listing     | Actions                                                                    | Parameters                         |
 |-------------|----------------------------------------------------------------------------|------------------------------------|
 | `nodes`     | `publish`, `reject`, `review`, `archive`, `unarchive`, `delete` (descendants included, to the trash), `undelete` | none                               |
+| `nodes`     | `show`, `hide` (`NodeVoter::EDIT_STATUS` on each node)                       | none                               |
+| `nodes`     | `tag` (after the node's own tags), `untag` (`NodeVoter::EDIT_TAGS` on each node) | `tags`: tag ids (`404` if not readable, `403` without `TagVoter::ATTACH` for `tag`) |
 | `documents` | `link_folders`, `unlink_folders`                                           | `folders`: folder ids (`404` if not readable, `403` without `FolderVoter::ATTACH`) |
 
 - **Each item is voted** with the rights of the user (the voters of the back-office bulk actions): granted items are
   changed, refused ones are left unchanged and counted in `refused`. An item where the action changes nothing (a node
-  already in the target status, a locked node) is accepted, without change.
+  already in the target status or visibility, a locked node, a node that already has the tags) is accepted, without
+  change.
 - **Nothing is disclosed**: a requested id that does not exist or that the user may not read (node outside the
   chroot, form attachment) is counted in `refused`, without its id. `refusedIds` only lists readable items.
 - `filters` are those of the listing (see [Listings](#listings)), as JSON values: an unknown filter or a value of the
