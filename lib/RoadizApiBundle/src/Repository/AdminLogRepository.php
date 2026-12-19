@@ -21,12 +21,6 @@ use RZ\Roadiz\CoreBundle\Logger\Entity\Log;
  */
 final class AdminLogRepository extends ServiceEntityRepository
 {
-    /**
-     * Prefix of the Doctrine proxy class names, stored as `entity_class` by the log handler when
-     * the logged entity is a proxy.
-     */
-    public const string PROXY_PREFIX = 'Proxies\\__CG__\\';
-
     public function __construct(
         private readonly ManagerRegistry $managers,
         private readonly AdminDocumentRepository $documentRepository,
@@ -61,12 +55,15 @@ final class AdminLogRepository extends ServiceEntityRepository
         \assert($em instanceof EntityManagerInterface);
         $qb = $em->createQueryBuilder()->select('l')->from(Log::class, 'l');
 
-        $documents = [Document::class, self::PROXY_PREFIX.Document::class];
-        $qb->andWhere('l.entityClass IS NULL OR l.entityClass NOT IN (:documentClasses) OR l.entityId NOT IN ('.$this->documentRepository->hiddenIdsDql($withAttachments).')')
-            ->setParameter('documentClasses', $documents, ArrayParameterType::STRING);
+        // Fail closed: an entry written with a generated proxy class (by a process still running the previous code
+        // after the migration stripping that prefix) escapes the class-based filters below, so it is hidden.
+        // ponytail: drop in 2.9, once no 2.7-era process can still write proxy class names.
+        $qb->andWhere('l.entityClass IS NULL OR l.entityClass NOT LIKE :proxyClass')->setParameter('proxyClass', 'Proxies%');
+        $qb->andWhere('l.entityClass IS NULL OR l.entityClass <> :documentClass OR l.entityId NOT IN ('.$this->documentRepository->hiddenIdsDql($withAttachments).')')
+            ->setParameter('documentClass', Document::class);
         if (!$withAttachments) {
             // A deleted document may have been a custom form attachment: its entries stay hidden.
-            $qb->andWhere('l.entityClass IS NULL OR l.entityClass NOT IN (:documentClasses) OR l.entityId IN (SELECT CONCAT(ed.id, \'\') FROM '.Document::class.' ed)');
+            $qb->andWhere('l.entityClass IS NULL OR l.entityClass <> :documentClass OR l.entityId IN (SELECT CONCAT(ed.id, \'\') FROM '.Document::class.' ed)');
         }
 
         if (null !== $readableNodeIds) {
@@ -74,12 +71,12 @@ final class AdminLogRepository extends ServiceEntityRepository
             $nodeClasses = [Node::class, ...$sourceClasses];
             $qb->andWhere(
                 'l.entityClass IS NULL OR l.entityClass NOT IN (:nodeClasses)'
-                .' OR (l.entityClass IN (:node) AND l.entityId IN (:readableNodes))'
+                .' OR (l.entityClass = :node AND l.entityId IN (:readableNodes))'
                 .' OR (l.entityClass IN (:sources) AND l.entityId IN (SELECT CONCAT(rns.id, \'\') FROM '.NodesSources::class.' rns WHERE IDENTITY(rns.node) IN (:readableNodeIds)))'
             )
-                ->setParameter('nodeClasses', [...$nodeClasses, ...array_map(fn (string $class) => self::PROXY_PREFIX.$class, $nodeClasses)], ArrayParameterType::STRING)
-                ->setParameter('node', [Node::class, self::PROXY_PREFIX.Node::class], ArrayParameterType::STRING)
-                ->setParameter('sources', [...$sourceClasses, ...array_map(fn (string $class) => self::PROXY_PREFIX.$class, $sourceClasses)], ArrayParameterType::STRING)
+                ->setParameter('nodeClasses', $nodeClasses, ArrayParameterType::STRING)
+                ->setParameter('node', Node::class)
+                ->setParameter('sources', $sourceClasses, ArrayParameterType::STRING)
                 // An empty IN () would be invalid SQL; 0 is no id.
                 ->setParameter('readableNodes', array_map(strval(...), [0, ...$readableNodeIds]), ArrayParameterType::STRING)
                 ->setParameter('readableNodeIds', [0, ...$readableNodeIds], ArrayParameterType::INTEGER);
@@ -95,11 +92,7 @@ final class AdminLogRepository extends ServiceEntityRepository
             $qb->andWhere('l.userId IN (:users)')->setParameter('users', $filters['users'], ArrayParameterType::STRING);
         }
         if (isset($filters['entityClasses'])) {
-            $qb->andWhere('l.entityClass IN (:entityClasses)')->setParameter(
-                'entityClasses',
-                [...$filters['entityClasses'], ...array_map(fn (string $class) => self::PROXY_PREFIX.$class, $filters['entityClasses'])],
-                ArrayParameterType::STRING,
-            );
+            $qb->andWhere('l.entityClass IN (:entityClasses)')->setParameter('entityClasses', $filters['entityClasses'], ArrayParameterType::STRING);
         }
         if (isset($filters['levels'])) {
             $qb->andWhere('l.level IN (:levels)')->setParameter('levels', $filters['levels'], ArrayParameterType::INTEGER);
@@ -113,8 +106,8 @@ final class AdminLogRepository extends ServiceEntityRepository
 
     /**
      * Logs of these entities, newest first with the id as tiebreaker for a stable pagination.
-     * Each class also matches its Doctrine proxy class name. Ids are compared as strings
-     * (`entity_id` column) to use the `entity_class, entity_id, datetime` index.
+     * Ids are compared as strings (`entity_id` column) to use the `entity_class, entity_id, datetime`
+     * index.
      *
      * @param array<string, list<string>> $entities ids by entity class
      */
@@ -124,8 +117,8 @@ final class AdminLogRepository extends ServiceEntityRepository
         $criteria = $qb->expr()->orX();
         foreach (array_filter($entities) as $class => $ids) {
             $i = $criteria->count();
-            $criteria->add(\sprintf('l.entityClass IN (:classes%1$d) AND l.entityId IN (:ids%1$d)', $i));
-            $qb->setParameter('classes'.$i, [$class, self::PROXY_PREFIX.$class], ArrayParameterType::STRING)
+            $criteria->add(\sprintf('l.entityClass = :class%1$d AND l.entityId IN (:ids%1$d)', $i));
+            $qb->setParameter('class'.$i, $class)
                 ->setParameter('ids'.$i, $ids, ArrayParameterType::STRING);
         }
 

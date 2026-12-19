@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Admin\Resource;
 
 use Monolog\Level;
-use RZ\Roadiz\ApiBundle\Repository\AdminLogRepository;
 use RZ\Roadiz\CoreBundle\Logger\Entity\Log;
 use Symfony\Component\Serializer\Attribute\Ignore;
 
@@ -32,7 +31,7 @@ final readonly class AdminLog implements AdminResourceInterface
         public ?string $channel,
         public ?string $username,
         public int|string|null $userId,
-        /** Class of the entity the entry is about (Doctrine proxy prefix removed). */
+        /** Class of the entity the entry is about. */
         public ?string $entityClass,
         public ?string $entityId,
         /** Null without ROLE_ACCESS_LOGS, and in the global history. */
@@ -44,11 +43,6 @@ final readonly class AdminLog implements AdminResourceInterface
 
     public static function fromEntity(Log $log, bool $withClientIp, bool $withAdditionalData): self
     {
-        $entityClass = $log->getEntityClass();
-        if (null !== $entityClass && str_starts_with($entityClass, AdminLogRepository::PROXY_PREFIX)) {
-            $entityClass = substr($entityClass, \strlen(AdminLogRepository::PROXY_PREFIX));
-        }
-
         return new self(
             $log,
             (int) $log->getId(),
@@ -59,7 +53,7 @@ final readonly class AdminLog implements AdminResourceInterface
             $log->getChannel(),
             $log->getUsername(),
             $log->getUserId(),
-            $entityClass,
+            $log->getEntityClass(),
             null !== $log->getEntityId() ? (string) $log->getEntityId() : null,
             $withClientIp ? $log->getClientIp() : null,
             $withAdditionalData ? $log->getAdditionalData() : null,

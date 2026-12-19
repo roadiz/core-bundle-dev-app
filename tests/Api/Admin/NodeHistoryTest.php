@@ -200,21 +200,19 @@ final class NodeHistoryTest extends ApiTestCase
     }
 
     /**
-     * The log handler stores the class of the logged object, a Doctrine proxy class name for a
-     * proxy: matched and exposed as the entity class. A log of another entity with the same id is
-     * not listed.
+     * A log of another entity with the same id is not listed.
      */
-    public function testLogsMatchProxyClassNamesOnly(): void
+    public function testLogsMatchTheEntityOnly(): void
     {
         $source = $this->createPage();
         $nodeId = (int) $source->getNode()->getId();
-        $proxy = $this->insertLog('Proxies\\__CG__\\'.Node::class, $nodeId, 'Logged on a proxy', '2026-01-01 10:00:00');
+        $log = $this->insertLog(Node::class, $nodeId, 'Logged on the node', '2026-01-01 10:00:00');
         $this->insertLog(User::class, $nodeId, 'Other entity, same id', '2026-01-01 11:00:00');
         $this->insertLog(NodesSources::class, $nodeId + 1000000, 'Other node-source', '2026-01-01 11:00:00');
 
         $logs = $this->get($this->uris($source)['logs'].'?itemsPerPage=100', Persona::EDITOR)['hydra:member'];
-        self::assertSame(['Logged on a proxy'], array_column($logs, 'message'));
-        self::assertSame([$proxy, Node::class, (string) $nodeId], [$logs[0]['id'], $logs[0]['entityClass'], $logs[0]['entityId']]);
+        self::assertSame(['Logged on the node'], array_column($logs, 'message'));
+        self::assertSame([$log, Node::class, (string) $nodeId], [$logs[0]['id'], $logs[0]['entityClass'], $logs[0]['entityId']]);
     }
 
     /**

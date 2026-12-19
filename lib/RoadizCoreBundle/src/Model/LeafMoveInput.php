@@ -64,7 +64,7 @@ final readonly class LeafMoveInput
     {
         $foreign = [];
         foreach (['parent' => $this->parent, 'after' => $this->after, 'before' => $this->before] as $field => $item) {
-            // instanceof, not a class name comparison: Doctrine proxies extend the entity class.
+            // instanceof, not a class name comparison: subclasses are items too.
             if (null !== $item && !$item instanceof $class) {
                 $foreign[] = $field;
             }

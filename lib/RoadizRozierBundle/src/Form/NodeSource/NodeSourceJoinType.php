@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Form\NodeSource;
 
-use Doctrine\Persistence\Proxy;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Form\DataTransformer\JoinDataTransformer;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -58,9 +57,6 @@ final class NodeSourceJoinType extends AbstractConfigurableNodeSourceFieldType
         if ($entities instanceof \Traversable) {
             /** @var PersistableInterface $entity */
             foreach ($entities as $entity) {
-                if ($entity instanceof Proxy) {
-                    $entity->__load();
-                }
                 $data = [
                     'id' => $entity->getId(),
                     'classname' => $configuration['classname'],
@@ -72,9 +68,6 @@ final class NodeSourceJoinType extends AbstractConfigurableNodeSourceFieldType
                 $displayableData[] = $data;
             }
         } elseif ($entities instanceof PersistableInterface) {
-            if ($entities instanceof Proxy) {
-                $entities->__load();
-            }
             $data = [
                 'id' => $entities->getId(),
                 'classname' => $configuration['classname'],

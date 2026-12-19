@@ -9,7 +9,7 @@ doctrine:
             array:
                 class: RZ\Roadiz\CoreBundle\Doctrine\DBAL\Types\ArrayType
     orm:
-        auto_generate_proxy_classes: true
+        enable_native_lazy_objects: true
         default_entity_manager: default
         entity_managers:
             # Put `logger` entity manager first to select it as default for Log entity

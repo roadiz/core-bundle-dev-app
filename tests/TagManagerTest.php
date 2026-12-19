@@ -263,14 +263,14 @@ final class TagManagerTest extends WebTestCase
         self::assertTrue((new LeafMoveInput($first))->createsCycle(new Tag()));
     }
 
-    public function testForeignLeavesAcceptsProxiesAndRefusesOtherTrees(): void
+    public function testForeignLeavesAcceptsReferencesAndRefusesOtherTrees(): void
     {
-        $id = $this->createTag('proxied')->getId();
+        $id = $this->createTag('referenced')->getId();
         $this->em()->clear();
-        $proxy = $this->em()->getReference(Tag::class, $id);
-        self::assertNotSame(Tag::class, $proxy::class);
+        $reference = $this->em()->getReference(Tag::class, $id);
+        self::assertTrue($this->em()->isUninitializedObject($reference));
 
-        self::assertSame([], (new LeafMoveInput($proxy, before: new Tag()))->foreignLeaves(Tag::class));
+        self::assertSame([], (new LeafMoveInput($reference, before: new Tag()))->foreignLeaves(Tag::class));
         self::assertSame(['parent', 'after'], (new LeafMoveInput(new Folder(), after: new Node()))->foreignLeaves(Tag::class));
     }
 

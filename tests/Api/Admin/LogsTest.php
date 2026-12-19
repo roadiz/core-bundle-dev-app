@@ -108,7 +108,7 @@ final class LogsTest extends ApiTestCase
         $first = $this->insertLog(null, null, 'Logged in', '2001-02-03 08:00:00', level: 200, userId: '7');
         $second = $this->insertLog(Tag::class, (int) $tag->getId(), 'Tag updated', '2001-02-03 09:00:00', level: 300, userId: '8');
         // Same date: the id is the tiebreaker.
-        $third = $this->insertLog('Proxies\__CG__\\'.Tag::class, (int) $tag->getId(), 'Tag deleted', '2001-02-03 09:00:00', level: 400, userId: '8');
+        $third = $this->insertLog(Tag::class, (int) $tag->getId(), 'Tag deleted', '2001-02-03 09:00:00', level: 400, userId: '8');
         $fourth = $this->insertLog(null, null, 'Next day', '2001-02-04 00:00:00', level: 200, userId: '7');
 
         $all = $this->get($this->uri(''), Persona::ADMIN);
@@ -116,7 +116,7 @@ final class LogsTest extends ApiTestCase
         self::assertSame([$fourth, $third, $second, $first], array_column($all['hydra:member'], 'id'));
         $member = $all['hydra:member'][1];
         self::assertSame(['@id', '@type', 'id', 'loggedAt', 'level', 'levelName', 'message', 'channel', 'username', 'userId', 'entityClass', 'entityId', 'clientIp', 'additionalData'], array_keys($member));
-        // Proxy prefix removed, IP never exposed, raw data as in the back-office.
+        // IP never exposed, raw data as in the back-office.
         self::assertSame([Tag::class, (string) $tag->getId()], [$member['entityClass'], $member['entityId']]);
         self::assertNull($member['clientIp']);
         self::assertSame(['user_id' => 8], $member['additionalData']);
@@ -183,8 +183,10 @@ final class LogsTest extends ApiTestCase
         $attachment = $this->attachToAnswer($this->createDocument(true, false));
         $publicLog = $this->insertLog(Document::class, (int) $public->getId(), 'Public', '2001-02-03 10:00:00');
         $rawLog = $this->insertLog(Document::class, (int) $raw->getId(), 'Raw', '2001-02-03 10:00:01');
-        $attachmentLog = $this->insertLog('Proxies\__CG__\\'.Document::class, (int) $attachment->getId(), 'Attachment', '2001-02-03 10:00:02');
+        $attachmentLog = $this->insertLog(Document::class, (int) $attachment->getId(), 'Attachment', '2001-02-03 10:00:02');
         $deletedLog = $this->insertLog(Document::class, \PHP_INT_MAX, 'Deleted', '2001-02-03 10:00:03');
+        // Written with a proxy class by a process still running the previous code: hidden, whatever the document.
+        $proxyLog = $this->insertLog('Proxies\\__CG__\\'.Document::class, (int) $attachment->getId(), 'Proxy', '2001-02-03 10:00:04');
 
         self::assertEqualsCanonicalizing([$publicLog, $attachmentLog, $deletedLog], array_column($this->get($this->uri(''), Persona::ADMIN)['hydra:member'], 'id'));
         $withoutCustomForms = $this->createUser(['ROLE_ACCESS_LOGS', 'ROLE_ACCESS_DOCUMENTS'], null);
@@ -193,6 +195,7 @@ final class LogsTest extends ApiTestCase
         self::assertSame(1, $logs['hydra:totalItems']);
         self::assertEqualsCanonicalizing([$publicLog], array_column($logs['hydra:member'], 'id'));
         self::assertNotContains($rawLog, array_column($logs['hydra:member'], 'id'));
+        self::assertNotContains($proxyLog, array_column($logs['hydra:member'], 'id'));
     }
 
     /**

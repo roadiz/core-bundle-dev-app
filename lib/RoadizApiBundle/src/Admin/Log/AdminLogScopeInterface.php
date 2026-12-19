@@ -23,8 +23,7 @@ interface AdminLogScopeInterface
     public function supports(object $subject): bool;
 
     /**
-     * Ids of the entities by class, as stored by the Doctrine log handler (`entity_class`, without
-     * Doctrine proxy prefix).
+     * Ids of the entities by class, as stored by the Doctrine log handler (`entity_class`).
      *
      * @return array<class-string, list<int|string>>
      */

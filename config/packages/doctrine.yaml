@@ -7,7 +7,7 @@ doctrine:
             array:
                 class: RZ\Roadiz\CoreBundle\Doctrine\DBAL\Types\ArrayType
     orm:
-        auto_generate_proxy_classes: true
+        enable_native_lazy_objects: true
         default_entity_manager: default
         controller_resolver:
             auto_mapping: true
@@ -101,8 +101,6 @@ when@test:
 when@prod:
     doctrine:
         orm:
-            auto_generate_proxy_classes: false
-            proxy_dir: '%kernel.build_dir%/doctrine/orm/Proxies'
             query_cache_driver:
                 type: pool
                 pool: doctrine.system_cache_pool

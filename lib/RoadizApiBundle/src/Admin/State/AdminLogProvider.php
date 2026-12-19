@@ -94,7 +94,7 @@ final readonly class AdminLogProvider implements AdminFilteredCollectionProvider
     private function entities(object $subject): array
     {
         // A UUID is stored as its RFC 4122 string by Log::setEntityId(), as AdminSubject::id() returns it.
-        $entities = [self::realClass($subject::class) => [(string) $this->adminSubject->id($subject)]];
+        $entities = [$subject::class => [(string) $this->adminSubject->id($subject)]];
         foreach ($this->scopes as $scope) {
             if (!$scope->supports($subject)) {
                 continue;
@@ -105,10 +105,5 @@ final readonly class AdminLogProvider implements AdminFilteredCollectionProvider
         }
 
         return $entities;
-    }
-
-    private static function realClass(string $class): string
-    {
-        return str_starts_with($class, AdminLogRepository::PROXY_PREFIX) ? substr($class, \strlen(AdminLogRepository::PROXY_PREFIX)) : $class;
     }
 }
