@@ -2,6 +2,13 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.7.68](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.67...v2.7.68) - 2026-12-19
+
+### Bug Fixes
+
+- **(rozier)** alignment ratio, duplicate button - ([4ed95d5](https://github.com/roadiz/core-bundle-dev-app/commit/4ed95d5d35924477972fc42e8914f9155673d172))
+
+
 ## [2.7.67](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.66...v2.7.67) - 2026-12-19
 
 ### Bug Fixes
