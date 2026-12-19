@@ -27,8 +27,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Duplicates a node with its children on behalf of an actor, next to the original node or at a given placement.
  *
  * The actor must be granted DUPLICATE on the source node and CREATE on the copy parent (CREATE_AT_ROOT without
- * parent), and the node-type of the source must be allowed under the copy parent (ChildTypePolicy). Copies are
- * drafts and keep the realms of their source, so that a copy is never less protected. NodeCreatedEvent then NodeDuplicatedEvent are dispatched after the flush, inside the transaction.
+ * parent), and the node-type of the source must be allowed under the copy parent (ChildTypePolicy). The root copy
+ * is a draft (descendants keep their status) and copies keep the realms of their source, so that a copy is never less protected. NodeCreatedEvent then NodeDuplicatedEvent are dispatched after the flush, inside the transaction.
  */
 final readonly class NodeDuplicatorService
 {

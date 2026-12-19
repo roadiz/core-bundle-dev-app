@@ -289,7 +289,8 @@ a HIDE_BLOCKS realm.
 
 Reachable node-sources in a DENY or HIDE_BLOCKS realm are indexed with their full text. A node-source in a DENY realm
 only aggregates the children whose content-hiding realms are all among its DENY realms; one in a HIDE_BLOCKS realm
-aggregates no children. Indexing does not depend on the realms of the user running it.
+aggregates no children. Blocks in such realms stay indexed by their title. Indexing does not depend on the realms of
+the user running it.
 
 ::: danger Query Solr through `NodeSourceSearchHandler`
 Only `NodeSourceSearchHandler` (used by `GET /api/search`) adds the realm filter queries, through

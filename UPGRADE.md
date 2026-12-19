@@ -11,64 +11,30 @@
 
 # Upgrade to 2.8
 
-Roadiz 2.8 is built from 2.7. It ships **Doctrine ORM 3**, **PHP 8.5** support, a built-in **`unpublishedAt`** field
-on node-sources, entity voters for back-office actions, application services acting for an explicit actor (nodes,
-node-sources, documents, folders, tags, site configuration, users, groups, custom forms and attributes), deferred
-external effects, stateless services and the optional **`roadiz/api-bundle`**. The back-office interface is the same
-as in 2.7.
+Roadiz 2.8 moves to Doctrine ORM 3 and PHP 8.4; the back-office interface is the same as in 2.7. This section lists
+the operations to perform. Why, diffs and edge cases: [Upgrading to 2.8: details][u28].
 
-This is a short guide. Every change is detailed in
-[Upgrading to 2.8: details](https://docs.roadiz.io/developer/upgrade/2.8.html).
-
-- [Requirements](#requirements)
-- [Upgrade steps](#upgrade-steps)
-- [Optional `roadiz/api-bundle`](#optional-roadizapi-bundle)
-- [⚠ Breaking changes](#-breaking-changes-in-28)
-- [Deprecations in 2.8](#deprecations-in-28)
+[u28]: https://docs.roadiz.io/developer/upgrade/2.8.html
 
 ## Requirements
 
-- **PHP 8.4** or newer (8.5 supported): update `"php"` in your `composer.json` and your Docker image or hosting
-  ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#php-8-4-minimum)).
-- **Doctrine ORM 3**, **DBAL 4** and **Persistence 4**. A project that requires `doctrine/orm` `^2.20` or `~2.20.0`
-  stays on Roadiz 2.7 on `composer update`, even with a `^2.7` constraint on Roadiz packages: moving to 2.8 is always a
-  deliberate change of your `composer.json`. A third-party bundle that requires `doctrine/orm` 2 blocks the upgrade
-  until it supports ORM 3.
-- `roadiz/nodetype-contracts` `^4.0.0` if you implement `NodeTypeInterface` yourself (new `isUnpublishable(): bool`).
+- **PHP 8.4** or newer, 8.5 supported ([details][u28-php]).
+- **Doctrine ORM 3**, DBAL 4 and Persistence 4: every third-party bundle must support ORM 3 ([details][u28-orm]).
+- `roadiz/nodetype-contracts` `^4.0.0` if you implement `NodeTypeInterface` yourself ([details][u28-every]).
 
 ## Upgrade steps
 
-1. **Back up your database**, and let the Messenger workers empty their queues: translation assistant messages queued
-   before the upgrade carry no user and are refused
-   ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translation-assistant-messages)), and messages may hold
-   serialized Doctrine proxies, whose classes no longer exist.
-2. **Update `composer.json`**: raise your Roadiz package constraints to 2.8 and the Doctrine packages below, then
-   run `composer update`:
-
-   ```diff
-    "require": {
-   -    "doctrine/doctrine-bundle": "^2.8.1",
-   -    "doctrine/orm": "~2.20.0",
-   -    "scienta/doctrine-json-functions": "^4.2",
-   +    "doctrine/doctrine-bundle": "^2.19",
-   +    "doctrine/orm": "^3.6",
-   +    "scienta/doctrine-json-functions": "^6.0",
-    },
-    "require-dev": {
-   -    "doctrine/doctrine-fixtures-bundle": "^3.6",
-   +    "doctrine/doctrine-fixtures-bundle": "^4.3",
-    }
-   ```
-3. **Update `config/packages/doctrine.yaml`**: remove `enable_lazy_ghost_objects` (always on in ORM 3) and the proxy
-   options (`auto_generate_proxy_classes`, `proxy_dir`, also under `when@prod`), enable PHP native lazy objects, register
-   Roadiz's backward-compatible `array` DBAL type (removed from DBAL 4, still used by `gedmo/doctrine-extensions`).
-   Switch mappings still using `type: annotation` to `type: attribute`. The reference configuration is
-   `vendor/roadiz/core-bundle/config/packages/doctrine.yaml`.
+1. **Back up the database and let the Messenger workers empty their queues** ([why][u28-deploy]).
+2. **Update `composer.json`**, then run `composer update --no-scripts` ([details][u28-packages]): `"php": ">=8.4"`,
+   Roadiz packages `2.8`, `doctrine/orm` `^3.6`, `doctrine/doctrine-bundle` `^2.19`, `scienta/doctrine-json-functions`
+   `^6.0`, and `doctrine/doctrine-fixtures-bundle` `^4.3` (dev). The `cache:clear` script would fail until step 7.
+3. **Update `config/packages/doctrine.yaml`**: also remove `auto_generate_proxy_classes` and `proxy_dir` from
+   `when@prod`, switch `type: annotation` mappings to `type: attribute`, and keep `types:` under `dbal:` even with
+   several `connections:` ([details][u28-doctrine]).
 
    ```diff
     doctrine:
         dbal:
-            url: '%env(resolve:DATABASE_URL)%'
    +        types:
    +            array:
    +                class: RZ\Roadiz\CoreBundle\Doctrine\DBAL\Types\ArrayType
@@ -77,196 +43,103 @@ This is a short guide. Every change is detailed in
    -        enable_lazy_ghost_objects: true
    +        enable_native_lazy_objects: true
    ```
-
-   ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-configuration-changes))
-4. **Port your code to ORM 3**: `$this->_em`, `cascade: ['merge']` / `['all']`, `ClassMetadataInfo`, `detach()`,
-   `JoinTable` on inverse sides, `setParameters(array)`, `setFirstResult(null)`, the legacy cache API, Doctrine proxies
-   ([ten changes](https://docs.roadiz.io/developer/upgrade/2.8.html#code-changes-required-in-your-project)). Then run
-   PHPStan with `phpstan/phpstan-doctrine` to find the remaining calls to removed APIs.
-5. **Node-types**: add `unpublishable: true` to the node-types (`config/node_types/*.yaml`) that should show the
-   unpublication date field. If a node-type declares its own `unpublished_at` field, remove it **in the same
-   deployment** and keep its data
-   ([procedure](https://docs.roadiz.io/developer/upgrade/2.8.html#projects-that-already-declared-an-unpublished-at-node-type-field)).
-6. **Roles**: declare `ROLE_ACCESS_DOCUMENTS_PRIVACY` under `ROLE_SUPERADMIN` (else nobody can change whether a
-   document is private), and grant it to the groups that need it:
-
-   ```yaml
-   # config/packages/role_hierarchy.yaml
-   security:
-       role_hierarchy:
-           ROLE_SUPERADMIN:
-               # …
-               - ROLE_ACCESS_DOCUMENTS_PRIVACY
-   ```
-
-   Check the groups that now need more roles: `ROLE_ACCESS_NODES` for node-type admin pages, `ROLE_ACCESS_DOCUMENTS`
-   to attach any document or upload a document setting, `ROLE_ACCESS_CUSTOMFORMS` to attach custom form answer
-   attachments, `ROLE_ACCESS_CUSTOMFORMS_DELETE` to delete a custom form that has answers.
-
-   Preview now requires `ROLE_ACCESS_PREVIEW` (new default of `roadiz_core.previewRequiredRoleName`, was
-   `ROLE_BACKEND_USER`): if your `role_hierarchy.yaml` redefines `ROLE_BACKEND_USER`, add `ROLE_ACCESS_PREVIEW`
-   under it if missing (the reference hierarchy only declares it since 2.7.47).
-
-   Optionally declare the new `ROLE_ACCESS_NODES_MOVE` under `ROLE_SUPERADMIN`: it moves nodes without the node
-   settings role ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#node-workflow)).
-7. **Regenerate the node-source entities and migrate**. Generated `NS*` classes implement `isUnpublishable()`; classes
-   that are not regenerated throw a `RuntimeException`. Bundle migrations convert `user_log_entries.data` to JSON, add
-   `nodes_sources.unpublished_at`, restrict `users.chroot_id` deletion, add custom form translations, success messages
-   and confirmation email subjects, deduplicate `attribute_value_translations` and add the missing
-   `custom_form_fields.group_name_canonical` index
-   ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#done-by-the-bundles)).
+4. **Port your code to ORM 3 and your custom DBAL types to DBAL 4**, then run PHPStan with `phpstan/phpstan-doctrine`
+   ([changes][u28-code]).
+5. **Add `unpublishable: true`** to the node-types that should show the unpublication date ([details][u28-every]).
+   ⚠ A node-type declaring its own `unpublished_at` field breaks the update: drop it, delete its generated class and
+   keep its data ([procedure][u28-unpublished]).
+6. **Update `config/packages/role_hierarchy.yaml`**: declare `ROLE_ACCESS_DOCUMENTS_PRIVACY` under `ROLE_SUPERADMIN`,
+   add `ROLE_ACCESS_PREVIEW` under a redefined `ROLE_BACKEND_USER`, and grant the roles some groups now need
+   ([list][u28-roles]).
+7. **Regenerate the node-source entities, run the migrations, then diff your own schema** ([details][u28-schema]):
 
    ```bash
    bin/console generate:nsentities
    bin/console doctrine:migrations:migrate
+   bin/console doctrine:migrations:diff     # review the generated migration, then migrate again
+   bin/console doctrine:migrations:migrate
    bin/console doctrine:schema:validate
    ```
+8. **Review your overrides** against the breaking changes below: services redefined with explicit arguments, copied
+   controllers, reused form types, template overrides.
+9. **Check your scripts and deployment steps**: `translations:*` and `users:*` commands fail on unsafe operations,
+   imports save everything or nothing ([details][u28-deploy]).
+10. **Clear the caches and the Redis sessions, restart the workers**: `bin/console cache:clear`,
+    `bin/console cache:pool:clear --all`, `bin/console messenger:stop-workers`.
+11. **Coming from 2.7.66 or older**: run `bin/console realms:inheritance:rebuild` and `bin/console documents:size`
+    ([2.7 notes](#search-and-realms-since-2764)).
+12. **With the Solr bundle**: run `bin/console solr:reindex` ([details][u28-deploy]).
+13. **Run `bin/console users:duplicates`**, and rename one account of each pair it lists ([details][u28-deploy]).
 
-   `doctrine:schema:validate` then reports no difference, except a missing `messenger_messages` table when your
-   project uses the Doctrine `failed` transport (`failure_transport: failed`) and no message has failed yet: add it
-   with a project migration (`bin/console doctrine:migrations:diff`), or let Messenger create it on the first failure
-   ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#checking-the-schema)).
-8. **Remove project code that filtered expired content** (query extension, Doctrine SQL filter, Solr filter): the
-   bundles now hide node-sources whose `unpublishedAt` is reached.
-9. **Review your overrides**: redefined services with explicit constructor arguments, copied or extended back-office
-   controllers, form types reused in your own forms (now bound to `*Input` objects and saved through services), and
-   template overrides (`nodes/attributes/edit.html.twig`, `users/security.html.twig`, delete templates,
-   `custom-forms/edit.html.twig`, `custom-form-fields/editBase.html.twig`). See the
-   [breaking changes](#-breaking-changes-in-28) below.
-10. **Review your scripts and deployment steps**: `translations:*` and `users:*` commands now fail (exit code `1`)
-    when an operation would leave no available default translation or no active superadmin; `users:create` and
-    `users:password` validate passwords like the back-office (12 characters minimum), and servers without outbound
-    access to HaveIBeenPwned need `framework.validation.not_compromised_password: false`; settings and attribute
-    imports (`bin/console install`, `app:install`) save everything or nothing.
-11. **Clear the caches and restart the workers** (`bin/console cache:clear`, `bin/console cache:pool:clear --all`,
-    `bin/console messenger:stop-workers`), and clear the Redis sessions: cached or serialized Doctrine proxies no longer
-    load, users may have to log in again
-    ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#code-changes-required-in-your-project)).
-12. **Coming from 2.7.66 or older**, run the commands of the 2.7 patch versions you skip:
-    `bin/console realms:inheritance:rebuild --dry-run` then `bin/console realms:inheritance:rebuild` (2.7.66), and
-    `bin/console documents:size` (2.7.67). See [Search and realms](#search-and-realms-since-2764) and the following 2.7
-    sections.
-13. **With the Solr bundle, run `bin/console solr:reindex`**, whatever version you come from: the indexed content of
-    node-sources in realms changed. A core built from a custom configset must declare the `*_is` dynamic field first
-    ([details](https://docs.roadiz.io/developer/optional-bundles/solr-bundle.html#realms)).
-14. **Run `bin/console users:duplicates`**: it lists the users whose email is the username of another user (exit code
-    `1` when any). Both accounts match the same login identifier: rename one of them.
+## Breaking changes to check in your code
+
+Each link says who is concerned and what to do.
+
+- **Doctrine**: native lazy objects replace proxy classes ([details][u28-code]); the
+  `RZ\Roadiz\Core\AbstractEntities\AbstractField` alias is removed ([details][u28-services]).
+- ⚠ **Forms are bound to input objects** and saved by services: a reused or extended form bound to an entity silently
+  saves nothing. Node [settings][u28-node-form], [node-source and SEO][u28-ns-form], [documents][u28-documents],
+  [tags][u28-tags], [site configuration][u28-config], [users and groups][u28-users], [custom forms and
+  attributes][u28-cfa].
+- **Controllers and services**: [voters, voting strategy, read-only tokens, constructors][u28-services];
+  [node-type admin controllers][u28-single-nt]; [copied node controllers, `NodeBulkActionTrait`, templates][u28-copied];
+  [list sorting][u28-sorting].
+- **Events**: [node events after the flush][u28-events]; [local caches cleared after the commit][u28-caches]; custom
+  form webhooks need an `async` worker ([details][u28-cfa]).
+- **Rules**: [node-source field votes][u28-votes]; [document attachments][u28-attach]; [chroot nodes][u28-chroot];
+  [validation constraints][u28-constraints]; [node-type rules][u28-nt-rules]; [translating with offspring][u28-translate];
+  [attribute values][u28-attributes]; [translations][u28-config]; [users and groups][u28-user-voters];
+  [custom form names][u28-cfa].
+- **Messages and routes**: [`TranslateNodeMessage` user id][u28-assistant]; removed routes `foldersExportPage`
+  ([details][u28-documents]) and `translationsSetDefaultPage` ([details][u28-config]);
+  [translated violations][u28-messages]; [other changes][u28-other].
+- ⚠ **Solr**: node-sources in content-hiding realms are indexed with their full text: query Solr through
+  `NodeSourceSearchHandler` or add the realm filters ([details](https://docs.roadiz.io/developer/optional-bundles/solr-bundle.html#realms)).
+
+Other changes need no action unless you rely on the previous behaviour ([behaviour changes][u28-behaviour]).
+Deprecated APIs and their replacements: [deprecations][u28-deprecations].
 
 ## Optional `roadiz/api-bundle`
 
-New optional bundle `RZ\Roadiz\ApiBundle\RoadizApiBundle`: an administration REST surface under `/api/admin/*` for
-scripts, command-line clients, CI jobs and browser applications acting on behalf of a back-office user. Registering it
-changes nothing until `roadiz_api.admin.enabled` is `true`. Full reference and configuration:
-[API Bundle documentation](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html).
+New optional bundle: an administration REST API under `/api/admin/*`, inactive until `roadiz_api.admin.enabled` is
+`true`. Install and enable it with the [API Bundle guide](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html#installation).
 
-1. `composer require roadiz/api-bundle` and import its routes (`roadiz_api: { resource: ., type: roadiz_api }` in
-   `config/routes.yaml`).
-2. Run its migrations: they must run after Core migrations
-   ([migration order](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html#installation)).
-3. To enable it, set `roadiz_api.admin.enabled: true` (static value) and add the `api_cli` and `api_admin` firewalls
-   and their `access_control` rules before the `api` ones: the container does not compile otherwise
-   ([configuration](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html#enabling-the-administration-surface)).
-4. Declare `ROLE_ACCESS_SHARED_VIEWS` under `ROLE_SUPERADMIN` and grant it to the groups that manage team views.
-5. Run a worker on the `async` transport (token emails) and a Scheduler worker (`messenger:consume scheduler_default`).
-
-Contract `0.25.0` adds node writes (creation, settings, move, duplication, transtype with dry-run warnings, statuses,
-trash, tags, bulk show/hide/tag/untag) and node-source preview URLs
-([write endpoints](https://docs.roadiz.io/developer/optional-bundles/api-bundle-backoffice-client.html#write)).
-
-## ⚠ Breaking changes in 2.8
-
-Each line links to its details. **Who** is affected and **what to do** is given there.
-
-**Doctrine and node-sources**
-
-- ⚠ Doctrine ORM 3, DBAL 4 and Persistence 4 are required ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-orm-3)).
-- ⚠ Doctrine uses PHP native lazy objects: `$entity::class` is always the real class, and lazy entities no longer implement `Doctrine\Persistence\Proxy` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#code-changes-required-in-your-project)).
-- ⚠ `unpublishedAt` is a reserved field name: a custom `unpublished_at` node-type field breaks the update ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#projects-that-already-declared-an-unpublished-at-node-type-field)).
-
-**Nodes and node-sources**
-
-- ⚠ A custom `roadiz_rozier.node_form` is bound to `NodeSettingsInput` and gets the node in a `node` option ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#custom-node-form-bound-to-nodesettingsinput)).
-- ⚠ `AbstractSingleNodeTypeController` votes `NodeVoter::CREATE`: node-type admin users need `ROLE_ACCESS_NODES` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#new-votes-in-abstractsinglenodetypecontroller)).
-- ⚠ Node events are dispatched after the flush, inside the transaction ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#node-events-dispatched-after-the-flush)).
-- ⚠ A node that is a user chroot cannot be deleted ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#a-node-that-is-a-user-chroot-cannot-be-deleted)).
-- ⚠ `NodeSourceType` and `NodeSourceSeoType` are bound to `NodesSourcesInput` and save nothing by themselves ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#nodesourcetype-and-nodesourceseotype-bound-to-nodessourcesinput)).
-- ⚠ Saving a node-source votes on each field and new reference sent ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#field-votes-and-refused-references)).
-- ⚠ `DocumentVoter::ATTACH` requires `ROLE_ACCESS_DOCUMENTS` on every document, and `ROLE_ACCESS_CUSTOMFORMS` on answer attachments ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#attaching-custom-form-answer-attachments)).
-- ⚠ Node tags, realms, SEO, attributes, node type and translate controllers, `NodeBulkActionTrait` and `nodes/attributes/edit.html.twig` changed ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#copied-controllers-nodebulkactiontrait-and-template-overrides)).
-- ⚠ `RealmNode::$inheritanceType`, `Redirection::$type` and realm credentials are validated ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#new-validation-constraints)).
-- ⚠ `TranslateNodeMessage` carries the requesting user id: messages without it are refused ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translation-assistant-messages)).
-- Translating with offspring votes `TRANSLATE` on every descendant ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translating-into-a-language-the-node-already-has)).
-- `AttributeValueTranslationType` lost its constraints, and `setValue(null)` stores `null` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#attribute-values)).
-- New optional node-type keys `nodesVisibleByDefault` (the add forms lose their *visible* checkbox) and `allowedChildren` (creating, moving or duplicating a disallowed child type is refused) ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#node-type-rules)).
-- Changing a node type also warns about reference fields not accepting the new type and children its `allowedChildren` exclude; lost values of fields the user cannot view are reported without names ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#node-tags-realms-seo-attributes-versions-node-type-and-translation-services)).
-- Saving a node-source refuses an `unpublishedAt` that is not later than its `publishedAt` (`NodesSourcesUpdater`).
-- `generate:api-resources` prints a diff for resource files that differ from the generated configuration instead of skipping them; `--force` overwrites them ([details](https://docs.roadiz.io/developer/api/exposing_node_types.html)).
-
-**Voters, services and constructors**
-
-- ⚠ `NodeVoter` subclasses, voting strategy, `GroupVoter`, read-only authenticators (`rz_read_only`) and constructor changes ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#voters-and-services-in-your-php-code)).
-- ⚠ The `RZ\Roadiz\Core\AbstractEntities\AbstractField` class alias is removed: use `RZ\Roadiz\CoreBundle\Entity\AbstractField`.
-- ⚠ Subscribers clearing a local cache on node, redirection, translation or realm events must clear through `DeferredEffects::afterCommit()` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#local-caches-cleared-after-the-commit)).
-- `NodesSourcesRedirectController` uses the new Core `PreviewUrlGenerator`; Rozier no longer binds `$customPreviewScheme` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#voters-and-services-in-your-php-code)).
-- List managers ignore unknown sort fields: override `isSortableField()` to accept other keys ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#back-office-list-sorting)).
-- Violations and warnings of Core services are translated: match on `messageTemplate` or `propertyPath`, not English text ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translated-service-messages)).
-
-**Documents, tags and site configuration**
-
-- ⚠ `ROLE_ACCESS_DOCUMENTS_PRIVACY` is required to change document privacy, `DocumentEditType` binds `DocumentUpdateInput` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#documents-and-folders)).
-- ⚠ `TagTranslationType` binds `TagTranslationInput`, `handleTagNodesForm()` takes a `TagManager` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#tags)).
-- ⚠ Setting, redirection, translation and webhook forms are bound to inputs; the default and last translations are protected; settings import is all-or-nothing ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#settings-translations-webhooks-and-redirections)).
-- ⚠ Routes `foldersExportPage` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#documents-and-folders)) and `translationsSetDefaultPage` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#settings-translations-webhooks-and-redirections)) are removed.
-- `ROLE_ACCESS_REDIRECTIONS` alone no longer edits a redirection to a node-source the user cannot read ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#site-configuration-services)).
-
-**Search (Solr bundle)**
-
-- ⚠ Reachable node-sources in a `deny` or `hide_blocks` realm are indexed with their full text (only their title in 2.7). Only `NodeSourceSearchHandler` (and `GET /api/search`) filters these documents: project code querying Solr directly must add the realm filter queries on `node_realm_ids_is` or go through `NodeSourceSearchHandler`. A node-source in a `deny` realm only aggregates children whose content-hiding realms are all among its `deny` realms; one in a `hide_blocks` realm aggregates nothing; blocks in such realms stay indexed by their title. Indexing no longer depends on the realms of the user running it ([details](https://docs.roadiz.io/developer/optional-bundles/solr-bundle.html#realms)).
-
-**Users, groups and custom forms**
-
-- ⚠ User and group forms are bound to inputs; the current password, an active superadmin and strong passwords are required ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#users-groups-and-two-factor-authentication)).
-- Non-superadmins no longer change the security, roles or groups of their own account, and need every role of a group to manage it ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#users-and-groups-voters)).
-- `GET /api/me` without an authenticated user answers `401` instead of `404`.
-- ⚠ Custom form and field names are kept after the first save (`CustomFormManager::updateField()` refuses another field name, the back-office shows it read-only), deleting a form with answers needs `ROLE_ACCESS_CUSTOMFORMS_DELETE`, attribute imports are all-or-nothing, form types are bound to inputs ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#custom-forms-and-attributes)).
-- Custom form webhooks are sent from the `async` transport (`CustomFormWebhookMessage` only holds the answer id): run an `async` worker. Editing a custom form, its translations or fields purges the HTTP cache.
-- Custom forms get an optional, translatable success message (Markdown, shown by `customForm/customFormSent.html.twig`, serialized as `successMessage`) and confirmation email subject ([details](https://docs.roadiz.io/developer/forms/custom_forms.html#success-message-and-confirmation-email-subject)).
-
-All other changes need no action unless your project relies on the previous behaviour
-([behaviour changes](https://docs.roadiz.io/developer/upgrade/2.8.html#behaviour-changes)).
-
-## Deprecations in 2.8
-
-| Deprecated | Use instead |
-| --- | --- |
-| Voting with a `Group` object as attribute (`is_granted(group)`) | `GROUP_EDIT` (group pages) or `GROUP_ASSIGN` (group choices), with the group as subject |
-| `SolariumSubscriber::postFlush()`, `send()` and `reset()` | `DeferredEffects` (they delegate to it) |
-| `AbstractDocumentFactory::setFile()`, `setFolder()`, `getFile()`, `getFolder()`, `getDocument()`, `updateDocument()` | `createFromFile($file, $folder, $allowDuplicates)`, `createEmpty()`, `replaceFile($document, $file)` |
-| `NodeHandler::softRemoveWithChildren()`, `softUnremoveWithChildren()`, `publishWithChildren()`, `archiveWithChildren()` | `NodeStatusTransitioner::apply($actor, $node, $transition, recursive: true)` with `delete`, `undelete`, `publish` or `archive` |
-| `NodeHandler::duplicate()` | `NodeDuplicatorService::duplicate($actor, $node)` |
-| `UniqueNodeGenerator::generateFromDto()`, `generateFromRequest()`, `NodeControllerTrait::createNode()` | `NodeCreator::create($actor, new NodeCreationInput(…))` |
-| `NodeControllerTrait::addStackType()` | `NodeUpdater::addStackType($actor, $node, $nodeType)` |
-| `NodeTranslator::translateNode()` (dispatches `NodesSourcesCreatedEvent` before the flush) | `NodeTranslatorService::translate($actor, $node, new NodeTranslationInput($from, $to, $offspring))`, or `NodeTranslator::findBaseSource()` then `createSource()`, which neither vote, dispatch nor flush |
-| `NodeTranstyper::transtype()` with `$mock = true`, the default (writes then deletes a test node and translation) | `NodeTranstyperService::transtype($actor, $node, $nodeType)`, or pass `$mock = false` |
-| `FolderHandler::removeWithChildrenAndAssociations()` | `FolderManager::delete($actor, $folder)` |
-| `FolderRepository::findOrCreateByPath()` (no access check, no runtime notice) | `FolderManager::findOrCreateByPath($actor, $path)` |
-| `TagFactory::create()` (no access check nor event) | `TagManager::create($actor, new TagInput($name), $parent)` or `createMany($actor, $names, $parent)` |
-| `TagHandler::removeWithChildrenAndAssociations()`, `removeAssociations()` | `TagManager::delete($actor, $tag)` |
-| `TagRepository::findOrCreateByPath()` (no access check) | `TagManager::findOrCreateByPath($actor, $path)` |
-| `TagTranslationDocumentType`, `TagTranslationDocumentsTransformer` | `TagTranslationType` bound to a `TagTranslationInput`, saved with `TagManager::updateTranslation($actor, $tag, $translation, $input)` |
-| Rozier `VersionedControllerTrait` (reverts the managed entity to preview a version) | `VersionReverter`, `DocumentTranslationVersionReverter` or `TagTranslationVersionReverter` |
-| `TranslationHandler::makeDefault()` (no access check, accepts an unavailable translation, no event) | `TranslationManager::makeDefault($actor, $translation)` |
-| `GroupHandler::diff()` | `UserGroupManager::updateGroup($actor, $group, $input)` and `setGroupRoles($actor, $group, $roles)` |
-| `SettingDocumentType` (stores the upload inside the form, without access check nor event, clears the value without file) | `SettingType` bound to a `SettingInput`, file uploaded with `DocumentUploader::upload()`, id saved with `SettingManager::update()` ([example][doc-config-document-settings]) |
-| `AttributeDocumentType`, `AttributeDocumentsTransformer` | `AttributeType` bound to an `AttributeInput` (documents in its `attributeDocuments` field), saved with `AttributeManager::update($actor, $attribute, $input)` |
-| Denormalizing attributes with `AttributeNormalizer` or `AttributeGroupNormalizer`, `AttributeNormalizer::PERSIST_NEW_ENTITIES` | `AttributeManager::import($actor, $json)` |
-| `GroupNormalizer` (group denormalization) | `UserGroupManager::import($actor, $json)` |
-
-[doc-config-document-settings]: https://docs.roadiz.io/developer/site-configuration/application-services.html#document-settings
-
-The `NodeHandler`, `UniqueNodeGenerator`, `NodeControllerTrait`, `NodeTranslator` and `NodeTranstyper` methods and
-parameter above trigger a deprecation notice and will be removed in 3.0: they vote on the current security token
-through the workflow guards, or not at all.
+[u28-php]: https://docs.roadiz.io/developer/upgrade/2.8.html#php-8-4-minimum
+[u28-orm]: https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-orm-3
+[u28-packages]: https://docs.roadiz.io/developer/upgrade/2.8.html#updated-packages
+[u28-doctrine]: https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-configuration-changes
+[u28-code]: https://docs.roadiz.io/developer/upgrade/2.8.html#code-changes-required-in-your-project
+[u28-every]: https://docs.roadiz.io/developer/upgrade/2.8.html#every-project
+[u28-unpublished]: https://docs.roadiz.io/developer/upgrade/2.8.html#projects-that-already-declared-an-unpublished-at-node-type-field
+[u28-roles]: https://docs.roadiz.io/developer/upgrade/2.8.html#roles
+[u28-schema]: https://docs.roadiz.io/developer/upgrade/2.8.html#checking-the-schema
+[u28-deploy]: https://docs.roadiz.io/developer/upgrade/2.8.html#deployment
+[u28-services]: https://docs.roadiz.io/developer/upgrade/2.8.html#voters-and-services-in-your-php-code
+[u28-node-form]: https://docs.roadiz.io/developer/upgrade/2.8.html#custom-node-form-bound-to-nodesettingsinput
+[u28-ns-form]: https://docs.roadiz.io/developer/upgrade/2.8.html#nodesourcetype-and-nodesourceseotype-bound-to-nodessourcesinput
+[u28-documents]: https://docs.roadiz.io/developer/upgrade/2.8.html#documents-and-folders
+[u28-tags]: https://docs.roadiz.io/developer/upgrade/2.8.html#tags
+[u28-config]: https://docs.roadiz.io/developer/upgrade/2.8.html#settings-translations-webhooks-and-redirections
+[u28-users]: https://docs.roadiz.io/developer/upgrade/2.8.html#users-groups-and-two-factor-authentication
+[u28-cfa]: https://docs.roadiz.io/developer/upgrade/2.8.html#custom-forms-and-attributes
+[u28-single-nt]: https://docs.roadiz.io/developer/upgrade/2.8.html#new-votes-in-abstractsinglenodetypecontroller
+[u28-copied]: https://docs.roadiz.io/developer/upgrade/2.8.html#copied-controllers-nodebulkactiontrait-and-template-overrides
+[u28-sorting]: https://docs.roadiz.io/developer/upgrade/2.8.html#back-office-list-sorting
+[u28-events]: https://docs.roadiz.io/developer/upgrade/2.8.html#node-events-dispatched-after-the-flush
+[u28-caches]: https://docs.roadiz.io/developer/upgrade/2.8.html#local-caches-cleared-after-the-commit
+[u28-votes]: https://docs.roadiz.io/developer/upgrade/2.8.html#field-votes-and-refused-references
+[u28-attach]: https://docs.roadiz.io/developer/upgrade/2.8.html#attaching-custom-form-answer-attachments
+[u28-chroot]: https://docs.roadiz.io/developer/upgrade/2.8.html#a-node-that-is-a-user-chroot-cannot-be-deleted
+[u28-constraints]: https://docs.roadiz.io/developer/upgrade/2.8.html#new-validation-constraints
+[u28-nt-rules]: https://docs.roadiz.io/developer/upgrade/2.8.html#node-type-rules
+[u28-translate]: https://docs.roadiz.io/developer/upgrade/2.8.html#translating-into-a-language-the-node-already-has
+[u28-attributes]: https://docs.roadiz.io/developer/upgrade/2.8.html#attribute-values
+[u28-user-voters]: https://docs.roadiz.io/developer/upgrade/2.8.html#users-and-groups-voters
+[u28-assistant]: https://docs.roadiz.io/developer/upgrade/2.8.html#translation-assistant-messages
+[u28-messages]: https://docs.roadiz.io/developer/upgrade/2.8.html#translated-service-messages
+[u28-other]: https://docs.roadiz.io/developer/upgrade/2.8.html#other-changes
+[u28-behaviour]: https://docs.roadiz.io/developer/upgrade/2.8.html#behaviour-changes
+[u28-deprecations]: https://docs.roadiz.io/developer/upgrade/2.8.html#deprecations
 
 # Upgrade to 2.7
 

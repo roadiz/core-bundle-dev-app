@@ -90,15 +90,17 @@ attribute as `false` and empty `creatable` lists.
   `fields.{field}[{operator}]=…`. See [Node filters](./api-bundle.md#node-filters) and
   [Document filters](./api-bundle.md#document-filters).
 - **Facets**: `GET /api/admin/listings/{key}/facets?facets[]=…` counts the readable items of a listing by value, with
-  the same filters as its collection (node listing: `status`, `visible`, `fields.{field}`). See
-  [Facets](./api-bundle.md#facets).
+  the same filters as its collection (node listing: `status`, `visible`, `fields.{field}`). `{key}` is the listing
+  key, the FQCN of the listed entity, URL-encoded (`RZ%5CRoadiz%5CCoreBundle%5CEntity%5CNode`), not a collection path
+  such as `nodes`. See [Facets](./api-bundle.md#facets).
 - **Caching and concurrency**: every response is sent with `Cache-Control: no-store, private`, except
   the signed preview of a private image (`thumbnailUrl`), cached by the browser until its URL expires (see
   [Documents, folders and tags](./api-bundle.md#documents-folders-and-tags)). Responses may carry
   an `ETag` (API Platform default), but no admin write checks `If-Match`: writes are last-write-wins, and a `PUT`
   replaces the whole document.
-- **Rate limits**, per user: 600 reads and 60 writes per minute (a `dryRun=1` request counts as a write), then a `429`
-  with `Retry-After`. See [Security model](./api-bundle.md#security-model).
+- **Rate limits**, per user: 600 reads and 60 writes per minute (a `dryRun=1` request counts as a write, refused
+  requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
+  writes per change: raise the limits in the project if needed. See [Security model](./api-bundle.md#security-model).
 - **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
   /views/{id}/signal`), bulk actions, node creation, settings, moves, duplication, status transitions, trash and tags accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
   preferences) ignore it and always write. With a dry run, nothing is written; the response is

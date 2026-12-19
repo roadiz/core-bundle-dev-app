@@ -184,6 +184,11 @@ Run a worker on your `async` transport so these notifications are delivered.
 The bundle also schedules `inbox:purge` (daily), `api:views:purge` (daily) and `api:signals:evaluate` (every 5
 minutes) with Symfony Scheduler: run a Scheduler worker (`messenger:consume scheduler_default`) too.
 
+### Step 4: Declare the shared views role
+
+Declare `ROLE_ACCESS_SHARED_VIEWS` under `ROLE_SUPERADMIN` in `config/packages/role_hierarchy.yaml`, and grant it to
+the groups that manage team views (see [Saved views](#saved-views)).
+
 ### Browser applications (CORS) {#cors}
 
 A browser application served from another origin (for example a back-office application calling several Roadiz
@@ -458,13 +463,14 @@ are looked up and checked on every request; the startup guard enforces it.
 - **Rate limited**: requests are limited per user (whatever the token or IP), with separate budgets. Reads
   (`GET`, `HEAD`, `OPTIONS`) use the `roadiz_api_admin_read` limiter, a sliding window of 600 requests per minute.
   Writes (`POST`, `PUT`, `PATCH`, `DELETE`) use the `roadiz_api_admin_write` limiter, a sliding window of 60
-  requests per minute; a `dryRun=1` request counts as a write, since it runs the same checks. Beyond, a `429` with a
+  requests per minute; a `dryRun=1` request counts as a write, since it runs the same checks. A request is counted
+  once authenticated, before it is processed: refused ones (`403`, `404`, `422`…) count too. Beyond, a `429` with a
   `Retry-After` header. Exhausting one budget does not affect the other. An on-demand
   [signal evaluation](#signals) also consumes the `roadiz_api_signal_evaluate` limiter, a sliding window of 10
   evaluations per minute.
 
 The limiters use the `cache.rate_limiter` pool (`cache.app` by default): share it between servers and workers.
-Override them in your own configuration if needed:
+Raise them in your own configuration if needed, e.g. for a client that dry runs every change before saving it:
 
 ```yaml
 # config/packages/framework.yaml
@@ -511,6 +517,25 @@ Every error, including authentication failures and unknown routes, is an
 An invalid, expired or revoked token also gets a
 `WWW-Authenticate: Bearer error="invalid_token",error_description="Invalid credentials."` header.
 
+Symfony logs every uncaught HTTP exception below `500` at the `error` level on the `request` channel
+(`request.ERROR`), including the expected refusals of the API: `403` (a read-only token writing, a missing right) and
+`422` (validation). To keep them out of your error alerts, lower their level per exception class in the framework
+configuration (`log_level` is a PSR-3 level; subclasses match too):
+
+```yaml
+# config/packages/framework.yaml
+framework:
+    exceptions:
+        Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException:
+            log_level: info
+        Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException:
+            log_level: info
+        ApiPlatform\Validator\Exception\ValidationException:
+            log_level: info
+```
+
+The mapping applies to the whole application, not only to `/api/admin/`.
+
 ### Pagination
 
 Collections are paginated with `page` and `itemsPerPage`. The default page size is your API Platform
@@ -537,7 +562,8 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 - `nodeTypes`: without parameter, the visible node-types if `CREATE_AT_ROOT` is granted (as the back-office creation
   form); with `?node={id}`, the node-types proposed for its children (`children-nodes` fields the user may view, and
   stack types, as the back-office tree) allowed by its node-type `allowedChildren`, if `CREATE` is granted on the
-  node. Sorted by name; empty when none is creatable.
+  node. Sorted by name; empty when none is creatable. Like the proposed types, this list is a hint: an allowed type
+  missing from it can still be created (see [Node creation](#node-creation)).
 - `entities`: without parameter, the entities created without a parent whose creation role the user holds:
   `custom_forms` (`ROLE_ACCESS_CUSTOMFORMS`), `documents` and `folders` (`ROLE_ACCESS_DOCUMENTS`), `groups`
   (`ROLE_ACCESS_GROUPS`), `settings` (`ROLE_ACCESS_SETTINGS`), `tags` (`ROLE_ACCESS_TAGS`), `users`
@@ -726,7 +752,7 @@ curl -X POST 'https://example.com/api/admin/nodes/12/children' \
 
 | Property       | Description                                                                                         |
 |----------------|-----------------------------------------------------------------------------------------------------|
-| `nodeType`     | Node-type name (required), allowed under the parent (see [Creation places](#creation-places))       |
+| `nodeType`     | Node-type name (required), allowed under the parent: see below                                      |
 | `locale`       | Language of the node-source (default: the default translation)                                      |
 | `title`        | Title of the node-source (default: the node-type name and a unique suffix); the node name derives from it |
 | `visible`      | Default: the node-type `nodesVisibleByDefault`                                                      |
@@ -739,8 +765,12 @@ curl -X POST 'https://example.com/api/admin/nodes/12/children' \
   (`403`); at the root, `NodeVoter::CREATE_AT_ROOT` (`403` for a chrooted user).
 - A visibility other than the node-type default, `hideChildren` or `locked` needs the status right on the parent
   (`403`).
-- `422` for an unknown node-type or locale, a node-type not allowed under the parent (`allowedChildren`), or a
-  sibling that is not a child of the parent; a sibling the user may not read is a `404`.
+- `422` for an unknown node-type or locale, a node-type not allowed under the parent, or a sibling that is not a
+  child of the parent; a sibling the user may not read is a `404`.
+- Only the `allowedChildren` of the parent node-type (no rule when not set) and the stack types of the parent node are
+  enforced, as in the back-office. The types proposed by the parent `children-nodes` fields (see
+  [Creation places](#creation-places)) are a hint for the interface, not a rule: an allowed but not proposed type is
+  created (`201`).
 
 ### Node settings
 
@@ -825,7 +855,8 @@ curl -X POST 'https://example.com/api/admin/nodes/12/duplicate' \
   sibling the user may not read is a `404` (e.g. outside the chroot).
 - `422` for a locked node (`locked`), a sibling that is not a child of the parent (`before`, `after`), or a node-type
   not allowed under the parent (`parent`, `allowedChildren`).
-- The copies are drafts and keep the realms of their originals. The response is a `201` with the copy, as
+- The copy of the node is a draft; its copied descendants keep their status, as in the back-office. The copies keep
+  the realms of their originals. The response is a `201` with the copy, as
   `/api/admin/nodes/{id}`. `?dryRun=1` writes nothing and answers `200` with empty `changes` and `warnings`; a read-only
   token may only dry run (`403` otherwise).
 - The whole subtree is copied in the request, synchronously and without any size limit, as in the back-office:
@@ -919,7 +950,8 @@ curl -X PUT 'https://example.com/api/admin/nodes/12/tags' \
 ```
 
 - `parents`: node-types whose `children-nodes` fields (those the user may view) propose this type and whose
-  `allowedChildren` allow it, sorted by name. Stack types set on single nodes are not listed.
+  `allowedChildren` allow it, sorted by name. Stack types set on single nodes are not listed. This list is a hint:
+  creation only enforces `allowedChildren` and stack types (see [Node creation](#node-creation)).
 - `root`: whether the user may create a node at the root (`NodeVoter::CREATE_AT_ROOT`), `false` for a read-only
   token. The right to create under a given node is in `/api/admin/capabilities?node={id}`.
 
@@ -1970,7 +2002,8 @@ listings the user may read, sorted by resource class then operation:
 #### Facets
 
 A listing declaring `facets` in the catalogue (the `Node` listing: `status`, `visible`, `fields.{field}`) counts its readable items by
-value, with the same filters as its collection (`key` URL-encoded):
+value, with the same filters as its collection. `key` is the listing key, the FQCN of the listed entity
+(URL-encoded), not a collection path such as `nodes`:
 
 ```bash
 curl 'https://example.com/api/admin/listings/RZ%5CRoadiz%5CCoreBundle%5CEntity%5CNode/facets?facets[]=status&facets[]=fields.layout&nodeType=Page' \
