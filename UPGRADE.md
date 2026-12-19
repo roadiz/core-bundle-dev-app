@@ -96,10 +96,15 @@ This is a short guide. Every change is detailed in
    Check the groups that now need more roles: `ROLE_ACCESS_NODES` for node-type admin pages, `ROLE_ACCESS_DOCUMENTS`
    to attach any document or upload a document setting, `ROLE_ACCESS_CUSTOMFORMS` to attach custom form answer
    attachments, `ROLE_ACCESS_CUSTOMFORMS_DELETE` to delete a custom form that has answers.
+
+   Preview now requires `ROLE_ACCESS_PREVIEW` (new default of `roadiz_core.previewRequiredRoleName`, was
+   `ROLE_BACKEND_USER`): if your `role_hierarchy.yaml` redefines `ROLE_BACKEND_USER`, add `ROLE_ACCESS_PREVIEW`
+   under it if missing (the reference hierarchy only declares it since 2.7.47).
 7. **Regenerate the node-source entities and migrate**. Generated `NS*` classes implement `isUnpublishable()`; classes
    that are not regenerated throw a `RuntimeException`. Bundle migrations convert `user_log_entries.data` to JSON, add
-   `nodes_sources.unpublished_at`, restrict `users.chroot_id` deletion, add custom form translations, deduplicate
-   `attribute_value_translations` and add the missing `custom_form_fields.group_name_canonical` index
+   `nodes_sources.unpublished_at`, restrict `users.chroot_id` deletion, add custom form translations, success messages
+   and confirmation email subjects, deduplicate `attribute_value_translations` and add the missing
+   `custom_form_fields.group_name_canonical` index
    ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#done-by-the-bundles)).
 
    ```bash
@@ -126,9 +131,14 @@ This is a short guide. Every change is detailed in
     imports (`bin/console install`, `app:install`) save everything or nothing.
 11. **Clear the caches and restart the workers** (`bin/console cache:clear`, `bin/console messenger:stop-workers`).
 12. **Coming from 2.7.66 or older**, run the commands of the 2.7 patch versions you skip:
-    `bin/console realms:inheritance:rebuild --dry-run` then `bin/console realms:inheritance:rebuild` (2.7.66),
-    `bin/console documents:size` (2.7.67), then `bin/console solr:reindex` (2.7.64 to 2.7.66). See
-    [Search and realms](#search-and-realms-since-2764) and the following 2.7 sections.
+    `bin/console realms:inheritance:rebuild --dry-run` then `bin/console realms:inheritance:rebuild` (2.7.66), and
+    `bin/console documents:size` (2.7.67). See [Search and realms](#search-and-realms-since-2764) and the following 2.7
+    sections.
+13. **With the Solr bundle, run `bin/console solr:reindex`**, whatever version you come from: the indexed content of
+    node-sources in realms changed. A core built from a custom configset must declare the `*_is` dynamic field first
+    ([details](https://docs.roadiz.io/developer/optional-bundles/solr-bundle.html#realms)).
+14. **Run `bin/console users:duplicates`**: it lists the users whose email is the username of another user (exit code
+    `1` when any). Both accounts match the same login identifier: rename one of them.
 
 ## Optional `roadiz/api-bundle`
 
@@ -170,10 +180,13 @@ Each line links to its details. **Who** is affected and **what to do** is given 
 - ⚠ `TranslateNodeMessage` carries the requesting user id: messages without it are refused ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translation-assistant-messages)).
 - Translating with offspring votes `TRANSLATE` on every descendant ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translating-into-a-language-the-node-already-has)).
 - `AttributeValueTranslationType` lost its constraints, and `setValue(null)` stores `null` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#attribute-values)).
+- Saving a node-source refuses an `unpublishedAt` that is not later than its `publishedAt` (`NodesSourcesUpdater`).
+- `generate:api-resources` prints a diff for resource files that differ from the generated configuration instead of skipping them; `--force` overwrites them ([details](https://docs.roadiz.io/developer/api/exposing_node_types.html)).
 
 **Voters, services and constructors**
 
 - ⚠ `NodeVoter` subclasses, voting strategy, `GroupVoter`, read-only authenticators (`rz_read_only`) and constructor changes ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#voters-and-services-in-your-php-code)).
+- ⚠ The `RZ\Roadiz\Core\AbstractEntities\AbstractField` class alias is removed: use `RZ\Roadiz\CoreBundle\Entity\AbstractField`.
 - ⚠ Subscribers clearing a local cache on node, redirection, translation or realm events must clear through `DeferredEffects::afterCommit()` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#local-caches-cleared-after-the-commit)).
 - List managers ignore unknown sort fields: override `isSortableField()` to accept other keys ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#back-office-list-sorting)).
 - Violations and warnings of Core services are translated: match on `messageTemplate` or `propertyPath`, not English text ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translated-service-messages)).
@@ -186,11 +199,18 @@ Each line links to its details. **Who** is affected and **what to do** is given 
 - ⚠ Routes `foldersExportPage` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#documents-and-folders)) and `translationsSetDefaultPage` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#settings-translations-webhooks-and-redirections)) are removed.
 - `ROLE_ACCESS_REDIRECTIONS` alone no longer edits a redirection to a node-source the user cannot read ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#site-configuration-services)).
 
+**Search (Solr bundle)**
+
+- ⚠ Reachable node-sources in a `deny` or `hide_blocks` realm are indexed with their full text (only their title in 2.7). Only `NodeSourceSearchHandler` (and `GET /api/search`) filters these documents: project code querying Solr directly must add the realm filter queries on `node_realm_ids_is` or go through `NodeSourceSearchHandler`. A node-source in a `deny` realm only aggregates children whose content-hiding realms are all among its `deny` realms; one in a `hide_blocks` realm aggregates nothing; blocks in such realms stay indexed by their title. Indexing no longer depends on the realms of the user running it ([details](https://docs.roadiz.io/developer/optional-bundles/solr-bundle.html#realms)).
+
 **Users, groups and custom forms**
 
 - ⚠ User and group forms are bound to inputs; the current password, an active superadmin and strong passwords are required ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#users-groups-and-two-factor-authentication)).
 - Non-superadmins no longer change the security, roles or groups of their own account, and need every role of a group to manage it ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#users-and-groups-voters)).
-- ⚠ Custom form names are kept after the first save, deleting a form with answers needs `ROLE_ACCESS_CUSTOMFORMS_DELETE`, attribute imports are all-or-nothing, form types are bound to inputs ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#custom-forms-and-attributes)).
+- `GET /api/me` without an authenticated user answers `401` instead of `404`.
+- ⚠ Custom form and field names are kept after the first save (`CustomFormManager::updateField()` refuses another field name, the back-office shows it read-only), deleting a form with answers needs `ROLE_ACCESS_CUSTOMFORMS_DELETE`, attribute imports are all-or-nothing, form types are bound to inputs ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#custom-forms-and-attributes)).
+- Custom form webhooks are sent from the `async` transport (`CustomFormWebhookMessage` only holds the answer id): run an `async` worker. Editing a custom form, its translations or fields purges the HTTP cache.
+- Custom forms get an optional, translatable success message (Markdown, shown by `customForm/customFormSent.html.twig`, serialized as `successMessage`) and confirmation email subject ([details](https://docs.roadiz.io/developer/forms/custom_forms.html#success-message-and-confirmation-email-subject)).
 
 All other changes need no action unless your project relies on the previous behaviour
 ([behaviour changes](https://docs.roadiz.io/developer/upgrade/2.8.html#behaviour-changes)).

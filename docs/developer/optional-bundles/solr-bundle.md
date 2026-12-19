@@ -287,6 +287,22 @@ Every node-source document holds the ids of its node's realms (inherited ones in
 gated by a DENY realm the user is not granted are left out, and so are blocks (non-reachable node-types) gated by such
 a HIDE_BLOCKS realm.
 
+Reachable node-sources in a DENY or HIDE_BLOCKS realm are indexed with their full text. A node-source in a DENY realm
+only aggregates the children whose content-hiding realms are all among its DENY realms; one in a HIDE_BLOCKS realm
+aggregates no children. Indexing does not depend on the realms of the user running it.
+
+::: danger Query Solr through `NodeSourceSearchHandler`
+Only `NodeSourceSearchHandler` (used by `GET /api/search`) adds the realm filter queries, through
+`NodeSourceSearchQueryEvent`. Project code querying Solr directly (Solarium client, custom handler, autocomplete) returns
+the text of realm-gated node-sources to anyone unless it adds the same filter queries, with the ids of the DENY and
+HIDE_BLOCKS realms the user is not granted:
+
+```text
+*:* -node_realm_ids_is:(<denied DENY realm ids, OR-separated>)
+*:* -(node_realm_ids_is:(<denied HIDE_BLOCKS realm ids, OR-separated>) AND node_reachable_b:false)
+```
+:::
+
 ::: warning Schema prerequisite: the `*_is` dynamic field
 `node_realm_ids_is` resolves through the `*_is` dynamic field (multi-valued integers). Solr's `_default` configset
 declares it, but `solr:init` does not add it: a project with its own schema must declare it. Without it:
