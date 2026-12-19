@@ -32,4 +32,24 @@ final class NodeTypeDecoratorRepository extends EntityRepository
 
         return $qb->getQuery()->getResult();
     }
+
+    /**
+     * Every decorator in one query, by node-type name (the path part before the first dot), in id order.
+     *
+     * @return array<string, list<NodeTypeDecorator>>
+     */
+    public function findAllByNodeTypeName(): array
+    {
+        /** @var list<NodeTypeDecorator> $decorators */
+        $decorators = $this->createQueryBuilder(self::NODETYPE_DECORATOR_ALIAS)
+            ->orderBy(self::NODETYPE_DECORATOR_ALIAS.'.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+        $byNodeTypeName = [];
+        foreach ($decorators as $decorator) {
+            $byNodeTypeName[explode('.', $decorator->getPath(), 2)[0]][] = $decorator;
+        }
+
+        return $byNodeTypeName;
+    }
 }

@@ -15,6 +15,7 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManager;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\RoleHierarchyVoter;
+use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use Symfony\Component\Security\Core\Role\RoleHierarchy;
 use Symfony\Component\Security\Core\User\InMemoryUser;
@@ -223,8 +224,22 @@ final class NodeVoterTest extends TestCase
     }
 
     /*
-     * --- READ_AT_ROOT (aliases canCreateAtRoot) ---
+     * --- READ_AT_ROOT (same rules as canCreateAtRoot, own reasons) ---
      */
+
+    public function testAtRootDeniedWithChrootGivesActionReason(): void
+    {
+        $voter = $this->createVoter(
+            chrootResolver: $this->createChrootResolver($this->createNode(1)),
+            accessDecisionManager: $this->createAccessDecisionManager(true),
+        );
+
+        foreach ([NodeVoter::READ_AT_ROOT => 'read', NodeVoter::CREATE_AT_ROOT => 'create'] as $attribute => $action) {
+            $vote = new Vote();
+            self::assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($this->createToken(), null, [$attribute], $vote));
+            self::assertSame([\sprintf('User has a chroot, cannot %s nodes at root.', $action)], $vote->reasons);
+        }
+    }
 
     public function testReadAtRootGrantedWhenRoleGrantedAndNoChroot(): void
     {

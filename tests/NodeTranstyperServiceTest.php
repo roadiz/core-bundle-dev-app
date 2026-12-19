@@ -176,6 +176,26 @@ final class NodeTranstyperServiceTest extends WebTestCase
     }
 
     /**
+     * A parent proposes its stack types too: a Neutral parent (no children-nodes field) stacking BasicBlock does not
+     * propose Page, a Neutral parent proposing nothing proposes everything.
+     */
+    public function testParentStackTypesAreProposed(): void
+    {
+        $translator = static::getContainer()->get(TranslatorInterface::class);
+        $notProposed = $translator->trans('node_type.%type%.is.not.proposed.under.parent', ['%type%' => 'Page']);
+
+        $stacking = $this->createSource('Neutral', 'stacking')->getNode();
+        $stacking->addStackType($this->nodeType('BasicBlock'));
+        $this->em()->flush();
+        $block = $this->createSource('BasicBlock', 'block', $stacking)->getNode();
+        self::assertContains($notProposed, $this->service()->check($this->actor(), $block, $this->nodeType('Page'))->warnings);
+
+        $plain = $this->createSource('Neutral', 'plain')->getNode();
+        $other = $this->createSource('BasicBlock', 'other', $plain)->getNode();
+        self::assertNotContains($notProposed, $this->service()->check($this->actor(), $other, $this->nodeType('Page'))->warnings);
+    }
+
+    /**
      * Documents fields need ROLE_ACCESS_DOCUMENTS to be viewed (NodeTypeFieldVoter::VIEW).
      */
     public function testLostValuesOfUnviewableFieldsAreNotNamed(): void

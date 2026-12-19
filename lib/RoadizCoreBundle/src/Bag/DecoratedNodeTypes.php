@@ -30,15 +30,15 @@ final class DecoratedNodeTypes extends LazyParameterBag implements NodeTypeResol
     #[\Override]
     protected function populateParameters(): void
     {
-        $nodeTypes = $this->nodeTypesBag->all();
-        foreach ($nodeTypes as $nodeType) {
+        try {
+            $decorators = $this->repository->findAllByNodeTypeName();
+        } catch (Exception) {
+            $decorators = [];
+        }
+        foreach ($this->nodeTypesBag->all() as $nodeType) {
             $decoratedNodeType = clone $nodeType;
-            try {
-                $nodeTypeDecorators = $this->repository->findByNodeType($decoratedNodeType);
-                foreach ($nodeTypeDecorators as $nodeTypeDecorator) {
-                    $nodeTypeDecorator->applyOn($decoratedNodeType);
-                }
-            } catch (Exception) {
+            foreach ($decorators[$decoratedNodeType->getName()] ?? [] as $nodeTypeDecorator) {
+                $nodeTypeDecorator->applyOn($decoratedNodeType);
             }
             $this->parameters[$decoratedNodeType->getName()] = $decoratedNodeType;
             $this->parameters[$this->nodeTypeClassLocator->getSourceEntityFullQualifiedClassName($decoratedNodeType)] = $decoratedNodeType;

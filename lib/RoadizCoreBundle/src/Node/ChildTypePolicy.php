@@ -16,7 +16,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * Allowed: the `allowedChildren` of the parent node-type (NodeType::getAllowedChildren(), null for no rule) plus the
  * parent stack types. The root has no rule. Proposed: the defaults of the `children-nodes` fields of the parent
- * node-type (a parent proposing nothing proposes everything), a hint only.
+ * node-type plus the parent stack types (a parent proposing nothing proposes everything), a hint only, the same
+ * union as the admin API ProposedChildTypes.
  */
 final readonly class ChildTypePolicy
 {
@@ -80,6 +81,9 @@ final readonly class ChildTypePolicy
             if ($field->isChildrenNodes()) {
                 $proposed = [...$proposed, ...$field->getDefaultValuesAsArray()];
             }
+        }
+        foreach ($parent->getStackTypes() as $stackType) {
+            $proposed[] = $stackType->getNodeTypeName();
         }
 
         return [] === $proposed || \in_array($nodeTypeName, $proposed, true);

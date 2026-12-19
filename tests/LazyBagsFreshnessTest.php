@@ -67,6 +67,31 @@ final class LazyBagsFreshnessTest extends KernelTestCase
         self::assertSame('Decorated elsewhere', $decorated->get('Page')?->getDisplayName(), 'A new request reads current decorators.');
     }
 
+    /**
+     * Decorators of every node-type are read in a single query, not one per node-type.
+     */
+    public function testNodeTypeDecoratorsAreReadInOneQuery(): void
+    {
+        $decorated = $this->addDecoratorElsewhere();
+        static::getContainer()->get('services_resetter')->reset();
+        self::assertGreaterThan(1, \count(static::getContainer()->get(NodeTypes::class)->all()));
+
+        // SHOW STATUS may count itself as a SELECT (MySQL): measure it.
+        $first = $this->selectCount();
+        $before = $this->selectCount();
+        $overhead = $before - $first;
+        self::assertSame('Decorated elsewhere', $decorated->get('Page')?->getDisplayName());
+        self::assertSame(1, $this->selectCount() - $before - $overhead);
+    }
+
+    private function selectCount(): int
+    {
+        $row = static::getContainer()->get(EntityManagerInterface::class)->getConnection()
+            ->fetchAssociative("SHOW SESSION STATUS LIKE 'Com_select'");
+
+        return (int) ($row['Value'] ?? $row['VALUE'] ?? 0);
+    }
+
     private function addDecoratorElsewhere(): DecoratedNodeTypes
     {
         $container = static::getContainer();

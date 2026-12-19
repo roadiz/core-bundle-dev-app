@@ -212,26 +212,31 @@ class NodeVoter extends Voter
 
     protected function canCreateAtRoot(TokenInterface $token, ?Vote $vote = null): bool
     {
+        return $this->canAtRoot($token, 'create', $vote);
+    }
+
+    protected function canReadAtRoot(TokenInterface $token, ?Vote $vote = null): bool
+    {
+        return $this->canAtRoot($token, 'read', $vote);
+    }
+
+    private function canAtRoot(TokenInterface $token, string $action, ?Vote $vote): bool
+    {
         $chroot = $this->chrootResolver->getChroot($token->getUser());
 
         if (null !== $chroot) {
-            $vote?->addReason('User has a chroot, cannot create nodes at root.');
+            $vote?->addReason(sprintf('User has a chroot, cannot %s nodes at root.', $action));
 
             return false;
         }
 
         if (!$this->accessDecisionManager->decide($token, ['ROLE_ACCESS_NODES'])) {
-            $vote?->addReason('User does not have ROLE_ACCESS_NODES, cannot create nodes at root.');
+            $vote?->addReason(sprintf('User does not have ROLE_ACCESS_NODES, cannot %s nodes at root.', $action));
 
             return false;
         }
 
         return true;
-    }
-
-    protected function canReadAtRoot(TokenInterface $token, ?Vote $vote = null): bool
-    {
-        return $this->canCreateAtRoot($token, $vote);
     }
 
     /*
