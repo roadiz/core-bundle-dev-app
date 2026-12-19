@@ -636,6 +636,20 @@ Services no longer keep request state between two requests or Messenger messages
   `CleanRealmNodeInheritanceMessageHandler`; update any manual service definition. `NodesSourcesRepository::filterByDeniedRealms()`
   is now public. Queued `CleanRealmNodeInheritanceMessage` messages are still handled.
 
+## Documents and custom forms (since 2.7.67)
+
+- **Replacing a document file refreshes its metadata.** Size, duration, average colour and file hash are reset and
+  computed again from the new file, and the raw document of the previous file is deleted. During the request, the image
+  size is only read from the file header, when its orientation is certain; `DocumentSizeMessageHandler` now always
+  computes the size of local images again, even when one is set (except embeds, which keep the size given by their
+  platform). Documents replaced before this version may keep a wrong size: run `bin/console documents:size` to fix them.
+- `RZ\Roadiz\CoreBundle\Document\DocumentFactory` takes an optional `int $maxPixelSize` constructor argument, bound
+  to `%rz_intervention_request.max_pixel_size%`: code building it by hand keeps working without it.
+- **A custom-form field keeps its technical name once saved.** Renaming its label no longer renames it, so answers,
+  exports and webhook mappings keep pointing at it; call `setName()` to rename it explicitly. Two fields of a form can
+  no longer share a name. A new field is placed after the last one, and deleting a field removes its key from the
+  webhook field mapping.
+
 ## New custom-form webhook system
 
 - When a CustomForm is submitted, Roadiz can now dispatch the submission to external systems (CRMs or any HTTP endpoint) automatically.
