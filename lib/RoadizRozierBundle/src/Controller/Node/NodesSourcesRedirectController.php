@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Node;
 
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Preview\Exception\NodeSourceNotReachableException;
+use RZ\Roadiz\CoreBundle\Preview\PreviewUrlGenerator;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use RZ\Roadiz\CoreBundle\TwigExtension\JwtExtension;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Cmf\Component\Routing\RouteObjectInterface;
@@ -22,8 +23,7 @@ final readonly class NodesSourcesRedirectController
         private UrlGeneratorInterface $urlGenerator,
         private Security $security,
         private ?string $customPublicScheme,
-        private ?string $customPreviewScheme,
-        private JwtExtension $jwtExtension,
+        private PreviewUrlGenerator $previewUrlGenerator,
     ) {
     }
 
@@ -72,22 +72,10 @@ final readonly class NodesSourcesRedirectController
             throw new AccessDeniedException();
         }
 
-        if (!$nodesSources->isReachable()) {
-            throw new NotFoundHttpException();
+        try {
+            return new RedirectResponse($this->previewUrlGenerator->generate($nodesSources)->url);
+        } catch (NodeSourceNotReachableException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
         }
-
-        $publicUrl = $this->urlGenerator->generate(
-            RouteObjectInterface::OBJECT_BASED_ROUTE_NAME,
-            array_filter([
-                RouteObjectInterface::ROUTE_OBJECT => $nodesSources,
-                'canonicalScheme' => $this->customPreviewScheme ?: $this->customPublicScheme,
-                'token' => $this->jwtExtension->createPreviewJwt(),
-                '_preview' => 1,
-                '_no_cache' => 1,
-            ]),
-            UrlGeneratorInterface::ABSOLUTE_URL,
-        );
-
-        return new RedirectResponse($publicUrl);
     }
 }

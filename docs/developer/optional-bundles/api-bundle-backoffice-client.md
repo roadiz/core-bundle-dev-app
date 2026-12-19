@@ -5,7 +5,7 @@ from its own origin) on the [API Bundle](./api-bundle.md) administration surface
 client must handle; every endpoint, field and status code is detailed in the
 [endpoint reference](./api-bundle.md#endpoint-reference).
 
-It describes contract version **`0.23.0`**. Sites may run different versions: read `apiVersion` from
+It describes contract version **`0.24.0`**. Sites may run different versions: read `apiVersion` from
 `GET /api/admin/me` or `GET /api/admin/capabilities` for each site the client connects to.
 
 ## Declaring the client on each site
@@ -124,7 +124,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, bulk actions, node creation, settings, moves, duplication, statuses, trash and tags:
+Writes are limited to the user's own workspace, bulk actions, node creation, settings, moves, duplication, statuses, trash, tags and preview URLs:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -139,6 +139,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Node duplication and paste      | `POST /nodes/{id}/duplicate` ([Node duplication](./api-bundle.md#node-duplication))                                                                    |
 | Node status and trash           | `POST /nodes/{id}/{transition}`: `publish`, `reject`, `review`, `archive`, `unarchive`, `undelete`; `DELETE /nodes/{id}` ([Node status and trash](./api-bundle.md#node-status-and-trash)) |
 | Node tags                       | `PUT /nodes/{id}/tags` ([Node tags](./api-bundle.md#node-tags))                                                                                        |
+| Node-source preview            | `GET /node_sources/{id}/preview-url`: a short-lived preview URL to open; issues a credential, so refused to read-only tokens and chrooted users ([Preview URL](./api-bundle.md#preview-url)) |
 | Node status, in bulk            | `POST /nodes/bulk/{action}`: `publish`, `reject`, `review`, `archive`, `unarchive`, `delete`, `undelete` ([Bulk actions](./api-bundle.md#bulk-actions)) |
 | Node visibility, in bulk        | `POST /nodes/bulk/{action}`: `show`, `hide` ([Bulk actions](./api-bundle.md#bulk-actions))                                                              |
 | Node tags, in bulk              | `POST /nodes/bulk/{action}`: `tag`, `untag` with `parameters.tags` ([Bulk actions](./api-bundle.md#bulk-actions))                                      |

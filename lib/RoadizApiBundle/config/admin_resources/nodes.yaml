@@ -228,3 +228,27 @@ resources:
                     node-source in one of the locales.
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTranslationDiffProvider
+    # Preview URL: issues a preview JWT, refused to read-only tokens and chrooted users (provider).
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminPreviewUrl:
+        shortName: AdminPreviewUrl
+        description: Preview URL of a node-source, carrying a short-lived preview JWT.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            # Node-source ids are those of the node item `sources`.
+            admin_node_source_preview_url_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/node_sources/{id}/preview-url
+                description: |
+                    `{url, expiresAt}`: the node-source URL in preview mode (`_preview=1`) with a preview JWT
+                    (`token`, preview role only) valid until `expiresAt`, as the back-office preview
+                    button. Open it, do not store it. 404 unless the node is readable or when the
+                    node-source has no URL (node-type not reachable); 403 for a read-only token, a
+                    chrooted user (even inside its chroot), without EDIT_CONTENT or without the preview role.
+                uriVariables: [id]
+                security: "is_granted('EDIT_CONTENT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\PreviewUrlProvider
+                extraProperties:
+                    roadiz_api.preview_url:
+                        class: RZ\Roadiz\CoreBundle\Entity\NodesSources
+                        security: "is_granted('READ', object.getNode())"

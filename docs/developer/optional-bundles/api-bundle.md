@@ -10,11 +10,11 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.23.0`**, which is read-only apart from personal token management,
+This page describes contract version **`0.24.0`**, which is read-only apart from personal token management,
 [preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states,
 [bulk actions](#bulk-actions), [node creation](#node-creation), [node settings](#node-settings),
-[node moves](#node-move), [node duplication](#node-duplication), [node statuses](#node-status-and-trash) and
-[node tags](#node-tags).
+[node moves](#node-move), [node duplication](#node-duplication), [node statuses](#node-status-and-trash),
+[node tags](#node-tags) and [preview URLs](#preview-url).
 :::
 
 ## Features
@@ -544,7 +544,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.23.0",
+    "apiVersion": "0.24.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -602,6 +602,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
 | GET    | `/api/admin/nodes/{id}/export`                           | `NodeVoter::READ` (else `404`)     | Node and descendants down to `?depth=` (default 1) as node items, `?locale[]=`, see [Node export](#node-export) |
 | GET    | `/api/admin/nodes/{id}/translation_diff`                 | `NodeVoter::READ` (else `404`)     | State of each field between the node-sources of `?from=` and `?to=`, see [Translation diff](#translation-diff) |
+| GET    | `/api/admin/node_sources/{id}/preview-url`               | `NodeVoter::READ` on its node (else `404`), `EDIT_CONTENT` (else `403`) | Preview URL with a preview JWT; refused to read-only tokens and chrooted users, see [Preview URL](#preview-url) |
 | GET    | `/api/admin/documents`                                   | `ROLE_ACCESS_DOCUMENTS`            | Readable documents, private ones included, sorted by id, see [filters](#document-filters)               |
 | GET    | `/api/admin/documents/{id}`                              | `DocumentVoter::READ` (else `404`) | Document, its translated metadata and folders; `READ_PRIVATE` too for a private document                |
 | GET    | `/api/admin/documents/{id}/preview`                      | signed URL (else `403`), no token  | WebP preview of a private image, from its `thumbnailUrl`, see [Documents](#documents-folders-and-tags) |
@@ -1005,6 +1006,35 @@ curl 'https://example.com/api/admin/nodes/12/translation_diff?from=fr&to=en' -H 
         { "name": "sub_title", "type": "string", "translatable": true, "state": "emptyTo" },
         { "name": "content", "type": "markdown", "translatable": true, "state": "identical" }
     ]
+}
+```
+
+### Preview URL
+
+`/api/admin/node_sources/{id}/preview-url` returns the URL of a node-source in preview mode, as the back-office preview
+button: its public URL (`roadiz_core.customPreviewScheme`, else `customPublicScheme`) with `_preview=1` and a preview
+JWT in `token`. Node-source ids are those of the node item `sources`.
+
+- `expiresAt` is the expiry of the preview JWT (the lexik `token_ttl`, 1 hour by default; `null` when
+  lexik issues tokens without expiration). Open the URL when the user
+  asks for it, do not store it: request a new one once it expires.
+- The preview JWT only carries the preview role (`roadiz_core.previewRequiredRoleName`): it unveils unpublished
+  content on the public API, nothing else, and is refused by `/api/admin` (`401`).
+- Issuing it requires `NodeVoter::EDIT_CONTENT` on the node-source and the preview role, and is refused (`403`) to a
+  read-only token, although the request is a `GET`, and to a chrooted user, even inside their chroot.
+- A node the user cannot read answers `404`, as a node-source without URL (node-type not reachable, e.g. a block).
+
+```bash
+curl 'https://example.com/api/admin/node_sources/31/preview-url' -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+    "@id": "/api/admin/node_sources/31/preview-url",
+    "@type": "AdminPreviewUrl",
+    "id": 31,
+    "url": "https://example.com/fr/saison?_no_cache=1&_preview=1&token=eyJ0eXAiOiJKV1Qi...",
+    "expiresAt": "2026-12-19T18:30:00+00:00"
 }
 ```
 
