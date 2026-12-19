@@ -272,6 +272,26 @@
                 <target></target>
                 <note></note>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.successMessage">
+                <source>customForm.successMessage</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.successMessage.help">
+                <source>customForm.successMessage.help</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.confirmationEmailSubject">
+                <source>customForm.confirmationEmailSubject</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.confirmationEmailSubject.help">
+                <source>customForm.confirmationEmailSubject.help</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="customFormField.translation.choiceLabels">
                 <source>customFormField.translation.choiceLabels</source>
                 <target></target>

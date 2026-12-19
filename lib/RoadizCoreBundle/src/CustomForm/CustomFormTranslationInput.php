@@ -24,6 +24,9 @@ final class CustomFormTranslationInput
         public ?string $description = null,
         public ?string $email = null,
         public array $groupLabels = [],
+        public ?string $successMessage = null,
+        #[Assert\Length(max: 250)]
+        public ?string $confirmationEmailSubject = null,
     ) {
     }
 
@@ -42,6 +45,8 @@ final class CustomFormTranslationInput
             $translation?->getDescription(),
             $translation?->getEmail(),
             array_intersect_key($translation?->getGroupLabels() ?? [], $groups),
+            $translation?->getSuccessMessage(),
+            $translation?->getConfirmationEmailSubject(),
         );
     }
 
@@ -57,6 +62,8 @@ final class CustomFormTranslationInput
             CustomFormFieldTranslationInput::clean($this->description),
             CustomFormFieldTranslationInput::clean($this->email),
             CustomFormFieldTranslationInput::cleanMap($this->groupLabels),
+            CustomFormFieldTranslationInput::clean($this->successMessage),
+            CustomFormFieldTranslationInput::clean($this->confirmationEmailSubject),
         );
     }
 
@@ -64,7 +71,8 @@ final class CustomFormTranslationInput
     {
         $input = $this->normalized();
 
-        return null === $input->displayName && null === $input->description && null === $input->email && [] === $input->groupLabels;
+        return null === $input->displayName && null === $input->description && null === $input->email && [] === $input->groupLabels
+            && null === $input->successMessage && null === $input->confirmationEmailSubject;
     }
 
     #[Assert\Callback]

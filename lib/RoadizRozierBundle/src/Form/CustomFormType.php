@@ -46,6 +46,16 @@ final class CustomFormType extends AbstractType
                 'help' => 'customForm.email.help',
                 'required' => false,
             ])
+            ->add('successMessage', MarkdownType::class, [
+                'label' => 'customForm.successMessage',
+                'help' => 'customForm.successMessage.help',
+                'required' => false,
+            ])
+            ->add('confirmationEmailSubject', TextType::class, [
+                'label' => 'customForm.confirmationEmailSubject',
+                'help' => 'customForm.confirmationEmailSubject.help',
+                'required' => false,
+            ])
         ;
         if ($this->security->isGranted(CustomFormVoter::EDIT_RETENTION, $options['custom_form'] ?? new CustomForm())) {
             $builder->add('retentionTime', EnumType::class, [

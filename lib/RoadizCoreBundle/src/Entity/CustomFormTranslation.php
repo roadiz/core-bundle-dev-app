@@ -41,6 +41,13 @@ class CustomFormTranslation implements PersistableInterface
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $email = null;
 
+    #[ORM\Column(name: 'success_message', type: 'text', nullable: true)]
+    private ?string $successMessage = null;
+
+    #[ORM\Column(name: 'confirmation_email_subject', type: 'string', length: 250, nullable: true),
+        Assert\Length(max: 250)]
+    private ?string $confirmationEmailSubject = null;
+
     /**
      * @var array<string, string>|null labels keyed by the default translation group name
      */
@@ -118,6 +125,36 @@ class CustomFormTranslation implements PersistableInterface
     public function setEmail(?string $email): static
     {
         $this->email = $email;
+
+        return $this;
+    }
+
+    public function getSuccessMessage(): ?string
+    {
+        return $this->successMessage;
+    }
+
+    /**
+     * @return $this
+     */
+    public function setSuccessMessage(?string $successMessage): static
+    {
+        $this->successMessage = $successMessage;
+
+        return $this;
+    }
+
+    public function getConfirmationEmailSubject(): ?string
+    {
+        return $this->confirmationEmailSubject;
+    }
+
+    /**
+     * @return $this
+     */
+    public function setConfirmationEmailSubject(?string $confirmationEmailSubject): static
+    {
+        $this->confirmationEmailSubject = $confirmationEmailSubject;
 
         return $this;
     }

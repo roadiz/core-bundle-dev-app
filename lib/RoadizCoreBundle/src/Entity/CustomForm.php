@@ -65,6 +65,21 @@ class CustomForm implements DateTimedInterface, PersistableInterface
         Assert\NotBlank(),]
     private ?string $email = null;
 
+    /**
+     * Shown to the respondent once an answer is submitted, instead of the generic message.
+     */
+    #[ORM\Column(name: 'success_message', type: 'text', nullable: true),
+        SymfonySerializer\Groups(['custom_form', 'nodes_sources']),]
+    private ?string $successMessage = null;
+
+    /**
+     * Subject of the confirmation email a project sends to the respondent.
+     */
+    #[ORM\Column(name: 'confirmation_email_subject', type: 'string', length: 250, nullable: true),
+        SymfonySerializer\Groups(['custom_form:export']),
+        Assert\Length(max: 250),]
+    private ?string $confirmationEmailSubject = null;
+
     #[ORM\Column(type: 'string', length: 15, nullable: true),
         SymfonySerializer\Groups(['custom_form:export']),
         Assert\Length(max: 15),]
@@ -196,6 +211,36 @@ class CustomForm implements DateTimedInterface, PersistableInterface
     public function setEmail(?string $email): static
     {
         $this->email = $email;
+
+        return $this;
+    }
+
+    public function getSuccessMessage(): ?string
+    {
+        return $this->successMessage;
+    }
+
+    /**
+     * @return $this
+     */
+    public function setSuccessMessage(?string $successMessage): static
+    {
+        $this->successMessage = $successMessage;
+
+        return $this;
+    }
+
+    public function getConfirmationEmailSubject(): ?string
+    {
+        return $this->confirmationEmailSubject;
+    }
+
+    /**
+     * @return $this
+     */
+    public function setConfirmationEmailSubject(?string $confirmationEmailSubject): static
+    {
+        $this->confirmationEmailSubject = $confirmationEmailSubject;
 
         return $this;
     }
@@ -472,6 +517,22 @@ class CustomForm implements DateTimedInterface, PersistableInterface
     public function getEmailFor(?TranslationInterface $translation): ?string
     {
         return self::filled($this->getTranslationFor($translation)?->getEmail()) ?? $this->getEmail();
+    }
+
+    /**
+     * Null when neither the translation nor the custom form defines one: show the generic message then.
+     */
+    public function getSuccessMessageFor(?TranslationInterface $translation): ?string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getSuccessMessage()) ?? $this->getSuccessMessage();
+    }
+
+    /**
+     * Null when neither the translation nor the custom form defines one.
+     */
+    public function getConfirmationEmailSubjectFor(?TranslationInterface $translation): ?string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getConfirmationEmailSubject()) ?? $this->getConfirmationEmailSubject();
     }
 
     /**

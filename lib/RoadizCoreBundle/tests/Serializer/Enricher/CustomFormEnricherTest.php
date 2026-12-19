@@ -30,4 +30,16 @@ final class CustomFormEnricherTest extends TestCase
         $translated = $enricher->enrich([], $customForm, 'json', ['translation' => $english]);
         self::assertSame(['Contact us', 'Écrivez-nous', 'contact'], [$translated['name'], $translated['description'], $translated['slug']]);
     }
+
+    public function testSuccessMessageFollowsTheContextTranslationWhenNormalized(): void
+    {
+        $customForm = (new CustomForm())->setSuccessMessage('Merci');
+        $english = (new Translation())->setLocale('en');
+        (new CustomFormTranslation($customForm, $english))->setSuccessMessage('Thanks');
+        $enricher = new CustomFormEnricher($this->createMock(UrlGeneratorInterface::class));
+
+        self::assertArrayNotHasKey('successMessage', $enricher->enrich([], $customForm, 'json', ['translation' => $english]), 'not in the groups');
+        self::assertSame('Thanks', $enricher->enrich(['successMessage' => 'Merci'], $customForm, 'json', ['translation' => $english])['successMessage']);
+        self::assertSame('Merci', $enricher->enrich(['successMessage' => 'Merci'], $customForm, 'json', [])['successMessage']);
+    }
 }

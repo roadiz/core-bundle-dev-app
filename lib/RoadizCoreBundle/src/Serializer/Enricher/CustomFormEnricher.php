@@ -39,6 +39,9 @@ final readonly class CustomFormEnricher implements NormalizationEnricherInterfac
         $normalized['description'] = $data->getDescriptionFor($translation);
         $normalized['slug'] = (new AsciiSlugger())->slug($data->getName())->snake()->toString();
         $normalized['open'] = $data->isFormStillOpen();
+        if (\array_key_exists('successMessage', $normalized)) {
+            $normalized['successMessage'] = $data->getSuccessMessageFor($translation);
+        }
 
         if (
             isset($context['groups'])

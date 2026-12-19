@@ -354,6 +354,8 @@ final readonly class CustomFormManager
                 'description' => [$stored?->getDescription(), $values->description],
                 'email' => [$stored?->getEmail(), $values->email],
                 'groupLabels' => [$stored?->getGroupLabels(), $values->groupLabels ?: null],
+                'successMessage' => [$stored?->getSuccessMessage(), $values->successMessage],
+                'confirmationEmailSubject' => [$stored?->getConfirmationEmailSubject(), $values->confirmationEmailSubject],
             ],
         ));
     }
@@ -391,6 +393,8 @@ final readonly class CustomFormManager
                 $customFormTranslation->setDisplayName($values->displayName)
                     ->setDescription($values->description)
                     ->setEmail($values->email)
+                    ->setSuccessMessage($values->successMessage)
+                    ->setConfirmationEmailSubject($values->confirmationEmailSubject)
                     ->setGroupLabels(CustomFormFieldTranslationInput::cleanMap($values->groupLabels) ?: null);
             }
             $this->manager()->flush();
@@ -914,7 +918,9 @@ final readonly class CustomFormManager
             ->setRetentionTime($input->retentionTime?->value)
             ->setOpen($input->open)
             ->setCloseDate($input->closeDate)
-            ->setColor($input->color);
+            ->setColor($input->color)
+            ->setSuccessMessage(CustomFormFieldTranslationInput::clean($input->successMessage))
+            ->setConfirmationEmailSubject(CustomFormFieldTranslationInput::clean($input->confirmationEmailSubject));
     }
 
     /**
@@ -931,6 +937,8 @@ final readonly class CustomFormManager
             'open' => $customForm->isOpen(),
             'closeDate' => $customForm->getCloseDate()?->format(\DateTimeInterface::ATOM),
             'color' => $customForm->getColor(),
+            'successMessage' => $customForm->getSuccessMessage(),
+            'confirmationEmailSubject' => $customForm->getConfirmationEmailSubject(),
         ];
     }
 

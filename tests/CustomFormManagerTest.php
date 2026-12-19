@@ -299,6 +299,37 @@ final class CustomFormManagerTest extends WebTestCase
         self::assertFalse($this->reload($customForm)->isTranslated());
     }
 
+    public function testSuccessMessageAndConfirmationSubjectAreTranslatedWithFallback(): void
+    {
+        $actor = $this->actor(self::ROLES);
+        $input = $this->input();
+        $input->successMessage = ' Thanks! ';
+        $input->confirmationEmailSubject = '';
+        $customForm = $this->manager()->create($actor, $input);
+        self::assertSame('Thanks!', $customForm->getSuccessMessage());
+        self::assertNull($customForm->getConfirmationEmailSubject(), 'empty means the generic text');
+
+        $translation = $this->createTranslation();
+        $path = sprintf('custom_forms/%s/translations/%s/', $customForm->getId(), $translation->getLocale());
+        $translated = new CustomFormTranslationInput(successMessage: ' Merci ! ', confirmationEmailSubject: 'Votre réponse');
+        self::assertFalse($translated->isEmpty());
+        self::assertSame([
+            $path.'successMessage' => ['from' => null, 'to' => 'Merci !'],
+            $path.'confirmationEmailSubject' => ['from' => null, 'to' => 'Votre réponse'],
+        ], $this->manager()->checkTranslation($actor, $this->reload($customForm), $translation, $translated)->changes);
+        self::assertCount(1, $this->manager()->checkTranslation($actor, $this->reload($customForm), $translation, new CustomFormTranslationInput(confirmationEmailSubject: str_repeat('a', 251)))->violations);
+
+        $this->manager()->updateTranslation($actor, $this->reload($customForm), $this->managed($translation), $translated);
+        $reloaded = $this->reload($customForm);
+        self::assertSame('Merci !', $reloaded->getSuccessMessageFor($translation));
+        self::assertSame('Votre réponse', $reloaded->getConfirmationEmailSubjectFor($translation));
+        self::assertSame('Thanks!', $reloaded->getSuccessMessageFor(null));
+        self::assertNull($reloaded->getConfirmationEmailSubjectFor(null));
+
+        $this->manager()->updateTranslation($actor, $reloaded, $this->managed($translation), new CustomFormTranslationInput(successMessage: ' '));
+        self::assertSame('Thanks!', $this->reload($customForm)->getSuccessMessageFor($translation), 'deleted translation falls back');
+    }
+
     public function testFieldTranslationKeepsChoicesDistinctAndWarnsAboutUnusedLabels(): void
     {
         $actor = $this->actor(self::ROLES);

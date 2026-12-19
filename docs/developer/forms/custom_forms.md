@@ -26,7 +26,8 @@ A custom form and its fields hold the **default translation** values. Other tran
 is translated as soon as it has at least one translated value. Every translated value falls back, one by one, to the
 default translation value when it is empty: an untranslated custom form is rendered exactly as before.
 
-Translatable values are the display name, description, notification emails and group labels of the custom form, and
+Translatable values are the display name, description, notification emails, success message, confirmation email
+subject and group labels of the custom form, and
 the label, description, placeholder and choice labels of each field. The field names, the group names used as
 `data-group` keys, and the **choice values** do not change with the translation: a choice is always submitted and stored
 as its default translation text, so answers in every translation can be compared and exported together.
@@ -50,6 +51,26 @@ CSV export, and as the `_locale` webhook metadata. Untranslated custom forms kee
 In your own code, read translated values with the `…For()` accessors, for example
 `CustomForm::getDisplayNameFor($translation)` or `CustomFormField::getChoicesFor($translation)`, and build the public
 form with the `translation` option of `CustomFormsType`.
+
+### Success message and confirmation email subject
+
+A custom form can define a **success message**, shown to the respondent once an answer is submitted, and a
+**confirmation email subject**. Both are optional and translatable; when neither the translation nor the custom form
+defines one, the accessors return `null` and the generic texts are used. The success message (Markdown) is shown on the
+`customFormSentAction` page and normalized as `successMessage` with the custom form, in the request or node-source
+translation, so a headless front-end can display it after a successful `POST`.
+
+Roadiz does not send confirmation emails itself: a project sending one on `CustomFormAnswerSubmittedEvent` can read the
+subject in the answer language:
+
+```php
+$answer = $event->getCustomFormAnswer();
+$translation = null !== $answer->getLocale()
+    ? $translationRepository->findOneByLocaleAndAvailable($answer->getLocale())
+    : null;
+$subject = $answer->getCustomForm()->getConfirmationEmailSubjectFor($translation)
+    ?? $translator->trans('my.confirmation.subject', locale: $answer->getLocale());
+```
 
 ## Overriding allowed file mime types
 

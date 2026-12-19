@@ -15,6 +15,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldTranslation;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use Symfony\Component\DomCrawler\Crawler;
 
 /**
  * Public custom forms are rendered in the request translation, with the default translation values as fallback. The
@@ -49,6 +50,7 @@ final class CustomFormTranslationRenderingTest extends ApiTestCase
         $em->persist($this->customForm);
         (new CustomFormTranslation($this->customForm, $this->translation))
             ->setDisplayName('Contact us')
+            ->setSuccessMessage('Thanks, we will answer soon.')
             ->setGroupLabels(['Identité' => 'Identity']);
         $color = $this->createField('Couleur', FieldType::ENUM_T, 'Rouge, Vert', 'Identité');
         $color->setPlaceholder('Choisir');
@@ -111,6 +113,38 @@ final class CustomFormTranslationRenderingTest extends ApiTestCase
         self::assertStringContainsString('Colour', $content);
         self::assertStringContainsString('Identity', $content);
         self::assertMatchesRegularExpression('#<option value="Rouge"[^>]*>Red</option>#', $content);
+    }
+
+    public function testSentPageShowsTheTranslatedSuccessMessage(): void
+    {
+        $this->client->request('GET', sprintf('/custom-form/%d/sent?_locale=%s', $this->customForm->getId(), $this->translation->getLocale()));
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Thanks, we will answer soon.', (string) $this->client->getResponse()?->getContent());
+
+        $this->client->request('GET', sprintf('/custom-form/%d/sent', $this->customForm->getId()));
+        self::assertResponseIsSuccessful();
+        self::assertStringNotContainsString('Thanks, we will answer soon.', (string) $this->client->getResponse()?->getContent(), 'no default message: generic one');
+    }
+
+    public function testHtmlSubmissionRedirectsToTheSentPageInTheRequestTranslation(): void
+    {
+        $url = sprintf('http://localhost/custom-form/%d?_locale=%s', $this->customForm->getId(), $this->translation->getLocale());
+        $form = (new Crawler($this->client->request('GET', $url)->getContent(), $url))->filter('#add-custom-form-form')->form();
+        $values = $form->getPhpValues();
+        $root = array_key_first($values);
+        self::assertIsString($root);
+        $values[$root]['identite']['couleur'] = 'Rouge';
+        $values[$root]['nom'] = 'Jean';
+        $this->em()->clear();
+        $response = $this->client->request('POST', $form->getUri(), [
+            'extra' => ['parameters' => $values],
+            'headers' => ['REMOTE_ADDR' => sprintf('10.%d.%d.%d', random_int(0, 255), random_int(0, 255), random_int(1, 254))],
+        ]);
+        self::assertSame(302, $response->getStatusCode());
+        $location = $response->getHeaders(false)['location'][0] ?? '';
+        self::assertStringContainsString('_locale='.$this->translation->getLocale(), $location);
+
+        self::assertStringContainsString('Thanks, we will answer soon.', $this->client->request('GET', $location)->getContent());
     }
 
     public function testAnswerStoresTheDefaultChoiceAndTheRequestLocale(): void

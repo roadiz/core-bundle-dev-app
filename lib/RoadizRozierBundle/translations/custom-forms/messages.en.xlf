@@ -272,6 +272,26 @@
                 <target state="final">Group labels</target>
                 <note/>
             </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.successMessage" approved="yes">
+                <source>customForm.successMessage</source>
+                <target state="final">Success message</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.successMessage.help" approved="yes">
+                <source>customForm.successMessage.help</source>
+                <target state="final">Shown to the respondent once the form is submitted. When empty, a generic message is shown.</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.confirmationEmailSubject" approved="yes">
+                <source>customForm.confirmationEmailSubject</source>
+                <target state="final">Confirmation email subject</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.confirmationEmailSubject.help" approved="yes">
+                <source>customForm.confirmationEmailSubject.help</source>
+                <target state="final">Subject of the confirmation email sent to the respondent, when the website sends one.</target>
+                <note/>
+            </trans-unit>
       <trans-unit xml:space="preserve" id="customFormField.translation.choiceLabels" approved="yes">
                 <source>customFormField.translation.choiceLabels</source>
                 <target state="final">Choice labels</target>

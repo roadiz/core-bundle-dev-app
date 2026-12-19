@@ -10,7 +10,12 @@
     </header>
 
     <article class="content">
-        <p><strong>{% trans %}customForm.answer.sent{% endtrans %}</strong></p>
+        {% set successMessage = customForm.successMessageFor(app.request.attributes.get('_translation')) %}
+        {% if successMessage %}
+            <div class="content-success">{{ successMessage|markdown }}</div>
+        {% else %}
+            <p><strong>{% trans %}customForm.answer.sent{% endtrans %}</strong></p>
+        {% endif %}
     </article>
 </section>
 {% endblock %}

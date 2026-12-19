@@ -38,6 +38,17 @@ final class CustomFormTranslationType extends AbstractType
                 'help' => 'customForm.translation.email.help',
                 'required' => false,
                 'attr' => ['placeholder' => $customForm->getEmail()],
+            ])
+            ->add('successMessage', MarkdownType::class, [
+                'label' => 'customForm.successMessage',
+                'help' => 'customForm.successMessage.help',
+                'required' => false,
+            ])
+            ->add('confirmationEmailSubject', TextType::class, [
+                'label' => 'customForm.confirmationEmailSubject',
+                'help' => 'customForm.confirmationEmailSubject.help',
+                'required' => false,
+                'attr' => ['placeholder' => $customForm->getConfirmationEmailSubject()],
             ]);
 
         $groupNames = array_values(array_unique(array_filter(

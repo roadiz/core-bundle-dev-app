@@ -25,6 +25,9 @@ final class CustomFormInput
         public ?\DateTime $closeDate = null,
         #[HexadecimalColor]
         public ?string $color = '#000000',
+        public ?string $successMessage = null,
+        #[Assert\Length(max: 250)]
+        public ?string $confirmationEmailSubject = null,
     ) {
     }
 
@@ -38,6 +41,8 @@ final class CustomFormInput
             $customForm->isOpen(),
             $customForm->getCloseDate(),
             $customForm->getColor(),
+            $customForm->getSuccessMessage(),
+            $customForm->getConfirmationEmailSubject(),
         );
     }
 

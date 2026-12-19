@@ -180,7 +180,8 @@ final class CustomFormController extends AbstractController
             new RedirectResponse(
                 $this->generateUrl(
                     'customFormSentAction',
-                    ['customFormId' => $customFormId]
+                    // The sent page path has no locale: keep the request one in the query.
+                    ['customFormId' => $customFormId, '_locale' => $request->getLocale()]
                 )
             )
         );

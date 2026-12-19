@@ -42,6 +42,21 @@ final class CustomFormTranslationTest extends TestCase
         self::assertSame('Contact', $customForm->getDisplayNameFor(null));
     }
 
+    public function testSuccessMessageAndConfirmationSubjectFallBack(): void
+    {
+        $customForm = $this->customForm();
+        $english = $this->translation('en');
+        self::assertNull($customForm->getSuccessMessageFor($english), 'no message: generic one');
+        self::assertNull($customForm->getConfirmationEmailSubjectFor($english));
+
+        $customForm->setSuccessMessage('Merci')->setConfirmationEmailSubject('Votre réponse');
+        $customFormTranslation = (new CustomFormTranslation($customForm, $english))->setSuccessMessage('Thanks')->setConfirmationEmailSubject('');
+        self::assertSame('Thanks', $customForm->getSuccessMessageFor($english));
+        self::assertSame('Votre réponse', $customForm->getConfirmationEmailSubjectFor($english), 'empty falls back');
+        self::assertSame('Merci', $customForm->getSuccessMessageFor(null));
+        self::assertSame('Thanks', (clone $customFormTranslation)->getSuccessMessage(), 'copied with the translation');
+    }
+
     public function testDefaultTranslationNeverReadsTheTranslations(): void
     {
         $customForm = $this->customForm();
