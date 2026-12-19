@@ -28,7 +28,8 @@ This is a short guide. Every change is detailed in
 
 ## Requirements
 
-- PHP 8.3 or newer (8.5 supported).
+- **PHP 8.4** or newer (8.5 supported): update `"php"` in your `composer.json` and your Docker image or hosting
+  ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#php-8-4-minimum)).
 - **Doctrine ORM 3**, **DBAL 4** and **Persistence 4**. A project that requires `doctrine/orm` `^2.20` or `~2.20.0`
   stays on Roadiz 2.7 on `composer update`, even with a `^2.7` constraint on Roadiz packages: moving to 2.8 is always a
   deliberate change of your `composer.json`. A third-party bundle that requires `doctrine/orm` 2 blocks the upgrade
@@ -39,7 +40,8 @@ This is a short guide. Every change is detailed in
 
 1. **Back up your database**, and let the Messenger workers empty their queues: translation assistant messages queued
    before the upgrade carry no user and are refused
-   ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translation-assistant-messages)).
+   ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translation-assistant-messages)), and messages may hold
+   serialized Doctrine proxies, whose classes no longer exist.
 2. **Update `composer.json`**: raise your Roadiz package constraints to 2.8 and the Doctrine packages below, then
    run `composer update`:
 
@@ -57,7 +59,8 @@ This is a short guide. Every change is detailed in
    +    "doctrine/doctrine-fixtures-bundle": "^4.3",
     }
    ```
-3. **Update `config/packages/doctrine.yaml`**: remove `enable_lazy_ghost_objects` (always on in ORM 3) and register
+3. **Update `config/packages/doctrine.yaml`**: remove `enable_lazy_ghost_objects` (always on in ORM 3) and the proxy
+   options (`auto_generate_proxy_classes`, `proxy_dir`, also under `when@prod`), enable PHP native lazy objects, register
    Roadiz's backward-compatible `array` DBAL type (removed from DBAL 4, still used by `gedmo/doctrine-extensions`).
    Switch mappings still using `type: annotation` to `type: attribute`. The reference configuration is
    `vendor/roadiz/core-bundle/config/packages/doctrine.yaml`.
@@ -70,12 +73,15 @@ This is a short guide. Every change is detailed in
    +            array:
    +                class: RZ\Roadiz\CoreBundle\Doctrine\DBAL\Types\ArrayType
         orm:
-            auto_generate_proxy_classes: true
+   -        auto_generate_proxy_classes: true
    -        enable_lazy_ghost_objects: true
+   +        enable_native_lazy_objects: true
    ```
+
+   ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-configuration-changes))
 4. **Port your code to ORM 3**: `$this->_em`, `cascade: ['merge']` / `['all']`, `ClassMetadataInfo`, `detach()`,
-   `JoinTable` on inverse sides, `setParameters(array)`, `setFirstResult(null)`, the legacy cache API
-   ([nine changes](https://docs.roadiz.io/developer/upgrade/2.8.html#code-changes-required-in-your-project)). Then run
+   `JoinTable` on inverse sides, `setParameters(array)`, `setFirstResult(null)`, the legacy cache API, Doctrine proxies
+   ([ten changes](https://docs.roadiz.io/developer/upgrade/2.8.html#code-changes-required-in-your-project)). Then run
    PHPStan with `phpstan/phpstan-doctrine` to find the remaining calls to removed APIs.
 5. **Node-types**: add `unpublishable: true` to the node-types (`config/node_types/*.yaml`) that should show the
    unpublication date field. If a node-type declares its own `unpublished_at` field, remove it **in the same
@@ -100,6 +106,9 @@ This is a short guide. Every change is detailed in
    Preview now requires `ROLE_ACCESS_PREVIEW` (new default of `roadiz_core.previewRequiredRoleName`, was
    `ROLE_BACKEND_USER`): if your `role_hierarchy.yaml` redefines `ROLE_BACKEND_USER`, add `ROLE_ACCESS_PREVIEW`
    under it if missing (the reference hierarchy only declares it since 2.7.47).
+
+   Optionally declare the new `ROLE_ACCESS_NODES_MOVE` under `ROLE_SUPERADMIN`: it moves nodes without the node
+   settings role ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#node-workflow)).
 7. **Regenerate the node-source entities and migrate**. Generated `NS*` classes implement `isUnpublishable()`; classes
    that are not regenerated throw a `RuntimeException`. Bundle migrations convert `user_log_entries.data` to JSON, add
    `nodes_sources.unpublished_at`, restrict `users.chroot_id` deletion, add custom form translations, success messages
@@ -129,7 +138,10 @@ This is a short guide. Every change is detailed in
     `users:password` validate passwords like the back-office (12 characters minimum), and servers without outbound
     access to HaveIBeenPwned need `framework.validation.not_compromised_password: false`; settings and attribute
     imports (`bin/console install`, `app:install`) save everything or nothing.
-11. **Clear the caches and restart the workers** (`bin/console cache:clear`, `bin/console messenger:stop-workers`).
+11. **Clear the caches and restart the workers** (`bin/console cache:clear`, `bin/console cache:pool:clear --all`,
+    `bin/console messenger:stop-workers`), and clear the Redis sessions: cached or serialized Doctrine proxies no longer
+    load, users may have to log in again
+    ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#code-changes-required-in-your-project)).
 12. **Coming from 2.7.66 or older**, run the commands of the 2.7 patch versions you skip:
     `bin/console realms:inheritance:rebuild --dry-run` then `bin/console realms:inheritance:rebuild` (2.7.66), and
     `bin/console documents:size` (2.7.67). See [Search and realms](#search-and-realms-since-2764) and the following 2.7
@@ -157,6 +169,10 @@ changes nothing until `roadiz_api.admin.enabled` is `true`. Full reference and c
 4. Declare `ROLE_ACCESS_SHARED_VIEWS` under `ROLE_SUPERADMIN` and grant it to the groups that manage team views.
 5. Run a worker on the `async` transport (token emails) and a Scheduler worker (`messenger:consume scheduler_default`).
 
+Contract `0.25.0` adds node writes (creation, settings, move, duplication, transtype with dry-run warnings, statuses,
+trash, tags, bulk show/hide/tag/untag) and node-source preview URLs
+([write endpoints](https://docs.roadiz.io/developer/optional-bundles/api-bundle-backoffice-client.html#write)).
+
 ## ⚠ Breaking changes in 2.8
 
 Each line links to its details. **Who** is affected and **what to do** is given there.
@@ -164,6 +180,7 @@ Each line links to its details. **Who** is affected and **what to do** is given 
 **Doctrine and node-sources**
 
 - ⚠ Doctrine ORM 3, DBAL 4 and Persistence 4 are required ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-orm-3)).
+- ⚠ Doctrine uses PHP native lazy objects: `$entity::class` is always the real class, and lazy entities no longer implement `Doctrine\Persistence\Proxy` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#code-changes-required-in-your-project)).
 - ⚠ `unpublishedAt` is a reserved field name: a custom `unpublished_at` node-type field breaks the update ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#projects-that-already-declared-an-unpublished-at-node-type-field)).
 
 **Nodes and node-sources**
@@ -180,6 +197,8 @@ Each line links to its details. **Who** is affected and **what to do** is given 
 - ⚠ `TranslateNodeMessage` carries the requesting user id: messages without it are refused ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translation-assistant-messages)).
 - Translating with offspring votes `TRANSLATE` on every descendant ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translating-into-a-language-the-node-already-has)).
 - `AttributeValueTranslationType` lost its constraints, and `setValue(null)` stores `null` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#attribute-values)).
+- New optional node-type keys `nodesVisibleByDefault` (the add forms lose their *visible* checkbox) and `allowedChildren` (creating, moving or duplicating a disallowed child type is refused) ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#node-type-rules)).
+- Changing a node type also warns about reference fields not accepting the new type and children its `allowedChildren` exclude; lost values of fields the user cannot view are reported without names ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#node-tags-realms-seo-attributes-versions-node-type-and-translation-services)).
 - Saving a node-source refuses an `unpublishedAt` that is not later than its `publishedAt` (`NodesSourcesUpdater`).
 - `generate:api-resources` prints a diff for resource files that differ from the generated configuration instead of skipping them; `--force` overwrites them ([details](https://docs.roadiz.io/developer/api/exposing_node_types.html)).
 
@@ -188,6 +207,7 @@ Each line links to its details. **Who** is affected and **what to do** is given 
 - ⚠ `NodeVoter` subclasses, voting strategy, `GroupVoter`, read-only authenticators (`rz_read_only`) and constructor changes ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#voters-and-services-in-your-php-code)).
 - ⚠ The `RZ\Roadiz\Core\AbstractEntities\AbstractField` class alias is removed: use `RZ\Roadiz\CoreBundle\Entity\AbstractField`.
 - ⚠ Subscribers clearing a local cache on node, redirection, translation or realm events must clear through `DeferredEffects::afterCommit()` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#local-caches-cleared-after-the-commit)).
+- `NodesSourcesRedirectController` uses the new Core `PreviewUrlGenerator`; Rozier no longer binds `$customPreviewScheme` ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#voters-and-services-in-your-php-code)).
 - List managers ignore unknown sort fields: override `isSortableField()` to accept other keys ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#back-office-list-sorting)).
 - Violations and warnings of Core services are translated: match on `messageTemplate` or `propertyPath`, not English text ([details](https://docs.roadiz.io/developer/upgrade/2.8.html#translated-service-messages)).
 
