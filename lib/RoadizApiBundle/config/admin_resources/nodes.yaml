@@ -110,6 +110,28 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeMoveProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
+            # Duplication and paste (NodeDuplicatorService): DUPLICATE on the node, then CREATE on the copy
+            # parent (CREATE_AT_ROOT at the root). Synchronous and uncapped, as in the back-office.
+            admin_node_duplicate:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/duplicate
+                uriVariables: [id]
+                openapi:
+                    summary: Duplicates a node with its children.
+                description: |
+                    Duplicates the node and its descendants (NodeVoter::READ, else 404, then DUPLICATE) as
+                    drafts keeping their realms, under `parent` (absent: the parent of the original, `null`: the
+                    root; CREATE on it, CREATE_AT_ROOT at the root), just `before` or `after` a sibling (a child
+                    of the parent), else last; without any of them, next to the original. An unreadable parent
+                    or sibling is a 404; a locked node, an invalid sibling or a node-type not allowed under the
+                    parent is a 422. 201 with the copy; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('DUPLICATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeDuplicateInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeDuplicateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
     # Subtree export: same filtering as the node item, descendants restricted to the chroot.
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeExport:
         shortName: AdminNodeExport

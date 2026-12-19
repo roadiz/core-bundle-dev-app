@@ -5,7 +5,7 @@ from its own origin) on the [API Bundle](./api-bundle.md) administration surface
 client must handle; every endpoint, field and status code is detailed in the
 [endpoint reference](./api-bundle.md#endpoint-reference).
 
-It describes contract version **`0.19.0`**. Sites may run different versions: read `apiVersion` from
+It describes contract version **`0.20.0`**. Sites may run different versions: read `apiVersion` from
 `GET /api/admin/me` or `GET /api/admin/capabilities` for each site the client connects to.
 
 ## Declaring the client on each site
@@ -100,7 +100,7 @@ attribute as `false` and empty `creatable` lists.
 - **Rate limits**, per user: 600 reads and 60 writes per minute (a `dryRun=1` request counts as a write), then a `429`
   with `Retry-After`. See [Security model](./api-bundle.md#security-model).
 - **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
-  /views/{id}/signal`), bulk actions, node creation, settings and moves accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
+  /views/{id}/signal`), bulk actions, node creation, settings, moves and duplication accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
   preferences) ignore it and always write. With a dry run, nothing is written; the response is
   the error of the real request, or a `200` describing the planned `changes` and `warnings`. Use it to preview a
   change before the user confirms it.
@@ -124,7 +124,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, two bulk actions, node creation, settings and moves:
+Writes are limited to the user's own workspace, two bulk actions, node creation, settings, moves and duplication:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -136,6 +136,7 @@ Writes are limited to the user's own workspace, two bulk actions, node creation,
 | Node creation                   | `POST /nodes/{id}/children`, `POST /nodes` at the root ([Node creation](./api-bundle.md#node-creation))                                                |
 | Node settings                   | `PATCH /nodes/{id}` in `application/merge-patch+json` ([Node settings](./api-bundle.md#node-settings))                                                 |
 | Node move                       | `POST /nodes/{id}/move` ([Node move](./api-bundle.md#node-move))                                                                                       |
+| Node duplication and paste      | `POST /nodes/{id}/duplicate` ([Node duplication](./api-bundle.md#node-duplication))                                                                    |
 | Node status, in bulk            | `POST /nodes/bulk/{action}`: `publish`, `reject`, `review`, `archive`, `unarchive`, `delete`, `undelete` ([Bulk actions](./api-bundle.md#bulk-actions)) |
 | Documents in folders, in bulk   | `POST /documents/bulk/{action}`: `link_folders`, `unlink_folders` ([Bulk actions](./api-bundle.md#bulk-actions))                                       |
 

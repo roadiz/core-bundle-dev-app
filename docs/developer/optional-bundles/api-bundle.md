@@ -10,10 +10,10 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.19.0`**, which is read-only apart from personal token management,
+This page describes contract version **`0.20.0`**, which is read-only apart from personal token management,
 [preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states,
-[bulk actions](#bulk-actions), [node creation](#node-creation), [node settings](#node-settings) and
-[node moves](#node-move).
+[bulk actions](#bulk-actions), [node creation](#node-creation), [node settings](#node-settings),
+[node moves](#node-move) and [node duplication](#node-duplication).
 :::
 
 ## Features
@@ -543,7 +543,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.19.0",
+    "apiVersion": "0.20.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -592,6 +592,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/nodes`                                       | `NodeVoter::CREATE_AT_ROOT`        | Create a node at the root (`?dryRun=1` checks only), see [Node creation](#node-creation)                |
 | POST   | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`), `NodeVoter::CREATE` | Create a node under the node (`?dryRun=1` checks only), see [Node creation](#node-creation) |
 | POST   | `/api/admin/nodes/{id}/move`                             | `NodeVoter::READ` (else `404`), `NodeVoter::MOVE`, `NodeVoter::CREATE` on the parent | Move the node (`?dryRun=1` checks only), see [Node move](#node-move) |
+| POST   | `/api/admin/nodes/{id}/duplicate`                        | `NodeVoter::READ` (else `404`), `NodeVoter::DUPLICATE`, `NodeVoter::CREATE` on the parent | Duplicate the node and its children (`?dryRun=1` checks only), see [Node duplication](#node-duplication) |
 | GET    | `/api/admin/tree`                                        | `NodeVoter::READ_AT_ROOT`          | Root nodes and children down to `?depth=` (default 1); refused to chrooted users                        |
 | GET    | `/api/admin/nodes/{id}/tree`                             | `NodeVoter::READ` (else `404`)     | Node and children down to `?depth=` (default 1, 0 for none)                                            |
 | GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
@@ -790,6 +791,35 @@ curl -X POST 'https://example.com/api/admin/nodes/12/move' \
   for a published and reachable node, so the list is often empty. `?dryRun=1` writes nothing and answers `200` with
   `{changes, warnings}`, changes keyed `nodes/{id}/parent` and `nodes/{id}/position` as `{from, to}`; a read-only
   token may only dry run (`403` otherwise).
+
+### Node duplication
+
+`POST /api/admin/nodes/{id}/duplicate` duplicates a node and its descendants, as the back-office tree does, and also
+pastes a copy elsewhere:
+
+```bash
+curl -X POST 'https://example.com/api/admin/nodes/12/duplicate' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"parent": 7, "after": 15}'
+```
+
+| Property | Description                                                                               |
+|----------|-------------------------------------------------------------------------------------------|
+| `parent` | Copy parent node id, `null` for the root; absent: the parent of the original             |
+| `before` | Sibling node id (a child of the parent) to place the copy just before                     |
+| `after`  | Sibling node id (a child of the parent) to place the copy just after                      |
+
+- With an empty body `{}`, the copy is placed next to the original; with a `parent` but no sibling, it is placed last.
+- The node must be readable (`404`) and the user granted `NodeVoter::DUPLICATE` on it (refused on the user's own
+  chroot), then `NodeVoter::CREATE` on the copy parent, `NodeVoter::CREATE_AT_ROOT` at the root (`403`). A parent or
+  sibling the user may not read is a `404` (e.g. outside the chroot).
+- `422` for a locked node (`locked`), a sibling that is not a child of the parent (`before`, `after`), or a node-type
+  not allowed under the parent (`parent`, `allowedChildren`).
+- The copies are drafts and keep the realms of their originals. The response is a `201` with the copy, as
+  `/api/admin/nodes/{id}`. `?dryRun=1` writes nothing and answers `200` with empty `changes` and `warnings`; a read-only
+  token may only dry run (`403` otherwise).
+- The whole subtree is copied in the request, synchronously and without any size limit, as in the back-office:
+  duplicating a large subtree may be slow or time out.
 
 ### Creation places
 

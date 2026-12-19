@@ -25,6 +25,7 @@ use Zenstruck\Foundry\Test\Factories;
  * item (404 outside the chroot), then CREATE (CREATE_AT_ROOT at the root) is voted.
  * `PATCH /api/admin/nodes/{id}` (NodeUpdater): EDIT_CONTENT, then a right per changed setting.
  * `POST /api/admin/nodes/{id}/move` (NodeMoverService): MOVE, then CREATE on the parent; unreadable references are 404.
+ * `POST /api/admin/nodes/{id}/duplicate` (NodeDuplicatorService): DUPLICATE, then CREATE on the copy parent.
  */
 final class NodeWritesTest extends ApiTestCase
 {
@@ -355,6 +356,99 @@ final class NodeWritesTest extends ApiTestCase
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['changes' => ['nodes/'.$node.'/parent' => ['from' => null, 'to' => $target]], 'warnings' => []], $result);
         self::assertSame([], $this->children($target));
+    }
+
+    public function testDuplicateNextToOriginalAndPaste(): void
+    {
+        $parent = $this->createNode();
+        $a = $this->createNode($parent);
+        $child = $this->createNode($a);
+        $b = $this->createNode($parent);
+        $target = $this->createNode();
+        $x = $this->createNode($target);
+        $y = $this->createNode($target);
+
+        $copy = $this->post('/api/admin/nodes/'.$a.'/duplicate', Persona::ADMIN, []);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame([$parent, 'draft'], [$copy['parent'], $copy['status']]);
+        self::assertSame([$a, $copy['id'], $b], $this->children($parent));
+        // Children are copied too.
+        $copiedChildren = $this->children($copy['id']);
+        self::assertCount(1, $copiedChildren);
+        self::assertNotSame($child, $copiedChildren[0]);
+        $this->created[] = $copiedChildren[0];
+
+        $uri = '/api/admin/nodes/'.$b.'/duplicate';
+        $last = $this->post($uri, Persona::ADMIN, ['parent' => $target])['id'];
+        $before = $this->post($uri, Persona::ADMIN, ['parent' => $target, 'before' => $y])['id'];
+        $after = $this->post($uri, Persona::ADMIN, ['parent' => $target, 'after' => $x])['id'];
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame([$x, $after, $before, $y, $last], $this->children($target));
+    }
+
+    public function testInvalidDuplicationsAreViolations(): void
+    {
+        $node = $this->createNode();
+        $target = $this->createNode();
+        $stranger = $this->createNode();
+        $locked = $this->createNode();
+        $this->connection()->executeStatement('UPDATE nodes SET locked = 1 WHERE id = ?', [$locked]);
+        $menu = $this->createNode(nodeType: 'Menu');
+        $neutral = $this->createNode(nodeType: 'Neutral');
+
+        foreach ([
+            'locked' => [$locked, ['parent' => $target]],
+            'after' => [$node, ['parent' => $target, 'after' => $stranger]],
+            // Menu allows Menu, MenuLink and Page children only.
+            'parent' => [$neutral, ['parent' => $menu]],
+        ] as $path => [$source, $body]) {
+            $problem = $this->post('/api/admin/nodes/'.$source.'/duplicate', Persona::ADMIN, $body);
+            self::assertProblemJson(422);
+            self::assertSame([$path], array_column($problem['violations'], 'propertyPath'), $path);
+        }
+        self::assertSame([], $this->children($target));
+        self::assertSame([], $this->children($menu));
+    }
+
+    public function testChrootedDuplicatorIsLimitedToItsChroot(): void
+    {
+        $chroot = $this->createNode();
+        $inside = $this->createNode($chroot);
+        $outside = $this->createNode();
+        $secret = $this->createUser(['ROLE_ACCESS_NODES'], $chroot);
+
+        foreach ([
+            [$outside, []],
+            [$inside, ['parent' => $outside]],
+            [$inside, ['after' => $outside]],
+        ] as [$source, $body]) {
+            $this->post('/api/admin/nodes/'.$source.'/duplicate', $secret, $body);
+            self::assertProblemJson(404);
+        }
+        self::assertSame([], $this->children($outside));
+        // The chroot itself may not be duplicated, nor copied at the root.
+        $this->post('/api/admin/nodes/'.$chroot.'/duplicate', $secret, []);
+        self::assertProblemJson(403);
+        $this->post('/api/admin/nodes/'.$inside.'/duplicate', $secret, ['parent' => null]);
+        self::assertProblemJson(403);
+
+        $copy = $this->post('/api/admin/nodes/'.$inside.'/duplicate', $secret, []);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame([$inside, $copy['id']], $this->children($chroot));
+    }
+
+    public function testDuplicateReadOnlyTokenMayOnlyDryRun(): void
+    {
+        $parent = $this->createNode();
+        $node = $this->createNode($parent);
+        $uri = '/api/admin/nodes/'.$node.'/duplicate';
+
+        $this->post($uri, Persona::ADMIN, [], readOnly: true);
+        self::assertProblemJson(403);
+        $result = $this->post($uri.'?dryRun=1', Persona::ADMIN, [], readOnly: true);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['changes' => [], 'warnings' => []], $result);
+        self::assertSame([$node], $this->children($parent));
     }
 
     /**
