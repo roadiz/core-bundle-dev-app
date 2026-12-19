@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\Node;
 use RZ\Roadiz\ApiBundle\Admin\Document\AdminDocumentNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNode;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSource;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminTag;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Document;
@@ -15,6 +16,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
+use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemInterface;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderInterface;
@@ -48,15 +50,18 @@ final readonly class AdminNodeNormalizer
         private ExplorerProviderLocator $explorerProviderLocator,
         private NodesSourcesDocumentsRepository $nodesSourcesDocumentsRepository,
         private AdminDocumentNormalizer $documentNormalizer,
+        private AdminTagReferences $tagReferences,
     ) {
     }
 
     /**
      * @param bool                                                                              $withFields whether node-type fields are read (item only: relations cost queries)
      * @param list<string>|null                                                                 $locales    locales of the node-sources to keep, null for all of them
-     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null}>|null $ancestors  see ancestors()
+     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null}>|null $ancestors  see ancestors(); given for
+     *                                                                                                      the item only, which then also lists the tags
+     * @param string|null                                                                       $locale     locale of the tag labels, see tags()
      */
-    public function toResource(Node $node, bool $withFields, ?array $locales = null, ?array $ancestors = null): AdminNode
+    public function toResource(Node $node, bool $withFields, ?array $locales = null, ?array $ancestors = null, ?string $locale = null): AdminNode
     {
         $parent = $node->getParent();
 
@@ -81,7 +86,30 @@ final readonly class AdminNodeNormalizer
             $node->getUpdatedAt(),
             $this->sources($node, $withFields, $locales),
             $ancestors,
+            null !== $ancestors ? $this->tags($node, $locale) : null,
         );
+    }
+
+    /**
+     * Tags of a node the actor may read or attach (AdminTagReferences), in order. Label: the name in `$locale`, else in
+     * the default translation, else the tag name.
+     *
+     * @return list<array{id: int, label: string}>
+     */
+    public function tags(Node $node, ?string $locale): array
+    {
+        $tags = [];
+        foreach ($node->getTags() as $tag) {
+            if (!$this->tagReferences->isAccessible($tag)) {
+                continue;
+            }
+            $name = null !== $locale
+                ? $tag->getTranslatedTags()->findFirst(fn (int $key, TagTranslation $translation) => $translation->getTranslation()->getLocale() === $locale)?->getName()
+                : null;
+            $tags[] = ['id' => (int) $tag->getId(), 'label' => null !== $name && '' !== $name ? $name : AdminTag::nameOf($tag)];
+        }
+
+        return $tags;
     }
 
     /**

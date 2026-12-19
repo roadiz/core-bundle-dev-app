@@ -18,7 +18,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 /**
  * `GET /api/admin/nodes/{id}`: a node of any status with its node-type fields, or null (404) when
  * NodeVoter::READ is refused (chroot included): a node outside the actor's scope is not revealed.
- * With its readable ancestors, titled in `?locale=` (an unknown locale is a 400).
+ * With its readable ancestors and tags, labelled in `?locale=` (an unknown locale is a 400).
  *
  * @implements ProviderInterface<AdminNode>
  */
@@ -50,6 +50,6 @@ final readonly class NodeItemProvider implements ProviderInterface
             throw new BadRequestHttpException(\sprintf('Unknown locale "%s", see /api/admin/translations.', $locale));
         }
 
-        return $this->normalizer->toResource($node, true, null, $this->normalizer->ancestors($node, $locale));
+        return $this->normalizer->toResource($node, true, null, $this->normalizer->ancestors($node, $locale), $locale);
     }
 }

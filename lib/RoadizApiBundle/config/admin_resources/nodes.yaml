@@ -148,6 +148,24 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeDuplicateProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
+            # Tags (NodeTagger): EDIT_TAGS on the node, then ATTACH on each newly linked tag.
+            admin_node_tags_put:
+                class: ApiPlatform\Metadata\Put
+                uriTemplate: /admin/nodes/{id}/tags
+                uriVariables: [id]
+                openapi:
+                    summary: Replaces the tags of a node.
+                description: |
+                    Replaces the tags of the node (NodeVoter::READ, else 404, then EDIT_TAGS) with `tags`, a list of tag ids kept in order (`[]` removes them all); the same list again
+                    changes nothing. An unknown or unreadable tag is a 404, a newly linked tag the user may not
+                    attach a 403. 200 with the node; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT_TAGS', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTagsInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTagsProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
             # Workflow transitions (NodeStatusTransitioner), named as the bulk actions: EDIT_CONTENT as a
             # common guard, then NodeTransitionApplier votes the transition attributes on each node.
             admin_node_transition:

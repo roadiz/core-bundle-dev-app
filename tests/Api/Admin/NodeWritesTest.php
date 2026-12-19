@@ -15,6 +15,7 @@ use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
@@ -30,6 +31,7 @@ use Zenstruck\Foundry\Test\Factories;
  * `POST /api/admin/nodes/{id}/duplicate` (NodeDuplicatorService): DUPLICATE, then CREATE on the copy parent.
  * `POST /api/admin/nodes/{id}/{transition}` and `DELETE /api/admin/nodes/{id}` (NodeStatusTransitioner): EDIT_CONTENT
  * (DELETE), then the transition rights on each node.
+ * `PUT /api/admin/nodes/{id}/tags` (NodeTagger): EDIT_TAGS, then ATTACH on each new tag.
  */
 final class NodeWritesTest extends ApiTestCase
 {
@@ -43,6 +45,8 @@ final class NodeWritesTest extends ApiTestCase
     private array $created = [];
     /** @var list<int> */
     private array $users = [];
+    /** @var list<int> */
+    private array $tags = [];
     private int $maxLogId = 0;
 
     #[\Override]
@@ -67,6 +71,13 @@ final class NodeWritesTest extends ApiTestCase
             $node = $em->find(Node::class, $id);
             if (null !== $node) {
                 $em->remove($node);
+                $em->flush();
+            }
+        }
+        foreach ($this->tags as $id) {
+            $tag = $em->find(Tag::class, $id);
+            if (null !== $tag) {
+                $em->remove($tag);
                 $em->flush();
             }
         }
@@ -547,6 +558,86 @@ final class NodeWritesTest extends ApiTestCase
         self::assertResponseStatusCodeSame(200);
     }
 
+    public function testSetTagsKeepsOrderAndIsIdempotent(): void
+    {
+        $parent = $this->createNode();
+        $node = $this->createNode($parent);
+        [$a, $b, $c] = [$this->createTag(), $this->createTag(), $this->createTag()];
+        $uri = '/api/admin/nodes/'.$node.'/tags';
+
+        $result = $this->put($uri, Persona::EDITOR, ['tags' => [$b, $a, $b]]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([$b, $a], array_column($result['tags'], 'id'));
+        self::assertSame([$b, $a], $this->tagIds($node));
+
+        $this->put($uri, Persona::EDITOR, ['tags' => [$c, $b]]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([$c, $b], $this->tagIds($node));
+
+        // The same list again changes nothing.
+        self::assertSame(['changes' => [], 'warnings' => []], $this->put($uri.'?dryRun=1', Persona::EDITOR, ['tags' => [$c, $b]]));
+        $this->put($uri, Persona::EDITOR, ['tags' => [$c, $b]]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([$c, $b], $this->tagIds($node));
+
+        // Tags are listed on the item only, not in collections.
+        $client = self::createClient();
+        $token = self::personaApiToken(Persona::EDITOR)['secret'];
+        $item = $client->request('GET', '/api/admin/nodes/'.$node, ['auth_bearer' => $token, 'headers' => ['Accept' => 'application/json']])->toArray();
+        self::assertSame([$c, $b], array_column($item['tags'], 'id'));
+        $collection = $client->request('GET', '/api/admin/nodes?parent='.$parent, ['auth_bearer' => $token])->toArray();
+        self::assertSame([$node], array_column($collection['hydra:member'], 'id'));
+        self::assertNull($collection['hydra:member'][0]['tags']);
+
+        $this->put($uri, Persona::EDITOR, ['tags' => []]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([], $this->tagIds($node));
+    }
+
+    public function testTagsNeedEditTagsAndKnownTags(): void
+    {
+        $chroot = $this->createNode();
+        $node = $this->createNode($chroot);
+        $tag = $this->createTag();
+        $uri = '/api/admin/nodes/'.$node.'/tags';
+
+        $secret = $this->createUser(['ROLE_ACCESS_NODES'], $chroot);
+        // READ needs ROLE_ACCESS_NODES, which EDIT_TAGS accepts: only the chroot node itself, readable but excluded from
+        // EDIT_TAGS, is a 403.
+        $this->put('/api/admin/nodes/'.$chroot.'/tags', $secret, ['tags' => [$tag]]);
+        self::assertProblemJson(403);
+        $this->put($uri, Persona::EDITOR, ['tags' => [$tag, 999999999]]);
+        self::assertProblemJson(404);
+        foreach ([[null], ['abc'], [[$tag]], [0]] as $tags) {
+            $this->put($uri, Persona::EDITOR, ['tags' => $tags]);
+            self::assertProblemJson(422);
+        }
+        $this->put($uri, Persona::EDITOR_CHROOTED, ['tags' => [$tag]]);
+        self::assertProblemJson(404);
+        self::assertSame([], $this->tagIds($node));
+
+        // As in the back-office, ROLE_ACCESS_NODES alone may tag nodes and sees their tags.
+        $result = $this->put($uri, $secret, ['tags' => [$tag]]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([$tag], array_column($result['tags'], 'id'));
+        self::assertSame([$tag], $this->tagIds($node));
+    }
+
+    public function testTagsReadOnlyTokenMayOnlyDryRun(): void
+    {
+        $node = $this->createNode();
+        $tag = $this->createTag();
+        $uri = '/api/admin/nodes/'.$node.'/tags';
+
+        $this->put($uri, Persona::EDITOR, ['tags' => [$tag]], readOnly: true);
+        self::assertProblemJson(403);
+
+        $result = $this->put($uri.'?dryRun=1', Persona::EDITOR, ['tags' => [$tag]], readOnly: true);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['changes' => ['nodes/'.$node.'/tags' => ['from' => [], 'to' => [$tag]]], 'warnings' => []], $result);
+        self::assertSame([], $this->tagIds($node));
+    }
+
     /**
      * @param list<string> $roles
      *
@@ -609,6 +700,43 @@ final class NodeWritesTest extends ApiTestCase
         }
 
         return $result;
+    }
+
+    /**
+     * @param Persona|string       $persona a persona, or a personal token secret
+     * @param array<string, mixed> $body
+     *
+     * @return array<string, mixed>
+     */
+    private function put(string $uri, Persona|string $persona, array $body, bool $readOnly = false): array
+    {
+        $this->em()->clear();
+
+        return self::createClient()->request('PUT', $uri, [
+            'auth_bearer' => $persona instanceof Persona ? self::personaApiToken($persona, $readOnly)['secret'] : $persona,
+            'headers' => ['Accept' => 'application/json'],
+            'json' => (object) $body,
+        ])->toArray(false);
+    }
+
+    /**
+     * @return list<int> tag ids of the node, in order
+     */
+    private function tagIds(int $node): array
+    {
+        return array_map(intval(...), $this->connection()->fetchFirstColumn('SELECT tag_id FROM nodes_tags WHERE node_id = ? ORDER BY position', [$node]));
+    }
+
+    private function createTag(): int
+    {
+        $tag = new Tag();
+        $tag->setTagName('node-writes-'.uniqid());
+        $this->em()->persist($tag);
+        $this->em()->flush();
+        $id = (int) $tag->getId();
+        $this->tags[] = $id;
+
+        return $id;
     }
 
     /**

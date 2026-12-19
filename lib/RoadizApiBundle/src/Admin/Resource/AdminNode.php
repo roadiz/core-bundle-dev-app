@@ -17,6 +17,7 @@ readonly class AdminNode implements AdminResourceInterface
     /**
      * @param list<AdminNodeSource>                                                             $sources
      * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null}>|null $ancestors
+     * @param list<array{id: int, label: string}>|null                                          $tags
      */
     public function __construct(
         private Node $node,
@@ -56,6 +57,12 @@ readonly class AdminNode implements AdminResourceInterface
          * below the first ancestor the user may not read (above its chroot).
          */
         public ?array $ancestors = null,
+        /**
+         * Item only (null in collections and exports): tags the user may read or attach, in order, as `{id, label}`
+         * (name in the `locale` query parameter, else in the default translation, else the tag name); set them with
+         * `PUT /api/admin/nodes/{id}/tags`.
+         */
+        public ?array $tags = null,
     ) {
     }
 
