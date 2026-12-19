@@ -25,6 +25,7 @@ return RectorConfig::configure()
         __DIR__.'/lib/RoadizUserBundle/src',
         __DIR__.'/lib/RoadizSolrBundle/src',
     ])
+    // Kept on PHP 8.3 syntax while fixes are backported to 2.7 (PHP 8.3): the 8.4 rewrites wait for develop.
     ->withPhpSets(php83: true)
     ->withSets([
         DoctrineSetList::ANNOTATIONS_TO_ATTRIBUTES,

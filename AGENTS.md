@@ -11,7 +11,7 @@ Authoritative instructions
 
 Project overview
 - Monorepo with Symfony bundles in `lib/` and a dev app in `src/`.
-- Key tech: PHP 8.3+, Symfony 7.4, Doctrine ORM 3.6+, API Platform 4.2+, PHPUnit 9.6, PHPStan 2 (level 8), PHP-CS-Fixer.
+- Key tech: PHP 8.4+, Symfony 7.4, Doctrine ORM 3.6+, API Platform 4.2+, PHPUnit 9.6, PHPStan 2 (level 8), PHP-CS-Fixer.
 - Documentation in `docs/` (VitePress) and admin UI in `lib/Rozier` (PNPM).
 
 Repository layout

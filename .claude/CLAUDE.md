@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is a **Symfony 7.4 monorepo** serving as the development environment for Roadiz CMS v2. The `lib/` directory contains 11+ independent packages that are split into separate Git repositories via CI. The `src/` directory is the dev application itself (not a published package).
 
-PHP 8.3+ is required. The stack includes Doctrine ORM 3.6+, API Platform 4.2+, PHPUnit 9.6, PHPStan 2 at level 8, and Symfony Messenger with Redis.
+PHP 8.4+ is required. The stack includes Doctrine ORM 3.6+, API Platform 4.2+, PHPUnit 9.6, PHPStan 2 at level 8, and Symfony Messenger with Redis.
 
 ## Commands
 

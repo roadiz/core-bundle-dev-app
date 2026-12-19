@@ -13,7 +13,7 @@
     ],
     "prefer-stable": true,
     "require": {
-        "php": ">=8.3",
+        "php": ">=8.4",
         "ext-json": "*",
         "codercat/jwk-to-pem": "^1.0",
         "lcobucci/jwt": "^5.3",

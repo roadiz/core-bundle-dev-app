@@ -12,7 +12,7 @@ stages:
     - test
 
 variables:
-    PHP_VERSION: '8.3'
+    PHP_VERSION: '8.4'
     REDIS_DSN: 'redis://redis:6379'
     MESSENGER_TRANSPORT_DSN: 'redis://redis:6379/messages'
     MAILER_DSN: 'smtp://mailpit:1025'
@@ -64,7 +64,7 @@ checks:
     stage: test
     parallel:
         matrix:
-            - PHP_VERSION: ['8.3', '8.4', '8.5']
+            - PHP_VERSION: ['8.4', '8.5']
     script:
         - vendor/bin/phpunit --no-coverage
 

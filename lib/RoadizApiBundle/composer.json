@@ -19,7 +19,7 @@
     "type": "symfony-bundle",
     "prefer-stable": true,
     "require": {
-        "php": ">=8.3",
+        "php": ">=8.4",
         "api-platform/symfony": "^4.2",
         "league/commonmark": "^2.2.0",
         "roadiz/core-bundle": "2.8.*",

@@ -3,7 +3,7 @@
     "description": "Roadiz sub-package which generates Markdown documentation skeleton based on your schema",
     "type": "library",
     "require": {
-        "php": ">=8.3",
+        "php": ">=8.4",
         "roadiz/nodetype-contracts": "^4.0.0",
         "symfony/translation": "7.4.*",
         "symfony/http-foundation": "7.4.*"

@@ -18,7 +18,7 @@
     "type": "symfony-bundle",
     "prefer-stable": true,
     "require": {
-        "php": ">=8.3",
+        "php": ">=8.4",
         "roadiz/core-bundle": "2.8.*",
         "roadiz/openid": "2.8.*",
         "roadiz/doc-generator": "2.8.*",

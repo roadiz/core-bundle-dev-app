@@ -20,7 +20,7 @@
     "minimum-stability": "dev",
     "prefer-stable": true,
     "require": {
-        "php": ">=8.3",
+        "php": ">=8.4",
         "doctrine/orm": "^3.6",
         "endroid/qr-code": "^4.0",
         "roadiz/core-bundle": "2.8.*",
