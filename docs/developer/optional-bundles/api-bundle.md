@@ -10,10 +10,10 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.20.0`**, which is read-only apart from personal token management,
+This page describes contract version **`0.21.0`**, which is read-only apart from personal token management,
 [preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states,
 [bulk actions](#bulk-actions), [node creation](#node-creation), [node settings](#node-settings),
-[node moves](#node-move) and [node duplication](#node-duplication).
+[node moves](#node-move), [node duplication](#node-duplication) and [node statuses](#node-status-and-trash).
 :::
 
 ## Features
@@ -543,7 +543,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.20.0",
+    "apiVersion": "0.21.0",
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -589,10 +589,12 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/nodes`                                       | `NodeVoter::SEARCH`                | Readable nodes of any status but `deleted`, sorted by id, see [filters](#node-filters)                 |
 | GET    | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`)     | Node, node-sources and their field values                                                               |
 | PATCH  | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then a right per setting | Update the node settings (`?dryRun=1` checks only), see [Node settings](#node-settings) |
+| DELETE | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`), `NodeVoter::DELETE` on each node | Move the node and its descendants to the trash (`?dryRun=1` checks only), see [Node status and trash](#node-status-and-trash) |
 | POST   | `/api/admin/nodes`                                       | `NodeVoter::CREATE_AT_ROOT`        | Create a node at the root (`?dryRun=1` checks only), see [Node creation](#node-creation)                |
 | POST   | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`), `NodeVoter::CREATE` | Create a node under the node (`?dryRun=1` checks only), see [Node creation](#node-creation) |
 | POST   | `/api/admin/nodes/{id}/move`                             | `NodeVoter::READ` (else `404`), `NodeVoter::MOVE`, `NodeVoter::CREATE` on the parent | Move the node (`?dryRun=1` checks only), see [Node move](#node-move) |
 | POST   | `/api/admin/nodes/{id}/duplicate`                        | `NodeVoter::READ` (else `404`), `NodeVoter::DUPLICATE`, `NodeVoter::CREATE` on the parent | Duplicate the node and its children (`?dryRun=1` checks only), see [Node duplication](#node-duplication) |
+| POST   | `/api/admin/nodes/{id}/{transition}`                     | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then the transition rights | `publish`, `reject`, `review`, `archive`, `unarchive` or `undelete` (`?recursive=1`, `?dryRun=1`), see [Node status and trash](#node-status-and-trash) |
 | GET    | `/api/admin/tree`                                        | `NodeVoter::READ_AT_ROOT`          | Root nodes and children down to `?depth=` (default 1); refused to chrooted users                        |
 | GET    | `/api/admin/nodes/{id}/tree`                             | `NodeVoter::READ` (else `404`)     | Node and children down to `?depth=` (default 1, 0 for none)                                            |
 | GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
@@ -820,6 +822,40 @@ curl -X POST 'https://example.com/api/admin/nodes/12/duplicate' \
   token may only dry run (`403` otherwise).
 - The whole subtree is copied in the request, synchronously and without any size limit, as in the back-office:
   duplicating a large subtree may be slow or time out.
+
+### Node status and trash
+
+`POST /api/admin/nodes/{id}/{transition}` applies a node workflow transition, as the back-office status menu, and
+`DELETE /api/admin/nodes/{id}` moves a node to the trash:
+
+```bash
+curl -X POST 'https://example.com/api/admin/nodes/12/publish?recursive=1&dryRun=1' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
+
+| Transition  | From                            | To          | Rights on each node, after `NodeVoter::EDIT_CONTENT` |
+|-------------|---------------------------------|-------------|------------------------------------------------------|
+| `publish`   | `draft`, `pending`, `published` | `published` | `NodeVoter::EDIT_STATUS`, `NodeVoter::PUBLISH`       |
+| `reject`    | `pending`, `published`          | `draft`     | `NodeVoter::EDIT_STATUS`, `NodeVoter::UNPUBLISH`     |
+| `review`    | `draft`, `published`            | `pending`   | `NodeVoter::EDIT_STATUS`                             |
+| `archive`   | `published`                     | `archived`  | `NodeVoter::EDIT_STATUS`, `NodeVoter::ARCHIVE`       |
+| `unarchive` | `archived`                      | `draft`     | `NodeVoter::EDIT_STATUS`                             |
+| `undelete`  | `deleted`                       | `draft`     | `NodeVoter::DELETE`, `NodeVoter::UNDELETE`           |
+| `DELETE`    | any but `deleted`               | `deleted`   | `NodeVoter::DELETE`                                  |
+
+- The names are those of the workflow and of the [bulk actions](#bulk-actions) (`reject`, not `unpublish`).
+- The node must be readable (`404`), deleted nodes included, so that `undelete` restores them from the trash.
+  `NodeVoter::EDIT_CONTENT` (`DELETE` for the trash) is voted first, then the rights of the table on every node the
+  transition reaches: one refused node is a `403` and nothing changes.
+- `?recursive=1` also applies the transition to the descendants; `DELETE` always does, as the back-office. A
+  descendant where the transition is not enabled (current status, locked node) is left unchanged.
+- A transition not enabled on the node itself (e.g. `archive` on a draft, a locked node) is a `422`, the violation on
+  `status` with the workflow blocker `code`.
+- The transition answers `200` with the node, `DELETE` a `204`; nothing is ever deleted for good (empty the trash in
+  the back-office). `?dryRun=1` writes nothing and answers `200` with `changes` keyed `nodes/{id}/status` as
+  `{from, to}`, and `warnings` (e.g. a node-source that stays hidden after `publish` as its `unpublishedAt` is past);
+  a read-only token may only dry run (`403` otherwise).
+- As for bulk actions, a large subtree is changed in the request, synchronously and without any size limit.
 
 ### Creation places
 

@@ -17,7 +17,9 @@ use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
+use Symfony\Component\Workflow\TransitionBlocker;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -26,6 +28,8 @@ use Zenstruck\Foundry\Test\Factories;
  * `PATCH /api/admin/nodes/{id}` (NodeUpdater): EDIT_CONTENT, then a right per changed setting.
  * `POST /api/admin/nodes/{id}/move` (NodeMoverService): MOVE, then CREATE on the parent; unreadable references are 404.
  * `POST /api/admin/nodes/{id}/duplicate` (NodeDuplicatorService): DUPLICATE, then CREATE on the copy parent.
+ * `POST /api/admin/nodes/{id}/{transition}` and `DELETE /api/admin/nodes/{id}` (NodeStatusTransitioner): EDIT_CONTENT
+ * (DELETE), then the transition rights on each node.
  */
 final class NodeWritesTest extends ApiTestCase
 {
@@ -451,6 +455,98 @@ final class NodeWritesTest extends ApiTestCase
         self::assertSame([$node], $this->children($parent));
     }
 
+    public function testPublisherPublishesAndEditorMayNot(): void
+    {
+        $parent = $this->createNode();
+        $child = $this->createNode($parent);
+        $uri = '/api/admin/nodes/'.$parent.'/publish';
+
+        $this->post($uri, Persona::EDITOR, []);
+        self::assertProblemJson(403);
+        self::assertSame(NodeStatus::DRAFT->value, (int) $this->setting($parent, 'status'));
+
+        $node = $this->post($uri, Persona::PUBLISHER, []);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([$parent, 'published'], [$node['id'], $node['status']]);
+        self::assertSame(NodeStatus::DRAFT->value, (int) $this->setting($child, 'status'));
+
+        // Descendants only with recursive=1 (publish is enabled on a published node).
+        $this->post($uri.'?recursive=1', Persona::PUBLISHER, []);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(NodeStatus::PUBLISHED->value, (int) $this->setting($child, 'status'));
+    }
+
+    public function testDisabledTransitionIsAViolation(): void
+    {
+        $node = $this->createNode();
+
+        $problem = $this->post('/api/admin/nodes/'.$node.'/archive', Persona::ADMIN, []);
+        self::assertProblemJson(422);
+        self::assertSame([['status', TransitionBlocker::BLOCKED_BY_MARKING]], array_map(
+            fn (array $violation) => [$violation['propertyPath'], $violation['code']],
+            $problem['violations'],
+        ));
+        self::assertSame(NodeStatus::DRAFT->value, (int) $this->setting($node, 'status'));
+    }
+
+    public function testDeleterTrashesWithDescendantsAndUndeletes(): void
+    {
+        $parent = $this->createNode();
+        $child = $this->createNode($parent);
+        $uri = '/api/admin/nodes/'.$parent;
+
+        $this->delete($uri, Persona::EDITOR);
+        self::assertProblemJson(403);
+
+        $this->delete($uri, Persona::DELETER);
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame([NodeStatus::DELETED->value, NodeStatus::DELETED->value], [(int) $this->setting($parent, 'status'), (int) $this->setting($child, 'status')]);
+        $this->delete($uri, Persona::DELETER);
+        self::assertProblemJson(422);
+
+        // A deleted node is still readable, so that it can be restored.
+        $node = $this->post($uri.'/undelete?recursive=1', Persona::DELETER, []);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame('draft', $node['status']);
+        self::assertSame(NodeStatus::DRAFT->value, (int) $this->setting($child, 'status'));
+    }
+
+    public function testTransitionReadOnlyTokenMayOnlyDryRun(): void
+    {
+        $node = $this->createNode();
+        $uri = '/api/admin/nodes/'.$node;
+
+        $this->post($uri.'/publish', Persona::ADMIN, [], readOnly: true);
+        self::assertProblemJson(403);
+        $this->delete($uri, Persona::ADMIN, readOnly: true);
+        self::assertProblemJson(403);
+
+        $result = $this->post($uri.'/publish?dryRun=1', Persona::ADMIN, [], readOnly: true);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['changes' => ['nodes/'.$node.'/status' => ['from' => 'DRAFT', 'to' => 'PUBLISHED']], 'warnings' => []], $result);
+        $result = $this->delete($uri.'?dryRun=1', Persona::ADMIN, readOnly: true);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['changes' => ['nodes/'.$node.'/status' => ['from' => 'DRAFT', 'to' => 'DELETED']], 'warnings' => []], $result);
+        self::assertSame(NodeStatus::DRAFT->value, (int) $this->setting($node, 'status'));
+    }
+
+    public function testChrootedPublisherIsLimitedToItsChroot(): void
+    {
+        $chroot = $this->createNode();
+        $inside = $this->createNode($chroot);
+        $outside = $this->createNode();
+        $secret = $this->createUser(['ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_STATUS', 'ROLE_ACCESS_NODES_DELETE'], $chroot);
+
+        $this->post('/api/admin/nodes/'.$outside.'/publish', $secret, []);
+        self::assertProblemJson(404);
+        $this->delete('/api/admin/nodes/'.$outside, $secret);
+        self::assertProblemJson(404);
+        self::assertSame(NodeStatus::DRAFT->value, (int) $this->setting($outside, 'status'));
+
+        $this->post('/api/admin/nodes/'.$inside.'/publish', $secret, []);
+        self::assertResponseStatusCodeSame(200);
+    }
+
     /**
      * @param list<string> $roles
      *
@@ -513,6 +609,22 @@ final class NodeWritesTest extends ApiTestCase
         }
 
         return $result;
+    }
+
+    /**
+     * @param Persona|string $persona a persona, or a personal token secret
+     *
+     * @return array<string, mixed> empty for a 204
+     */
+    private function delete(string $uri, Persona|string $persona, bool $readOnly = false): array
+    {
+        $this->em()->clear();
+        $response = self::createClient()->request('DELETE', $uri, [
+            'auth_bearer' => $persona instanceof Persona ? self::personaApiToken($persona, $readOnly)['secret'] : $persona,
+            'headers' => ['Accept' => 'application/json'],
+        ]);
+
+        return 204 === $response->getStatusCode() ? [] : $response->toArray(false);
     }
 
     /**

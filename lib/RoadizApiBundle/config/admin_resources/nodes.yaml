@@ -52,6 +52,22 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeSettingsProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
+            # Trash (NodeStatusTransitioner `delete`, as the bulk action): no hard delete.
+            admin_nodes_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/nodes/{id}
+                openapi:
+                    summary: Moves a node to the trash.
+                description: |
+                    Moves the node and its descendants to the trash (NodeVoter::READ, else 404, then DELETE, and
+                    EDIT_CONTENT and DELETE on each node), as the back-office; descendants where it is not
+                    enabled are left unchanged. Already deleted or locked node: 422 with the workflow blocker
+                    `code`. 204; `dryRun=1` checks only. Use `/api/admin/nodes/{id}/undelete` to restore it.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTransitionProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
             # Creations (NodeCreator): the parent is read as the node item (404 outside the chroot).
             admin_nodes_post:
                 class: ApiPlatform\Metadata\Post
@@ -130,6 +146,32 @@ resources:
                 input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeDuplicateInput
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeDuplicateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Workflow transitions (NodeStatusTransitioner), named as the bulk actions: EDIT_CONTENT as a
+            # common guard, then NodeTransitionApplier votes the transition attributes on each node.
+            admin_node_transition:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/{transition}
+                uriVariables: [id]
+                requirements:
+                    id: '\d+'
+                    transition: 'publish|reject|review|archive|unarchive|undelete'
+                input: false
+                status: 200
+                openapi:
+                    summary: Applies a workflow transition to a node.
+                description: |
+                    Applies the workflow transition (`publish`, `reject`, `review`, `archive`, `unarchive`,
+                    `undelete`) to the node (NodeVoter::READ, else 404, then EDIT_CONTENT, then the status right,
+                    PUBLISH, UNPUBLISH or ARCHIVE, or DELETE and UNDELETE for `undelete`), and to its descendants
+                    with `recursive=1` (each one voted; those where it is not enabled are left unchanged). A
+                    transition not enabled on the node (current status, locked node) is a 422 with the workflow
+                    blocker `code`. 200 with the node; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT_CONTENT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTransitionProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
     # Subtree export: same filtering as the node item, descendants restricted to the chroot.
