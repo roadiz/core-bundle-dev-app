@@ -868,6 +868,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | DELETE | `/api/admin/views/{id}`                                  | `ViewVoter::DELETE`                | Delete a view (`?dryRun=1` checks only)                                                                 |
 | POST   | `/api/admin/nodes/bulk/{action}`                         | `NodeVoter::SEARCH`, each node voted | Node status transitions, visibility and tags on selected nodes, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/documents/bulk/{action}`                     | `ROLE_ACCESS_DOCUMENTS`, each document voted | Add documents to folders or remove them, delete them, make them private or public, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/tags/bulk/{action}`                          | `ROLE_ACCESS_TAGS`, each tag voted | Show, hide or delete selected tags, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/batch`                                       | `ROLE_BACKEND_USER`, each operation as if sent alone | Admin writes run in order, all or nothing, `?dryRun=1`, see [Batch](#batch) |
 | GET    | `/api/admin/listings/{key}/facets?facets[]=`             | role of the listing (else `403`)   | Readable items of a listing counted by value, see [Facets](#facets)                                     |
 | GET    | `/api/admin/views/{id}/signal`                           | `ViewVoter::READ` (else `404`)     | Signal of the view, with the state of the current user (`recipient`, `muted`), see [Signals](#signals)  |
@@ -2808,6 +2809,8 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
 | `documents` | `link_folders`, `unlink_folders`                                           | `folders`: folder ids (`404` if not readable, `403` without `FolderVoter::ATTACH`) |
 | `documents` | `delete` (raw copies included, `DocumentVoter::DELETE`; a warning for each document still used) | none                               |
 | `documents` | `private`, `public` (`DocumentVoter::TOGGLE_PRIVATE`, i.e. `ROLE_ACCESS_DOCUMENTS_PRIVACY`) | none                               |
+| `tags`      | `show`, `hide` (`TagVoter::EDIT` on each tag)                               | none                               |
+| `tags`      | `delete` (descendants included, `TagVoter::DELETE`: a locked tag or one with a locked descendant is refused; a warning counts the tagged nodes) | none |
 
 - **Each item is voted** with the rights of the user (the voters of the back-office bulk actions): granted items are
   changed, refused ones are left unchanged and counted in `refused`. An item where the action changes nothing (a node

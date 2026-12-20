@@ -46,6 +46,24 @@ resources:
                     roadiz_api.dry_run: true
                     roadiz_api.listing:
                         class: RZ\Roadiz\CoreBundle\Entity\Document
+            admin_tags_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/tags/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Shows or hides tags (`show`, `hide`, TagVoter::EDIT), or deletes them with their descendants
+                    (`delete`, TagVoter::DELETE; a locked tag, or one with a locked descendant, is refused; a warning
+                    counts the tagged nodes), for tags selected by `ids` or by the `filters` of `/api/admin/tags`,
+                    each one voted. `?dryRun=1` writes nothing.
+                security: "is_granted('ROLE_ACCESS_TAGS')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Tag
             # Bulk results are no resources of their own.
             admin_bulk_results_not_exposed:
                 class: ApiPlatform\Metadata\NotExposed
