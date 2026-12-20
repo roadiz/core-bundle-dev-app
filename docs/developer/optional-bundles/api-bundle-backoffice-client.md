@@ -143,7 +143,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, document creation, edits and deletion, folders and tag management:
+Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, URL aliases, document creation, edits and deletion, folders and tag management:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -163,6 +163,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Node attributes                 | `POST /nodes/{id}/attribute_values`, `PATCH`, `DELETE` and `POST …/move` on `/nodes/{id}/attribute_values/{attributeValue}` ([Node attributes](./api-bundle.md#node-attributes)) |
 | Node realms                     | `POST /nodes/{id}/realms`, `DELETE /nodes/{id}/realms/{realmNode}` ([Node realms](./api-bundle.md#node-realms))                                         |
 | Node content, per translation   | `PATCH` and `DELETE /nodes/{id}/sources/{locale}` ([Node-sources](./api-bundle.md#node-sources))                                                       |
+| URL aliases, per translation    | `POST /nodes/{id}/sources/{locale}/url_aliases`, `PATCH` and `DELETE …/url_aliases/{aliasId}` ([URL aliases](./api-bundle.md#url-aliases))             |
 | Version revert                  | `POST /node_sources/{id}/versions/{version}/revert`, same for `document_translations` and `tag_translations`; dry run it first to show the `changes` and the skipped values in `warnings` ([Reverting a version](./api-bundle.md#reverting-a-version)) |
 | Node-source preview            | `GET /node_sources/{id}/preview-url`: a short-lived preview URL to open; issues a credential, so refused to read-only tokens and chrooted users ([Preview URL](./api-bundle.md#preview-url)) |
 | Node status, in bulk            | `POST /nodes/bulk/{action}`: `publish`, `reject`, `review`, `archive`, `unarchive`, `delete`, `undelete` ([Bulk actions](./api-bundle.md#bulk-actions)) |

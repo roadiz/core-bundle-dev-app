@@ -75,3 +75,66 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceDeleteProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
+            # URL aliases (NodeSeoManager, which votes EDIT_BASE_CONTENT): an alias is loaded inside the node-source,
+            # else 404. Their If-Match is the ETag of the node-source, which lists its aliases.
+            admin_node_source_url_aliases_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/sources/{locale}/url_aliases
+                uriVariables:
+                    id: { fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSource, identifiers: [node] }
+                    locale: locale
+                requirements: { id: '\d+', locale: '[a-z]{2,3}(_[A-Za-z0-9]{2,4}){0,2}' }
+                openapi:
+                    summary: Adds a URL alias to a node-source.
+                description: |
+                    Adds the `alias` to the node-source (NodeVoter::READ, else 404, then EDIT_CONTENT, then
+                    EDIT_BASE_CONTENT as its title). The alias is stored as a slug; a blank alias, one longer than 250
+                    characters or already used by an alias or a node name is a 422. 201 with the node-source;
+                    `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT_CONTENT', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminUrlAliasInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\UrlAliasProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_source_url_alias_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/nodes/{id}/sources/{locale}/url_aliases/{aliasId}
+                uriVariables:
+                    id: { fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSource, identifiers: [node] }
+                    locale: locale
+                requirements: { id: '\d+', locale: '[a-z]{2,3}(_[A-Za-z0-9]{2,4}){0,2}', aliasId: '\d+' }
+                openapi:
+                    summary: Changes a URL alias of a node-source.
+                description: |
+                    Changes the URL alias of the node-source (NodeVoter::READ, else 404, then EDIT_CONTENT, then
+                    EDIT_BASE_CONTENT) in `application/merge-patch+json`: `alias`, validated as on creation; other
+                    properties are ignored. An alias of another node-source is a 404. 200 with the node-source;
+                    `dryRun=1` checks only.
+                security: "is_granted('EDIT_CONTENT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\UrlAliasProcessor
+                # The node-source answered is identified by its item, not by this route ({aliasId} is no identifier).
+                normalizationContext: { item_uri_template: admin_node_source_get }
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_source_url_alias_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/nodes/{id}/sources/{locale}/url_aliases/{aliasId}
+                uriVariables:
+                    id: { fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSource, identifiers: [node] }
+                    locale: locale
+                requirements: { id: '\d+', locale: '[a-z]{2,3}(_[A-Za-z0-9]{2,4}){0,2}', aliasId: '\d+' }
+                openapi:
+                    summary: Removes a URL alias from a node-source.
+                description: |
+                    Removes the URL alias of the node-source (NodeVoter::READ, else 404, then EDIT_CONTENT, then
+                    EDIT_BASE_CONTENT). An alias of another node-source is a 404. 204; `dryRun=1` checks only.
+                security: "is_granted('EDIT_CONTENT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\UrlAliasProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true

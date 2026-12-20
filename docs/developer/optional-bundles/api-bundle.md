@@ -837,6 +837,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`)     | Node-source in one translation, its fields and URL aliases, see [Node-sources](#node-sources)          |
 | PATCH  | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then a right per change | Update the node-source fields (`?dryRun=1` checks only), see [Node-sources](#node-sources) |
 | DELETE | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`), `NodeVoter::DELETE` | Delete one translation of the node, never the last one (`?dryRun=1` checks only), see [Node-sources](#node-sources) |
+| POST, PATCH, DELETE | `/api/admin/nodes/{id}/sources/{locale}/url_aliases[/{aliasId}]` | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then `EDIT_BASE_CONTENT` | Add, change or remove a URL alias of the node-source (`?dryRun=1` checks only), see [URL aliases](#url-aliases) |
 | GET    | `/api/admin/tree`                                        | `NodeVoter::READ_AT_ROOT`          | Root nodes and children down to `?depth=` (default 1); refused to chrooted users                        |
 | GET    | `/api/admin/nodes/{id}/tree`                             | `NodeVoter::READ` (else `404`)     | Node and children down to `?depth=` (default 1, 0 for none)                                            |
 | GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
@@ -1316,6 +1317,31 @@ node is a `422`: move the node to the trash instead.
 
 `/api/admin/node_sources/{id}/logs` lists the logs of one node-source, as `/api/admin/nodes/{id}/logs` for the whole
 node.
+
+#### URL aliases
+
+URL aliases are written through `NodeSeoManager`, as on the back-office SEO page. They are listed in the node-source
+`urlAliases`, and every write answers the node-source (`204` for a removal):
+
+| Method and path                                              | Effect                                       |
+|--------------------------------------------------------------|----------------------------------------------|
+| `POST /nodes/{id}/sources/{locale}/url_aliases`              | Adds `{alias}` to the node-source (`201`)    |
+| `PATCH /nodes/{id}/sources/{locale}/url_aliases/{aliasId}`   | Merge-patch of `alias`                       |
+| `DELETE /nodes/{id}/sources/{locale}/url_aliases/{aliasId}`  | Removes the alias                            |
+
+- The node must be readable (`404`) and the user granted `NodeVoter::EDIT_CONTENT` on it, then
+  `NodeVoter::EDIT_BASE_CONTENT` as for its title: a chrooted user may not change the aliases of its chroot node
+  (`403`).
+- An alias of another node-source is a `404`.
+- The alias is stored as a slug. A blank alias, one longer than 250 characters, or one already used by another alias
+  or a node name is a `422` on `alias`.
+- `If-Match` takes the ETag of the node-source. `?dryRun=1` answers `{changes, warnings}`, changes keyed
+  `url_aliases/{aliasId or new}/alias`; a read-only token may only dry run (`403` otherwise).
+
+```bash
+curl -X POST 'https://example.com/api/admin/nodes/12/sources/fr/url_aliases' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/ld+json' -d '{"alias": "a-propos"}'
+```
 
 ### Creation places
 
