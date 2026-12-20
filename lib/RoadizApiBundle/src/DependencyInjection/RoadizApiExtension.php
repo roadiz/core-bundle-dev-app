@@ -140,6 +140,8 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
         $container->setParameter('roadiz_api.admin.web_token_lifetime', $config['admin']['web_token_lifetime']);
         $container->setParameter('roadiz_api.admin.preferences_max_size', $config['admin']['preferences_max_size']);
         $container->setParameter('roadiz_api.admin.batch_max_operations', $config['admin']['batch_max_operations']);
+        $container->setParameter('roadiz_api.admin.download_max_documents', $config['admin']['download_max_documents']);
+        $container->setParameter('roadiz_api.admin.download_max_size', $config['admin']['download_max_size']);
         $container->setParameter('roadiz_api.inbox.retention_days', $config['inbox']['retention_days']);
         $container->setParameter('roadiz_api.inbox.reopen_window', $config['inbox']['reopen_window']);
 

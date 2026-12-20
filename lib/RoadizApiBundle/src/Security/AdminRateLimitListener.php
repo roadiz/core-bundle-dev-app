@@ -19,7 +19,7 @@ use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
  * use `roadiz_api_admin_read` (600 requests per minute by default), writes (any other method,
  * `dryRun=1` included: it runs the same checks) use `roadiz_api_admin_write` (60 requests per
  * minute by default). Costly reads, whose operation declares the `roadiz_api.costly: true` extra
- * property (usage, usage counts, reports, exports), use `roadiz_api_admin_costly` instead (30
+ * property (usage, usage counts, reports, exports, downloads, whatever the method), use `roadiz_api_admin_costly` instead (30
  * requests per minute by default). All are prepended by RoadizApiExtension and tunable in the
  * project's `framework.rate_limiter` configuration.
  *
@@ -50,8 +50,9 @@ final readonly class AdminRateLimitListener
 
         $request = $event->getRequest();
         $limiter = match (true) {
-            !$request->isMethodSafe() => $this->writeLimiter,
+            // Before writes: a costly read may be a POST (the documents zip archive).
             null !== $this->costlyLimiter && $this->isCostly($request) => $this->costlyLimiter,
+            !$request->isMethodSafe() => $this->writeLimiter,
             default => $this->readLimiter,
         };
         if (null === $limiter) {

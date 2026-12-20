@@ -178,6 +178,48 @@ resources:
                 validate: false
                 extraProperties:
                     roadiz_api.dry_run: true
+            # Downloads (DocumentDownloadProcessor): files read from the documents storage, never cached; each private
+            # document downloaded is logged. Costly reads (roadiz_api_admin_costly limiter).
+            admin_documents_download:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/documents/{id}/download
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Downloads the file of a document.
+                description: |
+                    The original file of the document as an attachment, with its MIME type: its raw copy when the
+                    image was downscaled, else its file. 404 unless the
+                    document is readable (as its item: READ, and READ_PRIVATE when private) and has a stored file,
+                    403 without DocumentVoter::DOWNLOAD. A private document download is logged.
+                security: "is_granted('DOWNLOAD', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                # The processor answers the file.
+                write: true
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentDownloadProcessor
+                extraProperties:
+                    roadiz_api.costly: true
+            admin_documents_download_archive:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/documents/download
+                openapi:
+                    summary: Downloads the files of documents as a zip archive.
+                description: |
+                    A zip archive of the original files of the documents `ids` (raw copies of downscaled images),
+                    named after their file names (a duplicate name is prefixed with the document id). All or nothing: a document that is not
+                    readable (as its item) is a 404, one not granted DocumentVoter::DOWNLOAD a 403, one without stored
+                    file a 422. More than `roadiz_api.admin.download_max_documents` documents or
+                    `roadiz_api.admin.download_max_size` bytes is a 422. Private document downloads are logged. Allowed
+                    to read-only tokens; not available in `/api/admin/batch` (422).
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocumentDownloadInput
+                status: 200
+                securityPostDenormalize: "is_granted('DOWNLOAD', object.getEntity())"
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentDownloadProcessor
+                extraProperties:
+                    # Writes nothing.
+                    roadiz_api.safe: true
+                    roadiz_api.costly: true
+                    # Builds a file outside of any transaction.
+                    roadiz_api.batch: false
             admin_documents_delete:
                 class: ApiPlatform\Metadata\Delete
                 uriTemplate: /admin/documents/{id}
