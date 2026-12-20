@@ -38,6 +38,8 @@ final class AdminConventionsResourceMetadataCollectionFactoryTest extends TestCa
             self::assertTrue($operation->getExtraProperties()['rfc_7807_compliant_errors'], $name);
             self::assertFalse($operation->getNormalizationContext()['skip_null_values'] ?? null, $name);
             self::assertContains(Factory::PROPERTY_FILTER, $operation->getFilters() ?? [], $name);
+            self::assertFalse($operation->getOpenapi(), $name);
+            self::assertTrue($operation->getHideHydraOperation(), $name);
         }
         self::assertTrue($operations['admin_collection']->getPaginationClientItemsPerPage());
         self::assertTrue($operations['admin_collection']->getPaginationEnabled());
@@ -50,6 +52,15 @@ final class AdminConventionsResourceMetadataCollectionFactoryTest extends TestCa
         self::assertFalse($public->getPaginationClientItemsPerPage());
         self::assertNull($public->getFilters());
         self::assertNull($public->getExtraProperties()['rfc_7807_compliant_errors'] ?? null);
+        self::assertNull($public->getOpenapi());
+        self::assertNull($public->getHideHydraOperation());
+    }
+
+    public function testResourceIsHiddenFromHydraOnlyWhenAllItsOperationsAreAdmin(): void
+    {
+        $admin = ['roadiz_api.admin' => true];
+        self::assertTrue($this->createResource(['a' => new Get(uriTemplate: '/admin/things/{id}', extraProperties: $admin), 'b' => new GetCollection(uriTemplate: '/admin/things', extraProperties: $admin)])->getHideHydraOperation());
+        self::assertNull($this->createResource(['a' => new Get(uriTemplate: '/admin/things/{id}', extraProperties: $admin), 'b' => new GetCollection()])->getHideHydraOperation());
     }
 
     public function testAdminOperationOutsideAdminPathIsRejected(): void
@@ -99,17 +110,30 @@ final class AdminConventionsResourceMetadataCollectionFactoryTest extends TestCa
      */
     private function create(array $operations, string $resourceClass = ValidResource::class, string $factory = Factory::class): array
     {
-        $decorated = $this->createStub(ResourceMetadataCollectionFactoryInterface::class);
-        $decorated->method('create')->willReturn(new ResourceMetadataCollection($resourceClass, [
-            (new ApiResource())->withOperations(new Operations($operations)),
-        ]));
-
         $result = [];
-        foreach ((new $factory($decorated))->create($resourceClass)[0]->getOperations() ?? [] as $name => $operation) {
+        foreach ($this->createResource($operations, $resourceClass, $factory)->getOperations() ?? [] as $name => $operation) {
             self::assertInstanceOf(HttpOperation::class, $operation);
             $result[$name] = $operation;
         }
 
         return $result;
+    }
+
+    /**
+     * @param array<string, HttpOperation>                     $operations
+     * @param class-string                                     $resourceClass
+     * @param class-string<Factory>|class-string<PatchFactory> $factory
+     */
+    private function createResource(array $operations, string $resourceClass = ValidResource::class, string $factory = Factory::class): ApiResource
+    {
+        $decorated = $this->createStub(ResourceMetadataCollectionFactoryInterface::class);
+        $decorated->method('create')->willReturn(new ResourceMetadataCollection($resourceClass, [
+            (new ApiResource())->withOperations(new Operations($operations)),
+        ]));
+
+        $resource = (new $factory($decorated))->create($resourceClass)[0];
+        self::assertNotNull($resource);
+
+        return $resource;
     }
 }

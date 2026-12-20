@@ -9,6 +9,7 @@ use ApiPlatform\Metadata\HttpOperation;
 use ApiPlatform\Metadata\NotExposed;
 use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use ApiPlatform\Metadata\Resource\ResourceMetadataCollection;
+use ApiPlatform\OpenApi\Attributes\Webhook;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
 
 /**
@@ -19,7 +20,9 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
  * - stable output: null values are serialized (`skip_null_values: false`);
  * - field selection with `properties[]` (PropertyFilter);
  * - collections paginated with a client `itemsPerPage` bounded by
- *   `paginationMaximumItemsPerPage` (the operation's, else MAXIMUM_ITEMS_PER_PAGE).
+ *   `paginationMaximumItemsPerPage` (the operation's, else MAXIMUM_ITEMS_PER_PAGE);
+ * - left out of the project's public documentation (OpenAPI and Hydra): the operation, and the
+ *   resource when all its operations are admin ones, so their schemas are not generated either.
  *
  * Admin providers paginate with AdminPagination.
  *
@@ -49,12 +52,19 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
             if (null === $operations) {
                 continue;
             }
+            $allAdmin = true;
             foreach ($operations as $name => $operation) {
                 if (!$operation instanceof HttpOperation || true !== ($operation->getExtraProperties()['roadiz_api.admin'] ?? null)) {
+                    $allAdmin = false;
                     continue;
                 }
                 $this->assertServable($resourceClass, (string) $name, $operation);
+                // A Webhook is documentation only and has no route: replacing it would expose the operation.
+                if (!$operation->getOpenapi() instanceof Webhook) {
+                    $operation = $operation->withOpenapi(false);
+                }
                 $operation = $operation
+                    ->withHideHydraOperation(true)
                     ->withExtraProperties([...($operation->getExtraProperties() ?? []), 'rfc_7807_compliant_errors' => true])
                     ->withNormalizationContext([...($operation->getNormalizationContext() ?? []), 'skip_null_values' => false])
                     ->withFilters(array_values(array_unique([...($operation->getFilters() ?? []), self::PROPERTY_FILTER])));
@@ -66,7 +76,8 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
                 }
                 $operations->add($name, $operation);
             }
-            $collection[$index] = $resource->withOperations($operations);
+            $resource = $resource->withOperations($operations);
+            $collection[$index] = $allAdmin && $operations->count() > 0 ? $resource->withHideHydraOperation(true) : $resource;
         }
 
         return $collection;

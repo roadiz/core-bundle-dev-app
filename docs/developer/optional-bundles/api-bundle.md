@@ -500,6 +500,10 @@ missing from a response. Select fields with `properties[]`, e.g. `?properties[]=
 
 Every response under `/api/admin/` and `/api/cli/`, errors included, is sent with `Cache-Control: no-store, private`.
 
+Administration operations (`roadiz_api.admin: true`, a third-party bundle's included) are left out of the project's
+public documentation: `/api/docs`, `/api/docs.jsonopenapi` and `api:openapi:export` only describe the public API.
+An administration-only documentation may come later.
+
 ### Errors
 
 Every error, including authentication failures and unknown routes, is an
