@@ -117,7 +117,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   operations as N writes, refused requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
   writes per change: raise the limits in the project if needed. See [Security model](./api-bundle.md#security-model).
 - **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
-  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags and version reverts accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
+  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes and version reverts accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
   preferences) ignore it and always write. With a dry run, nothing is written; the response is
   the error of the real request, or a `200` describing the planned `changes` and `warnings`. Use it to preview a
   change before the user confirms it.
@@ -142,7 +142,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, version reverts, preview URLs and document deletion:
+Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, version reverts, preview URLs and document deletion:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -159,6 +159,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Node translation                | `POST /nodes/{id}/translate`, `offspring` for the descendants; dry run it first to show the warnings ([Node translation](./api-bundle.md#node-translation)) |
 | Node status and trash           | `POST /nodes/{id}/{transition}`: `publish`, `reject`, `review`, `archive`, `unarchive`, `undelete`; `DELETE /nodes/{id}`; `POST /nodes/trash/empty`, dry run it first to show the kept chroots ([Node status and trash](./api-bundle.md#node-status-and-trash)) |
 | Node tags                       | `PUT /nodes/{id}/tags` ([Node tags](./api-bundle.md#node-tags))                                                                                        |
+| Node attributes                 | `POST /nodes/{id}/attribute_values`, `PATCH`, `DELETE` and `POST …/move` on `/nodes/{id}/attribute_values/{attributeValue}` ([Node attributes](./api-bundle.md#node-attributes)) |
 | Node content, per translation   | `PATCH` and `DELETE /nodes/{id}/sources/{locale}` ([Node-sources](./api-bundle.md#node-sources))                                                       |
 | Version revert                  | `POST /node_sources/{id}/versions/{version}/revert`, same for `document_translations` and `tag_translations`; dry run it first to show the `changes` and the skipped values in `warnings` ([Reverting a version](./api-bundle.md#reverting-a-version)) |
 | Node-source preview            | `GET /node_sources/{id}/preview-url`: a short-lived preview URL to open; issues a credential, so refused to read-only tokens and chrooted users ([Preview URL](./api-bundle.md#preview-url)) |

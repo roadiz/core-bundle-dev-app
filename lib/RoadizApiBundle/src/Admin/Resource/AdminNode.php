@@ -18,6 +18,7 @@ readonly class AdminNode implements AdminResourceInterface
      * @param list<AdminNodeSource>                                                             $sources
      * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null}>|null $ancestors
      * @param list<array{id: int, label: string}>|null                                          $tags
+     * @param list<array<string, mixed>>|null                                                   $attributeValues
      */
     public function __construct(
         private Node $node,
@@ -63,6 +64,13 @@ readonly class AdminNode implements AdminResourceInterface
          * `PUT /api/admin/nodes/{id}/tags`.
          */
         public ?array $tags = null,
+        /**
+         * Item only (null in collections and exports): attribute values in order, as `{id, attribute, code, type, realm,
+         * values}`: attribute id and code, attribute type (AttributeInterface constant), realm id or null, and the
+         * value by locale of each translation having one (dates in ISO 8601); edit them with
+         * `/api/admin/nodes/{id}/attribute_values`.
+         */
+        public ?array $attributeValues = null,
     ) {
     }
 

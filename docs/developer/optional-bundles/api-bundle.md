@@ -811,6 +811,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/nodes/{id}/transtype`                        | `NodeVoter::READ` (else `404`), `NodeVoter::TRANSTYPE` | Change the node-type of the node (`?dryRun=1` lists the warnings), see [Node transtype](#node-transtype) |
 | POST   | `/api/admin/nodes/{id}/translate`                        | `NodeVoter::READ` (else `404`), `NodeVoter::TRANSLATE` on each node | Translate the node, and its descendants with `offspring` (`?dryRun=1` lists the warnings), see [Node translation](#node-translation) |
 | PUT    | `/api/admin/nodes/{id}/tags`                             | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_TAGS` | Replace the node tags (`?dryRun=1` checks only), see [Node tags](#node-tags) |
+| POST   | `/api/admin/nodes/{id}/attribute_values`                 | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_ATTRIBUTE` | Add an attribute to the node (`?dryRun=1` checks only), see [Node attributes](#node-attributes) |
+| PATCH, DELETE | `/api/admin/nodes/{id}/attribute_values/{attributeValue}` | as above, value of the node (else `404`) | Set or reset its value by locale and its realm, or remove it (`?dryRun=1` checks only) |
+| POST   | `/api/admin/nodes/{id}/attribute_values/{attributeValue}/move` | as above                     | Move it among the attribute values of the node (`?dryRun=1` checks only)                               |
 | POST   | `/api/admin/nodes/{id}/{transition}`                     | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then the transition rights | `publish`, `reject`, `review`, `archive`, `unarchive` or `undelete` (`?recursive=1`, `?dryRun=1`), see [Node status and trash](#node-status-and-trash) |
 | GET    | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`)     | Node-source in one translation, its fields and URL aliases, see [Node-sources](#node-sources)          |
 | PATCH  | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then a right per change | Update the node-source fields (`?dryRun=1` checks only), see [Node-sources](#node-sources) |
@@ -888,6 +891,8 @@ A node exposes its settings (`nodeName`, `dynamicNodeName`, `nodeType`, `status`
 - `tags` (item only, `null` in collections and exports) lists the tags of the node in order, as `{id, label}`, `label`
   being the name in `?locale=`, else in the default translation, else the tag name. Tags the user may neither read
   nor attach (`TagVoter::READ`, `TagVoter::ATTACH`) are left out.
+- `attributeValues` (item only, `null` in collections and exports) lists the attribute values of the node in order, as
+  `{id, attribute, code, type, realm, values}`, see [Node attributes](#node-attributes).
 
 #### Node filters
 
@@ -1184,6 +1189,37 @@ curl -X PUT 'https://example.com/api/admin/nodes/12/tags' \
 - The response is a `200` with the node, its `tags` included. `?dryRun=1` writes nothing and answers `200` with
   `changes` keyed `nodes/{id}/tags` as `{from, to}` (tag ids), empty when nothing changes; a read-only token may only
   dry run (`403` otherwise).
+
+### Node attributes
+
+`/api/admin/nodes/{id}/attribute_values` edits the attribute values of a node, as the back-office node attributes tab
+(`NodeAttributeManager`). The node must be readable (`404`) and the user granted `NodeVoter::EDIT_ATTRIBUTE` on it
+(`ROLE_ACCESS_NODE_ATTRIBUTES`, else `403`). The node item lists them in `attributeValues`, by position: `attribute`
+(id) and `code`, `type` (an `AttributeInterface` constant), `realm` (id or `null`) and `values`, the value by locale of
+each translation having one (typed; dates in ISO 8601).
+
+```bash
+curl -X POST 'https://example.com/api/admin/nodes/12/attribute_values' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' -d '{"attribute": 4}'
+curl -X PATCH 'https://example.com/api/admin/nodes/12/attribute_values/31' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/merge-patch+json' \
+    -d '{"realm": null, "values": {"en": "Blue", "fr": null}}'
+curl -X POST 'https://example.com/api/admin/nodes/12/attribute_values/31/move' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' -d '{"position": "before", "sibling": 30}'
+```
+
+- `POST` adds the `attribute` last, without value (`201` with the node). An unknown attribute is a `404`, a node-type
+  without attributes a `422`.
+- `PATCH` sets the value of each locale in `values` (`null` removes the value of that translation) and `realm` (shared by
+  every translation, `null` for none), in one transaction; an absent property or locale is unchanged. A value is an
+  integer, a number or a boolean for these attribute types, else a string (dates in any `DateTime` format). An unknown
+  locale, a value of the wrong type, longer than 254 characters, an invalid email or an enum value outside the options
+  of its translation is a `422` by `values.{locale}`; an unknown realm a `404`.
+- `POST …/move` takes `position` (`first`, `last`, `before`, `after`) and `sibling`, another attribute value of the node
+  (else `422`). `DELETE` removes the value with its translations (`204`).
+- `{attributeValue}` is an id of the node `attributeValues`: one of another node is a `404`.
+- Writes answer with the node (`200`, `201`), whose `ETag` covers the attribute values: `If-Match` applies. `?dryRun=1`
+  writes nothing and answers `200` with the planned `changes`; a read-only token may only dry run (`403` otherwise).
 
 ### Node-sources
 

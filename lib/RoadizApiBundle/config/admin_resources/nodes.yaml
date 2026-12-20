@@ -282,6 +282,83 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTagsProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
+            # Attribute values (NodeAttributeManager, which votes EDIT_ATTRIBUTE): a value is loaded inside the node, else 404.
+            admin_node_attribute_values_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/attribute_values
+                uriVariables: [id]
+                openapi:
+                    summary: Adds an attribute to a node.
+                description: |
+                    Adds the `attribute` (id) to the node (NodeVoter::READ, else 404, then EDIT_ATTRIBUTE), last, without
+                    any value. An unknown attribute is a 404; a node-type without attributes is a 422. 201 with the
+                    node; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT_ATTRIBUTE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeAttributeInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeAttributeValueProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_attribute_value_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/nodes/{id}/attribute_values/{attributeValue}
+                uriVariables: [id]
+                requirements: { id: '\d+', attributeValue: '\d+' }
+                openapi:
+                    summary: Updates an attribute value of a node.
+                description: |
+                    Updates the attribute value of the node (NodeVoter::READ, else 404, then EDIT_ATTRIBUTE) in
+                    `application/merge-patch+json`: `realm` (id, `null` for none, shared by every translation) and
+                    `values` by locale (`{"fr": "x", "en": null}`, `null` removes the value of that translation); an
+                    absent property or locale is unchanged, other properties are ignored. Values are typed by the
+                    attribute type: integer, number, boolean, else a string (dates in any DateTime format). A value of
+                    another node or an unknown realm is a 404; an unknown locale, a value of the wrong type, longer
+                    than 254 characters, an invalid email or an enum value outside the options of its translation is
+                    a 422 by `values.{locale}`. 200 with the node; `dryRun=1` checks only.
+                security: "is_granted('EDIT_ATTRIBUTE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeAttributeValueProcessor
+                # The node answered is identified by its item, not by this route ({attributeValue} is no node identifier).
+                normalizationContext: { item_uri_template: admin_nodes_get }
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_attribute_value_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/nodes/{id}/attribute_values/{attributeValue}
+                uriVariables: [id]
+                requirements: { id: '\d+', attributeValue: '\d+' }
+                openapi:
+                    summary: Removes an attribute from a node.
+                description: |
+                    Removes the attribute value and its translations from the node (NodeVoter::READ, else 404, then
+                    EDIT_ATTRIBUTE). A value of another node is a 404. 204; `dryRun=1` checks only.
+                security: "is_granted('EDIT_ATTRIBUTE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeAttributeValueProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_attribute_value_move:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/attribute_values/{attributeValue}/move
+                uriVariables: [id]
+                requirements: { id: '\d+', attributeValue: '\d+' }
+                status: 200
+                openapi:
+                    summary: Moves an attribute value among those of its node.
+                description: |
+                    Moves the attribute value (NodeVoter::READ, else 404, then EDIT_ATTRIBUTE) `first`, `last`, or
+                    `before` or `after` the `sibling`, another attribute value of the node (else 422). A value of
+                    another node is a 404. 200 with the node; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT_ATTRIBUTE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminPlacementInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeAttributeValueProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
             # Workflow transitions (NodeStatusTransitioner), named as the bulk actions: EDIT_CONTENT as a
             # common guard, then NodeTransitionApplier votes the transition attributes on each node.
             admin_node_transition:

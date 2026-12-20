@@ -9,6 +9,7 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNode;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSource;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminTag;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
+use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -88,7 +89,40 @@ final readonly class AdminNodeNormalizer
             $this->sources($node, $withFields, $locales),
             $ancestors,
             null !== $ancestors ? $this->tags($node, $locale) : null,
+            null !== $ancestors ? $this->attributeValues($node) : null,
         );
+    }
+
+    /**
+     * Attribute values of a node by position, with their value in each translation having one (by locale).
+     *
+     * @return list<array{id: int, attribute: int|string|null, code: string|null, type: int, realm: int|string|null, values: array<string, mixed>}>
+     */
+    public function attributeValues(Node $node): array
+    {
+        $attributeValues = array_filter($node->getAttributeValues()->toArray(), fn (mixed $value) => $value instanceof AttributeValue);
+        // Positions are renumbered on flush: the in-memory order may predate a move.
+        usort($attributeValues, fn (AttributeValue $a, AttributeValue $b) => [$a->getPosition(), $a->getId()] <=> [$b->getPosition(), $b->getId()]);
+
+        return array_map(function (AttributeValue $attributeValue): array {
+            $values = [];
+            foreach ($attributeValue->getAttributeValueTranslations() as $translation) {
+                $locale = $translation->getTranslation()?->getLocale();
+                if (null !== $locale) {
+                    $values[$locale] = self::scalarValue($translation->getValue());
+                }
+            }
+            ksort($values);
+
+            return [
+                'id' => (int) $attributeValue->getId(),
+                'attribute' => self::id($attributeValue->getAttribute()?->getId()),
+                'code' => $attributeValue->getAttribute()?->getCode(),
+                'type' => $attributeValue->getType(),
+                'realm' => self::id($attributeValue->getRealm()?->getId()),
+                'values' => $values,
+            ];
+        }, $attributeValues);
     }
 
     /**
