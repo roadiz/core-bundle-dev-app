@@ -27,7 +27,8 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
  * AdminResourceInterface, is rejected when its metadata is built (LogicException): it would
  * escape the `api_admin` firewall, or the voters' `object.getEntity()` convention. The
  * NotExposed operation API Platform generates for a class without item Get is never served
- * (404) and is not checked here.
+ * (404) and is not checked here. A `roadiz_api.behaviors` declaration left unexpanded (resource
+ * declared with PHP attributes or XML, see AdminBehaviorResourceExtractor) is rejected too.
  */
 final readonly class AdminConventionsResourceMetadataCollectionFactory implements ResourceMetadataCollectionFactoryInterface
 {
@@ -75,6 +76,9 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
     {
         if ($operation instanceof NotExposed) {
             return;
+        }
+        if (\array_key_exists(AdminBehaviorResourceExtractor::EXTRA_PROPERTY, $operation->getExtraProperties() ?? [])) {
+            throw new \LogicException(\sprintf('Admin operation "%s" of "%s": %s is only expanded from YAML resource files.', $name, $resourceClass, AdminBehaviorResourceExtractor::EXTRA_PROPERTY));
         }
         if (!is_a($resourceClass, AdminResourceInterface::class, true)) {
             throw new \LogicException(\sprintf('Admin operation "%s" of "%s": the resource class must implement %s.', $name, $resourceClass, AdminResourceInterface::class));

@@ -28,3 +28,38 @@ resources:
                 uriTemplate: /admin/documents/{id}
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                extraProperties:
+                    # /usage, /logs of the document, /versions of its translations (AdminBehaviorResourceExtractor).
+                    roadiz_api.behaviors:
+                        usage:
+                            # As AdminDocumentNormalizer::canRead(); raw copies are never exposed.
+                            security: &document_security "is_granted('READ', object) and (not object.isPrivate() or is_granted('READ_PRIVATE', object)) and not object.isRaw()"
+                            operations:
+                                get:
+                                    description: |
+                                        Groups `nodes` (node-source fields of readable nodes, chroot), `tags` (readable tags),
+                                        `attributes` (with ROLE_ACCESS_ATTRIBUTES) and `custom_form_answers` (with
+                                        CustomFormAnswerVoter::READ) holding the document, at most `itemsPerPage` (default 50,
+                                        1 to 100) items per group; `?group={key}&page=` pages one group. 404 unless the
+                                        document is readable.
+                        logs:
+                            security: *document_security
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                                    description: |
+                                        Logs of the document, newest first. 404 unless the document is readable (as its
+                                        item), 403 without ROLE_ACCESS_LOGS.
+                        # Document translation ids are those of the document item `translations`.
+                        versions:
+                            uri: /admin/document_translations/{id}
+                            class: RZ\Roadiz\CoreBundle\Entity\DocumentTranslation
+                            # As AdminDocumentNormalizer::canRead(); raw copies are never exposed.
+                            security: "is_granted('READ', object.getDocument()) and (not object.getDocument().isPrivate() or is_granted('READ_PRIVATE', object.getDocument())) and not object.getDocument().isRaw()"
+                            operations:
+                                get_collection:
+                                    description: |
+                                        Versions of the translated metadata of a document, newest first. 404 unless the
+                                        document is readable (as its item), 403 without ROLE_ACCESS_VERSIONS.
+                                get:
+                                    description: A version with the versioned `name`, `description`, `copyright` and `externalUrl` in `data`. 404 for an unknown version.

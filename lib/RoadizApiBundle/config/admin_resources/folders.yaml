@@ -25,6 +25,12 @@ resources:
                 requirements: { id: '\d+' }
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\FolderProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
     # Subtree export: folders are not chrooted, descendants are not filtered (FolderVoter::READ
     # only needs the role of the collection); documents are read as /admin/documents/{id}.
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminFolderExport:

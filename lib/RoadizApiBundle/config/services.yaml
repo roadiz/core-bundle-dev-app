@@ -56,6 +56,12 @@ services:
         arguments:
             $sudoLimiter: '@?limiter.roadiz_api_sudo'
 
+    RZ\Roadiz\ApiBundle\Admin\Metadata\AdminBehaviorResourceExtractor:
+        # Expands roadiz_api.behaviors before API Platform builds the metadata of YAML resources.
+        decorates: api_platform.metadata.resource_extractor.yaml
+        decoration_on_invalid: ignore
+        arguments: ['@.inner']
+
     RZ\Roadiz\ApiBundle\Admin\Metadata\AdminConventionsResourceMetadataCollectionFactory:
         # Inside the metadata cache (-10), after the API Platform factories.
         decorates: api_platform.metadata.resource.metadata_collection_factory

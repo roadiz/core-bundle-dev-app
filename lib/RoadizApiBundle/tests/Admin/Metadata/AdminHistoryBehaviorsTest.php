@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\ApiBundle\Tests\Admin\Metadata;
+
+use ApiPlatform\Metadata\HttpOperation;
+use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider;
+use RZ\Roadiz\CoreBundle\Entity;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * The usage, logs and versions operations of the core resources, generated from their `roadiz_api.behaviors`
+ * declarations, are those written by hand before (snapshot: name, path, security, provider and subject).
+ */
+final class AdminHistoryBehaviorsTest extends KernelTestCase
+{
+    private const string DOCUMENT = "is_granted('READ', object) and (not object.isPrivate() or is_granted('READ_PRIVATE', object)) and not object.isRaw()";
+    private const string ENTITY = "is_granted('READ', object.getEntity())";
+    private const string BACKEND = "is_granted('ROLE_BACKEND_USER')";
+
+    public function testGeneratedOperationsMatchTheSnapshot(): void
+    {
+        $usage = [AdminUsageProvider::class, AdminUsageProvider::EXTRA_PROPERTY];
+        $logs = [AdminLogProvider::class, AdminLogProvider::EXTRA_PROPERTY];
+        $versions = [AdminVersionProvider::class, AdminVersionProvider::EXTRA_PROPERTY];
+        $documentTranslation = ['class' => Entity\DocumentTranslation::class, 'security' => "is_granted('READ', object.getDocument()) and (not object.getDocument().isPrivate() or is_granted('READ_PRIVATE', object.getDocument())) and not object.getDocument().isRaw()"];
+        $nodeSource = ['class' => Entity\NodesSources::class, 'security' => "is_granted('READ', object.getNode())"];
+        $tagTranslation = ['class' => Entity\TagTranslation::class, 'security' => "is_granted('READ', object.getTag())"];
+
+        self::assertSame([
+            AdminUsage::class => [
+                'admin_custom_form_usage_get' => ['/admin/custom_forms/{id}/usage', "is_granted('ROLE_ACCESS_CUSTOMFORMS')", $usage, ['class' => Entity\CustomForm::class, 'security' => "is_granted('ROLE_ACCESS_CUSTOMFORMS')"]],
+                'admin_document_usage_get' => ['/admin/documents/{id}/usage', self::ENTITY, $usage, ['class' => Entity\Document::class, 'security' => self::DOCUMENT]],
+                'admin_node_usage_get' => ['/admin/nodes/{id}/usage', self::ENTITY, $usage, ['class' => Entity\Node::class]],
+                'admin_tag_usage_get' => ['/admin/tags/{id}/usage', self::ENTITY, $usage, ['class' => Entity\Tag::class]],
+            ],
+            AdminLog::class => [
+                'admin_document_logs_get_collection' => ['/admin/documents/{id}/logs', "is_granted('ROLE_ACCESS_DOCUMENTS')", $logs, ['class' => Entity\Document::class, 'security' => self::DOCUMENT]],
+                'admin_folder_logs_get_collection' => ['/admin/folders/{id}/logs', "is_granted('ROLE_ACCESS_DOCUMENTS')", $logs, ['class' => Entity\Folder::class]],
+                'admin_logs_get_collection' => ['/admin/logs', "is_granted('ROLE_ACCESS_LOGS')", [AdminLogProvider::class, AdminLogProvider::EXTRA_PROPERTY], null],
+                'admin_logs_not_exposed' => ['/admin/logs/{id}', null, [null, AdminLogProvider::EXTRA_PROPERTY], null],
+                'admin_node_logs_get_collection' => ['/admin/nodes/{id}/logs', "is_granted('SEARCH')", $logs, ['class' => Entity\Node::class, 'logs_security' => "is_granted('READ_LOGS', object)"]],
+                'admin_tag_logs_get_collection' => ['/admin/tags/{id}/logs', "is_granted('ROLE_ACCESS_TAGS')", $logs, ['class' => Entity\Tag::class]],
+                'admin_translation_logs_get_collection' => ['/admin/translations/{id}/logs', self::BACKEND, $logs, ['class' => Entity\Translation::class, 'security' => self::BACKEND]],
+            ],
+            AdminVersion::class => [
+                'admin_document_translation_version_get' => ['/admin/document_translations/{id}/versions/{version}', self::BACKEND, $versions, $documentTranslation],
+                'admin_document_translation_versions_get_collection' => ['/admin/document_translations/{id}/versions', self::BACKEND, $versions, $documentTranslation],
+                'admin_node_source_version_get' => ['/admin/node_sources/{id}/versions/{version}', self::BACKEND, $versions, $nodeSource],
+                'admin_node_source_versions_get_collection' => ['/admin/node_sources/{id}/versions', self::BACKEND, $versions, $nodeSource],
+                'admin_node_version_get' => ['/admin/nodes/{id}/versions/{version}', self::BACKEND, $versions, ['class' => Entity\Node::class]],
+                'admin_node_versions_get_collection' => ['/admin/nodes/{id}/versions', self::BACKEND, $versions, ['class' => Entity\Node::class]],
+                'admin_tag_translation_version_get' => ['/admin/tag_translations/{id}/versions/{version}', self::BACKEND, $versions, $tagTranslation],
+                'admin_tag_translation_versions_get_collection' => ['/admin/tag_translations/{id}/versions', self::BACKEND, $versions, $tagTranslation],
+            ],
+        ], array_map($this->operations(...), [AdminUsage::class => AdminUsage::class, AdminLog::class => AdminLog::class, AdminVersion::class => AdminVersion::class]));
+    }
+
+    /**
+     * @param class-string $resourceClass
+     *
+     * @return array<string, list<mixed>>
+     */
+    private function operations(string $resourceClass): array
+    {
+        $factory = static::getContainer()->get(ResourceMetadataCollectionFactoryInterface::class);
+        \assert($factory instanceof ResourceMetadataCollectionFactoryInterface);
+        $operations = [];
+        foreach ($factory->create($resourceClass) as $resource) {
+            foreach ($resource->getOperations() ?? [] as $name => $operation) {
+                \assert($operation instanceof HttpOperation);
+                $property = match ($resourceClass) {
+                    AdminUsage::class => AdminUsageProvider::EXTRA_PROPERTY,
+                    AdminLog::class => AdminLogProvider::EXTRA_PROPERTY,
+                    default => AdminVersionProvider::EXTRA_PROPERTY,
+                };
+                $subject = $operation->getExtraProperties()[$property] ?? null;
+                $operations[(string) $name] = [
+                    $operation->getUriTemplate(),
+                    $operation->getSecurity(),
+                    [$operation->getProvider(), $property],
+                    \is_array($subject) ? $subject : null,
+                ];
+            }
+        }
+        ksort($operations);
+
+        return $operations;
+    }
+}

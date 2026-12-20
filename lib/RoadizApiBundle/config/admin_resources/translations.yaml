@@ -23,3 +23,10 @@ resources:
                 extraProperties:
                     roadiz_api.audit:
                         subjectless: 'site translation, no per-item right: ROLE_BACKEND_USER'
+                    # Translations have no voter: readable by every back-office user, as their item.
+                    roadiz_api.behaviors:
+                        logs:
+                            security: "is_granted('ROLE_BACKEND_USER')"
+                            operations:
+                                get_collection:
+                                    description: Logs of the translation, newest first. 404 for an unknown translation, 403 without ROLE_ACCESS_LOGS.

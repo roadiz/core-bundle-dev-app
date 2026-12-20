@@ -15,7 +15,7 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * Subject of an entity behaviour operation (`/api/admin/{resource}/{id}/{behaviour}`: usage,
- * logs, versions). The operation declares the extra property
+ * logs, versions, translations). The operation declares the extra property
  * `<property>: {class: <entity class or resolved interface>, security: <expression>, …}`: the subject is loaded by its
  * id, typed after its Doctrine identifier (digits for an integer id, an RFC 4122 string for a
  * UUID), and must be granted by `security` (default `is_granted('READ', object)`, `object` being

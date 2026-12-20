@@ -1366,27 +1366,20 @@ final readonly class DocumentEventsUsageContributor implements AdminUsageContrib
 }
 ```
 
-To give an entity of your own a usage endpoint, declare an operation on `AdminUsage` served by `AdminUsageProvider`,
-with the entity class and, when `READ` on the entity is not the right check, the `security` expression the provider
-evaluates on it (`object`) before anything else (`404` when it is not granted):
+To give an entity of your own a usage endpoint, declare the `usage` [behaviour](#declaring-behaviours) on its admin
+item, with, when `READ` on the entity is not the right check, the `security` expression `AdminUsageProvider` evaluates
+on it (`object`) before anything else (`404` when it is not granted):
 
 ```yaml
-# config/api_resources/event_usage.yaml
-resources:
-    RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage:
-        extraProperties:
-            roadiz_api.admin: true
-        operations:
-            admin_event_usage_get:
-                class: ApiPlatform\Metadata\Get
-                uriTemplate: /admin/events/{id}/usage
-                security: "is_granted('READ', object.getEntity())"
-                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider
-                extraProperties:
-                    roadiz_api.usage:
-                        class: App\Entity\Event
-                        # Default: "is_granted('READ', object)"
-                        security: "is_granted('READ', object)"
+admin_events_get:
+    class: ApiPlatform\Metadata\Get
+    uriTemplate: /admin/events/{id}
+    # …
+    extraProperties:
+        roadiz_api.behaviors:
+            usage:
+                # Default: "is_granted('READ', object)"
+                security: "is_granted('READ', object)"
 ```
 
 The entity then gets the `node_relations` group if node-types reference it, and the groups of your contributors.
@@ -1563,30 +1556,23 @@ curl 'https://example.com/api/admin/logs?day=2026-12-10&level[]=warning&level[]=
 #### Adding logs to your entity
 
 The Doctrine log handler records the entity of a log when you pass it as `entity` in the log context
-(`$logger->info('Event published', ['entity' => $event])`). To list these logs, declare an operation on `AdminLog`
-served by `AdminLogProvider`, with the entity class, the `security` expression the provider evaluates on it
-(`object`) first (`404` when it is not granted) and the `logs_security` expression it evaluates next (`403`):
+(`$logger->info('Event published', ['entity' => $event])`, see [Writing logs](#writing-logs)). To list these logs,
+declare the `logs` [behaviour](#declaring-behaviours) on its admin item, with the `security` expression
+`AdminLogProvider` evaluates on the entity (`object`) first (`404` when it is not granted) and the `logs_security`
+expression it evaluates next (`403`):
 
 ```yaml
-# config/api_resources/event_logs.yaml
-resources:
-    RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog:
-        extraProperties:
-            roadiz_api.admin: true
-        operations:
-            admin_event_logs_get_collection:
-                class: ApiPlatform\Metadata\GetCollection
-                uriTemplate: /admin/events/{id}/logs
-                uriVariables: [id]
-                security: "is_granted('ROLE_BACKEND_USER')"
-                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider
-                extraProperties:
-                    roadiz_api.logs:
-                        class: App\Entity\Event
-                        # Default: "is_granted('READ', object)"
-                        security: "is_granted('READ', object)"
-                        # Default: "is_granted('ROLE_ACCESS_LOGS')"
-                        logs_security: "is_granted('ROLE_ACCESS_LOGS')"
+admin_events_get:
+    class: ApiPlatform\Metadata\Get
+    uriTemplate: /admin/events/{id}
+    # …
+    extraProperties:
+        roadiz_api.behaviors:
+            logs:
+                # Default: "is_granted('READ', object)"
+                security: "is_granted('READ', object)"
+                # Default: "is_granted('ROLE_ACCESS_LOGS')"
+                logs_security: "is_granted('ROLE_ACCESS_LOGS')"
 ```
 
 Logs operations must be served by `AdminLogProvider` and declare `roadiz_api.logs.class` (checked by the bundle's
@@ -1681,44 +1667,22 @@ class Event implements PersistableInterface
 }
 ```
 
-Then declare two operations on `AdminVersion` served by `AdminVersionProvider`, with the entity class, the `security`
-expression the provider evaluates on it (`object`) first (`404` when it is not granted) and the `versions_security`
-expression it evaluates next (`403`). The operation `security` is checked before the provider: keep it subject-less.
+Then declare the `versions` [behaviour](#declaring-behaviours) on its admin item, with the `security` expression
+`AdminVersionProvider` evaluates on the entity (`object`) first (`404` when it is not granted) and the
+`versions_security` expression it evaluates next (`403`):
 
 ```yaml
-# config/api_resources/event_versions.yaml
-resources:
-    RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion:
-        extraProperties:
-            roadiz_api.admin: true
-        operations:
-            admin_event_versions_get_collection:
-                class: ApiPlatform\Metadata\GetCollection
-                uriTemplate: /admin/events/{id}/versions
-                itemUriTemplate: /admin/events/{id}/versions/{version}
-                uriVariables: [id]
-                security: "is_granted('ROLE_BACKEND_USER')"
-                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
-                extraProperties:
-                    roadiz_api.versions:
-                        class: App\Entity\Event
-                        # Default: "is_granted('READ', object)"
-                        security: "is_granted('READ', object)"
-                        # Default: "is_granted('ROLE_ACCESS_VERSIONS')"
-                        versions_security: "is_granted('ROLE_ACCESS_VERSIONS')"
-            admin_event_version_get:
-                class: ApiPlatform\Metadata\Get
-                uriTemplate: /admin/events/{id}/versions/{version}
-                uriVariables:
-                    id:
-                        fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion
-                        identifiers: [subjectId]
-                    version: version
-                security: "is_granted('ROLE_BACKEND_USER')"
-                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
-                extraProperties:
-                    roadiz_api.versions:
-                        class: App\Entity\Event
+admin_events_get:
+    class: ApiPlatform\Metadata\Get
+    uriTemplate: /admin/events/{id}
+    # …
+    extraProperties:
+        roadiz_api.behaviors:
+            versions:
+                # Default: "is_granted('READ', object)"
+                security: "is_granted('READ', object)"
+                # Default: "is_granted('ROLE_ACCESS_VERSIONS')"
+                versions_security: "is_granted('ROLE_ACCESS_VERSIONS')"
 ```
 
 Versions operations must be served by `AdminVersionProvider` and declare `roadiz_api.versions.class` (checked by the
@@ -2433,15 +2397,170 @@ Security expressions follow the rules the bundle's own resources are [audited](#
 A write processor supports `dryRun=1` with `AdminDryRun::run($context, $check, $write)`: `$check` returns a
 `CheckResult` (`changes` and `warnings`, or violations answered `422`), `$write` performs the change.
 
+### Declaring behaviours {#declaring-behaviours}
+
+`/usage`, `/logs`, `/versions` and `/translations` are behaviours any admin entity can have. Declare them on the item
+`Get` of its resource, in a YAML resource file: the operations are generated before API Platform builds the metadata,
+with the admin conventions, the security expressions and the generic providers of the core resources, so they follow
+the [audit](#auditing-your-resources) rules by construction.
+
+```yaml
+admin_events_get:
+    class: ApiPlatform\Metadata\Get
+    uriTemplate: /admin/events/{id}
+    requirements: { id: '\d+' }
+    security: "is_granted('READ', object.getEntity())"
+    provider: Acme\EventsBundle\Api\Admin\State\AdminEventItemProvider
+    extraProperties:
+        roadiz_api.behaviors:
+            usage: ~
+            logs: ~
+            versions: ~
+            translations: ~
+```
+
+| Behaviour      | Generated operations (`admin_event_…`)                                       | Served by                     | Security (operation)                    |
+|----------------|------------------------------------------------------------------------------|-------------------------------|-----------------------------------------|
+| `usage`        | `usage_get`: `GET /admin/events/{id}/usage` (`AdminUsage`)                   | `AdminUsageProvider`          | `is_granted('READ', object.getEntity())` |
+| `logs`         | `logs_get_collection`: `GET /admin/events/{id}/logs` (`AdminLog`)            | `AdminLogProvider`            | `is_granted('ROLE_BACKEND_USER')`       |
+| `versions`     | `versions_get_collection`: `GET …/versions`, `version_get`: `GET …/versions/{version}` (`AdminVersion`) | `AdminVersionProvider` | `is_granted('ROLE_BACKEND_USER')` |
+| `translations` | `translations_get`: `GET …/translations` (`AdminEntityTranslations`), `translation_patch` and `translation_delete`: `PATCH`, `DELETE …/translations/{locale}` (on your resource) | `AdminTranslationsProvider`, `AdminTranslationsProcessor` | `READ`, then `EDIT` on `object.getEntity()` |
+
+Each behaviour takes the subject options of its provider (`security`, `logs_security`, `versions_security`, see
+[Usage](#usage), [Adding logs](#adding-logs-to-your-entity), [Adding versions](#adding-versions-to-your-entity)), and:
+
+- `class`: the entity (default: the return type of your resource `getEntity()`; an interface mapped by
+  `resolve_target_entities` is resolved);
+- `operations`: per generated operation, by the key before the colon in the table, the `security`, `description` or
+  `extraProperties` (merged) to override, e.g. a role checked before the provider, `TRANSLATE` instead of `EDIT`:
+
+  ```yaml
+  roadiz_api.behaviors:
+      logs:
+          operations:
+              get_collection: { security: "is_granted('ROLE_ACCESS_EVENTS')" }
+      translations:
+          operations:
+              patch: { security: "is_granted('TRANSLATE', object.getEntity())" }
+              delete: { security: "is_granted('TRANSLATE', object.getEntity())" }
+  ```
+
+- `uri` and `name`: the item path the operations are appended to (default: the declaring item's) and the operation
+  name prefix (default: `admin_` and the singular of the last path segment, `admin_event`). A list of option maps
+  declares several subjects, e.g. the versions of a sub-entity without its own item, as the core node item does for
+  node-sources:
+
+  ```yaml
+  versions:
+      - ~
+      - uri: /admin/event_dates/{id}
+        class: Acme\EventsBundle\Entity\EventDate
+        security: "is_granted('READ', object.getEvent())"
+  ```
+
+`translations` is only declared on the item itself: its `PATCH` answers the item, as its `GET`. Behaviours are not
+expanded from PHP attributes or XML: a `roadiz_api.behaviors` declaration there throws a `LogicException` when the
+metadata is built.
+
+#### Writing logs {#writing-logs}
+
+Log through the `app` channel (the autowired `LoggerInterface`) with the entity in the context, e.g. from your
+application service once the change is flushed:
+
+```php
+$this->logger->info('Event published', ['entity' => $event]);
+```
+
+The Doctrine log handler of the project (the `custom` handler of a Roadiz skeleton, on the `app` channel) stores the
+entity class and id, and the result of `getTitle()`, `getName()` or `__toString()` as its title. The entity must
+implement `RZ\Roadiz\Core\AbstractEntities\PersistableInterface`: other values of `entity` are ignored. These logs are
+then listed by the `logs` behaviour, and by `/api/admin/logs`.
+
+#### Making an entity versioned {#versioned-entities}
+
+Mark the entity `Gedmo\Loggable(logEntryClass: UserLogEntry::class)` and its recorded properties `Gedmo\Versioned`
+(see [Adding versions to your entity](#adding-versions-to-your-entity)): Roadiz's loggable listener records the versions
+of any entity with the user of the request, and the `versions` behaviour reads them. Another log entry class is not
+read. Without an `AdminVersionNormalizerInterface`, a version `data` is the recorded values by property name. There is
+no revert operation.
+
+#### Writing translations {#translations-handler}
+
+The `translations` behaviour implements the [translation write convention](#translation-writes) for any entity: locale
+checks (unknown `404`, disabled `422` on `PATCH` but deletable, default locale not deletable), `dryRun`, merge-patch, `201`/`200` answers with the
+item, `204` deletions, flush, and logs (`Translation updated: translations/{locale}/{field}`, with the entity). You
+only provide the storage, with a service implementing `AdminTranslationsHandlerInterface` (autoconfigured,
+experimental):
+
+```php
+namespace Acme\EventsBundle\Api\Admin;
+
+use Acme\EventsBundle\Entity\Event;
+use Acme\EventsBundle\Entity\EventTranslation;
+use RZ\Roadiz\ApiBundle\Admin\Translation\AdminTranslationsHandlerInterface;
+use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
+
+final readonly class EventTranslationsHandler implements AdminTranslationsHandlerInterface
+{
+    public function __construct(
+        private ValidatorInterface $validator,
+    ) {
+    }
+
+    public function supports(object $subject): bool
+    {
+        return $subject instanceof Event;
+    }
+
+    /** One entry per translation with its `locale`; the default locale is sorted first for you. */
+    public function getTranslations(object $subject): array
+    {
+        return $subject->getTranslations()->map(fn (EventTranslation $translation) => [
+            'locale' => $translation->getLocale(),
+            'title' => $translation->getTitle(),
+        ])->getValues();
+    }
+
+    /** Applies the patch (absent property unchanged), validates; with $dryRun, changes nothing. Never flushes. */
+    public function upsert(object $subject, string $locale, array $patch, bool $dryRun): bool
+    {
+        $translation = $subject->getTranslation($locale);
+        $title = \array_key_exists('title', $patch) ? $patch['title'] : $translation?->getTitle();
+        $violations = $this->validator->startContext()
+            ->atPath('title')->validate($title, [new Assert\NotBlank(), new Assert\Length(max: 255)])
+            ->getViolations();
+        if (\count($violations) > 0) {
+            throw new ValidationFailedException($patch, $violations);
+        }
+        if (!$dryRun) {
+            ($translation ?? $subject->addTranslation($locale))->setTitle($title);
+        }
+
+        return null === $translation;
+    }
+
+    public function delete(object $subject, string $locale): void
+    {
+        $subject->removeTranslation($locale);
+    }
+}
+```
+
+The handler is called after the votes: return only values the entity item exposes. A `ValidationFailedException`
+answers `422` with its violations. `changes` and logs list the properties of the patch whose value differs from the
+`getTranslations()` entry.
+
 ### Reusing the generic endpoints
 
 Your entities can join the generic features through autoconfigured contributors and operations on the bundle's
 resources:
 
-- [usage](#adding-a-usage-group) (`AdminUsageContributorInterface`, `…/usage` served by `AdminUsageProvider`);
+- [usage](#adding-a-usage-group) (`AdminUsageContributorInterface`, the `usage` behaviour);
 - [search](#adding-a-search-group) (`AdminSearchContributorInterface`);
-- [logs](#adding-logs-to-your-entity) (`AdminLogScopeInterface`, `…/logs` served by `AdminLogProvider`) and
-  [versions](#adding-versions-to-your-entity) (`AdminVersionNormalizerInterface`);
+- [logs](#adding-logs-to-your-entity) (`AdminLogScopeInterface`, the `logs` behaviour) and
+  [versions](#adding-versions-to-your-entity) (`AdminVersionNormalizerInterface`, the `versions` behaviour);
 - [reports](#adding-a-report) (`AdminReportInterface`);
 - [listings and facets](#adding-a-listing) (`AdminListingInterface`, `AdminFacetedListingInterface`), with saved
   views and signals;
@@ -2450,6 +2569,8 @@ resources:
 - the [inbox](#adding-an-inbox-producer) (`InboxProducerInterface`).
 
 Their examples use `config/api_resources/`: in a bundle, put these operations in the directory you prepend.
+Prefer [behaviours](#declaring-behaviours) to operations written by hand on `AdminUsage`, `AdminLog` and
+`AdminVersion`.
 
 An overridable entity, declared by an interface mapped with Doctrine `resolve_target_entities`, may be named by its
 interface: in the subject `class` of usage, logs and versions operations, and in the `classname` of a node-type
@@ -2460,7 +2581,7 @@ field (relation field candidates). The API resolves it to the configured entity.
 `AdminSurfaceAuditor` checks the rules above on every admin operation, and a few more: usage, logs, versions and bulk
 operations served by their generic provider or processor, every route under `/api/admin/` or `/api/cli/` served by
 API Platform, every Gedmo loggable entity with a versions collection, and every admin item of an entity
-(`GET /admin/{resource}/{id}`) with its logs. Roadiz runs it on its own resources; run it in your test suite by
+(`GET /admin/{resource}/{id}`) with its logs (declare the `logs` and `versions` behaviours). Roadiz runs it on its own resources; run it in your test suite by
 extending `AdminSurfaceAuditTestCase`. It only reports violations whose class (resource, entity, route controller)
 starts with one of your namespaces:
 

@@ -26,6 +26,32 @@ resources:
                 description: A tag, with the documents of its translations (opaque when not readable).
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\TagProvider
+                extraProperties:
+                    # /usage, /logs of the tag, /versions of its translations (AdminBehaviorResourceExtractor).
+                    roadiz_api.behaviors:
+                        usage:
+                            operations:
+                                get:
+                                    description: |
+                                        Group `nodes`: readable nodes (chroot) tagged with the tag, at most `itemsPerPage`
+                                        (default 50, 1 to 100) items per group; `?group={key}&page=` pages one group. 404
+                                        unless the tag is readable.
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_TAGS')"
+                        # Tag translation ids are those of the tag item `translations`.
+                        versions:
+                            uri: /admin/tag_translations/{id}
+                            class: RZ\Roadiz\CoreBundle\Entity\TagTranslation
+                            security: "is_granted('READ', object.getTag())"
+                            operations:
+                                get_collection:
+                                    description: |
+                                        Versions of a tag translation, newest first. 404 unless the tag is readable, 403
+                                        without ROLE_ACCESS_VERSIONS.
+                                get:
+                                    description: A version with the versioned `name` and `description` in `data`. 404 for an unknown version.
     # Subtree export: tags are not chrooted, descendants are not filtered (TagVoter::READ only
     # needs the role of the collection).
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminTagExport:

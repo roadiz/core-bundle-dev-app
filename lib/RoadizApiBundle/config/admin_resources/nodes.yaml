@@ -28,6 +28,48 @@ resources:
                 uriTemplate: /admin/nodes/{id}
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                extraProperties:
+                    # /usage, /logs, /versions of the node, /versions of its node-sources (AdminBehaviorResourceExtractor).
+                    roadiz_api.behaviors:
+                        usage:
+                            operations:
+                                get:
+                                    description: |
+                                        Group `nodes`: readable nodes (chroot) referencing the node in a `nodes` field the user
+                                        may view, at most `itemsPerPage` (default 50, 1 to 100) items per group;
+                                        `?group={key}&page=` pages one group. 404 unless the node is readable.
+                        logs:
+                            logs_security: "is_granted('READ_LOGS', object)"
+                            operations:
+                                get_collection:
+                                    security: "is_granted('SEARCH')"
+                                    description: |
+                                        Logs of the node and of its node-sources, newest first (id as tiebreaker). 404 unless
+                                        the node is readable, 403 unless its logs are (NodeVoter::READ_LOGS, which excludes
+                                        a chrooted user's own chroot node). `clientIp` and `additionalData` (user email…)
+                                        are null without ROLE_ACCESS_LOGS.
+                        versions:
+                            - operations:
+                                  get_collection:
+                                      description: |
+                                          Versions of the node settings, newest first: number, action, date and username. 404
+                                          unless the node is readable, 403 without ROLE_ACCESS_VERSIONS.
+                                  get:
+                                      description: A version with the versioned node settings in `data`. 404 for an unknown version.
+                            # Node-source ids are those of the node item `sources`.
+                            - uri: /admin/node_sources/{id}
+                              class: RZ\Roadiz\CoreBundle\Entity\NodesSources
+                              security: "is_granted('READ', object.getNode())"
+                              operations:
+                                  get_collection:
+                                      description: |
+                                          Versions of the node-source, newest first: number, action, date and username. 404
+                                          unless its node is readable, 403 without ROLE_ACCESS_VERSIONS.
+                                  get:
+                                      description: |
+                                          A version with its `title`, `publishedAt`, `unpublishedAt` and node-type `fields` values in `data`
+                                          (filtered and serialized as the node item fields; relations are not versioned), to
+                                          compare with the current node-source before overwriting it. 404 for an unknown version.
             # Settings (NodeUpdater votes each changed field): EDIT_CONTENT only as a guard, so that an
             # editor with the status right alone may still hide a node.
             admin_nodes_patch:

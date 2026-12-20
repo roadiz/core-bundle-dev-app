@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\ApiBundle\Tests\Admin\Metadata;
+
+use ApiPlatform\Metadata\Extractor\ResourceExtractorInterface;
+use ApiPlatform\Metadata\Get;
+use PHPUnit\Framework\TestCase;
+use RZ\Roadiz\ApiBundle\Admin\Metadata\AdminBehaviorResourceExtractor;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminEntityTranslations;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminTranslationsProcessor;
+use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Entity\BehaviorThing;
+use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Resource\AdminBehaviorThing;
+use RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\ValidResource;
+
+final class AdminBehaviorResourceExtractorTest extends TestCase
+{
+    /**
+     * Every locale Roadiz offers (Translation::$availableLocales) matches the {locale} requirement.
+     */
+    public function testLocaleRequirementAcceptsAvailableLocales(): void
+    {
+        foreach (['fr', 'fr_CA', 'zh_Hans', 'zh_Hant_TW', 'sr_Latn', 'az_Latn_AZ', 'es_419'] as $locale) {
+            self::assertMatchesRegularExpression('#^'.AdminBehaviorResourceExtractor::LOCALE_REQUIREMENT.'$#', $locale);
+        }
+        self::assertDoesNotMatchRegularExpression('#^'.AdminBehaviorResourceExtractor::LOCALE_REQUIREMENT.'$#', '../fr');
+    }
+
+    public function testBehavioursAreExpanded(): void
+    {
+        $resources = $this->extract([
+            'usage' => ['security' => 'custom', 'operations' => ['get' => ['security' => "is_granted('X', object.getEntity())", 'extraProperties' => ['foo' => true]]]],
+            'logs' => null,
+            'versions' => [[], ['uri' => '/admin/sub_categories/{id}', 'class' => \stdClass::class, 'name' => 'admin_sub']],
+            'translations' => [],
+        ]);
+
+        $item = $resources[AdminBehaviorThing::class][0]['operations'][0];
+        self::assertSame(['kept' => true], $item['extraProperties'], 'The declaration is removed.');
+        // Appended to the existing target node.
+        self::assertSame('AdminUsage', $resources[AdminUsage::class][0]['shortName']);
+        $usage = $resources[AdminUsage::class][0]['operations'][1];
+        self::assertSame('admin_behavior_thing_usage_get', $usage['name']);
+        self::assertSame('/admin/behavior_things/{id}/usage', $usage['uriTemplate']);
+        self::assertSame("is_granted('X', object.getEntity())", $usage['security']);
+        self::assertSame(['roadiz_api.admin' => true, 'roadiz_api.usage' => ['class' => BehaviorThing::class, 'security' => 'custom'], 'foo' => true], $usage['extraProperties']);
+
+        self::assertSame(['admin_behavior_thing_logs_get_collection'], array_column($resources[AdminLog::class][0]['operations'], 'name'));
+        self::assertSame([
+            'admin_behavior_thing_versions_get_collection' => '/admin/behavior_things/{id}/versions',
+            'admin_behavior_thing_version_get' => '/admin/behavior_things/{id}/versions/{version}',
+            'admin_sub_versions_get_collection' => '/admin/sub_categories/{id}/versions',
+            'admin_sub_version_get' => '/admin/sub_categories/{id}/versions/{version}',
+        ], array_column($resources[AdminVersion::class][0]['operations'], 'uriTemplate', 'name'));
+        self::assertSame(\stdClass::class, $resources[AdminVersion::class][0]['operations'][2]['extraProperties']['roadiz_api.versions']['class']);
+
+        // Missing target resource: created.
+        self::assertSame('AdminEntityTranslations', $resources[AdminEntityTranslations::class][0]['shortName']);
+        self::assertSame(['admin_behavior_thing_translations_get'], array_column($resources[AdminEntityTranslations::class][0]['operations'], 'name'));
+        // Writes on the declaring node, answering its item.
+        [, $patch, $delete] = $resources[AdminBehaviorThing::class][0]['operations'];
+        self::assertSame(['admin_behavior_thing_translation_patch', '/admin/behavior_things/{id}/translations/{locale}'], [$patch['name'], $patch['uriTemplate']]);
+        self::assertSame(['groups' => ['thing'], 'item_uri_template' => 'admin_behavior_things_get'], $patch['normalizationContext']);
+        self::assertSame(['class' => BehaviorThing::class, 'item' => 'admin_behavior_things_get'], $patch['extraProperties']['roadiz_api.translations']);
+        self::assertSame(AdminTranslationsProcessor::class, $delete['processor']);
+        self::assertTrue($delete['extraProperties']['roadiz_api.dry_run']);
+    }
+
+    public function testCategoryNamesAreSingular(): void
+    {
+        $resources = $this->extract(['logs' => ['uri' => '/admin/events_api/categories/{id}']]);
+
+        self::assertSame('admin_category_logs_get_collection', $resources[AdminLog::class][0]['operations'][0]['name']);
+    }
+
+    /**
+     * @return iterable<string, array{0: array<mixed>, 1: string, 2?: class-string}>
+     */
+    public static function invalidDeclarations(): iterable
+    {
+        yield 'unknown behaviour' => [['history' => null], 'unknown behaviour "history"'];
+        yield 'unknown generated operation' => [['logs' => ['operations' => ['get' => []]]], 'logs.operations maps a generated operation (get_collection)'];
+        yield 'override not allowed' => [['logs' => ['operations' => ['get_collection' => ['provider' => 'X']]]], 'only overrides security, description, extraProperties'];
+        yield 'translations of another uri' => [['translations' => ['uri' => '/admin/others/{id}']], 'only an item Get declares them'];
+        yield 'uri without id' => [['logs' => ['uri' => '/admin/things']], 'must be /admin/…/{resource}/{id}'];
+        yield 'no subject class' => [['logs' => null], 'needs its subject `class`', ValidResource::class];
+    }
+
+    /**
+     * @param array<mixed>      $declaration
+     * @param class-string|null $resourceClass
+     *
+     * @dataProvider invalidDeclarations
+     */
+    public function testInvalidDeclarationsAreRejected(array $declaration, string $message, ?string $resourceClass = null): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage($message);
+
+        $this->extract($declaration, $resourceClass ?? AdminBehaviorThing::class);
+    }
+
+    /**
+     * @param array<mixed> $declaration
+     *
+     * @return array<string, list<array<string, mixed>>>
+     */
+    private function extract(array $declaration, string $resourceClass = AdminBehaviorThing::class): array
+    {
+        $inner = new class([$resourceClass => [['shortName' => 'Thing', 'operations' => [['class' => Get::class, 'name' => 'admin_behavior_things_get', 'uriTemplate' => '/admin/behavior_things/{id}{._format}', 'normalizationContext' => ['groups' => ['thing']], 'extraProperties' => [AdminBehaviorResourceExtractor::EXTRA_PROPERTY => $declaration, 'kept' => true]]]]], AdminUsage::class => [['shortName' => 'AdminUsage', 'operations' => [['class' => Get::class, 'name' => 'hand_written']]]], AdminLog::class => [['shortName' => 'AdminLog', 'operations' => []]], AdminVersion::class => [['shortName' => 'AdminVersion', 'operations' => []]]]) implements ResourceExtractorInterface {
+            /**
+             * @param array<string, mixed> $resources
+             */
+            public function __construct(private readonly array $resources)
+            {
+            }
+
+            #[\Override]
+            public function getResources(): array
+            {
+                return $this->resources;
+            }
+        };
+
+        return new AdminBehaviorResourceExtractor($inner)->getResources();
+    }
+}

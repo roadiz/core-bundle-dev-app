@@ -68,6 +68,14 @@ final class AdminConventionsResourceMetadataCollectionFactoryTest extends TestCa
         $this->create(['admin_unmarked' => new Get(uriTemplate: '/admin/things/{id}', extraProperties: ['roadiz_api.admin' => true])], UnmarkedResource::class);
     }
 
+    public function testUnexpandedBehavioursAreRejected(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('roadiz_api.behaviors is only expanded from YAML resource files');
+
+        $this->create(['admin_item' => new Get(uriTemplate: '/admin/things/{id}', extraProperties: ['roadiz_api.admin' => true, 'roadiz_api.behaviors' => ['logs' => null]])]);
+    }
+
     public function testAdminPatchDefaultsToMergePatch(): void
     {
         $admin = ['roadiz_api.admin' => true];

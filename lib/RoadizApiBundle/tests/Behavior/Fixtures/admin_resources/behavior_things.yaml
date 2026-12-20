@@ -1,0 +1,18 @@
+# A third-party admin resource declaring every behaviour (AdminBehaviorKernel only).
+resources:
+    RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Resource\AdminBehaviorThing:
+        shortName: AdminTestBehaviorThing
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_test_behavior_things_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_behavior_things/{id}
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\State\BehaviorThingProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        usage: ~
+                        logs: ~
+                        versions: ~
+                        translations: ~
