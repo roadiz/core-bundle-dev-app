@@ -641,6 +641,60 @@ final readonly class EventsAdminExtension implements AdminExtensionInterface
 }
 ```
 
+### Conventions for bundle authors {#bundle-conventions}
+
+A bundle adding administration operations follows these conventions, so that a client handles its resources as the
+core ones. Core resources adopt them as their write operations arrive.
+
+#### Translation writes {#translation-writes}
+
+The translations of an entity are written one locale at a time, under its item path:
+
+| Method   | Path                                           | Effect                                                         |
+|----------|------------------------------------------------|----------------------------------------------------------------|
+| `GET`    | `/api/admin/{resource}/{id}/translations`      | Lists the translations, default locale first                   |
+| `PATCH`  | `/api/admin/{resource}/{id}/translations/{locale}` | Creates the translation when missing (`201`), else updates it (`200`) |
+| `DELETE` | `/api/admin/{resource}/{id}/translations/{locale}` | Deletes the translation (`204`)                                |
+
+- `PATCH` takes `application/merge-patch+json`: an absent property is unchanged, so a field added later is never
+  erased. There is no `PUT`. Both answers return the parent item, as its `GET`.
+- `{locale}` is a locale Roadiz offers (`fr`, `fr_CA`, `zh_Hant_TW`, `es_419`). A locale unknown to the site is a `404`; a disabled one is a `422` on `PATCH`, its translation stays deletable.
+- `DELETE` on the default locale is a `422`; a missing translation is a `404`.
+- Writes accept `?dryRun=1` (`roadiz_api.dry_run: true`) and report their changes as `translations/{locale}/{field}`.
+- Rights are voted on the parent entity (its `EDIT` or `TRANSLATE` attribute), not on the translation.
+
+Node sources are the exception: a node source is a first-class entity, with its own identifier, versions and URL, so
+it stays under `/api/admin/nodes/{id}/sources/{locale}`.
+
+#### Long-running operations {#async-operations}
+
+An operation that only queues work (an import, a synchronisation with a third-party service) dispatches a Messenger
+message and answers `202 Accepted` (declare `status: 202`) with what it queued:
+
+```json
+{
+    "status": "queued",
+    "dryRun": false,
+    "queued": ["ticketing"]
+}
+```
+
+With `?dryRun=1` (`roadiz_api.dry_run: true`), it only checks that the work can run, queues nothing and answers `200`
+with `"status": "checked"`. The message carries the requesting user's identifier, never a service property.
+
+There is no job resource to poll. The handler reports the outcome through the existing mechanisms:
+
+- a log with the entity in its context (`['entity' => $entity]`), listed in its history (see
+  [Adding logs to your entity](#adding-logs-to-your-entity));
+- an inbox entry for the requesting user when the outcome needs attention, such as a failure, resolved by the next
+  success (see [Adding an inbox producer](#adding-an-inbox-producer)).
+
+#### Automatic webhooks {#bundle-automatic-webhooks}
+
+Core triggers the automatic webhooks on node, tag and document changes. To trigger them when your own entities
+change, call `AutomaticWebhookDispatcher` from a listener of your events (see
+[Automatic webhooks](../site-configuration/application-services.md#automatic-webhooks)).
+
 ## Endpoint reference
 
 To map the screens of a back-office application to these endpoints, see

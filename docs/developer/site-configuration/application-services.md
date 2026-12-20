@@ -206,6 +206,35 @@ limiter: a refusal is a `ValidationFailedException` (`webhook.too_many_triggered
 saved right away, and the webhook message is sent once the transaction is committed. Automatic webhooks are still
 triggered by content events, without any vote.
 
+### Automatic webhooks {#automatic-webhooks}
+
+`RZ\Roadiz\CoreBundle\Webhook\AutomaticWebhookDispatcher` triggers the automatic webhooks. Core calls it on node, tag
+and document changes; a bundle calls it from a listener of its own events, so that a change of its entities also
+rebuilds a static front-end:
+
+```php
+use RZ\Roadiz\CoreBundle\Webhook\AutomaticWebhookDispatcher;
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+
+final readonly class EventWebhookListener
+{
+    public function __construct(
+        private AutomaticWebhookDispatcher $automaticWebhookDispatcher,
+    ) {
+    }
+
+    #[AsEventListener]
+    public function onEventUpdated(EventUpdatedEvent $event): void
+    {
+        $this->automaticWebhookDispatcher->dispatch();
+    }
+}
+```
+
+`dispatch()` without argument triggers every automatic webhook. `dispatch($node)` only triggers those without a root
+node or whose root node contains `$node`. A throttled webhook is skipped silently, and messages are sent once the
+current transaction is committed.
+
 ## Redirections {#redirections}
 
 | Methods | Input | Votes | Events |
