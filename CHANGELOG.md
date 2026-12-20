@@ -2,6 +2,13 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.7.69](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.68...v2.7.69) - 2026-12-20
+
+### Bug Fixes
+
+- **(core)** harden Markdown, usages and list sorts - ([606f234](https://github.com/roadiz/core-bundle-dev-app/commit/606f2340c3f334a3d1f23cb91cbe5e05da6960f6))
+
+
 ## [2.7.68](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.67...v2.7.68) - 2026-12-19
 
 ### Bug Fixes
