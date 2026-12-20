@@ -10,51 +10,28 @@ use Symfony\Component\DependencyInjection\Reference;
 
 class CommonMarkCompilerPass implements CompilerPassInterface
 {
+    /**
+     * Markdown environment => extension tag. The raw HTML variants use the extensions of their base converter.
+     */
+    private const array ENVIRONMENT_TAGS = [
+        'text_converter' => 'text_converter',
+        'text_extra_converter' => 'text_extra_converter',
+        'line_converter' => 'line_converter',
+        'text_html_converter' => 'text_converter',
+        'text_extra_html_converter' => 'text_extra_converter',
+    ];
+
     #[\Override]
     public function process(ContainerBuilder $container): void
     {
-        if ($container->has('roadiz_core.markdown.environments.text_converter')) {
-            $definition = $container->findDefinition(
-                'roadiz_core.markdown.environments.text_converter'
-            );
-            $taggedServices = $container->findTaggedServiceIds(
-                'roadiz_core.markdown.text_converter.extension'
-            );
-            foreach ($taggedServices as $id => $tags) {
-                $definition->addMethodCall(
-                    'addExtension',
-                    [new Reference($id)]
-                );
+        foreach (self::ENVIRONMENT_TAGS as $environment => $tag) {
+            $environmentId = 'roadiz_core.markdown.environments.'.$environment;
+            if (!$container->has($environmentId)) {
+                continue;
             }
-        }
-
-        if ($container->has('roadiz_core.markdown.environments.text_extra_converter')) {
-            $definition = $container->findDefinition(
-                'roadiz_core.markdown.environments.text_extra_converter'
-            );
-            $taggedServices = $container->findTaggedServiceIds(
-                'roadiz_core.markdown.text_extra_converter.extension'
-            );
-            foreach ($taggedServices as $id => $tags) {
-                $definition->addMethodCall(
-                    'addExtension',
-                    [new Reference($id)]
-                );
-            }
-        }
-
-        if ($container->has('roadiz_core.markdown.environments.line_converter')) {
-            $definition = $container->findDefinition(
-                'roadiz_core.markdown.environments.line_converter'
-            );
-            $taggedServices = $container->findTaggedServiceIds(
-                'roadiz_core.markdown.line_converter.extension'
-            );
-            foreach ($taggedServices as $id => $tags) {
-                $definition->addMethodCall(
-                    'addExtension',
-                    [new Reference($id)]
-                );
+            $definition = $container->findDefinition($environmentId);
+            foreach (array_keys($container->findTaggedServiceIds('roadiz_core.markdown.'.$tag.'.extension')) as $id) {
+                $definition->addMethodCall('addExtension', [new Reference($id)]);
             }
         }
     }
