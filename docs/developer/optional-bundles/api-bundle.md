@@ -2655,8 +2655,111 @@ Security expressions follow the rules the bundle's own resources are [audited](#
 - an unsafe operation declares `roadiz_api.dry_run` (its processor runs the check alone with `dryRun=1`) or
   `roadiz_api.safe` (allowed to a read-only token, e.g. a self-revocation); otherwise read-only tokens get a `403`.
 
+### Writing admin resources {#writing-admin-resources}
+
+A write processor maps the request to the input of the entity's application service (a Core `*Manager` or
+`*Updater`, or your own) and answers the item: the service votes each change, validates, flushes and logs. The
+processor resolves references itself (an id to an entity): a reference the user cannot read is a `404`, as an unknown
+one.
+
+#### Creation
+
+A creation (`Post` without URI variables) votes in `securityPostDenormalize`, once the body is denormalized into the
+input DTO. Give the DTO a `getEntity()` returning a new entity built from the body, never persisted: the voter then
+decides on the same kind of subject as for the item operations.
+
+```php
+namespace Acme\EventsBundle\Api\Admin;
+
+use Acme\EventsBundle\Entity\Event;
+use Symfony\Component\Validator\Constraints as Assert;
+
+final class AdminEventCreationInput
+{
+    #[Assert\NotBlank]
+    public string $title = '';
+
+    /** The event to create, not persisted: the subject of the CREATE vote. */
+    public function getEntity(): Event
+    {
+        return new Event()->setTitle($this->title);
+    }
+}
+```
+
+```yaml
+admin_events_post:
+    class: ApiPlatform\Metadata\Post
+    uriTemplate: /admin/events
+    input: Acme\EventsBundle\Api\Admin\AdminEventCreationInput
+    securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+    processor: Acme\EventsBundle\Api\Admin\State\AdminEventCreateProcessor
+    extraProperties:
+        roadiz_api.dry_run: true
+```
+
+The processor creates the entity through the service and answers `201` with the item.
+
+#### Update (merge-patch) {#update-merge-patch}
+
+`PATCH` takes `application/merge-patch+json` ([RFC 7396](https://www.rfc-editor.org/rfc/rfc7396)): an absent
+property is unchanged, `null` clears a nullable property (a `422` otherwise), an unknown property is ignored, and an
+object or array value replaces the property as a whole. Declare `deserialize: false` and `validate: false` (the
+processor receives the item of the provider, the service validates), and apply the body to the service input with
+`AdminMergePatch`, restricted to the writable properties:
+
+```php
+final readonly class AdminEventProcessor implements ProcessorInterface
+{
+    private const array FIELDS = ['title', 'description', 'startsAt', 'status'];
+
+    public function __construct(
+        private AdminAuthentication $adminAuthentication,
+        private AdminMergePatch $mergePatch,
+        private EventManager $eventManager,
+    ) {
+    }
+
+    public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): AdminEvent|JsonResponse
+    {
+        $actor = $this->adminAuthentication->getActor();
+        $event = $data->getEntity();
+        $input = $this->mergePatch->apply(EventInput::fromEvent($event), AdminMergePatch::body($context['request'] ?? null), self::FIELDS);
+
+        return AdminDryRun::run(
+            $context,
+            fn () => $this->eventManager->check($actor, $event, $input),
+            fn () => AdminEvent::fromEvent($this->eventManager->update($actor, $event, $input)),
+        );
+    }
+}
+```
+
+Values are read as JSON: dates in any `DateTime` format (ISO 8601 recommended), backed enums by value, scalars
+without coercion (`"1"` is not an integer). A value that does not fit its property is a `422` with a violation on that
+property. The node settings `PATCH` (`/api/admin/nodes/{id}`) predates this convention: a `null` property is unchanged
+there.
+
+#### Dry run
+
 A write processor supports `dryRun=1` with `AdminDryRun::run($context, $check, $write)`: `$check` returns a
-`CheckResult` (`changes` and `warnings`, or violations answered `422`), `$write` performs the change.
+`CheckResult` (`changes` and `warnings`, or violations answered `422`), `$write` performs the change. With
+`dryRun=1`, the answer is a `200` with the planned `changes` and `warnings`, and nothing is written. Declare
+`roadiz_api.dry_run: true`: a read-only token may then dry run the operation.
+
+#### Status codes
+
+| Status | When                                                                                                 |
+|--------|------------------------------------------------------------------------------------------------------|
+| `400`  | The body is not a JSON object                                                                        |
+| `401`  | The token is missing, invalid, expired or revoked                                                    |
+| `403`  | A vote refuses the write, or a read-only token writes without `dryRun=1`                             |
+| `404`  | The item or a referenced entity is unknown or not readable: never a `403` for what the user cannot see |
+| `412`  | An `If-Match` precondition fails: the item changed since it was read                                 |
+| `422`  | Invalid values (violations by property), `null` on a non-nullable property, a refused state change   |
+| `429`  | A rate limit is exhausted, with `Retry-After` (see [Security model](#security-model))                |
+
+Every error is `application/problem+json` (see [Errors](#errors)).
 
 ### Declaring behaviours {#declaring-behaviours}
 
@@ -2720,7 +2823,8 @@ Each behaviour takes the subject options of its provider (`security`, `logs_secu
         security: "is_granted('READ', object.getEvent())"
   ```
 
-`translations` is only declared on the item itself: its `PATCH` answers the item, as its `GET`. Behaviours are not
+`translations` is only declared on the item itself: its `PATCH` answers the item, as its `GET`. With
+`translations: {delete: false}`, no `DELETE` is generated, for translations removed with their entity only. Behaviours are not
 expanded from PHP attributes or XML: a `roadiz_api.behaviors` declaration there throws a `LogicException` when the
 metadata is built.
 
@@ -2813,6 +2917,13 @@ final readonly class EventTranslationsHandler implements AdminTranslationsHandle
 The handler is called after the votes: return only values the entity item exposes. A `ValidationFailedException`
 answers `422` with its violations. `changes` and logs list the properties of the patch whose value differs from the
 `getTranslations()` entry.
+
+When an application service already writes the translations (votes, flushes and logs, as the Core `*Manager` and
+`*Updater` services do), implement `AdminServiceTranslationsHandlerInterface` instead: the processor then neither
+flushes nor logs, so each write is logged once, by the service. It still checks the locale and answers; `upsert()`
+with `$dryRun` calls the service check (its violations thrown as a `ValidationFailedException`), and `upsert()` and
+`delete()` otherwise write through the service. Apply the patch to the service input with
+[`AdminMergePatch`](#update-merge-patch).
 
 ### Reusing the generic endpoints
 

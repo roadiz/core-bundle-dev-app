@@ -12,6 +12,7 @@ use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use RZ\Roadiz\ApiBundle\Tests\Behavior\AdminBehaviorKernel;
+use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Entity\BehaviorGadget;
 use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Entity\BehaviorThing;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -20,7 +21,8 @@ use Zenstruck\Foundry\Test\Factories;
 /**
  * `translations` behaviour of a third-party admin resource (AdminBehaviorKernel): `GET …/translations` default
  * locale first, `PATCH …/translations/{locale}` (201 created, 200 updated, the item), `DELETE` (204), locale checks
- * (unknown 404, disabled 422, default 422 on DELETE), validation (422), dryRun, votes and logs.
+ * (unknown 404, disabled 422, default 422 on DELETE), validation (422), dryRun, votes, and a single log per write with
+ * a service-backed handler.
  */
 final class BehaviorTranslationsTest extends ApiTestCase
 {
@@ -47,11 +49,11 @@ final class BehaviorTranslationsTest extends ApiTestCase
         self::bootKernel();
         $em = $this->em();
         $schemaTool = new SchemaTool($em);
-        $metadata = [$em->getClassMetadata(BehaviorThing::class)];
+        $metadata = [$em->getClassMetadata(BehaviorThing::class), $em->getClassMetadata(BehaviorGadget::class)];
         $schemaTool->dropSchema($metadata);
         $schemaTool->createSchema($metadata);
         // Ids restart with the table: forget the history of previous things.
-        $em->getConnection()->executeStatement('DELETE FROM log WHERE entity_class = ?', [BehaviorThing::class]);
+        $em->getConnection()->executeStatement('DELETE FROM log WHERE entity_class IN (?, ?)', [BehaviorThing::class, BehaviorGadget::class]);
         $em->getConnection()->executeStatement('DELETE FROM user_log_entries WHERE object_class = ?', [BehaviorThing::class]);
     }
 
@@ -105,8 +107,51 @@ final class BehaviorTranslationsTest extends ApiTestCase
         self::assertSame('title', $problem['violations'][0]['propertyPath'] ?? null);
         self::assertSame(['title' => 'Machin'], $this->thing($id)->translations['fr']);
 
-        // Logged with the entity: listed in its logs.
+        // Logged once per write, by the service-backed handler only, with the entity: listed in its logs. The invalid
+        // patch logs nothing.
         $logs = $client->request('GET', '/api/admin/test_behavior_things/'.$id.'/logs', [
+            'auth_bearer' => self::personaApiToken(Persona::SUPERADMIN)['secret'],
+        ])->toArray();
+        self::assertSame([
+            'Thing translation saved: fr',
+            'Thing translation saved: fr',
+            'Thing translation saved: fr',
+            'Thing translation deleted: fr',
+        ], array_column($logs['hydra:member'] ?? $logs['member'], 'message'));
+    }
+
+    /**
+     * A generic handler (BehaviorGadgetTranslationsHandler) never flushes nor logs: the processor does, once per write.
+     */
+    public function testGenericHandlerIsFlushedAndLoggedByTheProcessor(): void
+    {
+        $gadget = new BehaviorGadget();
+        $gadget->translations = ['en' => ['title' => 'Gadget'], 'fr' => ['title' => 'Gadget']];
+        $this->em()->persist($gadget);
+        $this->em()->flush();
+        $id = (int) $gadget->id;
+        $secret = self::personaApiToken(Persona::EDITOR)['secret'];
+        $client = self::createClient();
+        $uri = '/api/admin/test_behavior_gadgets/'.$id.'/translations/fr';
+
+        $client->request('DELETE', $uri, ['auth_bearer' => $secret]);
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame(['en' => ['title' => 'Gadget']], $this->gadget($id)->translations);
+
+        $item = $this->patch($client, $uri, ['title' => 'Truc'], $secret)->toArray();
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame('/api/admin/test_behavior_gadgets/'.$id, $item['@id']);
+        self::assertSame(['title' => 'Truc'], $this->gadget($id)->translations['fr']);
+
+        $this->patch($client, $uri, ['title' => 'Machin'], $secret);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['title' => 'Machin'], $this->gadget($id)->translations['fr']);
+
+        // Unchanged: nothing logged.
+        $this->patch($client, $uri, ['title' => 'Machin'], $secret);
+        self::assertResponseStatusCodeSame(200);
+
+        $logs = $client->request('GET', '/api/admin/test_behavior_gadgets/'.$id.'/logs', [
             'auth_bearer' => self::personaApiToken(Persona::SUPERADMIN)['secret'],
         ])->toArray();
         self::assertSame([
@@ -202,6 +247,14 @@ final class BehaviorTranslationsTest extends ApiTestCase
         $em->clear();
 
         return $em->find(BehaviorThing::class, $id) ?? throw new \LogicException('Missing thing.');
+    }
+
+    private function gadget(int $id): BehaviorGadget
+    {
+        $em = $this->em();
+        $em->clear();
+
+        return $em->find(BehaviorGadget::class, $id) ?? throw new \LogicException('Missing gadget.');
     }
 
     private function em(): EntityManagerInterface

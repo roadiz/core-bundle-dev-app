@@ -4,17 +4,26 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\State;
 
-use RZ\Roadiz\ApiBundle\Admin\Translation\AdminTranslationsHandlerInterface;
+use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
+use RZ\Roadiz\ApiBundle\Admin\Translation\AdminServiceTranslationsHandlerInterface;
 use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Entity\BehaviorThing;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
- * Translations stored in BehaviorThing::$translations: a non-blank `title` per locale.
+ * Translations stored in BehaviorThing::$translations: a non-blank `title` per locale. Service-backed, as a Core
+ * manager: it flushes and logs its writes itself (`Thing translation saved|deleted: {locale}`), the processor does not.
  */
-final class BehaviorThingTranslationsHandler implements AdminTranslationsHandlerInterface
+final readonly class BehaviorThingTranslationsHandler implements AdminServiceTranslationsHandlerInterface
 {
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private LoggerInterface $logger,
+    ) {
+    }
+
     #[\Override]
     public function supports(object $subject): bool
     {
@@ -44,6 +53,8 @@ final class BehaviorThingTranslationsHandler implements AdminTranslationsHandler
         $created = !isset($subject->translations[$locale]);
         if (!$dryRun) {
             $subject->translations = [...$subject->translations, $locale => ['title' => $title]];
+            $this->entityManager->flush();
+            $this->logger->info('Thing translation saved: '.$locale, ['entity' => $subject]);
         }
 
         return $created;
@@ -56,5 +67,7 @@ final class BehaviorThingTranslationsHandler implements AdminTranslationsHandler
         $translations = $subject->translations;
         unset($translations[$locale]);
         $subject->translations = $translations;
+        $this->entityManager->flush();
+        $this->logger->info('Thing translation deleted: '.$locale, ['entity' => $subject]);
     }
 }

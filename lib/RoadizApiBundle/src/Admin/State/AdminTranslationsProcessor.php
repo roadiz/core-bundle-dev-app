@@ -6,18 +6,14 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\DeleteOperationInterface;
 use ApiPlatform\Metadata\Operation;
-use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use ApiPlatform\State\ProcessorInterface;
-use ApiPlatform\State\ProviderInterface;
 use ApiPlatform\Validator\Exception\ValidationException;
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminEntityTranslations;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\HttpFoundation\Exception\JsonException;
+use RZ\Roadiz\ApiBundle\Admin\Translation\AdminServiceTranslationsHandlerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -34,7 +30,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  *   translation;
  * - with `?dryRun=1`, a 200 with the planned `changes` (`translations/{locale}/{field}`, or `translations/{locale}`
  *   for a deletion) once validated, nothing written;
- * - otherwise flushes and logs the changes with the entity (`['entity' => $subject]`), listed in its logs.
+ * - otherwise flushes and logs the changes with the entity (`['entity' => $subject]`), listed in its logs, unless
+ *   the handler is an AdminServiceTranslationsHandlerInterface (its service flushes and logs).
  *
  * @implements ProcessorInterface<AdminEntityTranslations, object|JsonResponse|null>
  */
@@ -43,9 +40,7 @@ final readonly class AdminTranslationsProcessor implements ProcessorInterface
     public function __construct(
         private AdminTranslationsProvider $translationsProvider,
         private ManagerRegistry $managerRegistry,
-        private ResourceMetadataCollectionFactoryInterface $resourceMetadataCollectionFactory,
-        #[Autowire(service: 'api_platform.state_provider.locator')]
-        private ProviderInterface $provider,
+        private AdminItem $adminItem,
         private LoggerInterface $logger,
     ) {
     }
@@ -75,8 +70,10 @@ final readonly class AdminTranslationsProcessor implements ProcessorInterface
                 return new JsonResponse(['changes' => ['translations/'.$locale => ['from' => $previous, 'to' => null]], 'warnings' => []]);
             }
             $handler->delete($subject, $locale);
-            $this->managerRegistry->getManagerForClass($subject::class)?->flush();
-            $this->logger->info(\sprintf('Translation deleted: translations/%s', $locale), ['entity' => $subject]);
+            if (!$handler instanceof AdminServiceTranslationsHandlerInterface) {
+                $this->managerRegistry->getManagerForClass($subject::class)?->flush();
+                $this->logger->info(\sprintf('Translation deleted: translations/%s', $locale), ['entity' => $subject]);
+            }
 
             return null;
         }
@@ -84,7 +81,7 @@ final readonly class AdminTranslationsProcessor implements ProcessorInterface
         if (!$translation->isAvailable()) {
             throw new UnprocessableEntityHttpException(\sprintf('The locale "%s" is disabled.', $locale));
         }
-        $patch = $this->getPatch($request);
+        $patch = AdminMergePatch::body($request);
         $changes = [];
         foreach ($patch as $field => $value) {
             if (($previous[$field] ?? null) !== $value) {
@@ -99,38 +96,21 @@ final readonly class AdminTranslationsProcessor implements ProcessorInterface
         if ($dryRun) {
             return new JsonResponse(['changes' => (object) $changes, 'warnings' => []]);
         }
-        $this->managerRegistry->getManagerForClass($subject::class)?->flush();
-        if ($created || [] !== $changes) {
-            $this->logger->info(
-                \sprintf('Translation %s: %s', $created ? 'created' : 'updated', implode(', ', [] !== $changes ? array_keys($changes) : ['translations/'.$locale])),
-                ['entity' => $subject]
-            );
+        // A service-backed handler flushed and logged.
+        if (!$handler instanceof AdminServiceTranslationsHandlerInterface) {
+            $this->managerRegistry->getManagerForClass($subject::class)?->flush();
+            if ($created || [] !== $changes) {
+                $this->logger->info(
+                    \sprintf('Translation %s: %s', $created ? 'created' : 'updated', implode(', ', [] !== $changes ? array_keys($changes) : ['translations/'.$locale])),
+                    ['entity' => $subject]
+                );
+            }
         }
         if ($created) {
             $request?->attributes->set('_api_response_status', 201);
         }
 
         return $this->getItem($operation, $uriVariables, $context);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function getPatch(?Request $request): array
-    {
-        try {
-            $patch = $request?->toArray() ?? [];
-        } catch (JsonException) {
-            throw new BadRequestHttpException('The body must be a JSON object.');
-        }
-        foreach (array_keys($patch) as $field) {
-            if (!\is_string($field)) {
-                throw new BadRequestHttpException('The body must be a JSON object.');
-            }
-        }
-
-        /* @var array<string, mixed> $patch */
-        return $patch;
     }
 
     /**
@@ -146,9 +126,7 @@ final readonly class AdminTranslationsProcessor implements ProcessorInterface
         if (!\is_string($item) || null === $class) {
             throw new \LogicException(\sprintf('The operation "%s" declares no item operation.', $operation->getName()));
         }
-        $itemOperation = $this->resourceMetadataCollectionFactory->create($class)->getOperation($item);
-        $resource = $this->provider->provide($itemOperation, ['id' => $uriVariables['id'] ?? null], $context);
 
-        return \is_object($resource) ? $resource : throw new NotFoundHttpException('Not Found');
+        return $this->adminItem->get($class, $item, ['id' => $uriVariables['id'] ?? null], $context);
     }
 }

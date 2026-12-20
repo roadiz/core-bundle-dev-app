@@ -11,7 +11,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  * Reads and writes the translations of an entity declaring the `translations` behaviour
  * (`roadiz_api.behaviors: {translations: ~}`, see AdminBehaviorResourceExtractor), served by AdminTranslationsProvider
  * and AdminTranslationsProcessor, which load and vote on the entity, check the locale, run `dryRun`, flush, log and
- * answer.
+ * answer (a handler whose service flushes and logs implements AdminServiceTranslationsHandlerInterface instead).
  *
  * Security contract: the operation has already voted on the entity (READ to list, EDIT to write by default); do not
  * expose values the entity item does not.

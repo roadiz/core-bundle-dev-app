@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\State;
 
+use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Entity\BehaviorGadget;
 use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Entity\BehaviorThing;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
@@ -13,7 +14,7 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 /**
  * READ: back-office users; EDIT: ROLE_ACCESS_TAGS (the `editor` persona).
  *
- * @extends Voter<'READ'|'EDIT', BehaviorThing>
+ * @extends Voter<'READ'|'EDIT', BehaviorThing|BehaviorGadget>
  */
 final class BehaviorThingVoter extends Voter
 {
@@ -25,7 +26,7 @@ final class BehaviorThingVoter extends Voter
     #[\Override]
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return $subject instanceof BehaviorThing && \in_array($attribute, ['READ', 'EDIT'], true);
+        return ($subject instanceof BehaviorThing || $subject instanceof BehaviorGadget) && \in_array($attribute, ['READ', 'EDIT'], true);
     }
 
     #[\Override]

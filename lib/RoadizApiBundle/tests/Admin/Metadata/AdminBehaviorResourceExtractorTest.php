@@ -77,6 +77,15 @@ final class AdminBehaviorResourceExtractorTest extends TestCase
         self::assertTrue($delete['extraProperties']['roadiz_api.dry_run']);
     }
 
+    public function testTranslationsWithoutDelete(): void
+    {
+        $resources = $this->extract(['translations' => ['delete' => false]]);
+
+        [, $patch] = $resources[AdminBehaviorThing::class][0]['operations'];
+        self::assertSame(['admin_behavior_things_get', 'admin_behavior_thing_translation_patch'], array_column($resources[AdminBehaviorThing::class][0]['operations'], 'name'));
+        self::assertSame(['class' => BehaviorThing::class, 'item' => 'admin_behavior_things_get'], $patch['extraProperties']['roadiz_api.translations']);
+    }
+
     public function testNoUsageCountsUnderAnotherUriVariable(): void
     {
         $resources = $this->extract(['usage' => ['uri' => '/admin/events/{event}/dates/{id}']]);
@@ -101,6 +110,8 @@ final class AdminBehaviorResourceExtractorTest extends TestCase
         yield 'unknown generated operation' => [['logs' => ['operations' => ['get' => []]]], 'logs.operations maps a generated operation (get_collection)'];
         yield 'override not allowed' => [['logs' => ['operations' => ['get_collection' => ['provider' => 'X']]]], 'only overrides security, description, extraProperties'];
         yield 'translations of another uri' => [['translations' => ['uri' => '/admin/others/{id}']], 'only an item Get declares them'];
+        yield 'translations delete not a boolean' => [['translations' => ['delete' => 'no']], '`delete` is a boolean'];
+        yield 'override of a translation delete not generated' => [['translations' => ['delete' => false, 'operations' => ['delete' => []]]], 'translations.operations maps a generated operation (get, patch)'];
         yield 'uri without id' => [['logs' => ['uri' => '/admin/things']], 'must be /admin/…/{resource}/{id}'];
         yield 'no subject class' => [['logs' => null], 'needs its subject `class`', ValidResource::class];
     }

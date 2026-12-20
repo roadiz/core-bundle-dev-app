@@ -60,7 +60,8 @@ use Symfony\Component\String\Inflector\EnglishInflector;
  *   `<name>_version_get`, `GET {uri}/versions/{version}`, AdminVersion;
  * - translations (on the declaring item only), `get`: `<name>_translations_get`, `GET {uri}/translations`,
  *   AdminEntityTranslations; `patch`: `<name>_translation_patch` and `delete`: `<name>_translation_delete`,
- *   `{uri}/translations/{locale}`, on the declaring resource (the PATCH answers its item).
+ *   `{uri}/translations/{locale}`, on the declaring resource (the PATCH answers its item); `delete: false` generates
+ *   no DELETE (translations removed with their entity only).
  *
  * The declaration is removed from the declaring operation. A resource of another format (PHP attributes, XML) cannot
  * declare behaviours: AdminConventionsResourceMetadataCollectionFactory rejects it.
@@ -245,7 +246,7 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
                 ]],
             ],
             'translations' => $onItem && Get::class === ($item['class'] ?? null) && \is_string($item['name'] ?? null)
-                ? $this->translationOperations($name, $uri, $label, [...$config, 'item' => $item['name']], $item)
+                ? $this->translationOperations($name, $uri, $label, [...$config, 'item' => $item['name']], $item, $context)
                 : throw new \LogicException($context.'.translations: only an item Get declares them, on its own URI (its PATCH answers the item).'),
             default => throw new \LogicException(\sprintf('%s: unknown behaviour "%s" (usage, logs, versions, translations).', $context, $behavior)),
         };
@@ -291,8 +292,13 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
      *
      * @return array<string, array{class-string|null, array<string, mixed>}>
      */
-    private function translationOperations(string $name, string $uri, string $label, array $config, array $item): array
+    private function translationOperations(string $name, string $uri, string $label, array $config, array $item, string $context): array
     {
+        $delete = $config['delete'] ?? true;
+        unset($config['delete']);
+        if (!\is_bool($delete)) {
+            throw new \LogicException($context.'.translations: `delete` is a boolean.');
+        }
         $write = [
             'uriTemplate' => $uri.'/translations/{locale}',
             // Declared: API Platform only derives the resource identifiers from the template.
@@ -327,12 +333,12 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
                 // The answer is the item, with its IRI and serialization.
                 'normalizationContext' => [...\is_array($item['normalizationContext'] ?? null) ? $item['normalizationContext'] : [], 'item_uri_template' => $item['name']],
             ]],
-            'delete' => [null, [
+            ...$delete ? ['delete' => [null, [
                 ...$write,
                 'class' => Delete::class,
                 'name' => $name.'_translation_delete',
                 'description' => \sprintf('Deletes the translation of the %s in `{locale}` (204), a disabled locale included. 422 for the default locale, 404 for an unknown locale or a missing translation; `dryRun=1` checks only.', $label),
-            ]],
+            ]]] : [],
         ];
     }
 
