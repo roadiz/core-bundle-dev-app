@@ -52,6 +52,8 @@ if ($check->isValid()) {
 ```php
 DocumentUploader::check(Actor $actor, File $file, ?Folder $folder = null, bool $allowDuplicates = false): CheckResult
 DocumentUploader::upload(Actor $actor, File $file, ?Folder $folder = null, bool $allowDuplicates = false): Document
+DocumentUploader::checkImport(Actor $actor, string $url, ?Folder $folder = null): CheckResult
+DocumentUploader::import(Actor $actor, string $url, ?Folder $folder = null, bool $allowDuplicates = false): Document
 ```
 
 - **Votes**: `ROLE_ACCESS_DOCUMENTS`, and `FolderVoter::ATTACH` on the target folder. `DocumentVoter::CREATE`, voted on a
@@ -67,6 +69,9 @@ DocumentUploader::upload(Actor $actor, File $file, ?Folder $folder = null, bool 
   folder (no `DocumentCreatedEvent`). Both after the flush, inside the transaction.
 - **Files**: the stored file is deleted if the transaction rolls back. When a document is reused, the uploaded file is
   deleted.
+- **Import**: `import()` downloads the URL (`http` or `https`, public addresses only, at most the upload size limit
+  and 60 seconds) with `DownloadedFile::fromUrl()`, then uploads it as `upload()` does; violations are on `url`.
+  `checkImport()` only checks the rights and the URL, without any network request.
 
 ## Importing an external media {#importing-an-external-media}
 

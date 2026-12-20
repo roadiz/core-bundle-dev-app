@@ -105,6 +105,11 @@ Deprecated APIs and their replacements: [deprecations][u28-deprecations].
 New optional bundle: an administration REST API under `/api/admin/*`, inactive until `roadiz_api.admin.enabled` is
 `true`. Install and enable it with the [API Bundle guide](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html#installation).
 
+- **Clients and bundles written against contract `0.26.0`**: `0.27.0` adds node-source, attribute, realm, stack type,
+  version revert, document and folder writes, `ETag`/`If-Match` (`412`) and `POST /api/admin/batch`; bundle
+  operations may set `roadiz_api.etag` (`false`, `{ignore: […]}`) and `roadiz_api.batch: false`, and service-backed
+  translation handlers implement `check()` ([details][u28-api]).
+
 [u28-php]: https://docs.roadiz.io/developer/upgrade/2.8.html#php-8-4-minimum
 [u28-orm]: https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-orm-3
 [u28-packages]: https://docs.roadiz.io/developer/upgrade/2.8.html#updated-packages
@@ -142,6 +147,7 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
 [u28-other]: https://docs.roadiz.io/developer/upgrade/2.8.html#other-changes
 [u28-behaviour]: https://docs.roadiz.io/developer/upgrade/2.8.html#behaviour-changes
 [u28-deprecations]: https://docs.roadiz.io/developer/upgrade/2.8.html#deprecations
+[u28-api]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-27-0
 
 # Upgrade to 2.7
 
