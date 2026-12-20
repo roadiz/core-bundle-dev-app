@@ -44,7 +44,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * DELETE), READ on a newly set setting group, and DocumentVoter::ATTACH on a newly set document value. Values are
  * validated on a detached copy (entity constraints, a type among Setting::$availableTypes, and a new value matching
  * its type: email, integer, decimal, date-time, JSON, YAML, one of the default values of an enumeration, an existing
- * document). Setting values are never logged.
+ * document). Setting values are never logged, and the value of a secret setting (before or after the change) is
+ * reported as a change without its values. Secret values are write-only: making a secret setting non-secret clears
+ * its value, unless the same change sets a new one (update and import alike).
  *
  * Changes are saved in one transaction. SettingCreatedEvent and SettingUpdatedEvent are dispatched after the flush;
  * SettingDeletedEvent before the removal is flushed, while the setting still has its id; all inside the transaction.
@@ -105,7 +107,7 @@ final readonly class SettingManager
      */
     public function checkUpdate(Actor $actor, Setting $setting, SettingInput $input): CheckResult
     {
-        return $this->plan($actor, $setting, $input)[0];
+        return $this->plan($actor, $setting, self::revealing($setting, $input))[0];
     }
 
     /**
@@ -116,6 +118,7 @@ final readonly class SettingManager
     public function update(Actor $actor, Setting $setting, SettingInput $input): Setting
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
+        $input = self::revealing($setting, $input);
         [$result] = $this->plan($actor, $setting, $input);
         $result->throwIfInvalid($input);
         if ([] === $result->changes) {
@@ -258,7 +261,7 @@ final readonly class SettingManager
      * Checks a settings import: the JSON list export() writes. Each setting is matched by its normalized name, and its
      * setting group by name; a setting is created or updated, a group created or its inMenu flag updated, like
      * create(), update(), createGroup() and updateGroup() do, votes included. A missing key keeps the stored value, and
-     * so does a null visible, type or setting group; a null description or defaultValues clears it. The value only
+     * so does a null visible, secret, type or setting group; a null description or defaultValues clears it. The value only
      * initializes a new setting: a stored value is never overwritten. Violation paths start with the index of the
      * setting, e.g. "[2][value]".
      *
@@ -309,7 +312,8 @@ final readonly class SettingManager
     }
 
     /**
-     * Exports the settings of a group, or every setting, in the format import() reads. Values are not exported.
+     * Exports the settings of a group, or every setting, in the format import() reads. Values are not exported, secret
+     * or not: the secret flag is.
      *
      * @throws AccessDeniedException when the actor may not access settings or read the group
      */
@@ -344,7 +348,7 @@ final readonly class SettingManager
         if ($violations->count() > 0 || !\is_array($entries)) {
             return [new CheckResult($violations), [], [], []];
         }
-        /** @var list<array{name: string, description?: ?string, visible?: ?bool, type?: ?int, defaultValues?: ?string, settingGroup?: ?array{name: string, inMenu?: ?bool}, value?: scalar|null}> $entries */
+        /** @var list<array{name: string, description?: ?string, visible?: ?bool, secret?: ?bool, type?: ?int, defaultValues?: ?string, settingGroup?: ?array{name: string, inMenu?: ?bool}, value?: scalar|null}> $entries */
         $violations = new ConstraintViolationList();
         $changes = [];
 
@@ -388,7 +392,9 @@ final readonly class SettingManager
                 \array_key_exists('defaultValues', $entry) ? $entry['defaultValues'] : $stored?->getDefaultValues(),
                 // A file value only initializes a new setting: re-importing a file (e.g. on install) keeps stored values.
                 null === $stored ? $entry['value'] ?? null : $stored->getRawValue(),
+                $entry['secret'] ?? $stored?->isSecret() ?? false,
             );
+            $input = self::revealing($stored, $input);
             [$result, $copy] = $this->plan($actor, $stored, $input);
             self::addImportResult($violations, $changes, $result, $i, '', null === $stored);
             $settings[] = $stored ?? $copy;
@@ -411,6 +417,7 @@ final readonly class SettingManager
                 'name' => [new Assert\Type('string'), new Assert\NotBlank()],
                 'description' => new Assert\Optional(new Assert\Type('string')),
                 'visible' => new Assert\Optional(new Assert\Type('bool')),
+                'secret' => new Assert\Optional(new Assert\Type('bool')),
                 'type' => new Assert\Optional(new Assert\Sequentially([new Assert\Type('int'), new Assert\Choice(choices: $types)])),
                 'defaultValues' => new Assert\Optional(new Assert\Type('string')),
                 'settingGroup' => new Assert\Optional(new Assert\Collection(fields: [
@@ -476,7 +483,12 @@ final readonly class SettingManager
             }
         }
 
-        return [new CheckResult($violations, self::changes(self::path($setting), $from, $to)), $copy];
+        $changes = self::changes(self::path($setting), $from, $to);
+        if (isset($changes[$key = self::path($setting).'value']) && ($copy->isSecret() || $setting?->isSecret())) {
+            $changes[$key] = ['from' => null, 'to' => null];
+        }
+
+        return [new CheckResult($violations, $changes), $copy];
     }
 
     /**
@@ -537,6 +549,26 @@ final readonly class SettingManager
         return $changes;
     }
 
+    /**
+     * Secret values are write-only: a stored secret setting made non-secret loses its value, unless the input sets a
+     * new one.
+     */
+    private static function revealing(?Setting $setting, SettingInput $input): SettingInput
+    {
+        if (
+            null === $setting
+            || !$setting->isSecret()
+            || $input->secret
+            || (new Setting())->setValue($input->value)->getRawValue() !== $setting->getRawValue()
+        ) {
+            return $input;
+        }
+        $input = clone $input;
+        $input->value = null;
+
+        return $input;
+    }
+
     private static function apply(Setting $setting, SettingInput $input): Setting
     {
         return $setting
@@ -546,7 +578,8 @@ final readonly class SettingManager
             ->setType($input->type)
             ->setSettingGroup($input->settingGroup)
             ->setDefaultValues($input->defaultValues)
-            ->setValue($input->value);
+            ->setValue($input->value)
+            ->setSecret($input->secret);
     }
 
     private static function applyGroup(SettingGroup $group, SettingGroupInput $input): SettingGroup
@@ -563,6 +596,7 @@ final readonly class SettingManager
             'name' => $setting->getName(),
             'description' => $setting->getDescription(),
             'visible' => $setting->isVisible(),
+            'secret' => $setting->isSecret(),
             'type' => $setting->getType()->value,
             'settingGroup' => $setting->getSettingGroup()?->getName(), // by name: a group created by the same import has no id yet
             'defaultValues' => $setting->getDefaultValues(),

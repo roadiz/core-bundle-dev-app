@@ -6,6 +6,7 @@ namespace RZ\Roadiz\CoreBundle\Repository;
 
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\NoResultException;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
@@ -27,6 +28,25 @@ final class SettingRepository extends EntityRepository
         EventDispatcherInterface $dispatcher,
     ) {
         parent::__construct($registry, Setting::class, $dispatcher);
+    }
+
+    /**
+     * Searches the text columns, the value of non-secret settings only: a secret value could otherwise be rebuilt
+     * character by character from the search results.
+     */
+    #[\Override]
+    protected function classicLikeComparison(
+        string $pattern,
+        QueryBuilder $qb,
+        string $alias = EntityRepository::DEFAULT_ALIAS,
+    ): QueryBuilder {
+        $value = $qb->expr()->literal('%'.strip_tags(\mb_strtolower($pattern)).'%');
+        foreach (self::getSearchableColumnsNames($this->getClassMetadata()) as $field) {
+            $like = $qb->expr()->like(sprintf('LOWER(%s.%s)', $alias, $field), $value);
+            $qb->orWhere('value' === $field ? $qb->expr()->andX($like, sprintf('%s.secret = false', $alias)) : $like);
+        }
+
+        return $qb;
     }
 
     /**

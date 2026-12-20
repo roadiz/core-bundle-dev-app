@@ -11,6 +11,7 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
+use Symfony\Component\Form\Extension\Core\Type\PasswordType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
@@ -21,7 +22,9 @@ use Symfony\Component\Validator\Constraints\Type;
 
 /**
  * Edits a Setting or, with the "data_class" option set to SettingInput, a SettingInput. A SettingInput document value
- * is an unmapped file field: an empty field keeps the current document.
+ * is an unmapped file field: an empty field keeps the current document. A SettingInput secret value is an unmapped,
+ * always empty password field: an empty field keeps the current value (cleared by SettingManager when "secret" is
+ * unticked).
  */
 final class SettingType extends AbstractType
 {
@@ -40,6 +43,11 @@ final class SettingType extends AbstractType
                 ])
                 ->add('visible', CheckboxType::class, [
                     'label' => 'visible',
+                    'required' => false,
+                ])
+                ->add('secret', CheckboxType::class, [
+                    'label' => 'setting.secret',
+                    'help' => 'setting.secret.help',
                     'required' => false,
                 ])
                 ->add('type', EnumType::class, [
@@ -82,6 +90,14 @@ final class SettingType extends AbstractType
                         'mapped' => false,
                     ]);
                 }
+            } elseif ($data instanceof SettingInput && $data->secret) {
+                // The current value is never rendered back.
+                $form->add('value', PasswordType::class, [
+                    'label' => $label,
+                    'required' => false,
+                    'mapped' => false,
+                    'attr' => ['autocomplete' => 'new-password', 'placeholder' => 'setting.secret.placeholder'],
+                ]);
             } elseif ($data instanceof Setting && $data->isDocuments()) {
                 $form->add('value', SettingDocumentType::class, [
                     'label' => $label,
@@ -105,8 +121,15 @@ final class SettingType extends AbstractType
         $builder->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event): void {
             $form = $event->getForm();
             $input = $event->getData();
-            if ($input instanceof SettingInput && $form->has('removeDocument') && true === $form->get('removeDocument')->getData()) {
+            if (!$input instanceof SettingInput) {
+                return;
+            }
+            if ($form->has('removeDocument') && true === $form->get('removeDocument')->getData()) {
                 $input->value = null;
+            }
+            $value = $form->get('value');
+            if ($value->getConfig()->getType()->getInnerType() instanceof PasswordType && '' !== (string) $value->getData()) {
+                $input->value = $value->getData();
             }
         });
     }

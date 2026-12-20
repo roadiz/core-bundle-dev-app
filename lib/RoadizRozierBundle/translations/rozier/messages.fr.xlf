@@ -448,6 +448,18 @@
         <source>settings.remove_document</source>
         <target state="final">Retirer le document</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="setting.secret" approved="yes">
+        <source>setting.secret</source>
+        <target state="final">Valeur secrète</target>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="setting.secret.help" approved="yes">
+        <source>setting.secret.help</source>
+        <target state="final">Une valeur secrète n’est jamais réaffichée dans le back-office ni exportée. Les gabarits la lisent toujours. Décocher efface la valeur, sauf si une nouvelle est saisie.</target>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="setting.secret.placeholder" approved="yes">
+        <source>setting.secret.placeholder</source>
+        <target state="final">Laisser vide pour garder la valeur actuelle</target>
+      </trans-unit>
       <trans-unit xml:space="preserve" id="102" approved="yes">
         <source>node.%name%.translated</source>
         <target state="final">Le nœud «%name%» a été traduit.</target>

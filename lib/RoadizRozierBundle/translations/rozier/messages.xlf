@@ -110,6 +110,9 @@
             <trans-unit xml:space="preserve" id="nodeTypeField.serializationGroups.help"><source>nodeTypeField.serializationGroups.help</source></trans-unit>
             <trans-unit xml:space="preserve" id="101"><source>enter_values_comma_separated</source></trans-unit>
             <trans-unit xml:space="preserve" id="settings.remove_document"><source>settings.remove_document</source></trans-unit>
+            <trans-unit xml:space="preserve" id="setting.secret"><source>setting.secret</source></trans-unit>
+            <trans-unit xml:space="preserve" id="setting.secret.help"><source>setting.secret.help</source></trans-unit>
+            <trans-unit xml:space="preserve" id="setting.secret.placeholder"><source>setting.secret.placeholder</source></trans-unit>
             <trans-unit xml:space="preserve" id="102"><source>node.%name%.translated</source></trans-unit>
             <trans-unit xml:space="preserve" id="node.%name%.translation_in_progress"><source>node.%name%.translation_in_progress</source></trans-unit>
             <trans-unit xml:space="preserve" id="translation_in_progress"><source>translation_in_progress</source></trans-unit>

@@ -10,6 +10,7 @@ use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use RZ\Roadiz\RozierBundle\Explorer\Provider\SettingsProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -289,6 +290,79 @@ final class SettingAccessTest extends WebTestCase
             self::assertNotNull($document, $label);
             $this->created[] = [Document::class, (int) $document->getId()];
         }
+    }
+
+    /**
+     * A secret value is never rendered back: its field is empty, and submitting it empty keeps the value.
+     */
+    public function testSecretValueIsMaskedAndKeptWhenEmpty(): void
+    {
+        $setting = $this->createSetting();
+        $setting->setSecret(true)->setValue('s3cr3t');
+        $this->em()->flush();
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_SETTINGS']), 'main');
+        $value = 's3cr3t';
+
+        foreach ([
+            'edit page' => ['/rz-admin/settings/edit/'.$setting->getId(), '#edit-setting-form', 'setting[value]'],
+            'inline edit' => ['/rz-admin/settings?search='.$setting->getName(), 'form[name="'.$setting->getName().'"]', $setting->getName().'[value]'],
+        ] as $label => [$url, $selector, $field]) {
+            $crawler = $this->client->request('GET', $url);
+            self::assertStringNotContainsString($value, (string) $this->client->getResponse()->getContent(), $label);
+            $this->client->submit($crawler->filter($selector)->form());
+            self::assertResponseRedirects(null, 302, $label);
+            self::assertSame($value, $this->findSetting($setting->getName())?->getRawValue(), $label.': empty keeps the value');
+
+            $value = 'new-'.uniqid();
+            $crawler = $this->client->request('GET', $url);
+            $this->client->submit($crawler->filter($selector)->form([$field => $value]));
+            self::assertResponseRedirects(null, 302, $label);
+            $stored = $this->findSetting($setting->getName());
+            self::assertSame($value, $stored?->getRawValue(), $label);
+            self::assertTrue($stored?->isSecret(), $label);
+        }
+    }
+
+    /**
+     * The settings list and the settings explorer never search a secret value, and ignore a sort on values: either
+     * would let a secret value be rebuilt character by character.
+     */
+    public function testSecretValueIsNeitherSearchedNorSorted(): void
+    {
+        [$first, $second] = [$this->createSetting(), $this->createSetting()];
+        if (strcmp($first->getName(), $second->getName()) > 0) {
+            [$first, $second] = [$second, $first];
+        }
+        // Value order is the reverse of the name order.
+        $first->setSecret(true)->setValue('zz-'.$this->token.'-hidden');
+        $second->setValue('aa-'.$this->token.'-shown');
+        $this->em()->flush();
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_SETTINGS']), 'main');
+
+        $list = function (array $query): string {
+            $this->client->request('GET', '/rz-admin/settings', $query);
+            self::assertResponseIsSuccessful();
+
+            return (string) $this->client->getResponse()->getContent();
+        };
+        $explore = function (array $query): array {
+            $this->client->request('GET', '/rz-admin/ajax/provider/explore', ['providerClass' => SettingsProvider::class, ...$query]);
+            self::assertResponseIsSuccessful();
+            $response = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+
+            return array_column($response['entities'], 'displayable');
+        };
+
+        self::assertStringNotContainsString($first->getName(), $list(['search' => $this->token.'-hidden']));
+        self::assertStringContainsString($second->getName(), $list(['search' => $this->token.'-shown']));
+        self::assertNotContains($first->getName(), $explore(['search' => $this->token.'-hidden']));
+        self::assertContains($second->getName(), $explore(['search' => $this->token.'-shown']));
+
+        $sorted = ['search' => $this->namePrefix(), 'field' => 'value', 'ordering' => 'asc'];
+        $content = $list($sorted);
+        self::assertNotFalse($position = strpos($content, $first->getName()));
+        self::assertGreaterThan($position, strpos($content, $second->getName()), 'Listed by name, not by value.');
+        self::assertSame([$first->getName(), $second->getName()], $explore($sorted));
     }
 
     public function testInvalidInlineValueIsRefused(): void

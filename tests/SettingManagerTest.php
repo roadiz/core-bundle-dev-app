@@ -311,6 +311,42 @@ final class SettingManagerTest extends KernelTestCase
         self::assertNull($this->reload($setting)->getSettingGroup());
     }
 
+    /**
+     * A secret value is stored and read by the settings bag, but check results report its change without values.
+     */
+    public function testSecretValueChangesAreReportedWithoutValues(): void
+    {
+        $actor = $this->actor(self::ROLES);
+        $input = $this->input();
+        $input->secret = true;
+        $setting = $this->manager()->create($actor, $input);
+        $key = sprintf('settings/%s/value', $setting->getId());
+
+        $input = SettingInput::fromSetting($setting);
+        $input->value = 'changed';
+        self::assertSame([$key => ['from' => null, 'to' => null]], $this->manager()->checkUpdate($actor, $setting, $input)->changes);
+
+        // Revealing a secret with a new value does not report it either.
+        $input->secret = false;
+        $revealed = [sprintf('settings/%s/secret', $setting->getId()) => ['from' => true, 'to' => false], $key => ['from' => null, 'to' => null]];
+        self::assertSame($revealed, $this->manager()->checkUpdate($actor, $setting, $input)->changes);
+
+        $input->secret = true;
+        $this->manager()->update($actor, $setting, $input);
+        self::assertTrue($this->reload($setting)->isSecret());
+        self::assertSame('changed', $this->reload($setting)->getRawValue());
+        self::assertSame('changed', static::getContainer()->get(Settings::class)->get($setting->getName()));
+
+        // Secret values are write-only: revealing a secret without a new value clears it.
+        $setting = $this->reload($setting);
+        $input = SettingInput::fromSetting($setting);
+        $input->secret = false;
+        self::assertSame($revealed, $this->manager()->checkUpdate($actor, $setting, $input)->changes);
+        $this->manager()->update($actor, $setting, $input);
+        self::assertFalse($this->reload($setting)->isSecret());
+        self::assertNull($this->reload($setting)->getRawValue());
+    }
+
     private function input(string $suffix = '', ?string $name = null): SettingInput
     {
         return new SettingInput(name: $name ?? $this->prefix.$suffix, value: 'value');

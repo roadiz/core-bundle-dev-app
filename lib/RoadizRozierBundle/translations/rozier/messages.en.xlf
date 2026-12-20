@@ -448,6 +448,18 @@
         <source>settings.remove_document</source>
         <target state="final">Remove the document</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="setting.secret" approved="yes">
+        <source>setting.secret</source>
+        <target state="final">Secret value</target>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="setting.secret.help" approved="yes">
+        <source>setting.secret.help</source>
+        <target state="final">A secret value is never shown back in the back-office nor exported. Templates still read it. Unticking clears the value, unless a new one is entered.</target>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="setting.secret.placeholder" approved="yes">
+        <source>setting.secret.placeholder</source>
+        <target state="final">Leave empty to keep the current value</target>
+      </trans-unit>
       <trans-unit xml:space="preserve" id="102" approved="yes">
         <source>node.%name%.translated</source>
         <target state="final">Node %name% has been translated.</target>

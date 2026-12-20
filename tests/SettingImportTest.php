@@ -285,8 +285,8 @@ final class SettingImportTest extends KernelTestCase
 
         // The format is unchanged: values are not exported.
         self::assertSame([
-            ['name' => $this->prefix.'_a', 'description' => 'A', 'visible' => true, 'settingGroup' => ['inMenu' => true, 'name' => $this->prefix.'_group'], 'type' => FieldType::STRING_T->value, 'defaultValues' => null],
-            ['name' => $this->prefix.'_b', 'description' => null, 'visible' => false, 'settingGroup' => ['inMenu' => true, 'name' => $this->prefix.'_group'], 'type' => FieldType::ENUM_T->value, 'defaultValues' => 'x, y'],
+            ['name' => $this->prefix.'_a', 'description' => 'A', 'visible' => true, 'secret' => false, 'settingGroup' => ['inMenu' => true, 'name' => $this->prefix.'_group'], 'type' => FieldType::STRING_T->value, 'defaultValues' => null],
+            ['name' => $this->prefix.'_b', 'description' => null, 'visible' => false, 'secret' => false, 'settingGroup' => ['inMenu' => true, 'name' => $this->prefix.'_group'], 'type' => FieldType::ENUM_T->value, 'defaultValues' => 'x, y'],
         ], json_decode($export, true));
         self::assertSame([], $this->manager()->checkImport($actor, $export)->changes, 'An export imports without change.');
 
@@ -301,6 +301,47 @@ final class SettingImportTest extends KernelTestCase
         self::assertSame($export, $this->manager()->export($actor, $this->findGroup($this->prefix.'_group')));
         self::assertSame('value a', $this->findSetting($this->prefix.'_a')?->getRawValue());
         self::assertSame('y', $this->findSetting($this->prefix.'_b')?->getRawValue());
+    }
+
+    /**
+     * A secret value is never exported, and an import without value keeps it: on a new setting, the file value only
+     * initializes it.
+     */
+    public function testSecretSettingIsExportedWithoutValueAndKeptOnImport(): void
+    {
+        $actor = $this->actor(self::ROLES);
+        $group = $this->manager()->createGroup($actor, new SettingGroupInput($this->prefix.'_group'));
+        $this->manager()->create($actor, new SettingInput(name: $this->prefix.'_secret', settingGroup: $group, value: 's3cr3t', secret: true));
+
+        $export = $this->manager()->export($actor, $group);
+        self::assertStringNotContainsString('s3cr3t', $export);
+        $entry = json_decode($export, true)[0];
+        self::assertTrue($entry['secret']);
+        self::assertArrayNotHasKey('value', $entry);
+
+        // The export is read back, the value kept; a secret value only initializes a new setting.
+        self::assertSame([], $this->manager()->checkImport($actor, $export)->changes);
+        $this->manager()->import($actor, $this->json([
+            ['name' => $this->prefix.'_secret', 'secret' => true],
+            ['name' => $this->prefix.'_new_secret', 'secret' => true, 'value' => 'initial'],
+        ]));
+        self::assertSame('s3cr3t', $this->findSetting($this->prefix.'_secret')?->getRawValue());
+        $new = $this->findSetting($this->prefix.'_new_secret');
+        self::assertTrue($new?->isSecret());
+        self::assertSame('initial', $new?->getRawValue());
+
+        // A missing secret flag keeps the stored one.
+        $this->manager()->import($actor, $this->json([['name' => $this->prefix.'_secret', 'description' => 'changed']]));
+        self::assertTrue($this->findSetting($this->prefix.'_secret')?->isSecret());
+
+        // Secret values are write-only: an import making a secret setting non-secret clears its value, file value or not.
+        $json = $this->json([['name' => $this->prefix.'_secret', 'secret' => false, 'value' => 's3cr3t']]);
+        $key = sprintf('settings/%s/value', $this->findSetting($this->prefix.'_secret')?->getId());
+        self::assertSame(['from' => null, 'to' => null], $this->manager()->checkImport($actor, $json)->changes[$key] ?? null);
+        $this->manager()->import($actor, $json);
+        $revealed = $this->findSetting($this->prefix.'_secret');
+        self::assertFalse($revealed?->isSecret());
+        self::assertNull($revealed?->getRawValue());
     }
 
     /**

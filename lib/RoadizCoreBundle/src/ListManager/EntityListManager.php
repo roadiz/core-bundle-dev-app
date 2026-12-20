@@ -9,6 +9,7 @@ use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Repository\EntityRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\StatusAwareRepository;
@@ -129,6 +130,10 @@ class EntityListManager extends AbstractEntityListManager
     #[\Override]
     protected function isSortableField(string $field): bool
     {
+        // Secret setting values would leak through the ordering.
+        if (is_a($this->entityName, Setting::class, true) && 'value' === $field) {
+            return false;
+        }
         $metadata = $this->entityManager->getClassMetadata($this->entityName);
         if ($metadata->hasField($field) || $metadata->isSingleValuedAssociation($field)) {
             return true;

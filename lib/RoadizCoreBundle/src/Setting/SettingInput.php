@@ -11,7 +11,9 @@ use RZ\Roadiz\CoreBundle\Enum\FieldType;
 /**
  * The values of a setting to create or update.
  *
- * The value is stored as a string, like Setting::setValue() does; a document setting value is a document id.
+ * The value is stored as a string, like Setting::setValue() does; a document setting value is a document id. A secret
+ * setting value is write-only: callers must not show it back, and SettingManager clears it when the setting is made
+ * non-secret without a new value.
  */
 final class SettingInput
 {
@@ -23,6 +25,7 @@ final class SettingInput
         public ?SettingGroup $settingGroup = null,
         public ?string $defaultValues = null,
         public mixed $value = null,
+        public bool $secret = false,
     ) {
     }
 
@@ -36,6 +39,7 @@ final class SettingInput
             $setting->getSettingGroup(),
             $setting->getDefaultValues(),
             $setting->getValue(),
+            $setting->isSecret(),
         );
     }
 }
