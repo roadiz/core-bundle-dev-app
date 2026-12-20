@@ -134,6 +134,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
 | Documents, folders, tags | `/documents[/{id}]`, `/folders[/{id}]`, `/tags[/{id}]`; folders and tags also have `/tree`, `/{id}/tree` and `/{id}/export` ([Documents, folders and tags](./api-bundle.md#documents-folders-and-tags)) |
 | Redirections             | `/redirections[/{id}]` ([Redirections](./api-bundle.md#redirections))                                                                                  |
 | Document files           | `/documents/{id}/download`, and `POST /documents/download` `{ids}` for a zip archive, allowed to read-only tokens ([Document download](./api-bundle.md#document-download)) |
+| Node-type exports        | `/node_types/export/documentation` (zip of Markdown pages), `/node_types/export/typescript` (`.d.ts` declarations), with `ROLE_ACCESS_NODETYPES` ([Endpoint reference](./api-bundle.md#endpoint-reference)) |
 | Usage                    | `/documents/{id}/usage`, `/nodes/{id}/usage`, `/tags/{id}/usage`, `/custom_forms/{id}/usage` ([Usage](./api-bundle.md#usage))                           |
 | Usage counts in listings | `/documents/usage_counts?id[]=`, same for `nodes`, `tags`, `custom_forms` ([Usage counts](./api-bundle.md#usage-counts))                              |
 | History and versions     | `/logs`, `…/{id}/logs`, `…/{id}/versions[/{version}]` ([History and versions](./api-bundle.md#history-and-versions))                                   |
