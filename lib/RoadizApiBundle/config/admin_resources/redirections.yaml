@@ -1,0 +1,39 @@
+# Redirections: RedirectionVoter::READ (ROLE_ACCESS_REDIRECTIONS, every redirection, as the back-office list).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminRedirection:
+        shortName: AdminRedirection
+        description: An HTTP redirection from a path to a node-source or a URI.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_redirections_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/redirections
+                description: |
+                    Redirections, sorted by id. Filters: `search` (query and redirect URI), `node` (id of a readable
+                    node, else 404: redirections to one of its node-sources), `type` (`301` or `302`);
+                    `order[id|query|type|useCount|createdAt|updatedAt]=asc|desc`.
+                security: "is_granted('ROLE_ACCESS_REDIRECTIONS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\RedirectionProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Redirection
+            admin_redirections_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/redirections/{id}
+                requirements: { id: '\d+' }
+                description: |
+                    A redirection: `query`, `redirectUri`, `type`, its target `redirectNodeSource` (`{id, node,
+                    locale, label, accessible}`, described only when its node is readable) and `useCount`.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\RedirectionProvider
+                extraProperties:
+                    # Changed each time the redirection is followed.
+                    roadiz_api.etag:
+                        ignore: [useCount, updatedAt]
+                    roadiz_api.behaviors:
+                        # A change of a redirection to a node-source is logged on that node-source (RedirectionManager).
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_REDIRECTIONS')"

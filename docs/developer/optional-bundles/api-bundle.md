@@ -858,6 +858,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
+| GET    | `/api/admin/redirections`, `/api/admin/redirections/{id}` | `ROLE_ACCESS_REDIRECTIONS`        | Redirections, `?search=`, `?node=`, `?type=`, see [Redirections](#redirections)                        |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
 | GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents, folders, tags, custom forms, node-types, settings and users containing a text, as far as readable, see [Search](#search) |
 | GET    | `/api/admin/reports`                                     | `ROLE_BACKEND_USER`                | Reports the user may run, with their parameters (and their counts with `?counts=true`), see [Reports](#reports) |
@@ -888,6 +889,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/node_sources/{id}/logs`                      | `NodeVoter::READ` on its node (else `404`), `READ_LOGS` (else `403`) | Logs of one node-source                                                  |
 | GET    | `/api/admin/documents/{id}/logs`, `/api/admin/folders/{id}/logs`, `/api/admin/tags/{id}/logs` | `ROLE_ACCESS_DOCUMENTS` or `ROLE_ACCESS_TAGS` (else `403`), readable entity (else `404`), `ROLE_ACCESS_LOGS` (else `403`) | Logs of the entity, see [History and versions](#history-and-versions) |
 | GET    | `/api/admin/translations/{id}/logs`                      | `ROLE_BACKEND_USER`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the translation                                                                 |
+| GET    | `/api/admin/redirections/{id}/logs`                      | `ROLE_ACCESS_REDIRECTIONS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of a redirection to a URI (those of a redirection to a node-source are logged on it) |
 | GET    | `/api/admin/nodes/{id}/versions[/{version}]`             | `NodeVoter::READ` (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the node settings, see [Versions](#versions)                     |
 | GET    | `/api/admin/node_sources/{id}/versions[/{version}]`      | `NodeVoter::READ` on its node (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of a node-source and its field values                   |
 | GET    | `/api/admin/document_translations/{id}/versions[/{version}]` | readable document (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the translated metadata of a document                        |
@@ -1807,6 +1809,26 @@ curl 'https://example.com/api/admin/folders/7/export?depth=2&locale[]=fr' -H "Au
     "documents": [{ "@id": "/api/admin/documents/34", "@type": "AdminDocument", "id": 34, "url": "https://example.com/files/abc/photo.jpg", "...": "..." }],
     "children": [{ "@id": "/api/admin/folders/8/export", "id": 8, "...": "...", "documents": [], "children": [] }]
 }
+```
+
+### Redirections
+
+`/api/admin/redirections` lists the redirections, as the back-office list: `ROLE_ACCESS_REDIRECTIONS` reads every
+one of them. A redirection exposes its `query` (the redirected path, unique), `redirectUri`, `type` (`301` or `302`),
+`redirectNodeSource`, `useCount` (how many times it was followed), `createdAt` and `updatedAt`.
+
+- `redirectNodeSource` is the target node-source, `{id, node, locale, label, accessible}`, or `null` for a redirection
+  to `redirectUri`. `node`, `locale` and `label` are `null`, and `accessible` is `false`, when the user may not read
+  its node.
+- Filters: `search` (query and redirect URI), `node` (id of a readable node, else `404`: the redirections to one of
+  its node-sources), `type` (`301` or `302`, else `400`); `order[id|query|type|useCount|createdAt|updatedAt]`. Sorted
+  by id by default.
+- Following a redirection changes its `useCount` and `updatedAt`.
+- `/api/admin/redirections/{id}/logs` needs `ROLE_ACCESS_LOGS` too. The changes of a redirection to a node-source are
+  logged on that node-source, see `/api/admin/node_sources/{id}/logs`.
+
+```bash
+curl 'https://example.com/api/admin/redirections?node=12&order[useCount]=desc' -H "Authorization: Bearer $API_TOKEN"
 ```
 
 ### Usage
