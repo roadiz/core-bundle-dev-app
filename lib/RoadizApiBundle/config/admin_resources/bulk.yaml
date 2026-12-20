@@ -64,6 +64,22 @@ resources:
                     roadiz_api.dry_run: true
                     roadiz_api.listing:
                         class: RZ\Roadiz\CoreBundle\Entity\Tag
+            admin_redirections_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/redirections/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Deletes redirections (`delete`) selected by `ids` or by the `filters` of
+                    `/api/admin/redirections`, each one voted. `?dryRun=1` writes nothing.
+                security: "is_granted('ROLE_ACCESS_REDIRECTIONS')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Redirection
             # Bulk results are no resources of their own.
             admin_bulk_results_not_exposed:
                 class: ApiPlatform\Metadata\NotExposed

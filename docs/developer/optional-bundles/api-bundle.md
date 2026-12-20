@@ -859,6 +859,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
 | GET    | `/api/admin/redirections`, `/api/admin/redirections/{id}` | `ROLE_ACCESS_REDIRECTIONS`        | Redirections, `?search=`, `?node=`, `?type=`, see [Redirections](#redirections)                        |
+| POST, PATCH, DELETE | `/api/admin/redirections[/{id}]`                 | `RedirectionVoter` (`CREATE`, `EDIT`, `DELETE`), readable target node | Redirection writes (`?dryRun=1` checks only), see [Redirections](#redirections) |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
 | GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents, folders, tags, custom forms, node-types, settings and users containing a text, as far as readable, see [Search](#search) |
 | GET    | `/api/admin/reports`                                     | `ROLE_BACKEND_USER`                | Reports the user may run, with their parameters (and their counts with `?counts=true`), see [Reports](#reports) |
@@ -872,6 +873,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/nodes/bulk/{action}`                         | `NodeVoter::SEARCH`, each node voted | Node status transitions, visibility and tags on selected nodes, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/documents/bulk/{action}`                     | `ROLE_ACCESS_DOCUMENTS`, each document voted | Add documents to folders or remove them, delete them, make them private or public, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/tags/bulk/{action}`                          | `ROLE_ACCESS_TAGS`, each tag voted | Show, hide or delete selected tags, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/redirections/bulk/{action}`                  | `ROLE_ACCESS_REDIRECTIONS`, each redirection voted | Delete redirections, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/batch`                                       | `ROLE_BACKEND_USER`, each operation as if sent alone | Admin writes run in order, all or nothing, `?dryRun=1`, see [Batch](#batch) |
 | GET    | `/api/admin/listings/{key}/facets?facets[]=`             | role of the listing (else `403`)   | Readable items of a listing counted by value, see [Facets](#facets)                                     |
 | GET    | `/api/admin/views/{id}/signal`                           | `ViewVoter::READ` (else `404`)     | Signal of the view, with the state of the current user (`recipient`, `muted`), see [Signals](#signals)  |
@@ -1829,6 +1831,32 @@ one of them. A redirection exposes its `query` (the redirected path, unique), `r
 
 ```bash
 curl 'https://example.com/api/admin/redirections?node=12&order[useCount]=desc' -H "Authorization: Bearer $API_TOKEN"
+```
+
+Redirections are written through `RedirectionManager`, as in the back-office; every write accepts `?dryRun=1` and
+answers the redirection as `/api/admin/redirections/{id}` (`204` for a deletion):
+
+| Method and path              | Right                                                  | Effect                                                     |
+|------------------------------|--------------------------------------------------------|------------------------------------------------------------|
+| `POST /redirections`         | `RedirectionVoter::CREATE`                             | Creates a redirection (`201`)                              |
+| `PATCH /redirections/{id}`   | readable (else `404`), `RedirectionVoter::EDIT`        | Merge-patch of `query`, `redirectUri`, `type`, `redirectNodeSource` |
+| `DELETE /redirections/{id}`  | readable (else `404`), `RedirectionVoter::DELETE`      | Deletes the redirection                                    |
+
+- A creation takes `query` (required), `redirectUri`, `type` (default `301`) and `redirectNodeSource`, a node-source id
+  (the `id` of a node `sources`). Query and URI are trimmed, an empty URI is `null`, as in the back-office form.
+- A target node-source that does not exist or whose node the user may not read (outside the chroot) is a `404`.
+- A blank query, one longer than 255 characters or already used by another redirection, a URI longer than 2048
+  characters, or a `type` other than `301` and `302` is a `422`. Core checks no redirection loop: a query equal to
+  its own target is accepted, as in the back-office.
+- A redirection to a node-source whose node the user may not read can be read, but neither changed nor deleted
+  (`403`).
+- `If-Match` takes the ETag of the redirection, which leaves out `useCount` and `updatedAt`: following a redirection
+  does not change it. A read-only token may only dry run (`403` otherwise).
+- `POST /redirections/bulk/delete` deletes several redirections, see [Bulk actions](#bulk-actions).
+
+```bash
+curl -X POST 'https://example.com/api/admin/redirections' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/ld+json' -d '{"query": "/old-page", "redirectNodeSource": 34, "type": 301}'
 ```
 
 ### Usage
@@ -2893,6 +2921,7 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
 | `documents` | `private`, `public` (`DocumentVoter::TOGGLE_PRIVATE`, i.e. `ROLE_ACCESS_DOCUMENTS_PRIVACY`) | none                               |
 | `tags`      | `show`, `hide` (`TagVoter::EDIT` on each tag)                               | none                               |
 | `tags`      | `delete` (descendants included, `TagVoter::DELETE`: a locked tag or one with a locked descendant is refused; a warning counts the tagged nodes) | none |
+| `redirections` | `delete` (`RedirectionVoter::DELETE`)                                   | none                               |
 
 - **Each item is voted** with the rights of the user (the voters of the back-office bulk actions): granted items are
   changed, refused ones are left unchanged and counted in `refused`. An item where the action changes nothing (a node

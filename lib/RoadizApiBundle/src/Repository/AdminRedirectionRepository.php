@@ -59,4 +59,18 @@ final class AdminRedirectionRepository extends ServiceEntityRepository
 
         return $qb;
     }
+
+    /**
+     * @param list<int> $ids
+     *
+     * @return list<Redirection> the redirections of these ids, sorted by id
+     */
+    public function findByIds(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        return array_values($this->findBy(['id' => $ids], ['id' => 'ASC']));
+    }
 }
