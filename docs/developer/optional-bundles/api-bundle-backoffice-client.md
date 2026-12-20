@@ -142,7 +142,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, document creation, edits and deletion:
+Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, document creation, edits and deletion, and folders:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -170,6 +170,8 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Document metadata and file      | `PATCH /documents/{id}` in `application/merge-patch+json`, `POST /documents/{id}/file` in `multipart/form-data`, `PATCH /documents/{id}/translations/{locale}` ([Document edits](./api-bundle.md#document-edits)) |
 | Document upload and import      | `POST /documents` (multipart), `POST /documents/import`, `POST /documents/embed`, never in a batch ([Document creation](./api-bundle.md#document-creation)) |
 | Document deletion               | `DELETE /documents/{id}`; dry run it first to warn about a document still used ([Document deletion](./api-bundle.md#document-deletion))                |
+| Folders                         | `POST /folders`, `POST /folders/{id}/children`, `PATCH` and `DELETE /folders/{id}`, `POST /folders/{id}/move`, `PATCH /folders/{id}/translations/{locale}` ([Folder writes](./api-bundle.md#folder-writes)) |
+| Document folders                | `PUT /documents/{id}/folders` ([Folder writes](./api-bundle.md#folder-writes))                                                                          |
 | Documents in folders, in bulk   | `POST /documents/bulk/{action}`: `link_folders`, `unlink_folders` ([Bulk actions](./api-bundle.md#bulk-actions))                                       |
 | Document deletion and privacy, in bulk | `POST /documents/bulk/{action}`: `delete`, `private`, `public` ([Bulk actions](./api-bundle.md#bulk-actions))                                    |
 | Several writes, all or nothing  | `POST /batch` ([Batch](./api-bundle.md#batch))                                                                                                          |
@@ -188,7 +190,7 @@ N writes. A chrooted user cannot yet refer to a node created earlier in the same
 
 ### Not available yet
 
-Editing tags, folders,
+Editing tags,
 custom forms, users, groups, settings and languages are not part of the administration API yet: they are planned for
 later contract versions. Until then, send users to the Rozier back-office for these actions, and check `apiVersion`
 before relying on a new endpoint.

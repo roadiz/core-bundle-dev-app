@@ -15,7 +15,7 @@ This page describes contract version **`0.26.0`**, which is read-only apart from
 [bulk actions](#bulk-actions), [node creation](#node-creation), [node settings](#node-settings),
 [node moves](#node-move), [node duplication](#node-duplication), [node transtype](#node-transtype),
 [node translation](#node-translation), [node statuses](#node-status-and-trash),
-[node tags](#node-tags) and [preview URLs](#preview-url).
+[node tags](#node-tags), [folders](#folder-writes) and [preview URLs](#preview-url).
 :::
 
 ## Features
@@ -846,6 +846,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/documents/{id}/usage`                        | `DocumentVoter::READ` (else `404`) | Node-sources, tags, attributes and custom form answers holding the document, see [Usage](#usage)       |
 | DELETE | `/api/admin/documents/{id}`                              | `DocumentVoter::DELETE`            | Delete a document and its raw copy (`?dryRun=1` checks only, with a warning when still used), see [Document deletion](#document-deletion) |
 | GET    | `/api/admin/folders`, `/api/admin/folders/{id}`          | `FolderVoter::READ`                | Document folders, `?search=`, `?parent=`                                                                |
+| POST, PATCH, DELETE | `/api/admin/folders[/{id}[/children\|/move\|/translations/{locale}]]`, `PUT /api/admin/documents/{id}/folders` | `FolderVoter` (`CREATE`, `EDIT`, `DELETE`, `MOVE`), `DocumentVoter::EDIT` | Folder writes (`?dryRun=1` checks only), see [Folder writes](#folder-writes) |
 | GET    | `/api/admin/tags`, `/api/admin/tags/{id}`                | `TagVoter::READ`                   | Tags, `?search=`, `?parent=`; the item holds the documents of its translations                          |
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
@@ -1556,8 +1557,8 @@ curl -X POST 'https://example.com/api/admin/documents/12/file' -H "Authorization
 document is readable, then a `403` without `DocumentVoter::DELETE` (`ROLE_ACCESS_DOCUMENTS_DELETE`). Its thumbnails
 are kept, without original, and its files are deleted once the deletion is committed. A document still used is
 deleted too: dry run it first (`?dryRun=1`) to show the `document.delete.still_used` warning, raised by any
-node-source, tag, attribute, custom form answer, setting or reference declared by a bundle. The operation sends no
-`ETag` and ignores `If-Match`. Delete many documents with the `delete` [bulk action](#bulk-actions).
+node-source, tag, attribute, custom form answer, setting or reference declared by a bundle. It checks `If-Match`
+against the document `ETag` (see [Concurrency](#concurrency)). Delete many documents with the `delete` [bulk action](#bulk-actions).
 
 ```bash
 curl -X DELETE 'https://example.com/api/admin/documents/12?dryRun=1' -H "Authorization: Bearer $API_TOKEN"
@@ -1628,6 +1629,36 @@ Both collections accept `search` (names and translated names), `parent` (id) and
 
 ```bash
 curl 'https://example.com/api/admin/tags?parent=4&order[position]=asc' -H "Authorization: Bearer $API_TOKEN"
+```
+
+#### Folder writes {#folder-writes}
+
+Folders are written through `FolderManager`, as in the back-office; every write accepts `?dryRun=1` and answers the
+folder as `/api/admin/folders/{id}` (`204` for a deletion):
+
+| Method and path                               | Right (folder readable, else `404`)    | Effect                                                                 |
+|-----------------------------------------------|----------------------------------------|------------------------------------------------------------------------|
+| `POST /folders`                               | `FolderVoter::CREATE`                  | Creates a root folder (`201`)                                          |
+| `POST /folders/{id}/children`                 | `CREATE` on the parent                 | Creates a sub-folder (`201`)                                           |
+| `PATCH /folders/{id}`                         | `EDIT`                                 | Merge-patch of `folderName`, `visible`, `locked`, `color`              |
+| `DELETE /folders/{id}`                        | `DELETE` (refused for a locked folder) | Deletes the folder and its sub-folders, their documents are kept       |
+| `POST /folders/{id}/move`                     | `MOVE`, then `CREATE` on the parent    | `{parent?, position?, before?, after?}`, as a [node move](#node-move)  |
+| `PATCH /folders/{id}/translations/{locale}`   | `EDIT`                                 | Translated `name` (see [Translation writes](#translation-writes))      |
+| `PUT /documents/{id}/folders`                 | `DocumentVoter::EDIT`, `ATTACH` on each added or removed folder | Replaces the folders of the document with `{folders: [ids]}` |
+
+- A creation takes `folderName` (required), `visible` (default `true`), `locked` (default `false`) and `color`
+  (default `#000000`). The folder name is stored as a slug, unique: a blank or used one is a `422`. It is also the
+  name of the new folder in the default translation.
+- In the default translation, the folder name follows the translated `name` unless the folder is locked or the name
+  is already used. Folder translations are not deleted (no `DELETE`): they go with their folder.
+- A move under the folder itself or one of its descendants, or a sibling that is not a child of the new parent, is a
+  `422`; a referenced folder that does not exist is a `404`.
+- Deleting a folder with a locked descendant is a `422`.
+- `PUT /documents/{id}/folders` keeps the folders the user cannot read, and an unknown folder is a `404`.
+
+```bash
+curl -X POST 'https://example.com/api/admin/folders/7/move' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/ld+json' -d '{"parent": null, "position": 1}'
 ```
 
 #### Folder and tag trees

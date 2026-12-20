@@ -107,12 +107,21 @@ final class DocumentDeleteTest extends ApiTestCase
         self::assertFalse($this->exists($used));
     }
 
-    public function testDeletionIgnoresIfMatch(): void
+    public function testDeletionChecksIfMatch(): void
     {
         $document = $this->createDocument('etag.pdf');
 
         $this->delete($document, Persona::DELETER, headers: ['If-Match' => '"stale"']);
+        self::assertProblemJson(412);
+        self::assertTrue($this->exists($document));
+
+        $etag = self::createClient()->request('GET', '/api/admin/documents/'.$document->getId(), [
+            'auth_bearer' => self::personaApiToken(Persona::DELETER)['secret'],
+        ])->getHeaders()['etag'][0] ?? '';
+        self::assertNotSame('', $etag);
+        $this->delete($document, Persona::DELETER, headers: ['If-Match' => $etag]);
         self::assertResponseStatusCodeSame(204);
+        self::assertFalse($this->exists($document));
     }
 
     public function testDeletionInABatch(): void

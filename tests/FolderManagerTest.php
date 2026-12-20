@@ -159,6 +159,10 @@ final class FolderManagerTest extends WebTestCase
 
         self::assertCount(1, $updated);
         self::assertSame($this->prefix.'-renamed', $this->reload($folder)->getFolderName());
+
+        // Saved again unchanged: nothing is written nor dispatched.
+        $this->manager()->updateTranslation($this->actor(self::ROLES), $folder, $default, new FolderTranslationInput($this->prefix.' Renamed'));
+        self::assertCount(1, $updated);
     }
 
     public function testMoveRefusesCyclesAndRenumbersPositions(): void

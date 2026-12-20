@@ -91,7 +91,10 @@ final readonly class FolderManager
                 ?? throw new \LogicException('No default translation found.');
             $manager = $this->manager();
             $manager->persist($folder);
-            $manager->persist(new FolderTranslation($folder, $translation));
+            $folderTranslation = new FolderTranslation($folder, $translation);
+            // The inverse side too: the created folder is read with its translation.
+            $folder->getTranslatedFolders()->add($folderTranslation);
+            $manager->persist($folderTranslation);
             $manager->flush();
             $this->eventDispatcher->dispatch(new FolderCreatedEvent($folder));
             $this->log($actor, 'folder.%name%.created', $folder);
@@ -174,12 +177,19 @@ final readonly class FolderManager
     public function updateTranslation(Actor $actor, Folder $folder, TranslationInterface $translation, FolderTranslationInput $input): FolderTranslation
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
-        $this->checkTranslation($actor, $folder, $translation, $input)->throwIfInvalid($input);
+        $check = $this->checkTranslation($actor, $folder, $translation, $input);
+        $check->throwIfInvalid($input);
+        $existing = $this->folderTranslationRepository->findOneByFolderAndTranslation($folder, $translation);
+        // Saved again unchanged: nothing is written, dispatched nor logged.
+        if (null !== $existing && [] === $check->changes) {
+            return $existing;
+        }
 
         return $this->transactionRunner->run(function () use ($actor, $folder, $translation, $input): FolderTranslation {
             $folderTranslation = $this->folderTranslationRepository->findOneByFolderAndTranslation($folder, $translation);
             if (null === $folderTranslation) {
                 $folderTranslation = new FolderTranslation($folder, $translation);
+                $folder->getTranslatedFolders()->add($folderTranslation);
                 $this->manager()->persist($folderTranslation);
             }
             if (null !== $this->followedFolderName($folder, $translation, $input)) {

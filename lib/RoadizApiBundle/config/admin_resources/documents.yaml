@@ -192,6 +192,23 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentDeleteProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
-                    # No If-Match: the item of a private document has a signed thumbnailUrl recomputed at each read,
-                    # so its ETag is not stable.
-                    roadiz_api.etag: false
+            # Folders (DocumentFolderLinker): EDIT on the document, then ATTACH on each added or removed folder.
+            admin_document_folders_put:
+                class: ApiPlatform\Metadata\Put
+                uriTemplate: /admin/documents/{id}/folders
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Replaces the folders of a document.
+                description: |
+                    Replaces the folders of the document (readable as its item, else 404, then DocumentVoter::EDIT)
+                    with `folders`, a list of folder ids (`[]` removes them all); folders the user may not read are
+                    kept. An unknown or unreadable folder is a 404, an added or removed folder the user may not
+                    attach to a 403. 200 with the document; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocumentFoldersInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentFoldersProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
