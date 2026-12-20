@@ -72,6 +72,7 @@ final class AdminSecurityMetaTest extends AdminSurfaceAuditTestCase
             'read_only WriteWithoutReadOnlyPolicyResource::admin_test_fixture_write_patch',
             'bulk InsecureResource::admin_test_fixture_insecure_bulk',
             'bulk InsecureResource::admin_test_fixture_insecure_bulk_listing',
+            'batch InsecureResource::admin_test_fixture_insecure_batch',
             'admin_path CollectionOnlyResource::<generated NotExposed>',
             'not_exposed CollectionOnlyResource::<generated NotExposed>',
             'logs_coverage HistoryResource::admin_test_fixture_history_get',

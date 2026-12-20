@@ -467,7 +467,8 @@ are looked up and checked on every request; the startup guard enforces it.
 - **Rate limited**: requests are limited per user (whatever the token or IP), with separate budgets. Reads
   (`GET`, `HEAD`, `OPTIONS`) use the `roadiz_api_admin_read` limiter, a sliding window of 600 requests per minute.
   Writes (`POST`, `PUT`, `PATCH`, `DELETE`) use the `roadiz_api_admin_write` limiter, a sliding window of 60
-  requests per minute; a `dryRun=1` request counts as a write, since it runs the same checks. A request is counted
+  requests per minute; a `dryRun=1` request counts as a write, since it runs the same checks, and a
+  [batch](#batch) of N operations as N writes. A request is counted
   once authenticated, before it is processed: refused ones (`403`, `404`, `422`…) count too. Beyond, a `429` with a
   `Retry-After` header. Exhausting one budget does not affect the other. Costly reads use the
   `roadiz_api_admin_costly` limiter instead of the read one, a sliding window of 30 requests per minute: usage and
@@ -784,6 +785,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | DELETE | `/api/admin/views/{id}`                                  | `ViewVoter::DELETE`                | Delete a view (`?dryRun=1` checks only)                                                                 |
 | POST   | `/api/admin/nodes/bulk/{action}`                         | `NodeVoter::SEARCH`, each node voted | Node status transitions, visibility and tags on selected nodes, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/documents/bulk/{action}`                     | `ROLE_ACCESS_DOCUMENTS`, each document voted | Add documents to folders or remove them, `?dryRun=1`, see [Bulk actions](#bulk-actions)       |
+| POST   | `/api/admin/batch`                                       | `ROLE_BACKEND_USER`, each operation as if sent alone | Admin writes run in order, all or nothing, `?dryRun=1`, see [Batch](#batch) |
 | GET    | `/api/admin/listings/{key}/facets?facets[]=`             | role of the listing (else `403`)   | Readable items of a listing counted by value, see [Facets](#facets)                                     |
 | GET    | `/api/admin/views/{id}/signal`                           | `ViewVoter::READ` (else `404`)     | Signal of the view, with the state of the current user (`recipient`, `muted`), see [Signals](#signals)  |
 | PUT    | `/api/admin/views/{id}/signal`                           | `ViewVoter::EDIT`                  | Create or redefine the signal of a view (`?dryRun=1` checks only)                                       |
@@ -2424,6 +2426,68 @@ resources:
                         class: App\Entity\Event
 ```
 
+### Batch
+
+`POST /api/admin/batch` runs several admin writes in order, **all or nothing**: creating a page and its blocks, then
+tagging the page, either happens entirely or not at all. A later operation may refer to the response of a former one
+with `{{n.property}}`, `n` being its index:
+
+```bash
+curl -X POST 'https://example.com/api/admin/batch' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"operations": [
+        {"method": "POST", "path": "/api/admin/nodes/12/children", "body": {"nodeType": "Page", "title": "News"}},
+        {"method": "POST", "path": "/api/admin/nodes/{{0.id}}/children", "body": {"nodeType": "BasicBlock"}},
+        {"method": "PUT", "path": "/api/admin/nodes/{{0.id}}/tags", "body": {"tags": [7]}}
+    ]}'
+```
+
+```json
+{
+    "results": [
+        {"status": 201, "body": {"id": 345, "nodeType": "Page", "…": "…"}, "location": "/api/admin/nodes/345"},
+        {"status": 201, "body": {"id": 346, "parent": 345, "…": "…"}, "location": "/api/admin/nodes/346"},
+        {"status": 200, "body": {"id": 345, "tags": [{"id": 7, "…": "…"}], "…": "…"}}
+    ]
+}
+```
+
+- Each operation is `{method, path, body?, headers?}`: `POST`, `PUT`, `PATCH` (sent as
+  `application/merge-patch+json`) or `DELETE` on an admin operation, `path` under `/api/admin/` (query string
+  allowed, no fragment), `headers` limited to `If-Match`. A `GET`, a path outside `/api/admin/` or with a `#`,
+  another header or a batch inside a batch is a `422`. At most `roadiz_api.admin.batch_max_operations` operations (50 by default): beyond, a `422`.
+- **Each operation is handled as if it were sent alone**, with the same token: the `access_control` rules of the
+  project (a rule not granted, or a `requires_channel` other than the scheme of the batch request, is a `403`), its
+  own security, voters, validation, `dryRun` and `If-Match` apply, and its result is its status, its JSON `body`, and its `etag` and `location` headers
+  when sent.
+- **The first operation answering `400` or more rolls back the whole batch**: nothing is written, and the effects of
+  the former operations (webhooks, cache purges, search indexing, emails) are dropped. The batch answers the status
+  of that operation, as a problem locating it (`operationIndex`) and holding its own `problem`:
+
+```json
+{
+    "type": "/errors/403",
+    "title": "Forbidden",
+    "status": 403,
+    "detail": "Operation 2 failed, the batch was rolled back: Access Denied.",
+    "operationIndex": 2,
+    "problem": {"type": "/errors/403", "title": "An error occurred", "status": 403, "detail": "Access Denied."}
+}
+```
+
+- `{{n.property}}` reads a top-level scalar property (`id`, `nodeName`…) of the response body of operation `n`, which
+  must come before. In a path, the value is URL-encoded; a body string made of one reference only gets the value with
+  its JSON type (`"sibling": "{{0.id}}"` sends a number), otherwise it is inserted in the string. A reference to a
+  later operation or to a missing property is a `422` for the referring operation.
+- `?dryRun=1` replaces the `dryRun` parameters of every operation, which must support it, and nothing is written. A
+  read-only token may only dry run a batch (`403` otherwise). A dry run creates nothing to refer to: a batch dry run
+  with a reference is a `422`.
+- A batch of N operations counts as N writes for the [rate limit](#security-model).
+- Caches invalidated "after commit" (offsprings of a node, used for the chroot of a user; realm decisions; node-source
+  URLs; redirections; settings; translations) are only refreshed once the batch commits. A later operation of the same
+  batch still reads them as before the batch: for instance, a chrooted user cannot yet refer to a node created
+  earlier in the batch (`404`). Send such operations in another request.
+
 ### Inbox
 
 The inbox holds entries raised for **one** user by *inbox producers*: services that watch something and tell
@@ -3012,6 +3076,7 @@ roadiz_api:
         token_max_lifetime: 90
         tree_max_nodes: 1000
         preferences_max_size: 65536
+        batch_max_operations: 50
         cors_allow_origins: []
         web_redirect_uris: []
         web_token_lifetime: 8
@@ -3027,6 +3092,7 @@ roadiz_api:
 | `roadiz_api.admin.token_max_lifetime`      | `90`    | Maximum lifetime of a personal token, in days                                                                                        |
 | `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded items of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`, `/nodes/{id}/export`, folder and tag trees, `/tags/{id}/export`, `/folders/{id}/export` with its documents): beyond, `422` |
 | `roadiz_api.admin.preferences_max_size`    | `65536` | Maximum size, in bytes, of the JSON preferences of a user (`/api/admin/me/preferences`): beyond, `422` |
+| `roadiz_api.admin.batch_max_operations`    | `50`    | Maximum number of operations of a [batch](#batch) (`/api/admin/batch`): beyond, `422` |
 | `roadiz_api.admin.cors_allow_origins`      | `[]`    | Exact origins of browser applications allowed to call `/api/admin/*` and `/api/cli/*` from another origin, see [Browser applications (CORS)](#cors). Static value |
 | `roadiz_api.admin.web_redirect_uris`       | `[]`    | Exact redirect URIs of browser applications using the [browser application login](#web-login); their origins must be listed in `cors_allow_origins`. Static value |
 | `roadiz_api.admin.web_token_lifetime`      | `8`     | Lifetime, in hours (1 to 24), of a token issued to a browser application |

@@ -54,6 +54,14 @@ resources:
                     roadiz_api.dry_run: true
                     roadiz_api.listing:
                         class: RZ\Roadiz\CoreBundle\Entity\Node
+            admin_test_fixture_valid_batch:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/test_fixtures/valid/batch
+                security: "is_granted('ROLE_BACKEND_USER')"
+                input: false
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBatchProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
             admin_test_fixture_valid_aggregate:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/test_fixtures/valid_stats
@@ -163,6 +171,13 @@ resources:
                     roadiz_api.dry_run: true
                     roadiz_api.listing:
                         class: RZ\Roadiz\CoreBundle\Entity\Node
+            # A batch operation without security, not processed by AdminBatchProcessor.
+            admin_test_fixture_insecure_batch:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/test_fixtures/insecure/batch
+                input: false
+                extraProperties:
+                    roadiz_api.dry_run: true
             # A bulk operation selecting from an admin listing that is not registered.
             admin_test_fixture_insecure_bulk_listing:
                 class: ApiPlatform\Metadata\Post

@@ -18,6 +18,7 @@ use Gedmo\Loggable\LoggableListener;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
 use RZ\Roadiz\ApiBundle\Admin\Metadata\AdminBehaviorResourceExtractor;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminBatchProcessor;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminFilteredCollectionProviderInterface;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
@@ -62,6 +63,8 @@ use Symfony\Component\Routing\RouterInterface;
  * - a bulk operation (path ending with `/bulk/{action}`) is served by AdminBulkProcessor, which votes every
  *   selected item, sets `security` (subject-less attribute or role, the processor also checks the listing) and
  *   declares the admin listing it selects from (`roadiz_api.listing`), registered in AdminListingRegistry;
+ * - a batch operation (path ending with `/batch`) is a Post served by AdminBatchProcessor, which handles each
+ *   operation with its own security: its `security` is set (a role) and it declares `roadiz_api.dry_run`;
  * - a GetCollection operation, logs and versions of an entity excepted, declares the admin listing it serves
  *   (`roadiz_api.listing: {class, operation}`), registered in AdminListingRegistry (exemption `listing`);
  * - an unsafe operation declares `roadiz_api.safe` or `roadiz_api.dry_run` (exemption `read_only`: refused to
@@ -265,6 +268,7 @@ final readonly class AdminSurfaceAuditor
         $provider = $operation->getProvider();
         $filteredProvider = \is_string($provider) && is_a($provider, AdminFilteredCollectionProviderInterface::class, true);
         $bulk = 1 === preg_match('#/bulk/\{action\}(\{\._format\})?$#', $uriTemplate);
+        $batch = 1 === preg_match('#/batch(\{\._format\})?$#', $uriTemplate);
         $versionItem = 1 === preg_match('#/versions/\{version\}(\{\._format\})?$#', $uriTemplate);
 
         if (isset($exemptions['subjectless'])) {
@@ -283,6 +287,15 @@ final readonly class AdminSurfaceAuditor
             }
             if (!$filteredProvider) {
                 yield ['security', 'a collection or aggregate provider must implement AdminFilteredCollectionProviderInterface.'];
+            }
+        } elseif ($batch) {
+            if (
+                '' === $security
+                || !$operation instanceof Post
+                || true !== ($extraProperties['roadiz_api.dry_run'] ?? null)
+                || AdminBatchProcessor::class !== $operation->getProcessor()
+            ) {
+                yield ['batch', 'a batch operation is a Post that sets security (a role) and extraProperties.roadiz_api.dry_run: true, and is processed by AdminBatchProcessor.'];
             }
         } elseif ($operation instanceof Post && [] === ($operation->getUriVariables() ?? [])) {
             if (!$this->votesOn($operation->getSecurityPostDenormalize(), 'object\b')) {

@@ -17,8 +17,9 @@ final class ProblemJsonResponse extends JsonResponse
 
     /**
      * @param array<string, string|string[]> $headers
+     * @param array<string, mixed>           $extensions RFC 7807 extension members, after the standard ones
      */
-    public function __construct(int $status, ?string $detail = null, array $headers = [])
+    public function __construct(int $status, ?string $detail = null, array $headers = [], array $extensions = [])
     {
         $title = Response::$statusTexts[$status] ?? 'An error occurred';
         parent::__construct([
@@ -26,6 +27,6 @@ final class ProblemJsonResponse extends JsonResponse
             'title' => $title,
             'status' => $status,
             'detail' => $detail ?? $title,
-        ], $status, ['Content-Type' => self::CONTENT_TYPE] + $headers);
+        ] + $extensions, $status, ['Content-Type' => self::CONTENT_TYPE] + $headers);
     }
 }

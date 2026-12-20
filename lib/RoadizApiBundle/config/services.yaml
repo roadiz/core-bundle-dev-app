@@ -47,6 +47,10 @@ services:
             $costlyLimiter: '@?limiter.roadiz_api_admin_costly'
             $resourceMetadataCollectionFactory: '@api_platform.metadata.resource.metadata_collection_factory'
 
+    RZ\Roadiz\ApiBundle\Admin\State\AdminBatchProcessor:
+        arguments:
+            $writeLimiter: '@?limiter.roadiz_api_admin_write'
+
     RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor:
         arguments:
             $evaluateLimiter: '@?limiter.roadiz_api_signal_evaluate'

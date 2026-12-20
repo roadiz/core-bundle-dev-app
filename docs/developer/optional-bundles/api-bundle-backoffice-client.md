@@ -109,11 +109,11 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   [Documents, folders and tags](./api-bundle.md#documents-folders-and-tags)). Responses may carry
   an `ETag` (API Platform default), but no admin write checks `If-Match`: writes are last-write-wins, and a `PUT`
   replaces the whole document.
-- **Rate limits**, per user: 600 reads and 60 writes per minute (a `dryRun=1` request counts as a write, refused
-  requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
+- **Rate limits**, per user: 600 reads and 60 writes per minute (a `dryRun=1` request counts as a write, a batch of N
+  operations as N writes, refused requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
   writes per change: raise the limits in the project if needed. See [Security model](./api-bundle.md#security-model).
 - **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
-  /views/{id}/signal`), bulk actions, node creation, settings, moves, duplication, status transitions, trash and tags accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
+  /views/{id}/signal`), bulk actions, batches, node creation, settings, moves, duplication, status transitions, trash and tags accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
   preferences) ignore it and always write. With a dry run, nothing is written; the response is
   the error of the real request, or a `200` describing the planned `changes` and `warnings`. Use it to preview a
   change before the user confirms it.
@@ -159,10 +159,18 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Node visibility, in bulk        | `POST /nodes/bulk/{action}`: `show`, `hide` ([Bulk actions](./api-bundle.md#bulk-actions))                                                              |
 | Node tags, in bulk              | `POST /nodes/bulk/{action}`: `tag`, `untag` with `parameters.tags` ([Bulk actions](./api-bundle.md#bulk-actions))                                      |
 | Documents in folders, in bulk   | `POST /documents/bulk/{action}`: `link_folders`, `unlink_folders` ([Bulk actions](./api-bundle.md#bulk-actions))                                       |
+| Several writes, all or nothing  | `POST /batch` ([Batch](./api-bundle.md#batch))                                                                                                          |
 
 Bulk actions select items by `ids` **or** by the `filters` of the listing ("select all"), at most 200 per request.
 Each item is voted with the user's rights; refused items are counted, and only readable ones are listed in
 `refusedIds`.
+
+A batch runs several writes in order, all or nothing: use it to save a screen whose changes must not be half applied,
+such as a new page with its blocks and tags. Each operation is voted and validated as if sent alone; a later one
+refers to the response of a former one with `{{n.id}}` (`POST /nodes/{{0.id}}/children`). The first failing
+operation rolls back the whole batch, whose error locates it with `operationIndex`. A batch of N operations counts as
+N writes. A chrooted user cannot yet refer to a node created earlier in the same batch: see
+[Batch](./api-bundle.md#batch).
 
 ### Not available yet
 

@@ -1,0 +1,35 @@
+# All-or-nothing sequence of admin writes (AdminBatchProcessor): each operation is handled as if sent alone, with
+# its own security. A read-only token may only dry run (roadiz_api.dry_run).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminBatchResult:
+        shortName: AdminBatchResult
+        description: Responses of the operations of a batch, run or dry run.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_batch:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/batch
+                openapi:
+                    summary: Runs admin write operations, all or nothing.
+                description: |
+                    Runs `operations` in order, each `{method, path, body?, headers?}`: `POST`, `PUT`, `PATCH`
+                    or `DELETE` on an admin operation (`path` under `/api/admin/`, `/batch` excepted, query
+                    string allowed), `headers` limited to `If-Match`; at most
+                    `roadiz_api.admin.batch_max_operations` (50 by default). Each operation is voted and
+                    validated as if sent alone. `{{n.property}}` in a path or a body string is replaced by the
+                    top-level property of the response body of operation `n` (`{{0.id}}`). The first operation
+                    answering 400 or more rolls them all back: the batch answers its status, with
+                    `operationIndex` and its `problem`. 200 with `results`, `{status, body, etag?, location?}`
+                    for each operation. `dryRun=1` is passed on to every operation (each must support it, no
+                    reference) and writes nothing. Counts as one write per operation.
+                security: "is_granted('ROLE_BACKEND_USER')"
+                input: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBatchProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Batch results are no resources of their own.
+            admin_batch_results_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/batch_results
