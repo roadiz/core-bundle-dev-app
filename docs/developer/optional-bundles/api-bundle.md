@@ -825,6 +825,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/documents/{id}`                              | `DocumentVoter::READ` (else `404`) | Document, its translated metadata and folders; `READ_PRIVATE` too for a private document                |
 | GET    | `/api/admin/documents/{id}/preview`                      | signed URL (else `403`), no token  | WebP preview of a private image, from its `thumbnailUrl`, see [Documents](#documents-folders-and-tags) |
 | GET    | `/api/admin/documents/{id}/usage`                        | `DocumentVoter::READ` (else `404`) | Node-sources, tags, attributes and custom form answers holding the document, see [Usage](#usage)       |
+| DELETE | `/api/admin/documents/{id}`                              | `DocumentVoter::DELETE`            | Delete a document and its raw copy (`?dryRun=1` checks only, with a warning when still used), see [Document deletion](#document-deletion) |
 | GET    | `/api/admin/folders`, `/api/admin/folders/{id}`          | `FolderVoter::READ`                | Document folders, `?search=`, `?parent=`                                                                |
 | GET    | `/api/admin/tags`, `/api/admin/tags/{id}`                | `TagVoter::READ`                   | Tags, `?search=`, `?parent=`; the item holds the documents of its translations                          |
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
@@ -841,7 +842,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | PUT    | `/api/admin/views/{id}`                                  | `ViewVoter::EDIT`                  | Replace the definition of a view (`?dryRun=1` checks only)                                              |
 | DELETE | `/api/admin/views/{id}`                                  | `ViewVoter::DELETE`                | Delete a view (`?dryRun=1` checks only)                                                                 |
 | POST   | `/api/admin/nodes/bulk/{action}`                         | `NodeVoter::SEARCH`, each node voted | Node status transitions, visibility and tags on selected nodes, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
-| POST   | `/api/admin/documents/bulk/{action}`                     | `ROLE_ACCESS_DOCUMENTS`, each document voted | Add documents to folders or remove them, `?dryRun=1`, see [Bulk actions](#bulk-actions)       |
+| POST   | `/api/admin/documents/bulk/{action}`                     | `ROLE_ACCESS_DOCUMENTS`, each document voted | Add documents to folders or remove them, delete them, make them private or public, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/batch`                                       | `ROLE_BACKEND_USER`, each operation as if sent alone | Admin writes run in order, all or nothing, `?dryRun=1`, see [Batch](#batch) |
 | GET    | `/api/admin/listings/{key}/facets?facets[]=`             | role of the listing (else `403`)   | Readable items of a listing counted by value, see [Facets](#facets)                                     |
 | GET    | `/api/admin/views/{id}/signal`                           | `ViewVoter::READ` (else `404`)     | Signal of the view, with the state of the current user (`recipient`, `muted`), see [Signals](#signals)  |
@@ -1438,6 +1439,20 @@ A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageW
     ],
     "...": "..."
 }
+```
+
+#### Document deletion
+
+`DELETE /api/admin/documents/{id}` deletes the document and its raw copy, as the back-office: a `404` unless the
+document is readable, then a `403` without `DocumentVoter::DELETE` (`ROLE_ACCESS_DOCUMENTS_DELETE`). Its thumbnails
+are kept, without original, and its files are deleted once the deletion is committed. A document still used is
+deleted too: dry run it first (`?dryRun=1`) to show the `document.delete.still_used` warning, raised by any
+node-source, tag, attribute, custom form answer, setting or reference declared by a bundle. The operation sends no
+`ETag` and ignores `If-Match`. Delete many documents with the `delete` [bulk action](#bulk-actions).
+
+```bash
+curl -X DELETE 'https://example.com/api/admin/documents/12?dryRun=1' -H "Authorization: Bearer $API_TOKEN"
+# {"changes": {"documents/12": {"from": 12, "to": null}}, "warnings": ["Document \"poster.jpg\" is still used."]}
 ```
 
 #### Document filters
@@ -2593,6 +2608,8 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
 | `nodes`     | `show`, `hide` (`NodeVoter::EDIT_STATUS` on each node)                       | none                               |
 | `nodes`     | `tag` (after the node's own tags), `untag` (`NodeVoter::EDIT_TAGS` on each node) | `tags`: tag ids (`404` if not readable, `403` without `TagVoter::ATTACH` for `tag`) |
 | `documents` | `link_folders`, `unlink_folders`                                           | `folders`: folder ids (`404` if not readable, `403` without `FolderVoter::ATTACH`) |
+| `documents` | `delete` (raw copies included, `DocumentVoter::DELETE`; a warning for each document still used) | none                               |
+| `documents` | `private`, `public` (`DocumentVoter::TOGGLE_PRIVATE`, i.e. `ROLE_ACCESS_DOCUMENTS_PRIVACY`) | none                               |
 
 - **Each item is voted** with the rights of the user (the voters of the back-office bulk actions): granted items are
   changed, refused ones are left unchanged and counted in `refused`. An item where the action changes nothing (a node

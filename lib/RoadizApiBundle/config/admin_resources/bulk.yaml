@@ -33,8 +33,10 @@ resources:
                 uriVariables: [action]
                 description: |
                     Adds documents to folders (`link_folders`) or removes them (`unlink_folders`),
-                    `parameters.folders` listing folder ids, for documents selected by `ids` or by the
-                    `filters` of `/api/admin/documents`, each one voted. `?dryRun=1` writes nothing.
+                    `parameters.folders` listing folder ids, deletes them with their raw copies (`delete`, a
+                    warning for each document still used), or makes them private or public (`private`,
+                    `public`), for documents selected by `ids` or by the `filters` of `/api/admin/documents`,
+                    each one voted. `?dryRun=1` writes nothing.
                 security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
                 input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
                 read: false

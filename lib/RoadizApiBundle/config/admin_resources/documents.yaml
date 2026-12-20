@@ -67,3 +67,20 @@ resources:
                                     description: A version with the versioned `name`, `description`, `copyright` and `externalUrl` in `data`. 404 for an unknown version.
                                 revert:
                                     security: "is_granted('EDIT', object.getEntity().getDocument())"
+            admin_documents_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/documents/{id}
+                requirements: { id: '\d+' }
+                description: |
+                    Deletes the document and its raw copy (READ as the item, else 404, then DocumentVoter::DELETE,
+                    ROLE_ACCESS_DOCUMENTS_DELETE), as the back-office: its thumbnails are kept without original and
+                    its files are deleted once committed. 204; `dryRun=1` checks only, with a warning when the
+                    document is still used (`/usage`, settings and references of other bundles).
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentDeleteProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    # No If-Match: the item of a private document has a signed thumbnailUrl recomputed at each read,
+                    # so its ETag is not stable.
+                    roadiz_api.etag: false
