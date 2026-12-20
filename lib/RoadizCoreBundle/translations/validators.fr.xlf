@@ -274,6 +274,10 @@
                 <source>No media platform supports this URL.</source>
                 <target state="final">Aucune plateforme de média ne prend en charge cette URL.</target>
             </trans-unit>
+            <trans-unit id="The file could not be downloaded." xml:space="preserve" approved="yes">
+                <source>The file could not be downloaded.</source>
+                <target state="final">Le fichier n’a pas pu être téléchargé.</target>
+            </trans-unit>
             <trans-unit id="This value is not a valid URL." xml:space="preserve" approved="yes">
                 <source>This value is not a valid URL.</source>
                 <target state="final">Cette valeur n'est pas une URL valide.</target>

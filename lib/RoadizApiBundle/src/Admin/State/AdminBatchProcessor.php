@@ -38,7 +38,7 @@ use Symfony\Component\Security\Http\AccessMapInterface;
  * `POST /api/admin/batch`: runs admin write operations in order, all or nothing.
  *
  * Each operation `{method, path, body?, headers?}` (POST, PUT, PATCH or DELETE on an admin operation under
- * `/api/admin/`, a batch excepted; `headers` limited to `If-Match`) is handled as a sub-request of the kernel, with
+ * `/api/admin/`, a batch and operations declaring `roadiz_api.batch: false` excepted; `headers` limited to `If-Match`) is handled as a sub-request of the kernel, with
  * the security token of the request: its own security, voters, providers, validation, `dryRun` and `If-Match` apply
  * as if it were sent alone. They all run in one TransactionRunner transaction: effects deferred by the operations
  * only leave once it commits. The first response with a status of 400 or more rolls everything back, and the batch
@@ -59,6 +59,8 @@ use Symfony\Component\Security\Http\AccessMapInterface;
  */
 final readonly class AdminBatchProcessor implements ProcessorInterface
 {
+    /** `false` on an admin operation keeps it out of batches (422), e.g. a slow download holding the transaction. */
+    public const string EXTRA_PROPERTY = 'roadiz_api.batch';
     private const array METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
     /** Headers an operation may set, by lowercase name. */
     private const array HEADERS = ['if-match'];
@@ -290,6 +292,9 @@ final readonly class AdminBatchProcessor implements ProcessorInterface
         }
         if (self::class === $operation?->getProcessor()) {
             throw new UnprocessableEntityHttpException('A batch cannot contain a batch.');
+        }
+        if (false === ($extraProperties[self::EXTRA_PROPERTY] ?? null)) {
+            throw new UnprocessableEntityHttpException('This operation cannot be part of a batch: send it alone.');
         }
         if (
             $dryRun

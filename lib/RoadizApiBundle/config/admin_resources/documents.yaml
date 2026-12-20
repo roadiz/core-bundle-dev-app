@@ -23,6 +23,61 @@ resources:
                 extraProperties:
                     roadiz_api.listing:
                         class: RZ\Roadiz\CoreBundle\Entity\Document
+            # Creations (DocumentCreateProcessor): DocumentVoter::CREATE on the unsaved document of the input; the services
+            # vote ROLE_ACCESS_DOCUMENTS and FolderVoter::ATTACH. Answered without ETag (no item URI variables). Out of
+            # batches: a multipart body cannot be batched, downloads would hold the batch transaction.
+            admin_documents_upload:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/documents
+                description: |
+                    Uploads a file, as a `multipart/form-data` body: `file`, `folder` (id, optional), `allowDuplicates`
+                    (`1` to store a file again, default `0`: a readable public document storing the same file is
+                    reused, and filed in `folder`). The type is detected from the content; a forbidden file type is a
+                    422 on `file`, as is a file larger than the PHP upload limits. The client file name only names
+                    the document. An unreadable folder is a 404. 201 with the new or reused document. `dryRun=1`
+                    checks only. Not available in `/api/admin/batch` (422).
+                inputFormats:
+                    multipart: ['multipart/form-data']
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocumentUploadInput
+                read: true
+                deserialize: false
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentUploadProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentCreateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.batch: false
+            admin_documents_import:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/documents/import
+                description: |
+                    Downloads `url` (http or https, public addresses only, at most 3 redirects, no larger than the PHP
+                    upload limit, within 60 seconds) and stores it as an upload: `folder` and `allowDuplicates` as
+                    `POST /api/admin/documents`. A URL that cannot be downloaded, or a file an upload would refuse, is a
+                    422 on `url`. 201 with the new or reused document. `dryRun=1` only checks the URL scheme and the
+                    rights, without any request. Not available in `/api/admin/batch` (422).
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocumentUrlInput
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentCreateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.batch: false
+            admin_documents_embed:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/documents/embed
+                description: |
+                    Creates documents from a media platform page `url` (YouTube, Vimeo, SoundCloud, podcast feed…),
+                    filed in `folder` (id, optional), downloading its thumbnail. A media already imported is reused
+                    when it is readable and editable (its metadata is refreshed). An unsupported URL, or a media the
+                    platform does not serve, is a 422 on `url`. 201 with `documents` (one per episode for a podcast).
+                    `dryRun=1` resolves the platform without any request. Not available in `/api/admin/batch` (422).
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocumentUrlInput
+                output: RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocumentEmbedResult
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentCreateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.batch: false
             admin_documents_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/documents/{id}

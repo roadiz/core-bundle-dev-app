@@ -17,8 +17,10 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentInFolderEvent;
+use RZ\Roadiz\Documents\Tests\MockDownloadedFile;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -207,6 +209,29 @@ final class DocumentUploaderTest extends WebTestCase
         self::assertCount(1, $inFolder);
     }
 
+    /**
+     * An imported file is refused as an upload, its violations are on the URL of the input.
+     */
+    public function testImportRefusesAFileTypeOnTheUrl(): void
+    {
+        MockDownloadedFile::$responses = [new MockResponse('<!DOCTYPE html><html><body><script>alert(1)</script></body></html>', [
+            'primary_ip' => '93.184.216.34',
+            'response_headers' => ['Content-Type: text/html'],
+        ])];
+        $count = (int) $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM documents');
+
+        try {
+            $this->importer()->import(Actor::system(), 'https://93.184.216.34/page');
+            self::fail('An HTML page must be refused.');
+        } catch (ValidationFailedException $exception) {
+            $violation = $exception->getViolations()->get(0);
+            self::assertSame('url', $violation->getPropertyPath());
+            self::assertSame('document.type_not_allowed', $violation->getMessageTemplate());
+            self::assertSame('https://93.184.216.34/page', $violation->getInvalidValue());
+        }
+        self::assertSame($count, (int) $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM documents'));
+    }
+
     public function testBackofficeUploadAnswersJson(): void
     {
         $this->login(self::ROLES);
@@ -301,6 +326,21 @@ final class DocumentUploaderTest extends WebTestCase
     private function uploader(): DocumentUploader
     {
         return static::getContainer()->get(DocumentUploader::class);
+    }
+
+    /**
+     * The uploader of the container, downloading through MockDownloadedFile.
+     */
+    private function importer(): DocumentUploader
+    {
+        $uploader = $this->uploader();
+        $class = new \ReflectionClass($uploader);
+        $importer = $class->newInstanceWithoutConstructor();
+        foreach ($class->getProperties() as $property) {
+            $property->setValue($importer, 'downloadedFileClass' === $property->getName() ? MockDownloadedFile::class : $property->getValue($uploader));
+        }
+
+        return $importer;
     }
 
     private function embedder(): DocumentEmbedder

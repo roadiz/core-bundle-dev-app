@@ -34,7 +34,7 @@ final class CoreCatalogTest extends TestCase
         'Document/DocumentEmbedder.php' => ['log' => [1 => 'messages']],
         'Document/DocumentFileRules.php' => ['uploadViolation' => [1 => 'validators']],
         'Document/DocumentUpdater.php' => ['log' => [1 => 'messages'], 'violation' => [1 => 'validators']],
-        'Document/DocumentUploader.php' => ['log' => [1 => 'messages']],
+        'Document/DocumentUploader.php' => ['log' => [1 => 'messages'], 'urlViolation' => [1 => 'validators']],
         'Folder/FolderManager.php' => ['log' => [1 => 'messages'], 'violation' => [1 => 'validators']],
         'Node/NodeAttributeManager.php' => ['log' => [1 => 'messages'], 'violation' => [1 => 'validators']],
         'Node/NodeDuplicatorService.php' => ['violation' => [1 => 'validators']],

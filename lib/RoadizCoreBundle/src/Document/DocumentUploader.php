@@ -19,12 +19,16 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
+use RZ\Roadiz\Documents\DownloadedFile;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentInFolderEvent;
 use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\File;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -35,14 +39,20 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Votes ROLE_ACCESS_DOCUMENTS, and FolderVoter::ATTACH on the target folder. A file already stored (same hash) is
  * not stored twice: its public document is reused when the actor may read it (and edit it, to add it to a folder),
  * else a duplicate is created. The MIME type is detected from the file content, the declared one being only a
- * fallback. A created document dispatches DocumentCreatedEvent; a reused one DocumentInFolderEvent when it was added
+ * fallback. A file imported from a URL is downloaded without reaching private networks (DownloadedFile::fromUrl), at
+ * most as large as an uploaded file may be, then uploaded. A created document dispatches DocumentCreatedEvent; a reused one DocumentInFolderEvent when it was added
  * to the folder; both after the flush, inside the transaction. The stored file is deleted if the transaction rolls
  * back.
  */
 final readonly class DocumentUploader
 {
     private const string HASH_ALGORITHM = 'sha256';
+    /** Maximum duration of an import download, in seconds. */
+    private const float IMPORT_MAX_DURATION = 60.0;
 
+    /**
+     * @param class-string<DownloadedFile> $downloadedFileClass downloads imported files (a test double in tests)
+     */
     public function __construct(
         private DocumentFactory $documentFactory,
         private DocumentFileRules $documentFileRules,
@@ -55,6 +65,7 @@ final readonly class DocumentUploader
         private EventDispatcherInterface $eventDispatcher,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
+        private string $downloadedFileClass = DownloadedFile::class,
     ) {
     }
 
@@ -63,10 +74,7 @@ final readonly class DocumentUploader
      */
     public function check(Actor $actor, File $file, ?Folder $folder = null, bool $allowDuplicates = false): CheckResult
     {
-        $this->authorizationChecker->denyAccessUnlessGranted($actor, 'ROLE_ACCESS_DOCUMENTS');
-        if (null !== $folder) {
-            $this->authorizationChecker->denyAccessUnlessGranted($actor, FolderVoter::ATTACH, $folder);
-        }
+        $this->denyUnlessCanCreate($actor, $folder);
 
         $violations = $this->documentFileRules->validate($file);
         if (\count($violations) > 0) {
@@ -129,6 +137,71 @@ final readonly class DocumentUploader
 
             return $document;
         });
+    }
+
+    /**
+     * Checks the URL scheme and host without any network request: the file type, its size and duplicates are only
+     * known once downloaded.
+     *
+     * @throws AccessDeniedException when the actor may not upload documents or attach them to $folder
+     */
+    public function checkImport(Actor $actor, string $url, ?Folder $folder = null): CheckResult
+    {
+        $this->denyUnlessCanCreate($actor, $folder);
+        if (!DownloadedFile::isSafeRemoteScheme($url)) {
+            return new CheckResult(new ConstraintViolationList([$this->urlViolation($url, 'This value is not a valid URL.')]));
+        }
+
+        return new CheckResult(changes: ['documents/new' => ['from' => null, 'to' => $url]]);
+    }
+
+    /**
+     * Downloads the file (http or https, public addresses only, at most the upload size limit and 60 seconds), then
+     * uploads it. Violations of the file (its type…) are on "url".
+     *
+     * @throws ReadOnlyActorException          when the actor is read-only
+     * @throws AccessDeniedException           when the actor may not upload documents or attach them to $folder
+     * @throws ValidationFailedException       when the URL is invalid, the file cannot be downloaded, or is invalid
+     * @throws FilesystemException
+     * @throws DocumentTypeNotAllowedException
+     */
+    public function import(Actor $actor, string $url, ?Folder $folder = null, bool $allowDuplicates = false): Document
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkImport($actor, $url, $folder)->throwIfInvalid($url);
+        $file = $this->downloadedFileClass::fromUrl($url, maxSize: (int) UploadedFile::getMaxFilesize(), maxDuration: self::IMPORT_MAX_DURATION);
+        if (null === $file) {
+            throw new ValidationFailedException($url, new ConstraintViolationList([$this->urlViolation($url, 'The file could not be downloaded.')]));
+        }
+        try {
+            return $this->upload($actor, $file, $folder, $allowDuplicates);
+        } catch (ValidationFailedException $exception) {
+            // The downloaded file is the URL of the input: its violations are on "url".
+            $violations = new ConstraintViolationList();
+            foreach ($exception->getViolations() as $violation) {
+                $violations->add(new ConstraintViolation($violation->getMessage(), $violation->getMessageTemplate(), $violation->getParameters(), $url, 'url', $url, $violation->getPlural(), $violation->getCode()));
+            }
+            throw new ValidationFailedException($url, $violations);
+        } finally {
+            // Moved to the storage when stored; left in the temporary directory when refused.
+            (new Filesystem())->remove($file->getPathname());
+        }
+    }
+
+    /**
+     * @throws AccessDeniedException
+     */
+    private function denyUnlessCanCreate(Actor $actor, ?Folder $folder): void
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, 'ROLE_ACCESS_DOCUMENTS');
+        if (null !== $folder) {
+            $this->authorizationChecker->denyAccessUnlessGranted($actor, FolderVoter::ATTACH, $folder);
+        }
+    }
+
+    private function urlViolation(string $url, string $message): ConstraintViolation
+    {
+        return new ConstraintViolation($this->translator->trans($message, [], 'validators'), $message, [], $url, 'url', $url);
     }
 
     private function reuse(Actor $actor, Document $document, ?Folder $folder): Document

@@ -1512,6 +1512,33 @@ curl 'https://example.com/api/admin/documents?mimeType=image&orphan=true&order[c
     -H "Authorization: Bearer $API_TOKEN"
 ```
 
+#### Document creation
+
+Three endpoints create documents and answer `201` with the document (no `ETag`: read it with its `GET`). They need
+`DocumentVoter::CREATE` (`ROLE_ACCESS_DOCUMENTS`); `folder`, a folder id, files the document in it (`404` when not
+readable, `FolderVoter::ATTACH` voted). `?dryRun=1` checks the rights and the input and writes nothing. They cannot be part
+of a [batch](#batch) (`422`): a download would hold its transaction.
+
+- `POST /api/admin/documents` uploads a file as `multipart/form-data`, parts `file`, `folder` and `allowDuplicates`
+  (`1` to store a file again). The rules of the back-office apply: the MIME type is detected from the content, a
+  forbidden type (scripts, executables…) or a file above the PHP upload limits is a `422` on `file`, and a readable
+  public document storing the same file is reused (and filed in `folder`) unless `allowDuplicates`. The client file
+  name only names the document. Another content type is a `415`.
+- `POST /api/admin/documents/import` `{"url", "folder"?, "allowDuplicates"?}` downloads `url` (`http` or `https`,
+  public addresses only, redirects included, no larger than the PHP upload limit, within 60 seconds) and stores it as
+  an upload. A URL that cannot be downloaded, or a file an upload would refuse (its type…), is a `422` on `url`. Its dry run only checks the scheme and the rights, without any
+  request.
+- `POST /api/admin/documents/embed` `{"url", "folder"?}` creates documents from a media platform page (YouTube,
+  Vimeo, SoundCloud, podcast feed…) and answers `{"documents": […]}`: a podcast feed creates one document per episode.
+  A media already imported is reused when it is readable and editable. An unsupported URL, or a media the platform does
+  not serve, is a `422` on `url`. Its dry run resolves the platform without any request.
+
+```bash
+curl -X POST 'https://example.com/api/admin/documents' \
+    -H "Authorization: Bearer $API_TOKEN" \
+    -F 'file=@poster.jpg' -F 'folder=3'
+```
+
 #### Folders and tags
 
 A folder exposes `folderName`, `name` (default translation, else the folder name), `color`, `visible`, `locked`,
@@ -2755,6 +2782,9 @@ curl -X POST 'https://example.com/api/admin/batch' \
   read-only token may only dry run a batch (`403` otherwise). A dry run creates nothing to refer to: a batch dry run
   with a reference is a `422`.
 - A batch of N operations counts as N writes for the [rate limit](#security-model).
+- An operation declaring `extraProperties: {roadiz_api.batch: false}` cannot be batched (`422`): the document
+  creations (`POST /api/admin/documents`, `/import`, `/embed`), whose uploads and downloads must not hold the batch
+  transaction. Declare it on your own operations for the same reason.
 - Caches invalidated "after commit" (offsprings of a node, used for the chroot of a user; realm decisions; node-source
   URLs; redirections; settings; translations) are only refreshed once the batch commits. A later operation of the same
   batch still reads them as before the batch: for instance, a chrooted user cannot yet refer to a node created
