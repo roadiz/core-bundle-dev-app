@@ -29,7 +29,8 @@ use Symfony\Component\Routing\RouterInterface;
  *
  * - an admin operation is all of: a class implementing AdminResourceInterface, the
  *   `roadiz_api.admin: true` extra property, an API Platform route under /api/admin/ (each one
- *   requires the two others);
+ *   requires the two others; AdminConventionsResourceMetadataCollectionFactory already rejects a
+ *   flagged operation lacking one of the others when its metadata is built);
  * - a NotExposed operation (API Platform adds one to a class without item Get) declares an
  *   explicit uriTemplate under /admin/;
  * - item operation (Get, Put, Patch, Delete, `POST /{id}/{verb}`, current actor resources such
@@ -194,7 +195,6 @@ final class AdminSecurityMetaTest extends KernelTestCase
             'versions InsecureResource::admin_test_fixture_insecure_versions',
             'versions InsecureResource::admin_test_fixture_insecure_version',
             'security InsecureResource::admin_test_fixture_insecure_version_security',
-            'admin_path OutsideAdminPathResource::admin_test_fixture_outside_get',
             'admin_path UnmarkedResource::admin_test_fixture_unmarked_get',
             'read_only WriteWithoutReadOnlyPolicyResource::admin_test_fixture_write_patch',
             'bulk InsecureResource::admin_test_fixture_insecure_bulk',
@@ -366,14 +366,14 @@ final class AdminSecurityMetaTest extends KernelTestCase
 
         if (1 === preg_match('#\{\w+\}.*/logs(\{\._format\})?$#', $operation->getUriTemplate() ?? '')) {
             $logsClass = $operation->getExtraProperties()[AdminLogProvider::EXTRA_PROPERTY]['class'] ?? null;
-            if (AdminLogProvider::class !== $provider || !\is_string($logsClass) || !class_exists($logsClass)) {
+            if (AdminLogProvider::class !== $provider || !\is_string($logsClass) || !(class_exists($logsClass) || interface_exists($logsClass))) {
                 yield ['logs', \sprintf('a logs operation is served by AdminLogProvider and declares extraProperties.%s.class.', AdminLogProvider::EXTRA_PROPERTY)];
             }
         }
 
         if ($versionItem || 1 === preg_match('#/versions(\{\._format\})?$#', $operation->getUriTemplate() ?? '')) {
             $versionsClass = $operation->getExtraProperties()[AdminVersionProvider::EXTRA_PROPERTY]['class'] ?? null;
-            if (AdminVersionProvider::class !== $provider || !\is_string($versionsClass) || !class_exists($versionsClass)) {
+            if (AdminVersionProvider::class !== $provider || !\is_string($versionsClass) || !(class_exists($versionsClass) || interface_exists($versionsClass))) {
                 yield ['versions', \sprintf('a versions operation is served by AdminVersionProvider and declares extraProperties.%s.class.', AdminVersionProvider::EXTRA_PROPERTY)];
             }
         }

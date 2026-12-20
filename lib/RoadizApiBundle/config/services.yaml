@@ -56,6 +56,12 @@ services:
         decoration_priority: 0
         arguments: ['@.inner']
 
+    RZ\Roadiz\ApiBundle\Admin\Metadata\AdminPatchFormatsResourceMetadataCollectionFactory:
+        # Before API Platform's formats factory (200), after the operations are built.
+        decorates: api_platform.metadata.resource.metadata_collection_factory
+        decoration_priority: 300
+        arguments: ['@.inner']
+
     roadiz_api.admin.property_filter:
         parent: api_platform.serializer.property_filter
         tags: ['api_platform.filter']

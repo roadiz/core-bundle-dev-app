@@ -18,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use Symfony\Component\Security\Core\User\UserInterface;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -112,6 +113,33 @@ final class NodeTypeFieldCandidatesTest extends ApiTestCase
         self::assertContains(Persona::EDITOR_CHROOTED->username(), $labels);
         self::assertNotContains(Persona::ADMIN->username(), $labels);
         self::assertStringNotContainsString('@example.test', (string) self::getClient()->getResponse()->getContent());
+    }
+
+    /**
+     * A `classname` interface mapped by `resolve_target_entities` joins its entity.
+     */
+    public function testEntityJoinToResolvedInterface(): void
+    {
+        $client = $this->clientWithFieldConfiguration('main_user', "classname: '".UserInterface::class."'\ndisplayable: getUsername\nsearchable: [username]");
+        $response = $client->request('GET', '/api/admin/node_types/Page/fields/main_user/candidates?search=persona_editor&itemsPerPage=50', [
+            'auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret'],
+        ]);
+
+        self::assertResponseIsSuccessful();
+        self::assertContains(Persona::EDITOR->username(), array_column($response->toArray()['hydra:member'], 'label'));
+    }
+
+    /**
+     * A `classname` that exists but is not mapped (NodeType is a plain class in an entity directory) has no candidates.
+     */
+    public function testEntityJoinToUnmappedClassHasNoCandidates(): void
+    {
+        $client = $this->clientWithFieldConfiguration('main_user', "classname: '".NodeType::class."'\ndisplayable: getName");
+        $client->request('GET', '/api/admin/node_types/Page/fields/main_user/candidates', [
+            'auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret'],
+        ]);
+
+        self::assertResponseStatusCodeSame(404);
     }
 
     public function testProviderCandidates(): void

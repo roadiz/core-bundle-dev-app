@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Tests\Admin\State;
 use ApiPlatform\Metadata\GetCollection;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminSubject;
+use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\Webhook;
 use RZ\Roadiz\CoreBundle\Logger\Entity\Log;
@@ -47,6 +48,20 @@ final class AdminSubjectTest extends KernelTestCase
         foreach (['abc', '-1', '', Uuid::v7()->toRfc4122(), null] as $id) {
             self::assertNull($this->subject()->find($operation, self::PROPERTY, $id));
         }
+    }
+
+    /**
+     * An interface mapped by `resolve_target_entities` (overridable entity of a bundle) declares
+     * the subject of its entity.
+     */
+    public function testInterfaceSubjectResolvesToItsEntity(): void
+    {
+        $translation = $this->em()->getRepository(Translation::class)->findOneBy(['defaultTranslation' => true]);
+        self::assertInstanceOf(Translation::class, $translation);
+        $operation = $this->operation(TranslationInterface::class, ['security' => 'object.isDefaultTranslation()']);
+
+        self::assertSame($translation, $this->subject()->find($operation, self::PROPERTY, (string) $translation->getId()));
+        self::assertNull($this->subject()->find($operation, self::PROPERTY, 'abc'));
     }
 
     public function testUuidId(): void

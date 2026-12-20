@@ -8,6 +8,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\Metadata\ResourceAccessCheckerInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
+use Doctrine\Persistence\Mapping\MappingException;
 use Symfony\Bridge\Doctrine\Types\UuidType;
 use Symfony\Component\Uid\AbstractUid;
 use Symfony\Component\Uid\Uuid;
@@ -15,7 +16,7 @@ use Symfony\Component\Uid\Uuid;
 /**
  * Subject of an entity behaviour operation (`/api/admin/{resource}/{id}/{behaviour}`: usage,
  * logs, versions). The operation declares the extra property
- * `<property>: {class: <entity class>, security: <expression>, …}`: the subject is loaded by its
+ * `<property>: {class: <entity class or resolved interface>, security: <expression>, …}`: the subject is loaded by its
  * id, typed after its Doctrine identifier (digits for an integer id, an RFC 4122 string for a
  * UUID), and must be granted by `security` (default `is_granted('READ', object)`, `object` being
  * the entity). Other expressions of the same property (e.g. the 403 step) are checked with
@@ -81,16 +82,26 @@ final readonly class AdminSubject
     }
 
     /**
+     * The entity class of the declared subject: an interface or an abstract class mapped by
+     * `resolve_target_entities` (e.g. an overridable entity of a bundle) resolves to its entity.
+     *
      * @return class-string
      */
     private function getClass(Operation $operation, string $property): string
     {
         $class = $this->getConfig($operation, $property)['class'] ?? null;
-        if (!\is_string($class) || !class_exists($class)) {
+        if (!\is_string($class) || !(class_exists($class) || interface_exists($class))) {
             throw new \LogicException(\sprintf('The operation "%s" must declare its subject: extraProperties.%s.class.', $operation->getName(), $property));
         }
-
-        return $class;
+        if (null !== $this->managerRegistry->getManagerForClass($class)) {
+            return $class;
+        }
+        try {
+            // ResolveTargetEntityListener answers the metadata of the target entity.
+            return $this->managerRegistry->getManager()->getClassMetadata($class)->getName();
+        } catch (MappingException) {
+            return $class;
+        }
     }
 
     /**

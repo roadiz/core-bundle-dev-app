@@ -8,6 +8,7 @@ use RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor;
 use RZ\Roadiz\ApiBundle\Controller\CliPagesController;
 use RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController;
 use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
+use Symfony\Component\Config\Definition\Processor;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Extension\Extension;
@@ -32,7 +33,7 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
             ]);
         }
 
-        $admin = $this->staticAdminConfig($container);
+        $admin = self::staticAdminConfig($container);
         if (true !== $admin['enabled']) {
             return;
         }
@@ -133,16 +134,27 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
     }
 
     /**
+     * Whether the administration surface is enabled, readable from another bundle's
+     * prepend() (the `roadiz_api.admin.enabled` parameter only exists after load()), e.g. to
+     * add its own admin resources to `api_platform.mapping.paths` only when the surface is on.
+     * False when the bundle is not registered.
+     */
+    public static function isAdminEnabled(ContainerBuilder $container): bool
+    {
+        return $container->hasExtension('roadiz_api') && true === self::staticAdminConfig($container)['enabled'];
+    }
+
+    /**
      * @return array{enabled: bool, cors_allow_origins: list<string>}
      */
-    private function staticAdminConfig(ContainerBuilder $container): array
+    private static function staticAdminConfig(ContainerBuilder $container): array
     {
         /*
          * Prepend runs before env placeholders are supported: an %env()% value is
          * rejected here, which keeps these options static.
          */
-        $configs = $container->getParameterBag()->resolveValue($container->getExtensionConfig($this->getAlias()));
+        $configs = $container->getParameterBag()->resolveValue($container->getExtensionConfig('roadiz_api'));
 
-        return $this->processConfiguration(new Configuration(), $configs)['admin'];
+        return (new Processor())->processConfiguration(new Configuration(), $configs)['admin'];
     }
 }

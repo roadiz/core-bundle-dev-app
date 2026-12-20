@@ -10,6 +10,7 @@ use ApiPlatform\Metadata\HttpOperation;
 use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use ApiPlatform\Metadata\Resource\Factory\ResourceNameCollectionFactoryInterface;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\Mapping\MappingException;
 use Gedmo\Loggable\LoggableListener;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
@@ -77,7 +78,8 @@ final class AdminHistoryCoverageTest extends KernelTestCase
                 continue;
             }
             $entity = (new \ReflectionMethod($resourceClass, 'getEntity'))->getReturnType();
-            if ($entity instanceof \ReflectionNamedType && class_exists($entity->getName()) && !$em->getMetadataFactory()->isTransient($entity->getName())) {
+            // An interface mapped by resolve_target_entities is an entity too.
+            if ($entity instanceof \ReflectionNamedType && $this->isEntity($em, $entity->getName())) {
                 $items[] = $uriTemplate;
             }
         }
@@ -89,6 +91,20 @@ final class AdminHistoryCoverageTest extends KernelTestCase
             array_values(array_filter($items, fn (string $item) => !isset(self::LOGS_EXEMPTIONS[$item]) && !\in_array($item.'/logs', $logs, true))),
             'Admin items of an entity without a logs operation (AdminLog served by AdminLogProvider).',
         );
+    }
+
+    private function isEntity(EntityManagerInterface $em, string $class): bool
+    {
+        if (!class_exists($class) && !interface_exists($class)) {
+            return false;
+        }
+        try {
+            $em->getClassMetadata($class);
+
+            return true;
+        } catch (MappingException) {
+            return false;
+        }
     }
 
     /**

@@ -215,16 +215,8 @@ resources:
                     roadiz_api.versions:
                         class: RZ\Roadiz\CoreBundle\Entity\Node
 
-    # Admin resource served outside /api/admin/.
-    RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\OutsideAdminPathResource:
-        shortName: AdminTestFixtureOutside
-        extraProperties:
-            roadiz_api.admin: true
-        operations:
-            admin_test_fixture_outside_get:
-                class: ApiPlatform\Metadata\Get
-                uriTemplate: /test_fixtures/outside/{id}
-                security: "is_granted('READ', object.getEntity())"
+    # An admin resource served outside /api/admin/ has no fixture: AdminConventionsResourceMetadataCollectionFactory
+    # rejects it when its metadata is built (see its unit test).
 
     # Served under /api/admin/ by a class without AdminResourceInterface nor roadiz_api.admin.
     RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\UnmarkedResource:

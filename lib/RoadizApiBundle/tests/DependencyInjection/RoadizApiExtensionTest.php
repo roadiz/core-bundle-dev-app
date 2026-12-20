@@ -64,6 +64,13 @@ final class RoadizApiExtensionTest extends TestCase
         self::assertSame(realpath(\dirname(__DIR__, 2).'/config/admin_resources'), realpath($paths[0]));
     }
 
+    public function testIsAdminEnabledIsReadableAtPrependTime(): void
+    {
+        self::assertTrue(RoadizApiExtension::isAdminEnabled($this->prepend(['admin' => ['enabled' => true]])));
+        self::assertFalse(RoadizApiExtension::isAdminEnabled($this->prepend([])));
+        self::assertFalse(RoadizApiExtension::isAdminEnabled(new ContainerBuilder()));
+    }
+
     public function testEnvPlaceholderIsRejected(): void
     {
         $this->expectException(InvalidConfigurationException::class);

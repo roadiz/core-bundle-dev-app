@@ -9,6 +9,8 @@ use ApiPlatform\State\Pagination\TraversablePaginator;
 use Doctrine\Common\Collections\Criteria;
 use Doctrine\Common\Collections\Order;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Mapping\MappingException as ORMMappingException;
+use Doctrine\Persistence\Mapping\MappingException;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminFieldCandidate;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
@@ -125,10 +127,9 @@ final readonly class FieldCandidateProvider implements AdminFilteredCollectionPr
     private function paginateJoin(NodeTypeField $field, ?string $search, Operation $operation, array $context): TraversablePaginator
     {
         $configuration = $field->getDefaultValuesAsArray();
-        $class = ltrim(\is_string($configuration['classname'] ?? null) ? $configuration['classname'] : '', '\\');
+        $class = $this->entityClass(ltrim(\is_string($configuration['classname'] ?? null) ? $configuration['classname'] : '', '\\'));
         if (
-            !class_exists($class)
-            || $this->entityManager->getMetadataFactory()->isTransient($class)
+            null === $class
             || is_a($class, Node::class, true)
             || is_a($class, NodesSources::class, true)
         ) {
@@ -150,8 +151,26 @@ final readonly class FieldCandidateProvider implements AdminFilteredCollectionPr
         $searchable = array_values(array_filter(\is_array($configuration['searchable'] ?? null) ? $configuration['searchable'] : [], is_string(...)));
         $displayable = \is_string($configuration['displayable'] ?? null) ? $configuration['displayable'] : '';
 
-        /* @var class-string $class */
         return $this->paginateEntities($class, $where, $searchable, $orderBy, $displayable, $search, $operation, $context);
+    }
+
+    /**
+     * Entity class of a field `classname`, an interface or an abstract class mapped by
+     * `resolve_target_entities` resolving to its entity; null when it is not an entity.
+     *
+     * @return class-string|null
+     */
+    private function entityClass(string $class): ?string
+    {
+        if (!class_exists($class) && !interface_exists($class)) {
+            return null;
+        }
+        try {
+            // ResolveTargetEntityListener answers the metadata of the target entity.
+            return $this->entityManager->getClassMetadata($class)->getName();
+        } catch (MappingException|ORMMappingException) {
+            return null;
+        }
     }
 
     /**

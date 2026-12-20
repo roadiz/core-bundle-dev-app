@@ -6,8 +6,10 @@ namespace RZ\Roadiz\ApiBundle\Admin\Metadata;
 
 use ApiPlatform\Metadata\CollectionOperationInterface;
 use ApiPlatform\Metadata\HttpOperation;
+use ApiPlatform\Metadata\NotExposed;
 use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use ApiPlatform\Metadata\Resource\ResourceMetadataCollection;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
 
 /**
  * Conventions of every administration operation (`roadiz_api.admin: true`), whatever the
@@ -20,6 +22,12 @@ use ApiPlatform\Metadata\Resource\ResourceMetadataCollection;
  *   `paginationMaximumItemsPerPage` (the operation's, else MAXIMUM_ITEMS_PER_PAGE).
  *
  * Admin providers paginate with AdminPagination.
+ *
+ * An admin operation served outside `/admin/`, or whose class does not implement
+ * AdminResourceInterface, is rejected when its metadata is built (LogicException): it would
+ * escape the `api_admin` firewall, or the voters' `object.getEntity()` convention. The
+ * NotExposed operation API Platform generates for a class without item Get is never served
+ * (404) and is not checked here.
  */
 final readonly class AdminConventionsResourceMetadataCollectionFactory implements ResourceMetadataCollectionFactoryInterface
 {
@@ -44,8 +52,9 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
                 if (!$operation instanceof HttpOperation || true !== ($operation->getExtraProperties()['roadiz_api.admin'] ?? null)) {
                     continue;
                 }
+                $this->assertServable($resourceClass, (string) $name, $operation);
                 $operation = $operation
-                    ->withExtraProperties([...$operation->getExtraProperties(), 'rfc_7807_compliant_errors' => true])
+                    ->withExtraProperties([...($operation->getExtraProperties() ?? []), 'rfc_7807_compliant_errors' => true])
                     ->withNormalizationContext([...($operation->getNormalizationContext() ?? []), 'skip_null_values' => false])
                     ->withFilters(array_values(array_unique([...($operation->getFilters() ?? []), self::PROPERTY_FILTER])));
                 if ($operation instanceof CollectionOperationInterface) {
@@ -60,5 +69,19 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
         }
 
         return $collection;
+    }
+
+    private function assertServable(string $resourceClass, string $name, HttpOperation $operation): void
+    {
+        if ($operation instanceof NotExposed) {
+            return;
+        }
+        if (!is_a($resourceClass, AdminResourceInterface::class, true)) {
+            throw new \LogicException(\sprintf('Admin operation "%s" of "%s": the resource class must implement %s.', $name, $resourceClass, AdminResourceInterface::class));
+        }
+        $path = ($operation->getRoutePrefix() ?? '').($operation->getUriTemplate() ?? '');
+        if (!str_starts_with($path, '/admin/')) {
+            throw new \LogicException(\sprintf('Admin operation "%s" of "%s": its uriTemplate "%s" must start with /admin/ (served under the api_admin firewall).', $name, $resourceClass, $path));
+        }
     }
 }

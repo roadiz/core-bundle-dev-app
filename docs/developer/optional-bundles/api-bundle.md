@@ -2330,6 +2330,131 @@ final readonly class SignalRaisedNotifier
 }
 ```
 
+## Extending the admin API from a bundle
+
+A bundle (or a project) adds its own resources under `/api/admin/` with plain API Platform metadata. Every
+operation flagged `roadiz_api.admin: true` gets the surface conventions without any other configuration:
+
+- the `api_admin` firewall and its startup guard, and the [security model](#security-model) (back-office users only,
+  stateless);
+- [read-only tokens](#read-only-tokens) refused on unsafe methods, except operations declaring `roadiz_api.safe` or
+  `roadiz_api.dry_run` (with `dryRun=1`);
+- the read and write rate limiters;
+- `Cache-Control: no-store, private`, `application/problem+json` errors, serialized nulls, `properties[]` and capped
+  [pagination](#pagination);
+- `PATCH` operations declaring no format accept `application/merge-patch+json`, whatever your
+  `api_platform.patch_formats`.
+
+### Registering the resources
+
+Admin resources must only exist when the surface is enabled. Add their directory to `api_platform.mapping.paths`
+from your extension's `prepend()`, checked with `RoadizApiExtension::isAdminEnabled()` (the
+`roadiz_api.admin.enabled` parameter does not exist yet at that point; the method returns `false` when the API
+bundle is not registered):
+
+```php
+namespace Acme\EventsBundle\DependencyInjection;
+
+use RZ\Roadiz\ApiBundle\DependencyInjection\RoadizApiExtension;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
+use Symfony\Component\HttpKernel\DependencyInjection\Extension;
+
+final class AcmeEventsExtension extends Extension implements PrependExtensionInterface
+{
+    public function prepend(ContainerBuilder $container): void
+    {
+        if (!RoadizApiExtension::isAdminEnabled($container)) {
+            return;
+        }
+        $container->prependExtensionConfig('api_platform', [
+            'mapping' => ['paths' => [\dirname(__DIR__, 2).'/config/admin_resources']],
+        ]);
+    }
+
+    // load()…
+}
+```
+
+The same directory may hold attribute-mapped classes instead of YAML files. Keep admin resources out of your
+regular mapping paths: when the surface is disabled, they would still be routed.
+
+### Declaring a resource
+
+An admin resource is a DTO implementing `AdminResourceInterface` (`getEntity()` returns the entity the voters check),
+whose operations are flagged `roadiz_api.admin: true` and served under `/admin/`. A flagged operation outside
+`/admin/` or on a class without the interface throws a `LogicException` when the metadata is built (cache warmup).
+Name operations `admin_<plural>_<action>`.
+
+```yaml
+# config/admin_resources/events.yaml
+resources:
+    Acme\EventsBundle\Api\Admin\AdminEvent:
+        shortName: AdminEvent
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_events_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/events
+                security: "is_granted('ROLE_ACCESS_EVENTS')"
+                provider: Acme\EventsBundle\Api\Admin\State\AdminEventCollectionProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: Acme\EventsBundle\Entity\Event
+            admin_events_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/events/{id}
+                requirements: { id: '\d+' }
+                security: "is_granted('READ', object.getEntity())"
+                provider: Acme\EventsBundle\Api\Admin\State\AdminEventItemProvider
+            admin_events_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/events/{id}
+                requirements: { id: '\d+' }
+                security: "is_granted('EDIT', object.getEntity())"
+                processor: Acme\EventsBundle\Api\Admin\State\AdminEventProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+```
+
+Security expressions follow the rules the bundle's own resources are tested against:
+
+- an item operation (`Get`, `Put`, `Patch`, `Delete`, `POST /{id}/{verb}`) votes on the entity:
+  `is_granted('<ATTRIBUTE>', object.getEntity())`, optionally `and`-ed with a role. Never a role alone on the object
+  (`RoleVoter` ignores the subject), a negation (`not`) or a disjunction (`or`);
+- a creation (`Post` without URI variables) votes in `securityPostDenormalize`, on `object`;
+- a collection or an aggregate sets a subject-less `security` (an attribute or a role), is served by a provider
+  implementing `AdminFilteredCollectionProviderInterface` (which filters every item by the user's rights in the
+  query), and declares the [listing](#listings) it serves (`roadiz_api.listing`);
+- an unsafe operation declares `roadiz_api.dry_run` (its processor runs the check alone with `dryRun=1`) or
+  `roadiz_api.safe` (allowed to a read-only token, e.g. a self-revocation); otherwise read-only tokens get a `403`.
+
+A write processor supports `dryRun=1` with `AdminDryRun::run($context, $check, $write)`: `$check` returns a
+`CheckResult` (`changes` and `warnings`, or violations answered `422`), `$write` performs the change.
+
+### Reusing the generic endpoints
+
+Your entities can join the generic features through autoconfigured contributors and operations on the bundle's
+resources:
+
+- [usage](#adding-a-usage-group) (`AdminUsageContributorInterface`, `…/usage` served by `AdminUsageProvider`);
+- [search](#adding-a-search-group) (`AdminSearchContributorInterface`);
+- [logs](#adding-logs-to-your-entity) (`AdminLogScopeInterface`, `…/logs` served by `AdminLogProvider`) and
+  [versions](#adding-versions-to-your-entity) (`AdminVersionNormalizerInterface`);
+- [reports](#adding-a-report) (`AdminReportInterface`);
+- [listings and facets](#adding-a-listing) (`AdminListingInterface`, `AdminFacetedListingInterface`), with saved
+  views and signals;
+- [bulk actions](#adding-a-bulk-action) (`AdminBulkActionInterface`, `…/bulk/{action}` served by
+  `AdminBulkProcessor`);
+- the [inbox](#adding-an-inbox-producer) (`InboxProducerInterface`).
+
+Their examples use `config/api_resources/`: in a bundle, put these operations in the directory you prepend.
+
+An overridable entity, declared by an interface mapped with Doctrine `resolve_target_entities`, may be named by its
+interface: in the subject `class` of usage, logs and versions operations, and in the `classname` of a node-type
+field (relation field candidates). The API resolves it to the configured entity.
+
 ## Configuration reference
 
 ```yaml
