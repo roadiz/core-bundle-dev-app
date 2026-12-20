@@ -17,7 +17,7 @@ and stack types, [node moves](#node-move), [node duplication](#node-duplication)
 [node translation](#node-translation), [node statuses and trash](#node-status-and-trash),
 [node tags](#node-tags), [node attributes](#node-attributes), [node realms](#node-realms),
 [node-sources](#node-sources), [version reverts](#reverting-a-version), [document creation](#document-creation),
-[edits](#document-edits) and [deletion](#document-deletion), [folders](#folder-writes), [tags](#tag-writes) and [preview URLs](#preview-url).
+[edits](#document-edits) and [deletion](#document-deletion), [folders](#folder-writes), [tags](#tag-writes), [attributes](#attribute-writes) and [preview URLs](#preview-url).
 :::
 
 ## Features
@@ -652,7 +652,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
   node. Sorted by name; empty when none is creatable. Like the proposed types, this list is a hint: an allowed type
   missing from it can still be created (see [Node creation](#node-creation)).
 - `entities`: without parameter, the entities created without a parent whose creation role the user holds:
-  `custom_forms` (`ROLE_ACCESS_CUSTOMFORMS`), `documents` and `folders` (`ROLE_ACCESS_DOCUMENTS`), `groups`
+  `attribute_groups` and `attributes` (`ROLE_ACCESS_ATTRIBUTES`), `custom_forms` (`ROLE_ACCESS_CUSTOMFORMS`), `documents` and `folders` (`ROLE_ACCESS_DOCUMENTS`), `groups`
   (`ROLE_ACCESS_GROUPS`), `settings` (`ROLE_ACCESS_SETTINGS`), `tags` (`ROLE_ACCESS_TAGS`), `users`
   (`ROLE_ACCESS_USERS`) and `webhooks` (`ROLE_ACCESS_WEBHOOKS`); empty with `?node={id}`.
 
@@ -856,6 +856,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST, PATCH, DELETE | `/api/admin/folders[/{id}[/children\|/move\|/translations/{locale}]]`, `PUT /api/admin/documents/{id}/folders` | `FolderVoter` (`CREATE`, `EDIT`, `DELETE`, `MOVE`), `DocumentVoter::EDIT` | Folder writes (`?dryRun=1` checks only), see [Folder writes](#folder-writes) |
 | GET    | `/api/admin/tags`, `/api/admin/tags/{id}`                | `TagVoter::READ`                   | Tags, `?search=`, `?parent=`; the item holds the documents of its translations                          |
 | POST, PATCH, DELETE | `/api/admin/tags[/{id}[/children\|/move\|/translations/{locale}]]` | `TagVoter` (`CREATE`, `EDIT`, `DELETE`) | Tag writes (`?dryRun=1` checks only), see [Tag writes](#tag-writes) |
+| GET    | `/api/admin/attributes`, `/api/admin/attributes/{id}`, `/api/admin/attribute_groups`, `/api/admin/attribute_groups/{id}` | `AttributeVoter::READ` (`ROLE_ACCESS_ATTRIBUTES`) | Attributes (`?search=`, `?group=`) and attribute groups (`?search=`); the attribute item holds its documents |
+| POST, PATCH, DELETE | `/api/admin/attributes[/{id}[/translations/{locale}]]`, `/api/admin/attribute_groups[/{id}[/translations/{locale}]]`, `POST /api/admin/attributes/import` | `AttributeVoter` (`CREATE`, `EDIT`, `DELETE`) | Attribute writes and import (`?dryRun=1` checks only), see [Attribute writes](#attribute-writes) |
+| GET    | `/api/admin/attributes/export`                           | `ROLE_ACCESS_ATTRIBUTES`           | Every attribute in the back-office JSON format, see [Attribute writes](#attribute-writes)               |
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
@@ -1757,6 +1760,43 @@ Tags are written through `TagManager`, as in the back-office; every write accept
 ```bash
 curl -X PATCH 'https://example.com/api/admin/tags/7/translations/fr' -H "Authorization: Bearer $API_TOKEN" \
     -H 'Content-Type: application/merge-patch+json' -d '{"name": "Concerts", "documents": [12, 4]}'
+```
+
+#### Attribute writes {#attribute-writes}
+
+Attributes and attribute groups are written through `AttributeManager`, as in the back-office; every write accepts
+`?dryRun=1` and answers the attribute as `/api/admin/attributes/{id}` or the group as `/api/admin/attribute_groups/{id}`
+(`204` for a deletion), with its `ETag` (see [Concurrency](#concurrency)). Every right needs `ROLE_ACCESS_ATTRIBUTES`,
+deleting an attribute `ROLE_ACCESS_ATTRIBUTES_DELETE`:
+
+| Method and path                                  | Effect                                                                                     |
+|--------------------------------------------------|--------------------------------------------------------------------------------------------|
+| `POST /attributes`, `PATCH /attributes/{id}`     | Creates (`201`) or merge-patches `code`, `type`, `color`, `searchable`, `weight`, `group`, `defaultRealm`, `documents` |
+| `DELETE /attributes/{id}`                        | Deletes the attribute and its node values; its dry run warns about them                    |
+| `PATCH`, `DELETE /attributes/{id}/translations/{locale}` | Translated `label` and `options` (see [Translation writes](#translation-writes))   |
+| `POST /attribute_groups`, `PATCH /attribute_groups/{id}` | Creates (`201`) or merge-patches `canonicalName`                                   |
+| `DELETE /attribute_groups/{id}`                  | Deletes the group, its attributes are kept without group                                   |
+| `PATCH`, `DELETE /attribute_groups/{id}/translations/{locale}` | Translated `name`, unique in its locale                                      |
+| `POST /attributes/import`, `GET /attributes/export` | Imports or exports attributes with their group and translations                         |
+
+- The code and the canonical name are stored as unique slugs: a blank or used one is a `422`. `type` is one of `0`
+  (string), `1` (date-time), `2` (boolean), `3` (integer), `4` (decimal), `5` (percent), `6` (email), `7` (color),
+  `8` (enum), `9` (date) and `10` (country); `color` is `#rrggbb` or `null`.
+- `group` and `defaultRealm` are ids or `null`; an unknown one is a `404`. `documents` is the whole ordered list of
+  document ids: documents already linked are kept, readable or not; an added document that does not exist or is not
+  readable is a `404`.
+- Translation violations are reported on the translation in the attribute or group, e.g. `translations[1].label`.
+  The default translation is not deleted (`422`).
+- The export is the back-office JSON file: a list of attributes with their `group` and `attributeTranslations`. The
+  import takes these entries as `attributes`: an attribute is matched by `code` and a group by `canonicalName`, created
+  when new, else updated with the values of the entry (translations of other locales and documents are kept). It is
+  all or nothing: any invalid entry is a `422` whose violation paths start with its index (`[2][code]`), and nothing
+  is saved. It answers the imported `attributes`, in the order of the entries.
+
+```bash
+curl 'https://example.com/api/admin/attributes/export' -H "Authorization: Bearer $API_TOKEN" -o attributes.json
+curl -X POST 'https://example.com/api/admin/attributes/import?dryRun=1' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/ld+json' -d "{\"attributes\": $(cat attributes.json)}"
 ```
 
 #### Folder and tag trees

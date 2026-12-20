@@ -67,6 +67,8 @@ final readonly class CapabilitiesProvider implements ProviderInterface
      * Core, at root for tags and folders).
      */
     private const array CREATABLE_ENTITIES = [
+        'attribute_groups' => 'ROLE_ACCESS_ATTRIBUTES',
+        'attributes' => 'ROLE_ACCESS_ATTRIBUTES',
         'custom_forms' => 'ROLE_ACCESS_CUSTOMFORMS',
         'documents' => 'ROLE_ACCESS_DOCUMENTS',
         'folders' => 'ROLE_ACCESS_DOCUMENTS',

@@ -1,0 +1,226 @@
+# Attributes and attribute groups: AttributeVoter (ROLE_ACCESS_ATTRIBUTES, ROLE_ACCESS_ATTRIBUTES_DELETE to delete an
+# attribute). Written by AttributeManager, as in the back-office. Node values: /api/admin/nodes/{id}/attribute_values.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminAttribute:
+        shortName: AdminAttribute
+        description: An attribute with its translations and documents.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_attributes_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/attributes
+                description: |
+                    Attributes, sorted by id. Filters: `search` (codes and translated labels), `group` (id);
+                    `order[id|code|type|weight]=asc|desc`. Documents are only read on the item.
+                security: "is_granted('ROLE_ACCESS_ATTRIBUTES')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AttributeProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Attribute
+            admin_attributes_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/attributes/{id}
+                # Digits only: `/admin/attributes/export` exports them.
+                requirements: { id: '\d+' }
+                description: An attribute, with its ordered documents (opaque when not readable).
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AttributeProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        logs:
+                            name: admin_attribute
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_ATTRIBUTES')"
+                        # Written by AttributeManager (AttributeTranslationsHandler).
+                        translations:
+                            name: admin_attribute
+                            operations:
+                                patch:
+                                    description: |
+                                        Creates (201) or updates (200) the translation in an enabled locale (AttributeVoter::READ,
+                                        else 404, then EDIT) in `application/merge-patch+json`: `label` (at most 250
+                                        characters) and `options`, a list of strings for enum attributes (`null` clears it).
+                                        Violations are reported on `translations[{index}].{property}`. Answers the attribute;
+                                        `dryRun=1` checks only.
+            admin_attributes_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/attributes
+                openapi:
+                    summary: Creates an attribute.
+                description: |
+                    Creates an attribute (AttributeVoter::CREATE): `code` (stored as a unique slug), `type` (0 string,
+                    1 date-time, 2 boolean, 3 integer, 4 decimal, 5 percent, 6 email, 7 color, 8 enum, 9 date,
+                    10 country; default 0), `color` (`#rrggbb` or null), `searchable` (default `false`), `weight`
+                    (default 0), `group` and `defaultRealm` (ids or null) and `documents` (ordered ids). A blank or
+                    already used code, an invalid type or color is a 422; an unknown group, realm or document a 404.
+                    Labels and options are translations (`PATCH /api/admin/attributes/{id}/translations/{locale}`).
+                    201 with the attribute; `dryRun=1` checks only.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminAttributeInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AttributeProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_attributes_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/attributes/{id}
+                requirements: { id: '\d+' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates an attribute.
+                description: |
+                    Updates the attribute (AttributeVoter::READ, else 404, then EDIT) in
+                    `application/merge-patch+json`: `code`, `type`, `color`, `searchable`, `weight`, `group`,
+                    `defaultRealm` and `documents` (the whole ordered list: documents already linked are kept,
+                    readable or not; an added one must be readable, else a 404). An absent property is unchanged, an
+                    unknown one ignored; `null` for a property that cannot be empty, a value of the wrong type or out
+                    of its choices, a blank or already used code is a 422. Changing the type of an attribute holding
+                    node values is a dry run warning. 200 with the attribute; `dryRun=1` checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AttributeProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AttributeProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_attributes_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/attributes/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes an attribute and its node values.
+                description: |
+                    Deletes the attribute and its node values (AttributeVoter::READ, else 404, then DELETE:
+                    ROLE_ACCESS_ATTRIBUTES_DELETE). 204; `dryRun=1` checks only and warns about the deleted values.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AttributeProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AttributeProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_attributes_import:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/attributes/import
+                status: 200
+                openapi:
+                    summary: Imports attributes.
+                description: |
+                    Imports `attributes`, the entries of `/api/admin/attributes/export` (the back-office format): an
+                    attribute is matched by `code` and a group by `canonicalName`, created when new (AttributeVoter::CREATE),
+                    else updated (EDIT) with the values of the entry; translations of other locales and documents are
+                    kept. All or nothing: an invalid entry, a used translated group name or an unknown locale is a 422
+                    whose violation paths start with the entry index (`[2][code]`), nothing saved. 200 with the
+                    imported `attributes`, in the order of the entries; `dryRun=1` checks only and lists the changes.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminAttributeImport
+                output: RZ\Roadiz\ApiBundle\Admin\Resource\AdminAttributeImport
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AttributeTransferProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_attributes_export:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/attributes/export
+                openapi:
+                    summary: Exports every attribute.
+                description: |
+                    Every attribute with its group and translations (labels and options), as a JSON attachment in the
+                    back-office format, read by `POST /api/admin/attributes/import` (`{"attributes": …}`). 403 without
+                    ROLE_ACCESS_ATTRIBUTES.
+                security: "is_granted('ROLE_ACCESS_ATTRIBUTES')"
+                # No item: the processor answers the export.
+                read: false
+                write: true
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AttributeTransferProcessor
+                extraProperties:
+                    roadiz_api.costly: true
+                    roadiz_api.audit:
+                        subjectless: >-
+                            export of every attribute, not an item: ROLE_ACCESS_ATTRIBUTES, as AttributeVoter::READ and
+                            the back-office export (tests/Api/Admin/AttributesTest.php)
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminAttributeGroup:
+        shortName: AdminAttributeGroup
+        description: An attribute group with its translated names.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_attribute_groups_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/attribute_groups
+                description: |
+                    Attribute groups, sorted by id. Filters: `search` (canonical names and translated names);
+                    `order[id|canonicalName]=asc|desc`. List the attributes of a group with
+                    `/api/admin/attributes?group={id}`.
+                security: "is_granted('ROLE_ACCESS_ATTRIBUTES')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AttributeGroupProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\AttributeGroup
+            admin_attribute_groups_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/attribute_groups/{id}
+                requirements: { id: '\d+' }
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AttributeGroupProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_ATTRIBUTES')"
+                        # Written by AttributeManager (AttributeGroupTranslationsHandler).
+                        translations:
+                            operations:
+                                patch:
+                                    description: |
+                                        Creates (201) or updates (200) the translation in an enabled locale (AttributeVoter::READ,
+                                        else 404, then EDIT) in `application/merge-patch+json`: `name` (at most 255
+                                        characters, unique in the locale). Violations are reported on
+                                        `translations[{index}].name`. Answers the group; `dryRun=1` checks only.
+            admin_attribute_groups_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/attribute_groups
+                openapi:
+                    summary: Creates an attribute group.
+                description: |
+                    Creates an attribute group (AttributeVoter::CREATE): `canonicalName` (stored as a unique slug). A
+                    blank or already used canonical name is a 422. Names are translations (`PATCH
+                    /api/admin/attribute_groups/{id}/translations/{locale}`). 201 with the group; `dryRun=1` checks only.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminAttributeGroupInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AttributeGroupProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_attribute_groups_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/attribute_groups/{id}
+                requirements: { id: '\d+' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates an attribute group.
+                description: |
+                    Updates the group (AttributeVoter::READ, else 404, then EDIT) in `application/merge-patch+json`:
+                    `canonicalName`; an unknown property is ignored. `null`, a blank or already used canonical name is
+                    a 422. 200 with the group; `dryRun=1` checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AttributeGroupProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AttributeGroupProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_attribute_groups_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/attribute_groups/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes an attribute group.
+                description: |
+                    Deletes the group (AttributeVoter::READ, else 404, then DELETE); its attributes are kept, without
+                    group. 204; `dryRun=1` checks only and warns about the attributes left without group.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AttributeGroupProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AttributeGroupProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true

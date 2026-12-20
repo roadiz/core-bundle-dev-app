@@ -32,6 +32,8 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\ConstraintViolationInterface;
+use Symfony\Component\Validator\ConstraintViolationListInterface;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
@@ -251,6 +253,30 @@ final class TagManagerTest extends WebTestCase
         self::assertTrue($reloaded->isLocked());
         self::assertSame('#ff0000', $reloaded->getColor());
         self::assertSame('DESC', $reloaded->getChildrenOrderDirection());
+    }
+
+    public function testColorIsCheckedWhenItChangesOnly(): void
+    {
+        $actor = $this->actor(self::ROLES);
+        $paths = fn (ConstraintViolationListInterface $violations): array => array_map(
+            fn (ConstraintViolationInterface $violation): string => $violation->getPropertyPath(),
+            iterator_to_array($violations, false),
+        );
+        self::assertSame(['color'], $paths($this->manager()->checkCreate($actor, new TagInput($this->prefix.' New', color: 'red'))->violations));
+
+        // A color stored before the check (e.g. imported) never blocks other edits.
+        $tag = $this->createTag('legacy-color');
+        $tag->setColor('red');
+        $this->em()->flush();
+        $input = TagInput::fromTag($tag);
+        $input->visible = false;
+        $this->manager()->update($actor, $tag, $input);
+        self::assertFalse($this->reload($tag)->isVisible());
+
+        $tag = $this->reload($tag);
+        $input = TagInput::fromTag($tag);
+        $input->color = 'blue';
+        self::assertSame(['color'], $paths($this->manager()->checkUpdate($actor, $tag, $input)->violations));
     }
 
     public function testCycleCheckStopsOnCorruptedParentLoops(): void

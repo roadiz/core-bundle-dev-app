@@ -53,6 +53,8 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
                 'admin_tag_usage_counts_get' => ['/admin/tags/usage_counts', self::BACKEND, $usageCounts, ['class' => Entity\Tag::class]],
             ],
             AdminLog::class => [
+                'admin_attribute_group_logs_get_collection' => ['/admin/attribute_groups/{id}/logs', "is_granted('ROLE_ACCESS_ATTRIBUTES')", $logs, ['class' => Entity\AttributeGroup::class]],
+                'admin_attribute_logs_get_collection' => ['/admin/attributes/{id}/logs', "is_granted('ROLE_ACCESS_ATTRIBUTES')", $logs, ['class' => Entity\Attribute::class]],
                 'admin_document_logs_get_collection' => ['/admin/documents/{id}/logs', "is_granted('ROLE_ACCESS_DOCUMENTS')", $logs, ['class' => Entity\Document::class, 'security' => self::DOCUMENT]],
                 'admin_folder_logs_get_collection' => ['/admin/folders/{id}/logs', "is_granted('ROLE_ACCESS_DOCUMENTS')", $logs, ['class' => Entity\Folder::class]],
                 'admin_logs_get_collection' => ['/admin/logs', "is_granted('ROLE_ACCESS_LOGS')", [AdminLogProvider::class, AdminLogProvider::EXTRA_PROPERTY], null],

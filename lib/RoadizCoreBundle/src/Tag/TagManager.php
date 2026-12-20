@@ -18,6 +18,7 @@ use RZ\Roadiz\CoreBundle\EntityHandler\TagHandler;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
+use RZ\Roadiz\CoreBundle\Form\Constraint\HexadecimalColor;
 use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Model\LeafPath;
 use RZ\Roadiz\CoreBundle\Repository\NodesTagsRepository;
@@ -450,6 +451,10 @@ final readonly class TagManager
     {
         $violations = new ConstraintViolationList();
         $violations->addAll($this->validator->validate($input));
+        // Checked when changed only: a color stored before (e.g. imported) never blocks other edits.
+        if (null !== $input->color && $input->color !== $tag?->getColor()) {
+            $violations->addAll($this->validator->startContext()->atPath('color')->validate($input->color, [new HexadecimalColor()])->getViolations());
+        }
         if ('' !== $input->tagName) {
             $violations->addAll($this->validateName($input->tagName, $input, 'tagName', $tag));
         }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Tag;
 
 use RZ\Roadiz\CoreBundle\Entity\Tag;
-use RZ\Roadiz\CoreBundle\Form\Constraint\HexadecimalColor;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
@@ -19,7 +18,7 @@ final class TagInput
         public string $tagName = '',
         public bool $visible = true,
         public bool $locked = false,
-        #[HexadecimalColor]
+        /** Hexadecimal, checked by TagManager when it changes only. */
         public ?string $color = '#000000',
         #[Assert\Choice(choices: ['position', 'tagName', 'createdAt', 'updatedAt'])]
         public string $childrenOrder = 'position',

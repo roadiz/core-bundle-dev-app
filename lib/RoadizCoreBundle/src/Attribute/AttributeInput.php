@@ -38,6 +38,7 @@ final class AttributeInput
     public function __construct(
         public string $code = '',
         public ?AttributeGroup $group = null,
+        /** Hexadecimal, checked by AttributeManager when it changes only. */
         public ?string $color = null,
         #[Assert\Choice(choices: self::TYPES)]
         public int $type = AttributeInterface::STRING_T,

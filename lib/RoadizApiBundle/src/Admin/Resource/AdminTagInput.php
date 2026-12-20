@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Admin\Resource;
 
 use RZ\Roadiz\CoreBundle\Entity\Tag;
-use RZ\Roadiz\CoreBundle\Form\Constraint\HexadecimalColor;
 use Symfony\Component\Serializer\Attribute\Ignore;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -21,7 +20,6 @@ final class AdminTagInput
         public string $tagName = '',
         public bool $visible = true,
         public bool $locked = false,
-        #[HexadecimalColor]
         public ?string $color = '#000000',
         /** `position`, `tagName`, `createdAt` or `updatedAt`. */
         #[Assert\Choice(choices: ['position', 'tagName', 'createdAt', 'updatedAt'])]

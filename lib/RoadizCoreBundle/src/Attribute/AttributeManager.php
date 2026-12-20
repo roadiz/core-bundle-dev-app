@@ -18,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Entity\AttributeGroup;
 use RZ\Roadiz\CoreBundle\Entity\AttributeGroupTranslation;
 use RZ\Roadiz\CoreBundle\Entity\AttributeTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Form\Constraint\HexadecimalColor;
 use RZ\Roadiz\CoreBundle\Model\AttributeGroupTranslationInterface;
 use RZ\Roadiz\CoreBundle\Model\AttributeTranslationInterface;
 use RZ\Roadiz\CoreBundle\Repository\AttributeGroupRepository;
@@ -519,6 +520,10 @@ final readonly class AttributeManager
 
         $violations = UniqueViolations::withoutOwnDuplicates($this->validator->validate($copy), $attribute);
         $violations->addAll($this->validator->validate($input));
+        // Checked when changed only: a color stored before (e.g. imported) never blocks other edits.
+        if (null !== $input->color && $input->color !== $attribute?->getColor()) {
+            $violations->addAll($this->validator->startContext()->atPath('color')->validate($input->color, [new HexadecimalColor()])->getViolations());
+        }
         foreach (self::duplicateTranslations($input->translations) as $i) {
             $violations->add($this->violation($input, 'This value is already used.', sprintf('translations[%d].translation', $i)));
         }

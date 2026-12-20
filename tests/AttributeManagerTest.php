@@ -139,6 +139,29 @@ final class AttributeManagerTest extends WebTestCase
         self::assertSame(9, $this->reload($attribute)->getWeight());
     }
 
+    public function testColorIsCheckedWhenItChangesOnly(): void
+    {
+        $actor = $this->actor(self::ROLES);
+        self::assertSame(['color'], $this->paths($this->manager()->checkCreate($actor, new AttributeInput($this->prefix.'-new', color: 'red'))->violations));
+        self::assertTrue($this->manager()->checkCreate($actor, new AttributeInput($this->prefix.'-new', color: null))->isValid());
+
+        // A color stored before the check (e.g. imported) never blocks other edits.
+        $attribute = $this->manager()->create($actor, new AttributeInput($this->prefix.'-legacy'));
+        $attribute->setColor('red');
+        $this->em()->flush();
+        $input = AttributeInput::fromAttribute($attribute);
+        $input->weight = 7;
+        $this->manager()->update($actor, $attribute, $input);
+        self::assertSame(7, $this->reload($attribute)->getWeight());
+        self::assertTrue($this->manager()->checkImport($actor, (string) json_encode([['code' => $attribute->getCode(), 'weight' => 8]]))->isValid());
+
+        $attribute = $this->reload($attribute);
+        $input = AttributeInput::fromAttribute($attribute);
+        $input->color = 'blue';
+        self::assertSame(['color'], $this->paths($this->manager()->checkUpdate($actor, $attribute, $input)->violations));
+        self::assertSame(['[0][color]'], $this->paths($this->manager()->checkImport($actor, (string) json_encode([['code' => $attribute->getCode(), 'color' => 'blue']]))->violations));
+    }
+
     public function testTranslationsAreUniqueAndUpdatedInPlace(): void
     {
         $actor = $this->actor(self::ROLES);

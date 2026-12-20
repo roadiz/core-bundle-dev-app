@@ -5,21 +5,18 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Admin\Translation;
 
 use RZ\Roadiz\ApiBundle\Admin\Document\AdminDocumentNormalizer;
+use RZ\Roadiz\ApiBundle\Admin\Document\AdminDocumentReferences;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminTag;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminMergePatch;
-use RZ\Roadiz\ApiBundle\Repository\AdminDocumentRepository;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
-use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Repository\TagTranslationRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use RZ\Roadiz\CoreBundle\Tag\TagTranslationInput;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
  * Translated `name`, `description` and ordered `documents` (ids) of a tag (`/api/admin/tags/{id}/translations`),
@@ -35,7 +32,7 @@ final readonly class TagTranslationsHandler implements AdminServiceTranslationsH
         private TagManager $tagManager,
         private TagTranslationRepository $tagTranslationRepository,
         private TranslationRepository $translationRepository,
-        private AdminDocumentRepository $documentRepository,
+        private AdminDocumentReferences $documentReferences,
         private AdminDocumentNormalizer $documentNormalizer,
         private AdminMergePatch $mergePatch,
     ) {
@@ -93,42 +90,10 @@ final readonly class TagTranslationsHandler implements AdminServiceTranslationsH
         $current = $this->tagTranslationRepository->findOneByTagAndTranslation($tag, $translation);
         $input = $this->mergePatch->apply(null !== $current ? TagTranslationInput::fromTranslation($current) : new TagTranslationInput(), $patch, ['name', 'description']);
         if (\array_key_exists('documents', $patch)) {
-            $input->documents = $this->documents($patch['documents'], $input->documents);
+            $input->documents = $this->documentReferences->list($patch['documents'], $input->documents);
         }
 
         return [$translation, $current, $input];
-    }
-
-    /**
-     * @param list<Document> $current documents of the translation
-     *
-     * @return list<Document> the documents of these ids, in their order
-     *
-     * @throws UnprocessableEntityHttpException when the value is not a list of ids
-     * @throws NotFoundHttpException            when an added document does not exist or is not readable
-     */
-    private function documents(mixed $ids, array $current): array
-    {
-        if (!\is_array($ids) || !array_is_list($ids)) {
-            throw new UnprocessableEntityHttpException('"documents" must be a list of document ids.');
-        }
-        $linked = [];
-        foreach ($current as $document) {
-            $linked[(int) $document->getId()] = $document;
-        }
-        $documents = [];
-        foreach ($ids as $id) {
-            if (!\is_int($id)) {
-                throw new UnprocessableEntityHttpException('"documents" must be a list of document ids.');
-            }
-            $document = $linked[$id] ?? $this->documentRepository->findOneById($id);
-            if (null === $document || (!isset($linked[$id]) && !$this->documentNormalizer->canRead($document))) {
-                throw new NotFoundHttpException(\sprintf('Document %d not found.', $id));
-            }
-            $documents[] = $document;
-        }
-
-        return $documents;
     }
 
     #[\Override]
