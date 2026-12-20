@@ -229,6 +229,8 @@ class RoadizCoreExtension extends Extension
     private function registerMarkdown(array $config, ContainerBuilder $container): void
     {
         $container->setParameter('roadiz_core.markdown_config_default', [
+            // Markdown links and images never get javascript:, vbscript:, file: or data: (non-image) URLs.
+            'allow_unsafe_links' => false,
             'external_link' => [
                 'open_in_new_window' => true,
                 'noopener' => 'external',

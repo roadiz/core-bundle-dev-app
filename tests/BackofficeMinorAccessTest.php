@@ -12,6 +12,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodesCustomForms;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
@@ -26,7 +27,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
- * Minor back-office access rules: document usages, explorer providers, redirections after a form,
+ * Minor back-office access rules: document and custom form usages, explorer providers, redirections after a form,
  * folder deletion, translate assistant and state-changing actions.
  */
 final class BackofficeMinorAccessTest extends WebTestCase
@@ -84,6 +85,33 @@ final class BackofficeMinorAccessTest extends WebTestCase
         $this->login(['ROLE_ACCESS_DOCUMENTS', 'ROLE_ACCESS_NODES'], $chroot);
 
         $this->client->request('GET', '/rz-admin/documents/usage/'.$document->getId());
+
+        self::assertResponseIsSuccessful();
+        $content = (string) $this->client->getResponse()->getContent();
+        self::assertStringContainsString($inside->getTitle() ?? '', $content);
+        self::assertStringNotContainsString($outside->getTitle() ?? '', $content);
+    }
+
+    public function testCustomFormUsageOnlyListsReadableNodes(): void
+    {
+        $customForm = new CustomForm();
+        $customForm->setName('usage-'.$this->token);
+        $this->em()->persist($customForm);
+        $this->em()->flush();
+        $this->created[] = [CustomForm::class, (int) $customForm->getId()];
+
+        $chroot = $this->createSource('cf-chroot')->getNode();
+        $inside = $this->createSource('cf-inside', $chroot);
+        $outside = $this->createSource('cf-outside');
+        foreach ([$inside, $outside] as $source) {
+            $this->em()->persist((new NodesCustomForms($source->getNode(), $customForm))->setFieldName('form'));
+        }
+        $this->em()->flush();
+        // Reload the custom form usages from database.
+        $this->em()->clear();
+        $this->login(['ROLE_ACCESS_CUSTOMFORMS', 'ROLE_ACCESS_NODES'], $chroot);
+
+        $this->client->request('GET', '/rz-admin/custom-forms/usage/'.$customForm->getId());
 
         self::assertResponseIsSuccessful();
         $content = (string) $this->client->getResponse()->getContent();

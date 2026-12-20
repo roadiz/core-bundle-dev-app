@@ -66,7 +66,7 @@ final readonly class PreviewModeSubscriber implements EventSubscriberInterface
     {
         if ($this->supports() && $event->isMainRequest()) {
             if (!$this->security->isGranted($this->previewResolver->getRequiredRole())) {
-                throw new PreviewNotAllowedException(sprintf('You are not granted to use preview mode: it requires the "%s" role.', $this->previewResolver->getRequiredRole()));
+                throw new PreviewNotAllowedException('You are not granted to use preview mode.');
             }
         }
     }
