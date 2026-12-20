@@ -9,9 +9,9 @@ use ApiPlatform\State\ProviderInterface;
 use RZ\Roadiz\ApiBundle\Admin\Node\ReachablePages;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage;
 use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributorInterface;
+use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributors;
 use RZ\Roadiz\ApiBundle\Admin\Usage\NodeUsageScope;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
-use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 /**
  * `GET /api/admin/{resource}/{id}/usage` of any entity. The operation declares the extra property
@@ -19,7 +19,8 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
  * its id and must be granted by `security` (default `is_granted('READ', object)`, `object` being
  * the entity), else null (404) before anything else is read (see AdminSubject).
  *
- * Then one group per AdminUsageContributorInterface supporting the subject, each filtered by its
+ * Then one group per usage contributor supporting the subject (AdminUsageContributors: the
+ * AdminUsageContributorInterface services, then the declared references), each filtered by its
  * contributor (readable items only, totals included), paged by AdminGroupPager: at most
  * `itemsPerPage` (default 50, 1 to 100) items per group, `next` links the next page of a group
  * (`?group={key}&page=`), which returns this group alone. An unknown group is a 400.
@@ -35,17 +36,13 @@ final readonly class AdminUsageProvider implements ProviderInterface
     public const int ITEMS_PER_GROUP = AdminGroupPager::ITEMS_PER_GROUP;
     public const int MAX_ITEMS_PER_GROUP = AdminGroupPager::MAX_ITEMS_PER_GROUP;
 
-    /**
-     * @param iterable<AdminUsageContributorInterface> $contributors
-     */
     public function __construct(
         private AdminAuthentication $adminAuthentication,
         private AdminSubject $adminSubject,
         private AdminGroupPager $groupPager,
         private ReachablePages $reachablePages,
         private NodeUsageScope $nodeUsageScope,
-        #[AutowireIterator(AdminUsageContributorInterface::class)]
-        private iterable $contributors,
+        private AdminUsageContributors $contributors,
     ) {
     }
 
@@ -62,7 +59,7 @@ final readonly class AdminUsageProvider implements ProviderInterface
         $id = $this->adminSubject->id($subject);
 
         $contributors = [];
-        foreach ($this->contributors as $contributor) {
+        foreach ($this->contributors->forClass($subject::class) as $contributor) {
             if ($contributor->supports($subject)) {
                 $contributors[] = $contributor;
             }

@@ -15,7 +15,6 @@ use RZ\Roadiz\Contracts\NodeType\NodeTypeFieldInterface;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Doctrine\ORM\SimpleQueryBuilder;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
-use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\DocumentTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
@@ -24,6 +23,7 @@ use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Model\DocumentDto;
+use RZ\Roadiz\CoreBundle\Reference\EntityReferenceQueries;
 use RZ\Roadiz\Documents\Repository\DocumentRepositoryInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -39,6 +39,7 @@ class DocumentRepository extends EntityRepository implements DocumentRepositoryI
     public function __construct(
         ManagerRegistry $registry,
         EventDispatcherInterface $dispatcher,
+        private readonly EntityReferenceQueries $entityReferenceQueries,
     ) {
         parent::__construct($registry, Document::class, $dispatcher);
     }
@@ -885,66 +886,39 @@ class DocumentRepository extends EntityRepository implements DocumentRepositoryI
         return $idArray;
     }
 
-    protected function getAllDocumentsIdUsedInCustomFormAnswers(): array
-    {
-        $qb2 = $this->getEntityManager()->createQueryBuilder();
-
-        /*
-         * Get documents used by settings
-         */
-        $qb2->select('d.id')
-            ->from(CustomFormFieldAttribute::class, 'cffa')
-            ->innerJoin('cffa.documents', 'd')
-        ;
-
-        $subQuery = $qb2->getQuery();
-        $array = $subQuery->getScalarResult();
-        $idArray = [];
-
-        foreach ($array as $value) {
-            $idArray[] = (int) $value['id'];
-        }
-
-        return $idArray;
-    }
-
+    /**
+     * Unused documents, neither raw copies nor derived documents (see unusedCondition()).
+     */
     public function getAllUnusedQueryBuilder(): QueryBuilder
     {
-        $qb1 = $this->createQueryBuilder('d1');
+        $qb = $this->createQueryBuilder('d')
+            ->andWhere('d.raw = false');
 
-        $idArray = [];
-        $idArray = array_merge($idArray, $this->getAllDocumentsIdUsedInSettings());
-        $idArray = array_merge($idArray, $this->getAllDocumentsIdUsedInCustomFormAnswers());
+        return $qb->andWhere($this->unusedCondition($qb, 'd'));
+    }
 
-        /*
-         * Get unused documents
-         */
-        $qb1->select('d1.id')
-            ->leftJoin('d1.nodesSourcesByFields', 'ns')
-            ->leftJoin('d1.tagTranslations', 'ttd')
-            ->leftJoin('d1.attributeDocuments', 'ad')
-            ->andHaving('COUNT(ns.id) = 0')
-            ->andHaving('COUNT(ttd.id) = 0')
-            ->andHaving('COUNT(ad.id) = 0')
-            ->groupBy('d1.id')
-            ->andWhere($qb1->expr()->eq('d1.raw', ':raw'))
-            ->andWhere($qb1->expr()->isNull('d1.original'));
+    /**
+     * DQL condition on the document aliased `$alias` in `$qb`: it is not derived from another
+     * document (a thumbnail), no declared reference uses it (EntityReferenceProviderInterface)
+     * and no setting stores it. Sets the `documentReferenceSettingType` parameter on `$qb`.
+     * Raw copies are not excluded: callers do it.
+     */
+    public function unusedCondition(QueryBuilder $qb, string $alias): string
+    {
+        $conditions = [
+            $alias.'.original IS NULL',
+            $this->entityReferenceQueries->unusedCondition($alias, Document::class),
+        ];
+        // Settings store document ids in their value, not in an association.
+        $conditions[] = \sprintf(
+            '%1$s.id NOT IN (SELECT %2$s.value FROM %3$s %2$s WHERE %2$s.type = :documentReferenceSettingType AND %2$s.value IS NOT NULL)',
+            $alias,
+            $alias.'_refs',
+            Setting::class,
+        );
+        $qb->setParameter('documentReferenceSettingType', FieldType::DOCUMENTS_T);
 
-        if (count($idArray) > 0) {
-            $qb1->andWhere($qb1->expr()->notIn(
-                'd1.id',
-                $idArray
-            ));
-        }
-
-        $qb = $this->createQueryBuilder('d');
-        $qb->andWhere($qb->expr()->in(
-            'd.id',
-            $qb1->getQuery()->getDQL()
-        ))
-            ->setParameter('raw', false);
-
-        return $qb;
+        return '('.implode(' AND ', $conditions).')';
     }
 
     /**

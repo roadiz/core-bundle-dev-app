@@ -11,8 +11,10 @@ use RZ\Roadiz\ApiBundle\Admin\Metadata\AdminBehaviorResourceExtractor;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminEntityTranslations;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsageCounts;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminTranslationsProcessor;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageCountsProvider;
 use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Entity\BehaviorThing;
 use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Resource\AdminBehaviorThing;
 use RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\ValidResource;
@@ -33,7 +35,7 @@ final class AdminBehaviorResourceExtractorTest extends TestCase
     public function testBehavioursAreExpanded(): void
     {
         $resources = $this->extract([
-            'usage' => ['security' => 'custom', 'operations' => ['get' => ['security' => "is_granted('X', object.getEntity())", 'extraProperties' => ['foo' => true]]]],
+            'usage' => ['security' => 'custom', 'operations' => ['get' => ['security' => "is_granted('X', object.getEntity())", 'extraProperties' => ['foo' => true]], 'counts' => ['security' => "is_granted('Y')"]]],
             'logs' => null,
             'versions' => [[], ['uri' => '/admin/sub_categories/{id}', 'class' => \stdClass::class, 'name' => 'admin_sub']],
             'translations' => [],
@@ -48,6 +50,11 @@ final class AdminBehaviorResourceExtractorTest extends TestCase
         self::assertSame('/admin/behavior_things/{id}/usage', $usage['uriTemplate']);
         self::assertSame("is_granted('X', object.getEntity())", $usage['security']);
         self::assertSame(['roadiz_api.admin' => true, 'roadiz_api.usage' => ['class' => BehaviorThing::class, 'security' => 'custom'], 'foo' => true], $usage['extraProperties']);
+
+        // Usage counts on the collection URI, with the same subject.
+        $counts = $resources[AdminUsageCounts::class][0]['operations'][0];
+        self::assertSame(['admin_behavior_thing_usage_counts_get', '/admin/behavior_things/usage_counts', "is_granted('Y')", AdminUsageCountsProvider::class], [$counts['name'], $counts['uriTemplate'], $counts['security'], $counts['provider']]);
+        self::assertSame(['roadiz_api.admin' => true, 'roadiz_api.usage' => ['class' => BehaviorThing::class, 'security' => 'custom']], $counts['extraProperties']);
 
         self::assertSame(['admin_behavior_thing_logs_get_collection'], array_column($resources[AdminLog::class][0]['operations'], 'name'));
         self::assertSame([
@@ -68,6 +75,14 @@ final class AdminBehaviorResourceExtractorTest extends TestCase
         self::assertSame(['class' => BehaviorThing::class, 'item' => 'admin_behavior_things_get'], $patch['extraProperties']['roadiz_api.translations']);
         self::assertSame(AdminTranslationsProcessor::class, $delete['processor']);
         self::assertTrue($delete['extraProperties']['roadiz_api.dry_run']);
+    }
+
+    public function testNoUsageCountsUnderAnotherUriVariable(): void
+    {
+        $resources = $this->extract(['usage' => ['uri' => '/admin/events/{event}/dates/{id}']]);
+
+        self::assertSame(['/admin/events/{event}/dates/{id}/usage'], array_column(\array_slice($resources[AdminUsage::class][0]['operations'], 1), 'uriTemplate'));
+        self::assertArrayNotHasKey(AdminUsageCounts::class, $resources);
     }
 
     public function testCategoryNamesAreSingular(): void

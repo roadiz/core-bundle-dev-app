@@ -13,12 +13,21 @@ use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminTag;
+use RZ\Roadiz\CoreBundle\Entity\Attribute;
+use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesCustomForms;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
+use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
+use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -35,7 +44,7 @@ final class UsageTest extends ApiTestCase
     protected static ?bool $alwaysBootKernel = true;
 
     /** @var array<string, list<int>> ids to delete by table */
-    private array $created = ['documents' => [], 'custom_forms' => []];
+    private array $created = ['documents' => [], 'custom_forms' => [], 'attributes' => []];
 
     #[\Override]
     protected function tearDown(): void
@@ -123,6 +132,66 @@ final class UsageTest extends ApiTestCase
 
         // Default page size: 50 items per group.
         self::assertCount(3, self::group($this->get('/api/admin/documents/'.$document->getId().'/usage', Persona::EDITOR), 'nodes')['items']);
+    }
+
+    /**
+     * Items of the document groups other than `nodes`: one per tag, attribute and answer (several
+     * links to the same one count once), sorted by id.
+     */
+    public function testDocumentGroupItems(): void
+    {
+        $em = $this->em();
+        $document = $this->createDocument();
+        $tags = [];
+        foreach (['backend', 'frontend'] as $tagName) {
+            $tag = $em->getRepository(Tag::class)->findOneBy(['tagName' => $tagName]);
+            self::assertInstanceOf(Tag::class, $tag);
+            $tags[(int) $tag->getId()] = ['id' => $tag->getId(), 'label' => AdminTag::nameOf($tag)];
+            foreach ($tag->getTranslatedTags() as $tagTranslation) {
+                $em->persist((new TagTranslationDocuments($tagTranslation, $document))->setPosition(99));
+            }
+        }
+        ksort($tags);
+        $attribute = (new Attribute())->setCode('usage_'.uniqid());
+        $em->persist($attribute);
+        $em->persist((new AttributeDocuments($attribute, $document))->setPosition(1));
+        $customForm = (new CustomForm())->setDisplayName('Usage '.uniqid());
+        $em->persist($customForm);
+        $field = new CustomFormField();
+        $field->setCustomForm($customForm);
+        $field->setName('file');
+        $field->setLabel('File');
+        $field->setType(FieldType::DOCUMENTS_T);
+        $customForm->addField($field);
+        $em->persist($field);
+        $answer = new CustomFormAnswer();
+        $answer->setCustomForm($customForm);
+        $answer->setIp('127.0.0.1');
+        $answer->setSubmittedAt(new \DateTime());
+        $em->persist($answer);
+        foreach ([1, 2] as $ignored) {
+            $answerAttribute = new CustomFormFieldAttribute();
+            $answerAttribute->setCustomFormAnswer($answer);
+            $answerAttribute->setCustomFormField($field);
+            $answerAttribute->getDocuments()->add($document);
+            $em->persist($answerAttribute);
+        }
+        $em->flush();
+        $this->created['attributes'][] = (int) $attribute->getId();
+        $this->created['custom_forms'][] = (int) $customForm->getId();
+
+        $usage = $this->get('/api/admin/documents/'.$document->getId().'/usage', Persona::ADMIN);
+
+        self::assertSame(['attributes', 'custom_form_answers', 'nodes', 'tags'], array_column($usage['groups'], 'key'));
+        self::assertSame(['key' => 'tags', 'label' => 'Tags', 'total' => 2, 'items' => array_values($tags), 'next' => null], self::group($usage, 'tags'));
+        self::assertSame(['key' => 'attributes', 'label' => 'Attributes', 'total' => 1, 'items' => [['id' => $attribute->getId(), 'label' => $attribute->getCode()]], 'next' => null], self::group($usage, 'attributes'));
+        self::assertSame([
+            'key' => 'custom_form_answers',
+            'label' => 'Custom form answers',
+            'total' => 1,
+            'items' => [['id' => $answer->getId(), 'customForm' => $customForm->getId(), 'label' => $customForm->getDisplayName()]],
+            'next' => null,
+        ], self::group($usage, 'custom_form_answers'));
     }
 
     /**

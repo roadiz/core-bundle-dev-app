@@ -191,6 +191,12 @@ resources:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/test_fixtures/insecure/{id}/usage
                 security: "is_granted('READ', object.getEntity())"
+            # A usage counts operation served by another provider than the generic one.
+            admin_test_fixture_insecure_usage_counts:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/usage_counts
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider
             # A logs operation served by another provider than the generic one.
             admin_test_fixture_insecure_logs:
                 class: ApiPlatform\Metadata\GetCollection

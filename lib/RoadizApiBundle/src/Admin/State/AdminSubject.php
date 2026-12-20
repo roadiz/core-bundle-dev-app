@@ -9,6 +9,7 @@ use ApiPlatform\Metadata\ResourceAccessCheckerInterface;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
 use Doctrine\Persistence\Mapping\MappingException;
+use Doctrine\Persistence\ObjectManager;
 use Symfony\Bridge\Doctrine\Types\UuidType;
 use Symfony\Component\Uid\AbstractUid;
 use Symfony\Component\Uid\Uuid;
@@ -38,18 +39,43 @@ final readonly class AdminSubject
      */
     public function find(Operation $operation, string $property, mixed $id): ?object
     {
-        $class = $this->getClass($operation, $property);
-        $manager = $this->managerRegistry->getManagerForClass($class) ?? throw new \LogicException(\sprintf('%s is not a Doctrine entity.', $class));
-        $metadata = $manager->getClassMetadata($class);
-        $type = $metadata->getTypeOfField($metadata->getIdentifierFieldNames()[0] ?? '');
-        $id = match (true) {
-            \in_array($type, self::INTEGER_TYPES, true) => \is_int($id) || (\is_string($id) && ctype_digit($id)) ? (int) $id : null,
-            UuidType::NAME === $type => \is_string($id) && Uuid::isValid($id) ? Uuid::fromString($id) : null,
-            default => \is_string($id) && '' !== $id ? $id : null,
-        };
+        [$manager, $class, $type] = $this->manager($operation, $property);
+        $id = self::parseId($type, $id);
         $subject = null !== $id ? $manager->find($class, $id) : null;
 
         return null !== $subject && $this->isGranted($operation, $property, 'security', self::DEFAULT_SECURITY, $subject) ? $subject : null;
+    }
+
+    /**
+     * The subjects granted by `security` among these ids, loaded in one query, in the order of
+     * the ids; unknown, malformed and refused ids are left out.
+     *
+     * @param list<mixed> $ids
+     *
+     * @return list<object>
+     */
+    public function findMany(Operation $operation, string $property, array $ids): array
+    {
+        [$manager, $class, $type] = $this->manager($operation, $property);
+        $parsed = [];
+        foreach ($ids as $id) {
+            $id = self::parseId($type, $id);
+            if (null !== $id) {
+                $parsed[(string) $id] = $id;
+            }
+        }
+        if ([] === $parsed) {
+            return [];
+        }
+        $metadata = $manager->getClassMetadata($class);
+        $subjects = array_fill_keys(array_keys($parsed), null);
+        foreach ($manager->getRepository($class)->findBy([$metadata->getIdentifierFieldNames()[0] => array_values($parsed)]) as $subject) {
+            if ($this->isGranted($operation, $property, 'security', self::DEFAULT_SECURITY, $subject)) {
+                $subjects[(string) $this->id($subject)] = $subject;
+            }
+        }
+
+        return array_values(array_filter($subjects, fn (?object $subject) => null !== $subject));
     }
 
     /**
@@ -78,6 +104,32 @@ final readonly class AdminSubject
             \is_int($id), \is_string($id) => $id,
             $id instanceof AbstractUid => (string) $id,
             default => throw new \LogicException(\sprintf('%s has no single scalar or UID identifier.', $subject::class)),
+        };
+    }
+
+    /**
+     * Manager, class and identifier type of the subject.
+     *
+     * @return array{ObjectManager, class-string, string|null}
+     */
+    private function manager(Operation $operation, string $property): array
+    {
+        $class = $this->getClass($operation, $property);
+        $manager = $this->managerRegistry->getManagerForClass($class) ?? throw new \LogicException(\sprintf('%s is not a Doctrine entity.', $class));
+        $metadata = $manager->getClassMetadata($class);
+
+        return [$manager, $class, $metadata->getTypeOfField($metadata->getIdentifierFieldNames()[0] ?? '')];
+    }
+
+    /**
+     * An id typed after the Doctrine identifier, null when malformed.
+     */
+    private static function parseId(?string $type, mixed $id): int|string|Uuid|null
+    {
+        return match (true) {
+            \in_array($type, self::INTEGER_TYPES, true) => \is_int($id) || (\is_string($id) && ctype_digit($id)) ? (int) $id : null,
+            UuidType::NAME === $type => \is_string($id) && Uuid::isValid($id) ? Uuid::fromString($id) : null,
+            default => \is_string($id) && '' !== $id ? $id : null,
         };
     }
 

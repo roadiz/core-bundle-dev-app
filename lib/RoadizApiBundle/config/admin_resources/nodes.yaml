@@ -26,6 +26,8 @@ resources:
             admin_nodes_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/nodes/{id}
+                # Digits only (as patch and delete, else a 405): `/admin/nodes/usage_counts` counts usages.
+                requirements: { id: '\d+' }
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
                 extraProperties:
@@ -75,6 +77,7 @@ resources:
             admin_nodes_patch:
                 class: ApiPlatform\Metadata\Patch
                 uriTemplate: /admin/nodes/{id}
+                requirements: { id: '\d+' }
                 # Declared here: a project may not configure api_platform.patch_formats.
                 inputFormats:
                     json: ['application/merge-patch+json']
@@ -98,6 +101,7 @@ resources:
             admin_nodes_delete:
                 class: ApiPlatform\Metadata\Delete
                 uriTemplate: /admin/nodes/{id}
+                requirements: { id: '\d+' }
                 openapi:
                     summary: Moves a node to the trash.
                 description: |

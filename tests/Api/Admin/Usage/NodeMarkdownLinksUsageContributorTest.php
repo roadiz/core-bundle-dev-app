@@ -44,6 +44,24 @@ final class NodeMarkdownLinksUsageContributorTest extends AdminUsageContributorT
         self::assertSame([[$item('Page level 1'), $item('Page level 3'), $item('Page level 4')], 3], $this->getContributor()->getUsage($subject, 0, 50));
     }
 
+    /**
+     * countMany() (one pass for /usage_counts) answers the getUsage() totals.
+     */
+    public function testCountManyAnswersUsageTotals(): void
+    {
+        $subject = $this->subject();
+        $other = $this->source('Page level 1')->getNode();
+        foreach ([Persona::EDITOR, Persona::EDITOR_CHROOTED] as $persona) {
+            $this->authenticate(self::persona($persona));
+            $contributor = $this->getContributor();
+            \assert($contributor instanceof NodeMarkdownLinksUsageContributor);
+            self::assertSame(
+                [$subject->getId() => $contributor->getUsage($subject, 0, 0)[1], $other->getId() => $contributor->getUsage($other, 0, 0)[1]],
+                $contributor->countMany([$subject, $other]),
+            );
+        }
+    }
+
     public function testChrootedActorOnlyGetsItsScope(): void
     {
         $subject = $this->subject();

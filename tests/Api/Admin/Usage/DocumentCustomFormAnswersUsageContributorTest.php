@@ -7,7 +7,6 @@ namespace App\Tests\Api\Admin\Usage;
 use App\Story\Persona;
 use App\Tests\Helper\PersonaClientTrait;
 use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributorInterface;
-use RZ\Roadiz\ApiBundle\Admin\Usage\DocumentCustomFormAnswersUsageContributor;
 use RZ\Roadiz\ApiBundle\Test\AdminUsageContributorTestCase;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
@@ -28,7 +27,7 @@ final class DocumentCustomFormAnswersUsageContributorTest extends AdminUsageCont
     #[\Override]
     protected function getContributor(): AdminUsageContributorInterface
     {
-        return static::getContainer()->get(DocumentCustomFormAnswersUsageContributor::class);
+        return $this->referenceContributor(Document::class, 'custom_form_answers');
     }
 
     #[\Override]

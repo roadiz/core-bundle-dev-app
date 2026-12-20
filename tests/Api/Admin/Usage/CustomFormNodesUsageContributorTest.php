@@ -7,7 +7,6 @@ namespace App\Tests\Api\Admin\Usage;
 use App\Story\Persona;
 use App\Tests\Helper\PersonaClientTrait;
 use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributorInterface;
-use RZ\Roadiz\ApiBundle\Admin\Usage\CustomFormNodesUsageContributor;
 use RZ\Roadiz\ApiBundle\Test\AdminUsageContributorTestCase;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\NodesCustomForms;
@@ -40,7 +39,7 @@ final class CustomFormNodesUsageContributorTest extends AdminUsageContributorTes
     #[\Override]
     protected function getContributor(): AdminUsageContributorInterface
     {
-        return static::getContainer()->get(CustomFormNodesUsageContributor::class);
+        return $this->referenceContributor(CustomForm::class, 'nodes');
     }
 
     #[\Override]

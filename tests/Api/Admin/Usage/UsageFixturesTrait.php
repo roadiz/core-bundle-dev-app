@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Api\Admin\Usage;
 
 use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributors;
+use RZ\Roadiz\ApiBundle\Admin\Usage\ReferenceUsageContributor;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
@@ -38,6 +40,21 @@ trait UsageFixturesTrait
         self::assertNotFalse($id, $title.' node-source is missing: load fixtures first.');
 
         return $em->find(NodesSources::class, (int) $id) ?? throw new \LogicException($title.' is missing.');
+    }
+
+    /**
+     * Usage group of a declared reference (EntityReferenceProviderInterface) of the class, by key.
+     *
+     * @param class-string $class
+     */
+    protected function referenceContributor(string $class, string $key): ReferenceUsageContributor
+    {
+        foreach (static::getContainer()->get(AdminUsageContributors::class)->forClass($class) as $contributor) {
+            if ($contributor instanceof ReferenceUsageContributor && $key === $contributor->getKey()) {
+                return $contributor;
+            }
+        }
+        self::fail(\sprintf('No %s reference usage group for %s.', $key, $class));
     }
 
     protected function defaultTranslation(): Translation

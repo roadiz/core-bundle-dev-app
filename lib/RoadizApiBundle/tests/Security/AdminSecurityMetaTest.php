@@ -54,6 +54,7 @@ final class AdminSecurityMetaTest extends AdminSurfaceAuditTestCase
             'security InsecureResource::admin_test_fixture_insecure_filtered_get',
             'security InsecureResource::admin_test_fixture_insecure_parent_vote',
             'usage InsecureResource::admin_test_fixture_insecure_usage',
+            'usage InsecureResource::admin_test_fixture_insecure_usage_counts',
             'logs InsecureResource::admin_test_fixture_insecure_logs',
             'logs InsecureResource::admin_test_fixture_insecure_logs_class',
             'versions InsecureResource::admin_test_fixture_insecure_versions',

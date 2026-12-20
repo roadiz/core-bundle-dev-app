@@ -21,7 +21,7 @@ resources:
             admin_tags_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/tags/{id}
-                # Digits only: `/admin/tags/tree` is the tag tree.
+                # Digits only: `/admin/tags/tree` is the tag tree, `/admin/tags/usage_counts` counts usages.
                 requirements: { id: '\d+' }
                 description: A tag, with the documents of its translations (opaque when not readable).
                 security: "is_granted('READ', object.getEntity())"

@@ -7,7 +7,6 @@ namespace App\Tests\Api\Admin\Usage;
 use App\Story\Persona;
 use App\Tests\Helper\PersonaClientTrait;
 use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributorInterface;
-use RZ\Roadiz\ApiBundle\Admin\Usage\DocumentTagsUsageContributor;
 use RZ\Roadiz\ApiBundle\Test\AdminUsageContributorTestCase;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
@@ -26,7 +25,7 @@ final class DocumentTagsUsageContributorTest extends AdminUsageContributorTestCa
     #[\Override]
     protected function getContributor(): AdminUsageContributorInterface
     {
-        return static::getContainer()->get(DocumentTagsUsageContributor::class);
+        return $this->referenceContributor(Document::class, 'tags');
     }
 
     #[\Override]

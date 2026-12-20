@@ -76,6 +76,8 @@ final class BehaviorHistoryTest extends ApiTestCase
 
         $usage = $client->request('GET', $uri.'/usage', ['auth_bearer' => $superadmin])->toArray();
         self::assertSame([], $usage['groups']);
+        $counts = $client->request('GET', '/api/admin/test_behavior_things/usage_counts?id[]='.$thing->id, ['auth_bearer' => $superadmin])->toArray();
+        self::assertSame([(string) $thing->id => ['groups' => [], 'total' => 0]], $counts['items']);
 
         // Logs and versions need their right after the subject vote (READ: every back-office user).
         $reader = self::personaApiToken(Persona::BACKEND_MINIMAL)['secret'];

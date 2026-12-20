@@ -11,6 +11,7 @@ services:
         exclude:
             - '../src/Admin/Audit/AdminSurfaceViolation.php'
             - '../src/Admin/Resource/'
+            - '../src/Admin/Usage/ReferenceUsageContributor.php'
             - '../src/DependencyInjection/'
             - '../src/Entity/'
             - '../src/Http/'

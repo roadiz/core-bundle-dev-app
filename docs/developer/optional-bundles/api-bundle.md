@@ -767,6 +767,8 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/nodes/{id}/usage`                            | `NodeVoter::READ` (else `404`)     | Nodes referencing the node in a `nodes` field, see [Usage](#usage)                                      |
 | GET    | `/api/admin/tags/{id}/usage`                             | `TagVoter::READ` (else `404`)      | Nodes tagged with the tag, see [Usage](#usage)                                                          |
 | GET    | `/api/admin/custom_forms/{id}/usage`                     | `ROLE_ACCESS_CUSTOMFORMS`          | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                            |
+| GET    | `/api/admin/{documents\|nodes\|tags}/usage_counts`       | `ROLE_BACKEND_USER`, each entity as its `/usage` | Usage group totals of `?id[]=` (at most 100), unreadable entities left out, see [Usage counts](#usage-counts) |
+| GET    | `/api/admin/custom_forms/usage_counts`                   | `ROLE_ACCESS_CUSTOMFORMS`          | Usage group totals of `?id[]=` (at most 100), see [Usage counts](#usage-counts)                         |
 | GET    | `/api/admin/logs`                                        | `ROLE_ACCESS_LOGS`                 | Global history, newest first, entries about unreadable entities left out, see [Global history](#global-history) |
 | GET    | `/api/admin/nodes/{id}/logs`                             | `NodeVoter::READ` (else `404`), `READ_LOGS` (else `403`) | Logs of the node and its node-sources, newest first, see [History and versions](#history-and-versions) |
 | GET    | `/api/admin/documents/{id}/logs`, `/api/admin/folders/{id}/logs`, `/api/admin/tags/{id}/logs` | `ROLE_ACCESS_DOCUMENTS` or `ROLE_ACCESS_TAGS` (else `403`), readable entity (else `404`), `ROLE_ACCESS_LOGS` (else `403`) | Logs of the entity, see [History and versions](#history-and-versions) |
@@ -1268,7 +1270,7 @@ A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageW
 | `exists[folder]`                                    | `true`: documents filed in at least one folder; `false`: documents filed in none    |
 | `exists[alt\|description\|copyright]`               | `true`: documents with a non-blank translated name (alternative text), description or copyright in `locale` (any language without it); `false`: the others, a missing translation counting as missing |
 | `locale`                                            | Language of `exists[alt\|description\|copyright]` (an unknown locale is a `400`)    |
-| `orphan`                                            | `true`: documents used by no node-source, tag, attribute, setting nor custom form answer, thumbnails excluded; `false`: the others |
+| `orphan`                                            | `true`: unused documents, as the back-office list: used by no node-source, tag, attribute, setting, custom form answer nor reference declared by a bundle (`EntityReferenceProviderInterface`, see [Declaring entity references](../documents-system/application-services.md#declaring-entity-references)), thumbnails excluded; `false`: the others |
 | `duplicate`                                         | `true`: documents sharing their file with another document you may read; `false`: the others |
 | `order[id\|filename\|filesize\|createdAt\|updatedAt]` | `asc` or `desc`                                                                |
 
@@ -1420,13 +1422,119 @@ curl 'https://example.com/api/admin/documents/34/usage?group=nodes&page=2&itemsP
     -H "Authorization: Bearer $API_TOKEN"
 ```
 
+#### Usage counts
+
+`/api/admin/{resource}/usage_counts?id[]=1&id[]=2` returns the group totals of many entities at once, e.g. to show
+usage counts in a listing without one request per row:
+
+```json
+{
+    "@id": "/api/admin/documents/usage_counts",
+    "@type": "AdminUsageCounts",
+    "items": {
+        "34": { "groups": { "attributes": 0, "custom_form_answers": 0, "nodes": 212, "tags": 1 }, "total": 213 },
+        "35": { "groups": { "attributes": 0, "custom_form_answers": 0, "nodes": 0, "tags": 0 }, "total": 0 }
+    }
+}
+```
+
+- `id` is required (`id[]=` repeated, or `id=` once), at most 100 ids, else `400`.
+- Each entity is checked as its `/usage` endpoint: unknown, malformed and unreadable ids are left out of `items`
+  (no `404`, no `403`). `items` is an object keyed by id, `{}` when none is readable.
+- Each count is exactly the `total` of the group in `/usage`, with the same security: hidden items are not counted.
+  `total` sums the groups (an item used in two groups counts twice). A group too large to compute (`markdown_links`)
+  is `null`, and so is `total`.
+- Cost: a group of a declared reference (see below) is counted for all the ids in one query; `markdown_links` parses
+  the node-sources holding internal links once for all the ids (`null` beyond 5000 of them); other groups count each
+  entity on its own. Prefer counting one page of a listing at a time.
+
+```bash
+curl 'https://example.com/api/admin/tags/usage_counts?id[]=5&id[]=6' -H "Authorization: Bearer $API_TOKEN"
+```
+
+#### Declared references
+
+The `nodes`, `tags`, `attributes` and `custom_form_answers` groups of documents, and the `nodes` groups of nodes, tags
+and custom forms, come from **declared references** (see
+[Declaring entity references](../documents-system/application-services.md#declaring-entity-references)): an
+association of a referrer entity (`NodesSourcesDocuments::$document`, `NodesTags::$tag`…) declared by an
+`EntityReferenceProviderInterface`, plus a **referrer describer** (`AdminReferrerDescriberInterface`, autoconfigured,
+experimental) for the referrer class. Each reference to the entity class whose referrer has a describer becomes a
+group (sorted by key, after the contributors' groups), listed and counted in SQL. A reference without describer has no
+group.
+
+To list the events using a document, declare the reference (`EventDocument::$document`) and describe its referrers:
+
+```php
+namespace App\Api\Usage;
+
+use App\Entity\Event;
+use App\Entity\EventDocument;
+use Doctrine\ORM\QueryBuilder;
+use RZ\Roadiz\ApiBundle\Admin\Usage\AdminReferrerDescriberInterface;
+use RZ\Roadiz\ApiBundle\Repository\AdminReferenceRepository;
+use RZ\Roadiz\CoreBundle\Reference\EntityReference;
+
+final readonly class EventDocumentDescriber implements AdminReferrerDescriberInterface
+{
+    public function __construct(private AdminReferenceRepository $referenceRepository)
+    {
+    }
+
+    public function getSourceClass(): string
+    {
+        return EventDocument::class;
+    }
+
+    public function getKey(): string
+    {
+        return 'events';
+    }
+
+    public function getLabel(): string
+    {
+        return 'Events';
+    }
+
+    // $qb selects the referrers ($alias) of the document(s), joined to them as "{$alias}_target".
+    public function restrict(QueryBuilder $qb, string $alias, EntityReference $reference): ?string
+    {
+        $qb->innerJoin($alias.'.event', $alias.'_event');
+        $item = $alias.'_event.id'; // one item per event, even if it holds the document twice
+
+        // Small groups: vote on each item. Large groups: add conditions instead (e.g. a chroot).
+        return $this->referenceRepository->restrictToGranted($qb, $item, Event::class, 'READ') ? $item : null;
+    }
+
+    public function describe(QueryBuilder $qb, string $alias, string $item, int $offset, int $limit): array
+    {
+        return array_map(
+            fn (Event $event) => ['id' => $event->getId(), 'label' => $event->getTitle()],
+            $this->referenceRepository->findItems($qb, $item, Event::class, $offset, $limit),
+        );
+    }
+}
+```
+
+- `restrict()` adds joins and conditions only (no select, no sort): its query is counted (`COUNT(DISTINCT item)`),
+  grouped by entity for the counts, and paged by `describe()`. It returns the DQL of the item id, or `null` when the
+  user may read none (empty group, total `0`).
+- `restrictToGranted()` loads every distinct item and votes on it, then restricts the query to the granted ones: keep
+  it for small groups. Restrict large groups in the query (Roadiz node groups use the chroot and the viewable fields,
+  see `AdminNodeRepository::restrictNodeReferrers()`).
+- `describe()` selects, sorts and slices one page: `findItems()` returns the distinct items sorted by id as entities.
+  An item with a `node` id gets its `page`.
+- Group keys must stay unique among the groups of the entity.
+
 #### Adding a usage group
 
-A usage group is a service implementing `AdminUsageContributorInterface` (autoconfigured): `supports()` tells which
+When the usage is an association, prefer a [declared reference](#declared-references): it is also counted in one query
+and keeps the document from being pruned. Otherwise, a usage group is a service implementing
+`AdminUsageContributorInterface` (autoconfigured): `supports()` tells which
 entities have the group, `getUsage()` returns one page of items and their total. It must filter **every** item by the
 current user's rights and **never count a hidden item**: filter in the query (count and slice in SQL when the group can
 be large), or with a voter on small groups; check a role required by the whole group there too (empty group without
-it). For instance, documents used by a project `Event` entity:
+it). For instance, documents quoted in the text of a project `Event` entity (not an association):
 
 ```php
 namespace App\Api\Usage;
@@ -1472,14 +1580,23 @@ final readonly class DocumentEventsUsageContributor implements AdminUsageContrib
 }
 ```
 
-To give an entity of your own a usage endpoint, declare the `usage` [behaviour](#declaring-behaviours) on its admin
-item, with, when `READ` on the entity is not the right check, the `security` expression `AdminUsageProvider` evaluates
-on it (`object`) before anything else (`404` when it is not granted):
+A group that is not a declared reference (a computed one) may implement `AdminUsageCounterInterface` too:
+`countMany(array $subjects): array` returns the `getUsage()` totals of many entities at once, keyed by entity id,
+e.g. with one query grouped by entity. Without it, `/usage_counts` calls `getUsage($subject, 0, 0)` for each entity.
+
+To give an entity of your own a usage endpoint and its usage counts, declare the `usage`
+[behaviour](#declaring-behaviours) on its admin item, with, when `READ` on the entity is not the right check, the
+`security` expression `AdminUsageProvider` and `AdminUsageCountsProvider` evaluate on it (`object`) before anything
+else (`404` for `/usage`, left out of `/usage_counts` when it is not granted). Without an `id`
+requirement on the declaring item, the behaviour adds one that excludes `usage_counts`, so that the item route never
+takes it for an id. Reference groups match integer or string identifiers: a binary UUID identifier is not supported
+yet.
 
 ```yaml
 admin_events_get:
     class: ApiPlatform\Metadata\Get
     uriTemplate: /admin/events/{id}
+    requirements: { id: '\d+' }
     # …
     extraProperties:
         roadiz_api.behaviors:
@@ -1488,8 +1605,13 @@ admin_events_get:
                 security: "is_granted('READ', object)"
 ```
 
-The entity then gets the `node_relations` group if node-types reference it, and the groups of your contributors.
-Usage operations must be served by `AdminUsageProvider` (checked by the bundle's security tests). The entity id may be
+It generates `GET /admin/events/{id}/usage` (`AdminUsage`) and `GET /admin/events/usage_counts` (`AdminUsageCounts`,
+`security: "is_granted('ROLE_BACKEND_USER')"`, override it with `operations: {counts: {security: …}}`). The counts
+operation is not generated when the item URI holds another URI variable than `{id}`.
+
+The entity then gets the `node_relations` group if node-types reference it, the groups of the declared references to
+it that have a describer, and the groups of your contributors. Usage operations must be served by
+`AdminUsageProvider`, usage counts operations by `AdminUsageCountsProvider` (checked by the bundle's security tests). The entity id may be
 an integer (digits only in the URL) or a UUID (RFC 4122 string, e.g. `0190b1e2-…`); any other id answers `404`.
 
 ### Search
@@ -2505,7 +2627,7 @@ A write processor supports `dryRun=1` with `AdminDryRun::run($context, $check, $
 
 ### Declaring behaviours {#declaring-behaviours}
 
-`/usage`, `/logs`, `/versions` and `/translations` are behaviours any admin entity can have. Declare them on the item
+`/usage` (and `/usage_counts`), `/logs`, `/versions` and `/translations` are behaviours any admin entity can have. Declare them on the item
 `Get` of its resource, in a YAML resource file: the operations are generated before API Platform builds the metadata,
 with the admin conventions, the security expressions and the generic providers of the core resources, so they follow
 the [audit](#auditing-your-resources) rules by construction.
@@ -2528,6 +2650,7 @@ admin_events_get:
 | Behaviour      | Generated operations (`admin_event_…`)                                       | Served by                     | Security (operation)                    |
 |----------------|------------------------------------------------------------------------------|-------------------------------|-----------------------------------------|
 | `usage`        | `usage_get`: `GET /admin/events/{id}/usage` (`AdminUsage`)                   | `AdminUsageProvider`          | `is_granted('READ', object.getEntity())` |
+|                | `counts`: `usage_counts_get`, `GET /admin/events/usage_counts` (`AdminUsageCounts`, see [Usage counts](#usage-counts)) | `AdminUsageCountsProvider` | `is_granted('ROLE_BACKEND_USER')` |
 | `logs`         | `logs_get_collection`: `GET /admin/events/{id}/logs` (`AdminLog`)            | `AdminLogProvider`            | `is_granted('ROLE_BACKEND_USER')`       |
 | `versions`     | `versions_get_collection`: `GET …/versions`, `version_get`: `GET …/versions/{version}` (`AdminVersion`) | `AdminVersionProvider` | `is_granted('ROLE_BACKEND_USER')` |
 | `translations` | `translations_get`: `GET …/translations` (`AdminEntityTranslations`), `translation_patch` and `translation_delete`: `PATCH`, `DELETE …/translations/{locale}` (on your resource) | `AdminTranslationsProvider`, `AdminTranslationsProcessor` | `READ`, then `EDIT` on `object.getEntity()` |

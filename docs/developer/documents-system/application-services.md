@@ -179,6 +179,60 @@ DocumentDeleter::deleteMany(Actor $actor, array $documents): void
   flush while the document still has its id.
 - **Files**: deleted once the deletion is committed.
 
+## Declaring entity references {#declaring-entity-references}
+
+An entity is **used** when another entity references it through a declared association. Declarations serve:
+
+- unused documents: the back-office *Unused documents* list, the `documents:prune:unused` command and the `orphan`
+  filter of the administration API;
+- the usage groups and usage counts of the administration API (`/usage`, `/usage_counts`), for any entity: see
+  [Usage](../optional-bundles/api-bundle.md#usage).
+
+Core declares node-source document fields, tag translation documents, attribute documents and custom form answer
+documents, node tags, `nodes` fields, `custom-forms` fields, user chroots, webhook root nodes and redirections.
+
+A document is **unused** (`DocumentRepository::unusedCondition()`) when:
+
+- no declared reference uses it;
+- no setting of type *documents* stores its id;
+- it is not derived from another document (a thumbnail);
+- raw copies (the original of a downscaled image) are never listed.
+
+Folders do not make a document used.
+
+When a bundle or a project links its own entities to documents, tags, nodes or to each other, it declares these
+associations. Otherwise `documents:prune:unused` deletes the documents they use, and the administration API does not
+show them. Implement `EntityReferenceProviderInterface`: the service is tagged automatically.
+
+```php
+use App\Entity\Event;
+use App\Entity\EventDocument;
+use App\Entity\Place;
+use RZ\Roadiz\CoreBundle\Reference\EntityReferenceProviderInterface;
+
+final readonly class EventReferenceProvider implements EntityReferenceProviderInterface
+{
+    public function getEntityReferences(): iterable
+    {
+        return [
+            // referrer entity class => association(s): the referenced class is the association target
+            EventDocument::class => 'document', // a join entity (to-one to Document)
+            Event::class => ['poster', 'place'], // a to-one to Document, a to-one to Place
+        ];
+    }
+}
+```
+
+- Declarations are pairs, never DQL. The referenced class comes from Doctrine metadata. Any association kind works:
+  to-one, many-to-many, or one-to-many through a join entity (declare the join entity and its to-one).
+- They are checked against Doctrine metadata when they are read: a class which is not a Doctrine entity, or a name
+  which is not one of its associations, throws a `\LogicException` naming the provider.
+- `EntityReferences::all()` lists every declared reference, `forTarget($class)` the references to an entity class
+  (associations to a parent class or an interface included).
+- `EntityReferenceQueries` builds the queries: `unusedCondition($alias, $class)` (a DQL condition: no declared
+  reference uses the entity), `countReferrers($class, $ids)` (referrers by referrer class, one query per reference),
+  `createReferrerQueryBuilder()`. They are not secured: callers filter what the user may read.
+
 ## Adding documents to folders {#adding-documents-to-folders}
 
 ```php

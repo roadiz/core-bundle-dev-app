@@ -7,7 +7,6 @@ namespace App\Tests\Api\Admin\Usage;
 use App\Story\Persona;
 use App\Tests\Helper\PersonaClientTrait;
 use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributorInterface;
-use RZ\Roadiz\ApiBundle\Admin\Usage\DocumentAttributesUsageContributor;
 use RZ\Roadiz\ApiBundle\Test\AdminUsageContributorTestCase;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
 use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
@@ -25,7 +24,7 @@ final class DocumentAttributesUsageContributorTest extends AdminUsageContributor
     #[\Override]
     protected function getContributor(): AdminUsageContributorInterface
     {
-        return static::getContainer()->get(DocumentAttributesUsageContributor::class);
+        return $this->referenceContributor(Document::class, 'attributes');
     }
 
     #[\Override]

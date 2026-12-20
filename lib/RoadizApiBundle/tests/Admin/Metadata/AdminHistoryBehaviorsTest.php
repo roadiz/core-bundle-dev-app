@@ -8,15 +8,17 @@ use ApiPlatform\Metadata\HttpOperation;
 use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsageCounts;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageCountsProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider;
 use RZ\Roadiz\CoreBundle\Entity;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * The usage, logs and versions operations of the core resources, generated from their `roadiz_api.behaviors`
+ * The usage, usage counts, logs and versions operations of the core resources, generated from their `roadiz_api.behaviors`
  * declarations, are those written by hand before (snapshot: name, path, security, provider and subject).
  */
 final class AdminHistoryBehaviorsTest extends KernelTestCase
@@ -28,6 +30,7 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
     public function testGeneratedOperationsMatchTheSnapshot(): void
     {
         $usage = [AdminUsageProvider::class, AdminUsageProvider::EXTRA_PROPERTY];
+        $usageCounts = [AdminUsageCountsProvider::class, AdminUsageProvider::EXTRA_PROPERTY];
         $logs = [AdminLogProvider::class, AdminLogProvider::EXTRA_PROPERTY];
         $versions = [AdminVersionProvider::class, AdminVersionProvider::EXTRA_PROPERTY];
         $documentTranslation = ['class' => Entity\DocumentTranslation::class, 'security' => "is_granted('READ', object.getDocument()) and (not object.getDocument().isPrivate() or is_granted('READ_PRIVATE', object.getDocument())) and not object.getDocument().isRaw()"];
@@ -40,6 +43,12 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
                 'admin_document_usage_get' => ['/admin/documents/{id}/usage', self::ENTITY, $usage, ['class' => Entity\Document::class, 'security' => self::DOCUMENT]],
                 'admin_node_usage_get' => ['/admin/nodes/{id}/usage', self::ENTITY, $usage, ['class' => Entity\Node::class]],
                 'admin_tag_usage_get' => ['/admin/tags/{id}/usage', self::ENTITY, $usage, ['class' => Entity\Tag::class]],
+            ],
+            AdminUsageCounts::class => [
+                'admin_custom_form_usage_counts_get' => ['/admin/custom_forms/usage_counts', "is_granted('ROLE_ACCESS_CUSTOMFORMS')", $usageCounts, ['class' => Entity\CustomForm::class, 'security' => "is_granted('ROLE_ACCESS_CUSTOMFORMS')"]],
+                'admin_document_usage_counts_get' => ['/admin/documents/usage_counts', self::BACKEND, $usageCounts, ['class' => Entity\Document::class, 'security' => self::DOCUMENT]],
+                'admin_node_usage_counts_get' => ['/admin/nodes/usage_counts', self::BACKEND, $usageCounts, ['class' => Entity\Node::class]],
+                'admin_tag_usage_counts_get' => ['/admin/tags/usage_counts', self::BACKEND, $usageCounts, ['class' => Entity\Tag::class]],
             ],
             AdminLog::class => [
                 'admin_document_logs_get_collection' => ['/admin/documents/{id}/logs', "is_granted('ROLE_ACCESS_DOCUMENTS')", $logs, ['class' => Entity\Document::class, 'security' => self::DOCUMENT]],
@@ -60,7 +69,7 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
                 'admin_tag_translation_version_get' => ['/admin/tag_translations/{id}/versions/{version}', self::BACKEND, $versions, $tagTranslation],
                 'admin_tag_translation_versions_get_collection' => ['/admin/tag_translations/{id}/versions', self::BACKEND, $versions, $tagTranslation],
             ],
-        ], array_map($this->operations(...), [AdminUsage::class => AdminUsage::class, AdminLog::class => AdminLog::class, AdminVersion::class => AdminVersion::class]));
+        ], array_map($this->operations(...), [AdminUsage::class => AdminUsage::class, AdminUsageCounts::class => AdminUsageCounts::class, AdminLog::class => AdminLog::class, AdminVersion::class => AdminVersion::class]));
     }
 
     /**
@@ -77,7 +86,7 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
             foreach ($resource->getOperations() ?? [] as $name => $operation) {
                 \assert($operation instanceof HttpOperation);
                 $property = match ($resourceClass) {
-                    AdminUsage::class => AdminUsageProvider::EXTRA_PROPERTY,
+                    AdminUsage::class, AdminUsageCounts::class => AdminUsageProvider::EXTRA_PROPERTY,
                     AdminLog::class => AdminLogProvider::EXTRA_PROPERTY,
                     default => AdminVersionProvider::EXTRA_PROPERTY,
                 };

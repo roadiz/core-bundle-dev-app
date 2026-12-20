@@ -8,15 +8,11 @@ use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
-use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\DocumentTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
-use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
-use RZ\Roadiz\CoreBundle\Entity\Setting;
-use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
-use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use RZ\Roadiz\CoreBundle\Repository\DocumentRepository;
 
 /**
  * Document queries of the administration API: private documents included, raw copies (the
@@ -30,8 +26,10 @@ final class AdminDocumentRepository extends ServiceEntityRepository
     /** Sortable document fields. */
     public const array ORDER_FIELDS = ['id', 'filename', 'filesize', 'createdAt', 'updatedAt'];
 
-    public function __construct(ManagerRegistry $registry)
-    {
+    public function __construct(
+        ManagerRegistry $registry,
+        private readonly DocumentRepository $documentRepository,
+    ) {
         parent::__construct($registry, Document::class);
     }
 
@@ -138,7 +136,8 @@ final class AdminDocumentRepository extends ServiceEntityRepository
         }
 
         if (isset($filters['orphan'])) {
-            $unused = $this->unusedCondition($qb);
+            // Same rule as the back-office "unused documents" list and documents:prune:unused.
+            $unused = $this->documentRepository->unusedCondition($qb, 'd');
             $qb->andWhere($filters['orphan'] ? $unused : 'NOT ('.$unused.')');
         }
 
@@ -315,46 +314,21 @@ final class AdminDocumentRepository extends ServiceEntityRepository
         return \sprintf(
             '(%1$s.id NOT IN (%2$s) AND (%1$s.original IS NULL OR IDENTITY(%1$s.original) NOT IN (%3$s)))',
             $alias,
-            $this->answerDocumentIdsDql($prefix.'s', true),
-            $this->answerDocumentIdsDql($prefix.'o', true),
+            $this->attachmentIdsDql($prefix.'s'),
+            $this->attachmentIdsDql($prefix.'o'),
         );
     }
 
     /**
-     * DQL of the ids of documents linked to a custom form answer.
-     *
-     * @param bool $privateOnly whether only private documents (attachments) are selected
+     * DQL of the ids of private documents linked to a custom form answer (attachments).
      */
-    private function answerDocumentIdsDql(string $alias, bool $privateOnly = false): string
+    private function attachmentIdsDql(string $alias): string
     {
-        $qb = $this->getEntityManager()->createQueryBuilder()
+        return $this->getEntityManager()->createQueryBuilder()
             ->select($alias.'d.id')
             ->from(CustomFormFieldAttribute::class, $alias)
-            ->innerJoin($alias.'.documents', $alias.'d');
-        if ($privateOnly) {
-            $qb->andWhere($alias.'d.private = true');
-        }
-
-        return $qb->getDQL();
-    }
-
-    /**
-     * Unused documents, as the back-office "unused documents" list: used by no node-source, tag,
-     * attribute, setting nor custom form answer, and not a thumbnail.
-     */
-    private function unusedCondition(QueryBuilder $qb): string
-    {
-        $em = $this->getEntityManager();
-        $qb->setParameter('documentsType', FieldType::DOCUMENTS_T);
-
-        return (string) $qb->expr()->andX(
-            'd.original IS NULL',
-            $qb->expr()->notIn('d.id', $em->createQueryBuilder()->select('IDENTITY(u1.document)')->from(NodesSourcesDocuments::class, 'u1')->getDQL()),
-            $qb->expr()->notIn('d.id', $em->createQueryBuilder()->select('IDENTITY(u2.document)')->from(TagTranslationDocuments::class, 'u2')->getDQL()),
-            $qb->expr()->notIn('d.id', $em->createQueryBuilder()->select('IDENTITY(u3.document)')->from(AttributeDocuments::class, 'u3')->getDQL()),
-            // Any document linked to an answer is used by it, private or not.
-            $qb->expr()->notIn('d.id', $this->answerDocumentIdsDql('u4')),
-            $qb->expr()->notIn('d.id', $em->createQueryBuilder()->select('u5.value')->from(Setting::class, 'u5')->andWhere('u5.type = :documentsType')->andWhere('u5.value IS NOT NULL')->getDQL()),
-        );
+            ->innerJoin($alias.'.documents', $alias.'d')
+            ->andWhere($alias.'d.private = true')
+            ->getDQL();
     }
 }

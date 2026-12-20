@@ -21,7 +21,7 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  * trailing `/)` or the end of a line), then their links are extracted and resolved in PHP: the
  * items are counted and sliced after the extraction.
  */
-final readonly class NodeMarkdownLinksUsageContributor implements AdminUsageContributorInterface
+final readonly class NodeMarkdownLinksUsageContributor implements AdminUsageCounterInterface
 {
     // ponytail: every candidate node-source is parsed on each request; beyond this bound the usage is
     // a 422. Store extracted links if sites outgrow it.
@@ -103,5 +103,45 @@ final readonly class NodeMarkdownLinksUsageContributor implements AdminUsageCont
         }
 
         return [$limit > 0 ? \array_slice($items, $offset, $limit) : [], \count($items)];
+    }
+
+    /**
+     * One pass over every node-source holding a root-relative link (no per-node identifier patterns),
+     * counted by target node like getUsage(): one item per node-source and field.
+     */
+    #[\Override]
+    public function countMany(array $subjects): array
+    {
+        $nodeIds = [];
+        foreach ($subjects as $subject) {
+            \assert($subject instanceof Node);
+            $nodeIds[(int) $subject->getId()] = 0;
+        }
+        $sources = $this->nodeRepository->findSourcesWithMarkdownLinks(
+            $this->scope->nodeIds($this->adminAuthentication->getActor()),
+            $this->links->viewableFields($this->adminAuthentication->getActor()),
+            [AdminNodeRepository::MARKDOWN_LINK_PATTERNS],
+            null,
+            true,
+            self::MAX_SOURCES + 1,
+        );
+        if (\count($sources) > self::MAX_SOURCES) {
+            throw new UnprocessableEntityHttpException(\sprintf('More than %d node-sources hold Markdown links.', self::MAX_SOURCES));
+        }
+
+        $links = $this->links->extract(array_column($sources, 'values'));
+        $targets = $this->links->resolve($links);
+        foreach ($links as $sourceLinks) {
+            $counted = [];
+            foreach ($sourceLinks as [$name, , , $identifier]) {
+                $node = $targets[$identifier]['node'] ?? null;
+                if (\is_int($node) && isset($nodeIds[$node]) && !isset($counted[$node][$name])) {
+                    $counted[$node][$name] = true;
+                    ++$nodeIds[$node];
+                }
+            }
+        }
+
+        return $nodeIds;
     }
 }

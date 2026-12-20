@@ -21,6 +21,7 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminFilteredCollectionProviderInterface;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageCountsProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider;
 use Symfony\Component\Routing\Route;
@@ -49,6 +50,9 @@ use Symfony\Component\Routing\RouterInterface;
  *   disjunction;
  * - a usage operation (path ending with `/usage`) is served by AdminUsageProvider, which votes
  *   on the subject and lets contributors filter their items;
+ * - a usage counts operation (path ending with `/usage_counts`) is served by
+ *   AdminUsageCountsProvider and declares its subject (`roadiz_api.usage.class`), which the
+ *   provider votes on for each requested id;
  * - a logs operation (path with a URI variable ending with `/logs`) is served by AdminLogProvider and declares its
  *   subject (`roadiz_api.logs.class`), which the provider votes on before reading any log;
  * - a versions operation (path ending with `/versions` or `/versions/{version}`) is served by
@@ -307,6 +311,13 @@ final readonly class AdminSurfaceAuditor
         }
 
         if (
+            1 === preg_match('#/usage_counts(\{\._format\})?$#', $uriTemplate)
+            && (AdminUsageCountsProvider::class !== $provider || null === $this->getSubjectClass($operation, AdminUsageProvider::EXTRA_PROPERTY))
+        ) {
+            yield ['usage', \sprintf('a usage counts operation is served by AdminUsageCountsProvider and declares extraProperties.%s.class.', AdminUsageProvider::EXTRA_PROPERTY)];
+        }
+
+        if (
             1 === preg_match('#\{\w+\}.*/logs(\{\._format\})?$#', $uriTemplate)
             && (AdminLogProvider::class !== $provider || null === $this->getSubjectClass($operation, AdminLogProvider::EXTRA_PROPERTY))
         ) {
@@ -409,7 +420,7 @@ final readonly class AdminSurfaceAuditor
         if (Get::class !== $operation::class || 1 !== preg_match('#^/admin/.+/\{id\}$#', $uriTemplate) || !is_a($resourceClass, AdminResourceInterface::class, true)) {
             return false;
         }
-        $entity = new \ReflectionMethod($resourceClass, 'getEntity')->getReturnType();
+        $entity = (new \ReflectionMethod($resourceClass, 'getEntity'))->getReturnType();
         if (!$entity instanceof \ReflectionNamedType || !(class_exists($entity->getName()) || interface_exists($entity->getName()))) {
             return false;
         }

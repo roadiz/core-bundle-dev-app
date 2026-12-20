@@ -99,6 +99,10 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   the same filters as its collection (node listing: `status`, `visible`, `fields.{field}`). `{key}` is the listing
   key, the FQCN of the listed entity, URL-encoded (`RZ%5CRoadiz%5CCoreBundle%5CEntity%5CNode`), not a collection path
   such as `nodes`. See [Facets](./api-bundle.md#facets).
+- **Usage counts**: to show how often each row of a listing is used (per kind: nodes, tags…), request
+  `GET /api/admin/{resource}/usage_counts?id[]=…` once for the ids of the page (at most 100), not `/usage` per row.
+  Each count equals the group `total` of `/usage`; rows the user may not read are missing from `items`. Unused
+  documents are listed with the `orphan=true` filter. See [Usage counts](./api-bundle.md#usage-counts).
 - **Caching and concurrency**: every response is sent with `Cache-Control: no-store, private`, except
   the signed preview of a private image (`thumbnailUrl`), cached by the browser until its URL expires (see
   [Documents, folders and tags](./api-bundle.md#documents-folders-and-tags)). Responses may carry
@@ -124,6 +128,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
 | Node editor (read only)  | `/nodes/{id}`, `/node_types/{name}/fields/{field}/candidates`, `/node_types/{name}/parents`, `/nodes/{id}/translation_diff`, `/nodes/{id}/export` ([Relation field candidates](./api-bundle.md#relation-field-candidates), [Creation places](./api-bundle.md#creation-places), [Translation diff](./api-bundle.md#translation-diff), [Node export](./api-bundle.md#node-export)) |
 | Documents, folders, tags | `/documents[/{id}]`, `/folders[/{id}]`, `/tags[/{id}]`; folders and tags also have `/tree`, `/{id}/tree` and `/{id}/export` ([Documents, folders and tags](./api-bundle.md#documents-folders-and-tags)) |
 | Usage                    | `/documents/{id}/usage`, `/nodes/{id}/usage`, `/tags/{id}/usage`, `/custom_forms/{id}/usage` ([Usage](./api-bundle.md#usage))                           |
+| Usage counts in listings | `/documents/usage_counts?id[]=`, same for `nodes`, `tags`, `custom_forms` ([Usage counts](./api-bundle.md#usage-counts))                              |
 | History and versions     | `/logs`, `…/{id}/logs`, `…/{id}/versions[/{version}]` ([History and versions](./api-bundle.md#history-and-versions))                                   |
 | Search, command palette  | `/search?search=` ([Search](./api-bundle.md#search))                                                                                                   |
 | Dashboard                | `/stats`, `/reports/{key}`, `/me/inbox` ([Statistics](./api-bundle.md#statistics), [Reports](./api-bundle.md#reports), [Inbox](./api-bundle.md#inbox)) |

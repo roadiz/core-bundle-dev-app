@@ -26,6 +26,8 @@ resources:
             admin_documents_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/documents/{id}
+                # Digits only: `/admin/documents/usage_counts` counts usages.
+                requirements: { id: '\d+' }
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
                 extraProperties:

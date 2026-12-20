@@ -8,6 +8,7 @@ resources:
             admin_test_behavior_things_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/test_behavior_things/{id}
+                # No requirements.id: the usage behaviour excludes `usage_counts` from the item route.
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\State\BehaviorThingProvider
                 extraProperties:

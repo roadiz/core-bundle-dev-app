@@ -12,10 +12,12 @@ use ApiPlatform\Metadata\Patch;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminEntityTranslations;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsageCounts;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminTranslationsProcessor;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminTranslationsProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageCountsProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider;
 use Symfony\Component\String\Inflector\EnglishInflector;
@@ -48,7 +50,9 @@ use Symfony\Component\String\Inflector\EnglishInflector;
  *
  * A list of option maps declares several subjects of one behaviour. Generated operations (name, path, resource):
  *
- * - usage, `get`: `<name>_usage_get`, `GET {uri}/usage`, AdminUsage;
+ * - usage, `get`: `<name>_usage_get`, `GET {uri}/usage`, AdminUsage; `counts`: `<name>_usage_counts_get`,
+ *   `GET {collection}/usage_counts?id[]=` (`{uri}` without `/{id}`, when no other URI variable is left), AdminUsageCounts:
+ *   a declaring item without `requirements.id` gets ITEM_ID_REQUIREMENT so that its route does not match it;
  * - logs, `get_collection`: `<name>_logs_get_collection`, `GET {uri}/logs`, AdminLog;
  * - versions, `get_collection`: `<name>_versions_get_collection`, `GET {uri}/versions`, and `get`:
  *   `<name>_version_get`, `GET {uri}/versions/{version}`, AdminVersion;
@@ -62,6 +66,7 @@ use Symfony\Component\String\Inflector\EnglishInflector;
 final readonly class AdminBehaviorResourceExtractor implements ResourceExtractorInterface
 {
     public const string EXTRA_PROPERTY = 'roadiz_api.behaviors';
+    public const string ITEM_ID_REQUIREMENT = '(?!usage_counts\\b)[^/]+';
     public const string LOCALE_REQUIREMENT = '[a-z]{2,3}(_[A-Za-z0-9]{2,4}){0,2}';
     private const array OPTIONS = ['uri', 'name', 'operations'];
     private const array OVERRIDES = ['security', 'description', 'extraProperties'];
@@ -85,6 +90,10 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
                     }
                     $declaration = $operation['extraProperties'][self::EXTRA_PROPERTY];
                     unset($resources[$class][$index]['operations'][$key]['extraProperties'][self::EXTRA_PROPERTY]);
+                    // The item route must not capture the generated `{collection}/usage_counts`.
+                    if (\is_array($declaration) && \array_key_exists('usage', $declaration) && !isset($operation['requirements']['id'])) {
+                        $resources[$class][$index]['operations'][$key]['requirements'] = [...$operation['requirements'] ?? [], 'id' => self::ITEM_ID_REQUIREMENT];
+                    }
                     foreach ($this->expand($class, $operation, $declaration) as [$target, $generatedOperation]) {
                         $generated[$target ?? $class][null === $target ? $index : ''][] = $generatedOperation;
                     }
@@ -192,6 +201,7 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
                     'provider' => AdminUsageProvider::class,
                     'extraProperties' => [AdminUsageProvider::EXTRA_PROPERTY => $config],
                 ]],
+                ...$this->usageCountsOperation($name, $uri, $label, $config),
             ],
             'logs' => [
                 'get_collection' => [AdminLog::class, [
@@ -237,6 +247,40 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
                 : throw new \LogicException($context.'.translations: only an item Get declares them, on its own URI (its PATCH answers the item).'),
             default => throw new \LogicException(\sprintf('%s: unknown behaviour "%s" (usage, logs, versions, translations).', $context, $behavior)),
         };
+    }
+
+    /**
+     * `GET {collection}/usage_counts`, none when the collection URI keeps a URI variable (the provider reads `id[]` only).
+     *
+     * @param array<string, mixed> $config
+     *
+     * @return array<string, array{class-string|null, array<string, mixed>}>
+     */
+    private function usageCountsOperation(string $name, string $uri, string $label, array $config): array
+    {
+        $collectionUri = substr($uri, 0, -\strlen('/{id}'));
+        if (str_contains($collectionUri, '{')) {
+            return [];
+        }
+
+        return [
+            'counts' => [AdminUsageCounts::class, [
+                'class' => Get::class,
+                'name' => $name.'_usage_counts_get',
+                'uriTemplate' => $collectionUri.'/usage_counts',
+                'description' => \sprintf(
+                    'Usage group totals (as `%s/usage`) of the %s ids `id[]` (at most %d), by id; those not readable as their usage are left out. 400 without `id` or with more ids.',
+                    $uri,
+                    $label,
+                    AdminUsageCountsProvider::MAX_IDS
+                ),
+                'security' => "is_granted('ROLE_BACKEND_USER')",
+                'provider' => AdminUsageCountsProvider::class,
+                // An empty `groups` stays an object.
+                'normalizationContext' => ['preserve_empty_objects' => true],
+                'extraProperties' => [AdminUsageProvider::EXTRA_PROPERTY => $config],
+            ]],
+        ];
     }
 
     /**
@@ -298,7 +342,7 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
         $words = explode('_', $segment);
         $last = array_pop($words);
 
-        return 'admin_'.implode('_', [...$words, new EnglishInflector()->singularize($last)[0] ?? $last]);
+        return 'admin_'.implode('_', [...$words, (new EnglishInflector())->singularize($last)[0] ?? $last]);
     }
 
     /**
@@ -309,7 +353,7 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
         if (!method_exists($resourceClass, 'getEntity')) {
             return null;
         }
-        $type = new \ReflectionMethod($resourceClass, 'getEntity')->getReturnType();
+        $type = (new \ReflectionMethod($resourceClass, 'getEntity'))->getReturnType();
 
         return $type instanceof \ReflectionNamedType && !$type->isBuiltin() ? $type->getName() : null;
     }
