@@ -753,7 +753,7 @@ it stays under `/api/admin/nodes/{id}/sources/{locale}`.
 #### Long-running operations {#async-operations}
 
 An operation that only queues work (an import, a synchronisation with a third-party service) dispatches a Messenger
-message and answers `202 Accepted` (declare `status: 202`) with what it queued:
+message and answers `202 Accepted` (declare `status: 202`) with what it queued, as the [Solr reindex](#solr-reindex):
 
 ```json
 {
@@ -880,6 +880,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/tags/bulk/{action}`                          | `ROLE_ACCESS_TAGS`, each tag voted | Show, hide or delete selected tags, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/redirections/bulk/{action}`                  | `ROLE_ACCESS_REDIRECTIONS`, each redirection voted | Delete redirections, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/batch`                                       | `ROLE_BACKEND_USER`, each operation as if sent alone | Admin writes run in order, all or nothing, `?dryRun=1`, see [Batch](#batch) |
+| POST   | `/api/admin/solr/reindex`                                | `ROLE_SUPERADMIN`                  | Queue a full Solr reindex (`202`, `?dryRun=1` checks only), with RoadizSolrBundle only, see [Solr reindex](#solr-reindex) |
 | GET    | `/api/admin/listings/{key}/facets?facets[]=`             | role of the listing (else `403`)   | Readable items of a listing counted by value, see [Facets](#facets)                                     |
 | GET    | `/api/admin/views/{id}/signal`                           | `ViewVoter::READ` (else `404`)     | Signal of the view, with the state of the current user (`recipient`, `muted`), see [Signals](#signals)  |
 | PUT    | `/api/admin/views/{id}/signal`                           | `ViewVoter::EDIT`                  | Create or redefine the signal of a view (`?dryRun=1` checks only)                                       |
@@ -3105,6 +3106,29 @@ curl -X POST 'https://example.com/api/admin/batch' \
   URLs; redirections; settings; translations) are only refreshed once the batch commits. A later operation of the same
   batch still reads them as before the batch: for instance, a chrooted user cannot yet refer to a node created
   earlier in the batch (`404`). Send such operations in another request.
+
+### Solr reindex {#solr-reindex}
+
+With RoadizSolrBundle registered, `POST /api/admin/solr/reindex` queues a full reindex, as `bin/console solr:reindex`
+without option: a Messenger worker empties the Solr index, then indexes every document and node-source. It follows the
+[long-running operations](#async-operations) convention: `202` with what it queued, `200` with `"status": "checked"`
+and nothing queued with `?dryRun=1`. A full reindex takes time and empties the index first: search results are
+incomplete until it ends. Solr is only contacted by the worker, never by the request: the outcome is logged, a
+failure is retried by Messenger, then kept in its failure transport (`failed` in the default configuration). A
+reindex queued while another one runs is skipped (see the
+[Solr bundle](./solr-bundle.md#index-content)).
+
+```shell
+curl -X POST 'https://example.com/api/admin/solr/reindex' -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{"status": "queued", "dryRun": false, "queued": ["solr"]}
+```
+
+Only `ROLE_SUPERADMIN` may queue it (`403` otherwise); a read-only token may only dry run it. It is never part of a
+[batch](#batch) (`422`): a queued message cannot be rolled back. Without
+RoadizSolrBundle, the route does not exist.
 
 ### Inbox
 

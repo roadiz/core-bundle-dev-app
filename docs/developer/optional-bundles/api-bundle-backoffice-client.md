@@ -184,6 +184,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Tags, in bulk                   | `POST /tags/bulk/{action}`: `show`, `hide`, `delete` ([Bulk actions](./api-bundle.md#bulk-actions))                                                    |
 | Redirections                    | `POST /redirections`, `PATCH` and `DELETE /redirections/{id}`, `POST /redirections/bulk/delete` ([Redirections](./api-bundle.md#redirections), [Bulk actions](./api-bundle.md#bulk-actions)) |
 | Several writes, all or nothing  | `POST /batch` ([Batch](./api-bundle.md#batch))                                                                                                          |
+| Solr reindex                    | `POST /solr/reindex`, superadmins only, with RoadizSolrBundle: answers `202` once queued, show that search results stay incomplete until the worker ends ([Solr reindex](./api-bundle.md#solr-reindex)) |
 
 Bulk actions select items by `ids` **or** by the `filters` of the listing ("select all"), at most 200 per request.
 Each item is voted with the user's rights; refused items are counted, and only readable ones are listed in

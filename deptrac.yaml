@@ -155,7 +155,9 @@ deptrac:
             - 'DocGenerator'
             - 'DtsGenerator'
             - 'Random'
+        # RoadizApiBundle is optional: its admin resources are only mapped when the admin API is enabled.
         RoadizSolrBundle:
+            - 'RoadizApiBundle'
             - 'Documents'
             - 'RoadizCoreBundle'
             - 'Models'

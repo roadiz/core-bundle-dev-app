@@ -36,6 +36,8 @@ services:
             - '../src/Kernel.php'
             - '../src/Tests/'
             - '../src/Event/'
+            # Admin API classes depend on the optional RoadizApiBundle: registered by RoadizSolrExtension.
+            - '../src/Admin/'
 
     RZ\Roadiz\SolrBundle\Controller\:
         resource: '../src/Controller'

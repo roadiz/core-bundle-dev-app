@@ -555,6 +555,16 @@ Index all NodesSources and Documents:
 bin/console solr:reindex
 ```
 
+With RoadizApiBundle and its administration surface enabled, a superadmin may also queue a full reindex from the API
+(`POST /api/admin/solr/reindex`), run by a Messenger worker: see
+[Solr reindex](./api-bundle.md#solr-reindex).
+
+Two full reindexes never run at once: `solr:reindex` (without `--nodes` nor `--documents`) and the API reindex take the
+`solr-full-reindex` lock. One finding it taken leaves the index untouched: the command prints a warning and exits with
+`1`, the worker logs a warning. The lock lives in the store of `LOCK_DSN`: the default `flock` store only covers
+processes of the same host, so set a shared store (`LOCK_DSN=redis://redis:6379`, for instance) when your workers and
+cron run on several hosts or containers. The lock expires after 3 hours if a reindex crashes.
+
 ### Drop Collection
 
 To delete a SolrCloud collection:

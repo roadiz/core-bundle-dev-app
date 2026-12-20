@@ -13,6 +13,7 @@ use RZ\Roadiz\SolrBundle\Indexer\CliAwareIndexer;
 use RZ\Roadiz\SolrBundle\Indexer\IndexerFactoryInterface;
 use RZ\Roadiz\SolrBundle\Solarium\SolariumDocumentTranslation;
 use RZ\Roadiz\SolrBundle\Solarium\SolariumNodeSource;
+use RZ\Roadiz\SolrBundle\SolrFullReindexer;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -36,6 +37,7 @@ class SolrReindexCommand extends SolrCommand implements ThemeAwareCommandInterfa
         protected readonly IndexerFactoryInterface $indexerFactory,
         ClientRegistryInterface $clientRegistry,
         ?string $name = null,
+        private readonly ?SolrFullReindexer $fullReindexer = null,
     ) {
         parent::__construct($clientRegistry, $name);
     }
@@ -74,32 +76,31 @@ class SolrReindexCommand extends SolrCommand implements ThemeAwareCommandInterfa
                 $batchCount = (int) ($input->getOption('batch-count') ?? 1);
                 $batchNumber = (int) ($input->getOption('batch-number') ?? 0);
                 $this->executeForNodes($stopwatch, $batchCount, $batchNumber);
-            } else {
-                $this->executeForAll($stopwatch);
+            } elseif (!$this->executeForAll($stopwatch)) {
+                return 1;
             }
         }
 
         return 0;
     }
 
-    protected function executeForAll(Stopwatch $stopwatch): void
+    /**
+     * @return bool false when another full reindex is running: the index is left untouched
+     */
+    protected function executeForAll(Stopwatch $stopwatch): bool
     {
-        // Empty first
-        $documentIndexer = $this->indexerFactory->getIndexerFor(Document::class);
-        if ($documentIndexer instanceof CliAwareIndexer) {
-            $documentIndexer->setIo($this->io);
+        $fullReindexer = $this->fullReindexer ?? throw new \LogicException(sprintf('%s requires %s.', self::class, SolrFullReindexer::class));
+        if (!$fullReindexer->reindex($this->io)) {
+            $this->io?->warning('Another full reindex is running: nothing was done.');
+
+            return false;
         }
-        $nodesSourcesIndexer = $this->indexerFactory->getIndexerFor(NodesSources::class);
-        if ($nodesSourcesIndexer instanceof CliAwareIndexer) {
-            $nodesSourcesIndexer->setIo($this->io);
-        }
-        $nodesSourcesIndexer->emptySolr();
-        $documentIndexer->reindexAll();
-        $nodesSourcesIndexer->reindexAll();
 
         $stopwatch->stop('global');
         $duration = $stopwatch->getEvent('global')->getDuration();
         $this->io?->success(sprintf('Node and document database has been re-indexed in %.2d ms.', $duration));
+
+        return true;
     }
 
     protected function executeForDocuments(Stopwatch $stopwatch): void

@@ -39,6 +39,7 @@
         "symfony/flex": "^2.4.7",
         "symfony/framework-bundle": "7.4.*",
         "symfony/http-kernel": "7.4.*",
+        "symfony/lock": "7.4.*",
         "symfony/messenger": "7.4.*",
         "symfony/serializer": "7.4.*",
         "symfony/string": "7.4.*",
@@ -50,8 +51,12 @@
         "phpstan/phpdoc-parser": "<2",
         "phpstan/phpstan-doctrine": "^2.0.13",
         "phpunit/phpunit": "^9.6",
+        "roadiz/api-bundle": "2.8.*",
         "symfony/phpunit-bridge": "^7.0",
         "symfony/stopwatch": "7.4.*"
+    },
+    "suggest": {
+        "roadiz/api-bundle": "Queues a full reindex from the administration API (POST /api/admin/solr/reindex)"
     },
     "config": {
         "optimize-autoloader": true,
