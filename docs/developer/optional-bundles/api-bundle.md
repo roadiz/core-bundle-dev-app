@@ -803,6 +803,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`)     | Node, node-sources and their field values                                                               |
 | PATCH  | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then a right per setting | Update the node settings (`?dryRun=1` checks only), see [Node settings](#node-settings) |
 | DELETE | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`), `NodeVoter::DELETE` on each node | Move the node and its descendants to the trash (`?dryRun=1` checks only), see [Node status and trash](#node-status-and-trash) |
+| POST   | `/api/admin/nodes/trash/empty`                           | `NodeVoter::EMPTY_TRASH`           | Remove the deleted nodes for good, `?limit=` (`?dryRun=1` warns about kept chroots), see [Node status and trash](#node-status-and-trash) |
 | POST   | `/api/admin/nodes`                                       | `NodeVoter::CREATE_AT_ROOT`        | Create a node at the root (`?dryRun=1` checks only), see [Node creation](#node-creation)                |
 | POST   | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`), `NodeVoter::CREATE` | Create a node under the node (`?dryRun=1` checks only), see [Node creation](#node-creation) |
 | POST   | `/api/admin/nodes/{id}/move`                             | `NodeVoter::READ` (else `404`), `NodeVoter::MOVE`, `NodeVoter::CREATE` on the parent | Move the node (`?dryRun=1` checks only), see [Node move](#node-move) |
@@ -1111,11 +1112,27 @@ curl -X POST 'https://example.com/api/admin/nodes/12/publish?recursive=1&dryRun=
   descendant where the transition is not enabled (current status, locked node) is left unchanged.
 - A transition not enabled on the node itself (e.g. `archive` on a draft, a locked node) is a `422`, the violation on
   `status` with the workflow blocker `code`.
-- The transition answers `200` with the node, `DELETE` a `204`; nothing is ever deleted for good (empty the trash in
-  the back-office). `?dryRun=1` writes nothing and answers `200` with `changes` keyed `nodes/{id}/status` as
+- The transition answers `200` with the node, `DELETE` a `204`; nothing is deleted for good until the trash is
+  emptied (see below). `?dryRun=1` writes nothing and answers `200` with `changes` keyed `nodes/{id}/status` as
   `{from, to}`, and `warnings` (e.g. a node-source that stays hidden after `publish` as its `unpublishedAt` is past);
   a read-only token may only dry run (`403` otherwise).
 - As for bulk actions, a large subtree is changed in the request, synchronously and without any size limit.
+
+`POST /api/admin/nodes/trash/empty` empties the trash, as the back-office "Empty trash" action:
+
+```bash
+curl -X POST 'https://example.com/api/admin/nodes/trash/empty?limit=50' \
+    -H "Authorization: Bearer $API_TOKEN"
+```
+
+- It needs `NodeVoter::EMPTY_TRASH` (the node delete role, refused to chrooted users, `403`).
+- Deleted nodes are removed for good with their descendants and node-sources, in one transaction. A deleted node
+  whose subtree holds a user chroot stays in the trash: removing it would delete that chroot.
+- `?limit=` (a positive integer, else `400`) removes at most that many deleted root nodes; all by default.
+- The response is a `200` with `removed`, the number of deleted root nodes removed. `?dryRun=1` writes nothing and
+  answers `200` with `changes` keyed `nodes/trash/count` as `{from, to}` (deleted nodes now and after, `limit`
+  ignored), and a translated warning per deleted node kept for a chroot; a read-only token may only dry run (`403`
+  otherwise).
 
 ### Node tags
 

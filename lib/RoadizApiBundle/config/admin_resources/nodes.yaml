@@ -117,6 +117,26 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTransitionProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
+            # Emptying the trash (TrashManager): EMPTY_TRASH has no subject (refused to chrooted users).
+            admin_nodes_trash_empty:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/trash/empty
+                input: false
+                output: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTrashEmpty
+                status: 200
+                openapi:
+                    summary: Empties the node trash.
+                description: |
+                    Removes for good the deleted nodes, with their descendants and node-sources (NodeVoter::EMPTY_TRASH:
+                    the node delete role, refused to chrooted users), as the back-office. A deleted node whose subtree
+                    holds a user chroot stays in the trash. `limit` (a positive integer) removes at most that many
+                    deleted root nodes, in one transaction; all by default. 200 with `removed`, the number of deleted
+                    root nodes removed. `dryRun=1` writes nothing and answers the trash count before and after
+                    (`limit` ignored) and a warning per deleted node kept for a chroot.
+                securityPostDenormalize: "is_granted('EMPTY_TRASH', object)"
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTrashEmptyProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
             # Creations (NodeCreator): the parent is read as the node item (404 outside the chroot).
             admin_nodes_post:
                 class: ApiPlatform\Metadata\Post
