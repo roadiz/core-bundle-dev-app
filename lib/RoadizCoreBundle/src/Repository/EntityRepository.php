@@ -74,6 +74,29 @@ abstract class EntityRepository extends ServiceEntityRepository
     public const NODETYPE_DECORATOR_ALIAS = 'ntd';
 
     /**
+     * Fields holding secrets or their hashes: listings never search nor sort on them.
+     *
+     * @var list<string>
+     */
+    public const array SECRET_FIELDS = [
+        'password',
+        'plainPassword',
+        'token',
+        'confirmationToken',
+        'secret',
+    ];
+
+    /**
+     * Whether a field path (`field` or `alias.field`) names a secret field.
+     */
+    public static function isSecretField(string $field): bool
+    {
+        $dot = strrpos($field, '.');
+
+        return \in_array(false === $dot ? $field : substr($field, $dot + 1), self::SECRET_FIELDS, true);
+    }
+
+    /**
      * @param class-string $entityClass
      */
     protected function dispatchQueryBuilderEvent(QueryBuilder $qb, string $entityClass): void
@@ -218,10 +241,8 @@ abstract class EntityRepository extends ServiceEntityRepository
                     'folder',
                     'childrenOrder',
                     'childrenOrderDirection',
-                    'password',
-                    'token',
-                    'confirmationToken',
                 ])
+                && !self::isSecretField($field)
             ) {
                 $criteriaFields[] = $field;
             }
