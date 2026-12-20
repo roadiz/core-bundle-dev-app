@@ -17,7 +17,7 @@ and stack types, [node moves](#node-move), [node duplication](#node-duplication)
 [node translation](#node-translation), [node statuses and trash](#node-status-and-trash),
 [node tags](#node-tags), [node attributes](#node-attributes), [node realms](#node-realms),
 [node-sources](#node-sources), [version reverts](#reverting-a-version), [document creation](#document-creation),
-[edits](#document-edits) and [deletion](#document-deletion), [folders](#folder-writes), [tags](#tag-writes), [attributes](#attribute-writes) and [preview URLs](#preview-url).
+[edits](#document-edits) and [deletion](#document-deletion), [folders](#folder-writes), [tags](#tag-writes), [attributes](#attribute-writes), [custom forms](#custom-form-writes) and [preview URLs](#preview-url).
 :::
 
 ## Features
@@ -859,6 +859,8 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/attributes`, `/api/admin/attributes/{id}`, `/api/admin/attribute_groups`, `/api/admin/attribute_groups/{id}` | `AttributeVoter::READ` (`ROLE_ACCESS_ATTRIBUTES`) | Attributes (`?search=`, `?group=`) and attribute groups (`?search=`); the attribute item holds its documents |
 | POST, PATCH, DELETE | `/api/admin/attributes[/{id}[/translations/{locale}]]`, `/api/admin/attribute_groups[/{id}[/translations/{locale}]]`, `POST /api/admin/attributes/import` | `AttributeVoter` (`CREATE`, `EDIT`, `DELETE`) | Attribute writes and import (`?dryRun=1` checks only), see [Attribute writes](#attribute-writes) |
 | GET    | `/api/admin/attributes/export`                           | `ROLE_ACCESS_ATTRIBUTES`           | Every attribute in the back-office JSON format, see [Attribute writes](#attribute-writes)               |
+| GET    | `/api/admin/custom_forms`, `/api/admin/custom_forms/{id}` | `CustomFormVoter::READ` (`ROLE_ACCESS_CUSTOMFORMS`) | Custom forms (`?search=`) with their translations and webhook, configuration values never exposed |
+| POST, PATCH, DELETE | `/api/admin/custom_forms[/{id}[/duplicate\|/webhook\|/translations/{locale}]]` | `CustomFormVoter` (`CREATE`, `EDIT`, `EDIT_RETENTION`, `DELETE`, `DUPLICATE`, `EDIT_WEBHOOK`) | Custom form writes (`?dryRun=1` checks only), see [Custom form writes](#custom-form-writes) |
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
@@ -889,9 +891,8 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/views/{id}/signal/evaluate`                  | `ViewVoter::READ`, writable token  | Evaluate the signal for the current user only (rate limited); `200` with the signal and its `count`     |
 | GET    | `/api/admin/nodes/{id}/usage`                            | `NodeVoter::READ` (else `404`)     | Nodes referencing the node in a `nodes` field, see [Usage](#usage)                                      |
 | GET    | `/api/admin/tags/{id}/usage`                             | `TagVoter::READ` (else `404`)      | Nodes tagged with the tag, see [Usage](#usage)                                                          |
-| GET    | `/api/admin/custom_forms/{id}/usage`                     | `ROLE_ACCESS_CUSTOMFORMS`          | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                            |
-| GET    | `/api/admin/{documents\|nodes\|tags}/usage_counts`       | `ROLE_BACKEND_USER`, each entity as its `/usage` | Usage group totals of `?id[]=` (at most 100), unreadable entities left out, see [Usage counts](#usage-counts) |
-| GET    | `/api/admin/custom_forms/usage_counts`                   | `ROLE_ACCESS_CUSTOMFORMS`          | Usage group totals of `?id[]=` (at most 100), see [Usage counts](#usage-counts)                         |
+| GET    | `/api/admin/custom_forms/{id}/usage`                     | `CustomFormVoter::READ` (else `404`) | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                          |
+| GET    | `/api/admin/{documents\|nodes\|tags\|custom_forms}/usage_counts` | `ROLE_BACKEND_USER`, each entity as its `/usage` | Usage group totals of `?id[]=` (at most 100), unreadable entities left out, see [Usage counts](#usage-counts) |
 | GET    | `/api/admin/logs`                                        | `ROLE_ACCESS_LOGS`                 | Global history, newest first, entries about unreadable entities left out, see [Global history](#global-history) |
 | GET    | `/api/admin/nodes/{id}/logs`                             | `NodeVoter::READ` (else `404`), `READ_LOGS` (else `403`) | Logs of the node and its node-sources, newest first, see [History and versions](#history-and-versions) |
 | GET    | `/api/admin/node_sources/{id}/logs`                      | `NodeVoter::READ` on its node (else `404`), `READ_LOGS` (else `403`) | Logs of one node-source                                                  |
@@ -1798,6 +1799,45 @@ deleting an attribute `ROLE_ACCESS_ATTRIBUTES_DELETE`:
 curl 'https://example.com/api/admin/attributes/export' -H "Authorization: Bearer $API_TOKEN" -o attributes.json
 curl -X POST 'https://example.com/api/admin/attributes/import?dryRun=1' -H "Authorization: Bearer $API_TOKEN" \
     -H 'Content-Type: application/ld+json' -d "{\"attributes\": $(cat attributes.json)}"
+```
+
+#### Custom form writes {#custom-form-writes}
+
+Custom forms are written through `CustomFormManager`, as in the back-office; every write accepts `?dryRun=1` and
+answers the custom form as `/api/admin/custom_forms/{id}` (`204` for a deletion), with its `ETag` (see
+[Concurrency](#concurrency)). Every right needs `ROLE_ACCESS_CUSTOMFORMS`:
+
+| Method and path                                     | Effect                                                                                  |
+|-----------------------------------------------------|-----------------------------------------------------------------------------------------|
+| `POST /custom_forms`, `PATCH /custom_forms/{id}`    | Creates (`201`) or merge-patches `displayName`, `email`, `description`, `successMessage`, `confirmationEmailSubject`, `open`, `closeDate`, `color`, `retentionTime` |
+| `DELETE /custom_forms/{id}`                         | Deletes the custom form with its fields, answers and their attachments; its dry run warns about them and the nodes losing it |
+| `POST /custom_forms/{id}/duplicate`                 | Copies it with its fields, translations, retention time and webhook, without answers (`201` with the copy) |
+| `PATCH /custom_forms/{id}/webhook`                  | Merge-patches the CRM webhook: `enabled`, `provider`, `fieldMapping`, `extraConfig` (`ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS`) |
+| `PATCH`, `DELETE /custom_forms/{id}/translations/{locale}` | Values in another locale (see [Translation writes](#translation-writes))          |
+
+- The technical `name` is derived from `displayName` on creation (a unique slug, an already used one is a `422`), then
+  fixed: answers, exports and integrations refer to it. A `PATCH` ignores it.
+- `email` is required: notification addresses separated by commas. `color` is `#rrggbb`; `retentionTime` is `P7D`,
+  `P14D`, `P1M`, `P3M`, `P6M`, `P1Y`, `P2Y` or `null` (answers kept for ever), and setting or changing it needs
+  `ROLE_ACCESS_CUSTOMFORMS_RETENTION`. Only changed values are validated: a value stored by an earlier version never
+  blocks other edits. Deleting a custom form that has answers also needs `ROLE_ACCESS_CUSTOMFORMS_DELETE`
+  (`CustomFormAnswerVoter::DELETE_ANSWERS`).
+- Translations hold `displayName`, `description`, `email`, `successMessage`, `confirmationEmailSubject` and
+  `groupLabels` (labels by field group name); an empty value falls back to the custom form own value, a translation
+  left without any value is deleted, and the default locale is a `422` (its values are the custom form own values).
+  Violations are reported on the property, e.g. `groupLabels[contact]`.
+- The webhook `extraConfig` may hold provider credentials: it is **write-only**. The item only lists
+  `webhook.configuredKeys`, a dry run only whether each changed key is set, and no log holds a value. It is merged key
+  by key (`null` removes a key, `"extraConfig": null` clears it), starting from an empty configuration when `provider`
+  changes, so that no credential of a previous provider is kept. A key must be a configuration field of the provider,
+  with a value of its type (a string, an integer, or one of its choices); a missing required one is a `422` once
+  enabled. Prefer a provider reading its credentials from the environment over credentials stored in the
+  configuration (see [Passing secrets to a provider](../../extensions/webhook-system.md#passing-secrets-to-a-provider)).
+
+```bash
+curl -X PATCH 'https://example.com/api/admin/custom_forms/3/webhook' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/merge-patch+json' \
+    -d '{"enabled": true, "provider": "brevo", "fieldMapping": {"email": "EMAIL"}, "extraConfig": {"list_id": "12"}}'
 ```
 
 #### Folder and tag trees

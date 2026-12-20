@@ -45,8 +45,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * Votes CustomFormVoter: CREATE on the new custom form, EDIT, DELETE, DUPLICATE on the source and CREATE on the copy,
  * EDIT_WEBHOOK, and EDIT_RETENTION when a retention time is set or changed. Deleting a custom form that has answers
- * also votes CustomFormAnswerVoter::DELETE_ANSWERS. Values are validated on a detached copy. The technical name is
- * derived from the display name on creation, then fixed. Changes are saved in one transaction; no domain event is dispatched.
+ * also votes CustomFormAnswerVoter::DELETE_ANSWERS. Values are validated on a detached copy, only the changed ones on
+ * edition. The technical name is derived from the display name on creation, then fixed. Changes are saved in one
+ * transaction; no domain event is dispatched.
  * Custom forms are embedded in nodes-sources: editing or deleting one, its translations or its fields requests a cache
  * purge (CachePurgeRequestEvent) once committed. Creating, duplicating and configuring the webhook do not, as no
  * published content shows them yet.
@@ -994,14 +995,23 @@ final readonly class CustomFormManager
             $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::EDIT_RETENTION, $customForm ?? $copy);
         }
 
-        $violations = UniqueViolations::withoutOwnDuplicates($this->validator->validate($copy), $customForm);
-        $violations->addAll($this->validator->validate($input));
-
         $from = null !== $customForm ? self::values($customForm) : [];
         $changes = [];
         foreach (self::values($copy) as $field => $to) {
             if (($from[$field] ?? null) !== $to) {
                 $changes[self::path($customForm).$field] = ['from' => $from[$field] ?? null, 'to' => $to];
+            }
+        }
+
+        $violations = new ConstraintViolationList();
+        foreach ([
+            ...UniqueViolations::withoutOwnDuplicates($this->validator->validate($copy), $customForm),
+            ...$this->validator->validate($input),
+        ] as $violation) {
+            // Checked when changed only: a value stored before its constraint existed (e.g. a notification email
+            // list or a color saved by an earlier version) never blocks other edits.
+            if (null === $customForm || isset($changes[self::path($customForm).$violation->getPropertyPath()])) {
+                $violations->add($violation);
             }
         }
 

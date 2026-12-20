@@ -41,13 +41,13 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
 
         self::assertSame([
             AdminUsage::class => [
-                'admin_custom_form_usage_get' => ['/admin/custom_forms/{id}/usage', "is_granted('ROLE_ACCESS_CUSTOMFORMS')", $usage, ['class' => Entity\CustomForm::class, 'security' => "is_granted('ROLE_ACCESS_CUSTOMFORMS')"]],
+                'admin_custom_form_usage_get' => ['/admin/custom_forms/{id}/usage', self::ENTITY, $usage, ['class' => Entity\CustomForm::class]],
                 'admin_document_usage_get' => ['/admin/documents/{id}/usage', self::ENTITY, $usage, ['class' => Entity\Document::class, 'security' => self::DOCUMENT]],
                 'admin_node_usage_get' => ['/admin/nodes/{id}/usage', self::ENTITY, $usage, ['class' => Entity\Node::class]],
                 'admin_tag_usage_get' => ['/admin/tags/{id}/usage', self::ENTITY, $usage, ['class' => Entity\Tag::class]],
             ],
             AdminUsageCounts::class => [
-                'admin_custom_form_usage_counts_get' => ['/admin/custom_forms/usage_counts', "is_granted('ROLE_ACCESS_CUSTOMFORMS')", $usageCounts, ['class' => Entity\CustomForm::class, 'security' => "is_granted('ROLE_ACCESS_CUSTOMFORMS')"]],
+                'admin_custom_form_usage_counts_get' => ['/admin/custom_forms/usage_counts', self::BACKEND, $usageCounts, ['class' => Entity\CustomForm::class]],
                 'admin_document_usage_counts_get' => ['/admin/documents/usage_counts', self::BACKEND, $usageCounts, ['class' => Entity\Document::class, 'security' => self::DOCUMENT]],
                 'admin_node_usage_counts_get' => ['/admin/nodes/usage_counts', self::BACKEND, $usageCounts, ['class' => Entity\Node::class]],
                 'admin_tag_usage_counts_get' => ['/admin/tags/usage_counts', self::BACKEND, $usageCounts, ['class' => Entity\Tag::class]],
@@ -55,6 +55,7 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
             AdminLog::class => [
                 'admin_attribute_group_logs_get_collection' => ['/admin/attribute_groups/{id}/logs', "is_granted('ROLE_ACCESS_ATTRIBUTES')", $logs, ['class' => Entity\AttributeGroup::class]],
                 'admin_attribute_logs_get_collection' => ['/admin/attributes/{id}/logs', "is_granted('ROLE_ACCESS_ATTRIBUTES')", $logs, ['class' => Entity\Attribute::class]],
+                'admin_custom_form_logs_get_collection' => ['/admin/custom_forms/{id}/logs', "is_granted('ROLE_ACCESS_CUSTOMFORMS')", $logs, ['class' => Entity\CustomForm::class]],
                 'admin_document_logs_get_collection' => ['/admin/documents/{id}/logs', "is_granted('ROLE_ACCESS_DOCUMENTS')", $logs, ['class' => Entity\Document::class, 'security' => self::DOCUMENT]],
                 'admin_folder_logs_get_collection' => ['/admin/folders/{id}/logs', "is_granted('ROLE_ACCESS_DOCUMENTS')", $logs, ['class' => Entity\Folder::class]],
                 'admin_logs_get_collection' => ['/admin/logs', "is_granted('ROLE_ACCESS_LOGS')", [AdminLogProvider::class, AdminLogProvider::EXTRA_PROPERTY], null],

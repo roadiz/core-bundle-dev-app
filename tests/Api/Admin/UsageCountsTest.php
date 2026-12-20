@@ -111,9 +111,10 @@ final class UsageCountsTest extends ApiTestCase
         // An empty JSON object, not a list.
         self::assertStringContainsString('"items":{}', $response->getContent());
 
-        // Custom forms have no voter: ROLE_ACCESS_CUSTOMFORMS for the operation.
-        $this->request('/api/admin/custom_forms/usage_counts?id[]=1', Persona::EDITOR);
-        self::assertProblemJson(403);
+        // Without ROLE_ACCESS_CUSTOMFORMS (CustomFormVoter::READ), custom forms are left out.
+        $response = self::createClient()->request('GET', '/api/admin/custom_forms/usage_counts?id[]=1', ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret']]);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('"items":{}', $response->getContent());
     }
 
     /**

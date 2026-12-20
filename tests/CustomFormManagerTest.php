@@ -142,6 +142,26 @@ final class CustomFormManagerTest extends WebTestCase
         self::assertSame($this->prefix.'-contact', $customForm->getName());
     }
 
+    /**
+     * Values stored before their constraint existed (notification emails separated by semicolons, a named color)
+     * never block other edits; they are validated once changed.
+     */
+    public function testStoredInvalidValuesAreCheckedWhenChangedOnly(): void
+    {
+        $actor = $this->actor(self::ROLES);
+        $customForm = $this->manager()->create($actor, $this->input());
+        $customForm->setEmail('a@test.test; b@test.test')->setColor('red');
+        $this->em()->flush();
+        $customForm = $this->reload($customForm);
+
+        $input = CustomFormInput::fromCustomForm($customForm);
+        $input->displayName = $this->prefix.' Renamed';
+        self::assertTrue($this->manager()->checkUpdate($actor, $customForm, $input)->isValid());
+        $input->email = 'c@test.test; d@test.test';
+        $input->color = 'blue';
+        self::assertSame(['color', 'email'], $this->paths($this->manager()->checkUpdate($actor, $customForm, $input)->violations));
+    }
+
     public function testRetentionTimeChangesAreVoted(): void
     {
         $customForm = $this->manager()->create($this->actor([...self::ROLES, 'ROLE_ACCESS_CUSTOMFORMS_RETENTION']), $this->input(retentionTime: CustomFormRetentionTime::OneMonth));

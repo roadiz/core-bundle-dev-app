@@ -1,0 +1,157 @@
+# Custom forms: CustomFormVoter (ROLE_ACCESS_CUSTOMFORMS; EDIT_RETENTION: ROLE_ACCESS_CUSTOMFORMS_RETENTION, EDIT_WEBHOOK:
+# ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS). Written by CustomFormManager, as in the back-office.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminCustomForm:
+        shortName: AdminCustomForm
+        description: A custom form with its translations and its CRM webhook (configuration values are never exposed).
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_custom_forms_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/custom_forms
+                description: |
+                    Custom forms, sorted by id. Filters: `search` (names and display names);
+                    `order[id|name|displayName|createdAt|updatedAt]=asc|desc`.
+                security: "is_granted('ROLE_ACCESS_CUSTOMFORMS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\CustomForm
+            admin_custom_forms_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/custom_forms/{id}
+                # Digits only: `/admin/custom_forms/usage_counts` counts usages.
+                requirements: { id: '\d+' }
+                description: |
+                    A custom form. Its webhook lists the `configuredKeys` of its provider configuration, never their
+                    values, which may be credentials.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProvider
+                extraProperties:
+                    # /usage, /logs and /translations of the custom form (AdminBehaviorResourceExtractor).
+                    roadiz_api.behaviors:
+                        usage:
+                            operations:
+                                get:
+                                    description: |
+                                        Group `nodes`: readable nodes (chroot) holding the custom form in a `custom-forms`
+                                        field, at most `itemsPerPage` (default 50, 1 to 100) items per group;
+                                        `?group={key}&page=` pages one group. 404 unless the custom form is readable.
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_CUSTOMFORMS')"
+                        # Written by CustomFormManager (CustomFormTranslationsHandler).
+                        translations:
+                            operations:
+                                patch:
+                                    description: |
+                                        Creates (201) or updates (200) the translation in an enabled locale other than the
+                                        default one (CustomFormVoter::READ, else 404, then EDIT) in
+                                        `application/merge-patch+json`: `displayName` and `confirmationEmailSubject` (at most
+                                        250 characters), `description`, `email` (addresses separated by commas),
+                                        `successMessage` and `groupLabels` (labels by group name of the fields). Values are
+                                        trimmed, an empty one falls back to the custom form own value, and a translation left
+                                        without any value is deleted. The default locale is a 422 (its values are the custom
+                                        form own values). Answers the custom form; `dryRun=1` checks only.
+            admin_custom_forms_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/custom_forms
+                openapi:
+                    summary: Creates a custom form.
+                description: |
+                    Creates a custom form (CustomFormVoter::CREATE): `displayName` (required, at most 250 characters;
+                    the technical `name` is derived from it as a unique slug, then fixed), `email` (required,
+                    notification addresses separated by commas), `description`, `successMessage`,
+                    `confirmationEmailSubject` (at most 250 characters), `open` (default `true`), `closeDate`,
+                    `color` (`#rrggbb`, default `#000000`) and `retentionTime` (`P7D`, `P14D`, `P1M`, `P3M`, `P6M`,
+                    `P1Y`, `P2Y` or null for ever; setting it needs EDIT_RETENTION). A blank or already used name is a
+                    422. 201 with the custom form; `dryRun=1` checks only.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminCustomFormInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_custom_forms_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/custom_forms/{id}
+                requirements: { id: '\d+' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates a custom form.
+                description: |
+                    Updates the custom form (CustomFormVoter::READ, else 404, then EDIT, and EDIT_RETENTION when
+                    `retentionTime` changes) in `application/merge-patch+json`: `displayName`, `description`, `email`,
+                    `successMessage`, `confirmationEmailSubject`, `open`, `closeDate`, `color` and `retentionTime`. The
+                    technical `name` is fixed: like any unknown property, it is ignored. An absent property is unchanged;
+                    `null` for a property that cannot be empty, a value of the wrong type or out of its choices is a 422.
+                    Only changed values are validated, so a value stored by an earlier version never blocks other edits.
+                    200 with the custom form; `dryRun=1` checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_custom_forms_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/custom_forms/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes a custom form with its fields and answers.
+                description: |
+                    Deletes the custom form, its fields, its answers and their private attachments; nodes lose it
+                    (CustomFormVoter::READ, else 404, then DELETE, and CustomFormAnswerVoter::DELETE_ANSWERS when it
+                    has answers). 204; `dryRun=1` checks only and warns about the deleted answers and the nodes.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_custom_form_duplicate:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/custom_forms/{id}/duplicate
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                input: false
+                openapi:
+                    summary: Duplicates a custom form.
+                description: |
+                    Copies the custom form with its fields, translations, retention time and webhook, without its
+                    answers (CustomFormVoter::READ, else 404, then DUPLICATE, and CREATE on the copy); the name and
+                    display name of the copy get a unique suffix. An enabled webhook is a warning. 201 with the copy;
+                    `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('DUPLICATE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_custom_form_webhook_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/custom_forms/{id}/webhook
+                requirements: { id: '\d+' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Configures the CRM webhook of a custom form.
+                description: |
+                    Configures the CRM webhook (CustomFormVoter::READ, else 404, then EDIT_WEBHOOK) in
+                    `application/merge-patch+json`: `enabled`, `provider` (a registered provider name or null; required
+                    when enabled), `fieldMapping` (provider field by custom form field name, the whole object) and
+                    `extraConfig`, the provider configuration, write-only as it may hold credentials: merged key by key
+                    (`null` removes a key, `null` as a whole clears it), starting from an empty configuration when the
+                    provider changes. A key must be a configuration field of the provider, with a value of its type
+                    (string, integer or one of its choices); a missing required one is a 422 when enabled. Values are
+                    never answered nor logged: the custom form lists the `configuredKeys`, a dry run whether each changed
+                    key is set. 200 with the custom form; `dryRun=1` checks only.
+                security: "is_granted('EDIT_WEBHOOK', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true

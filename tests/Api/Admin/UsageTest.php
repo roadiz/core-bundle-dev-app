@@ -68,8 +68,8 @@ final class UsageTest extends ApiTestCase
     }
 
     /**
-     * The subject is not revealed: 404 when it is missing or not readable. Custom forms have no
-     * voter: ROLE_ACCESS_CUSTOMFORMS, as the back-office usage page, refused before reading.
+     * The subject is not revealed: 404 when it is missing or not readable (a custom form without
+     * ROLE_ACCESS_CUSTOMFORMS, as CustomFormVoter::READ).
      */
     public function testUnreadableSubjectIs404(): void
     {
@@ -79,7 +79,7 @@ final class UsageTest extends ApiTestCase
             self::assertProblemJson(404);
         }
         $this->request($uris['custom_form'], Persona::EDITOR);
-        self::assertProblemJson(403);
+        self::assertProblemJson(404);
 
         foreach (['documents', 'nodes', 'tags', 'custom_forms'] as $resource) {
             foreach ([(string) \PHP_INT_MAX, 'abc'] as $id) {
