@@ -18,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldTranslation;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormTranslation;
+use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\EntityHandler\CustomFormHandler;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
@@ -56,8 +57,10 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * DELETE on the field, and ordering EDIT on the custom form. A field name is derived from its label on creation, with a
  * numeric suffix when the custom form already has it, then fixed; an explicit name must be unused in the custom form.
  *
- * Answers: deleting one votes CustomFormAnswerVoter::DELETE, exporting them EXPORT_ANSWERS on the custom form. Logs
- * and check results only hold answer identifiers and counts, never values, IP addresses nor emails.
+ * Answers: deleting one votes CustomFormAnswerVoter::DELETE, marking one as processed or not PROCESS, exporting them
+ * EXPORT_ANSWERS on the custom form. Logs and check results only hold answer identifiers and counts, never values,
+ * IP addresses nor emails. Processing is one conditional UPDATE: of concurrent calls, only one writes and logs. The
+ * processing user identifier is kept while the account exists: it is set to null when the user is deleted.
  *
  * Translations: editing the values of a custom form or a field in a non-default translation votes EDIT on it. The
  * default translation values are the custom form and field own values. A translation without any value is deleted.
@@ -440,6 +443,87 @@ final readonly class CustomFormManager
     }
 
     /**
+     * Processing an answer that already is, or unprocessing one that is not, changes nothing.
+     *
+     * @throws AccessDeniedException when the actor may not process the answer
+     */
+    public function checkProcessAnswer(Actor $actor, CustomFormAnswer $answer, bool $processed = true): CheckResult
+    {
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormAnswerVoter::PROCESS, $answer);
+        if ($processed === $answer->isProcessed()) {
+            return new CheckResult();
+        }
+
+        return new CheckResult(changes: [
+            sprintf('custom_form_answers/%s/processed', $answer->getId()) => ['from' => !$processed, 'to' => $processed],
+        ]);
+    }
+
+    /**
+     * Marks the answer as processed now by the actor (its user identifier, "system" for the system actor). An answer
+     * already processed keeps its processing date and user.
+     *
+     * @throws ReadOnlyActorException when the actor is read-only
+     * @throws AccessDeniedException  when the actor may not process the answer
+     */
+    public function processAnswer(Actor $actor, CustomFormAnswer $answer): CustomFormAnswer
+    {
+        return $this->setAnswerProcessed($actor, $answer, true);
+    }
+
+    /**
+     * @throws ReadOnlyActorException when the actor is read-only
+     * @throws AccessDeniedException  when the actor may not process the answer
+     */
+    public function unprocessAnswer(Actor $actor, CustomFormAnswer $answer): CustomFormAnswer
+    {
+        return $this->setAnswerProcessed($actor, $answer, false);
+    }
+
+    /**
+     * Only a local account is named: its identifier is cleared when the account is deleted. Other users (an OpenID
+     * account without local user) stay anonymous, the console is `system`.
+     */
+    private function processedBy(Actor $actor): ?string
+    {
+        if ($actor->isSystem()) {
+            return 'system';
+        }
+        $user = $actor->token->getUser();
+
+        return $user instanceof User ? $user->getUserIdentifier() : null;
+    }
+
+    private function setAnswerProcessed(Actor $actor, CustomFormAnswer $answer, bool $processed): CustomFormAnswer
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        if ([] === $this->checkProcessAnswer($actor, $answer, $processed)->changes) {
+            return $answer;
+        }
+
+        return $this->transactionRunner->run(function () use ($actor, $answer, $processed): CustomFormAnswer {
+            // A conditional UPDATE: of concurrent calls, only one changes the answer and logs it.
+            $changed = $processed
+                ? $this->customFormAnswerRepository->markProcessed($answer, $this->processedBy($actor), new \DateTime())
+                : $this->customFormAnswerRepository->markUnprocessed($answer);
+            $this->manager()->refresh($answer);
+            if (!$changed) {
+                return $answer;
+            }
+            // The answer identifier only: its string value is its id.
+            $parameters = ['%id%' => $answer->getId()];
+            $this->logger->info(
+                $processed
+                    ? $this->translator->trans('customFormAnswer.%id%.processed', $parameters)
+                    : $this->translator->trans('customFormAnswer.%id%.unprocessed', $parameters),
+                $this->context($actor, $answer),
+            );
+
+            return $answer;
+        });
+    }
+
+    /**
      * @throws AccessDeniedException when the actor may not add a field to the custom form
      */
     public function checkCreateField(Actor $actor, CustomForm $customForm, CustomFormFieldInput $input): CheckResult
@@ -594,11 +678,12 @@ final readonly class CustomFormManager
     }
 
     /**
-     * The reference of a placement before or after must be another field of the same custom form.
+     * The reference of a placement before or after must be another field of the same custom form. A group name is
+     * checked as the field one.
      *
      * @throws AccessDeniedException when the actor may not edit the custom form
      */
-    public function checkMoveField(Actor $actor, CustomFormField $field, PositionPlacement $placement): CheckResult
+    public function checkMoveField(Actor $actor, CustomFormField $field, PositionPlacement $placement, ?string $groupName = null): CheckResult
     {
         $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::EDIT, $field->getCustomForm());
         $violations = new ConstraintViolationList();
@@ -609,26 +694,39 @@ final readonly class CustomFormManager
         ) {
             $violations->add($this->violation('The reference must be another field of the same custom form.', $field, 'position'));
         }
-
-        return new CheckResult($violations, [
+        $changes = [
             self::fieldPath($field).'position' => ['from' => $field->getPosition(), 'to' => $placement->resolvePosition()],
-        ]);
+        ];
+        if (null !== $groupName) {
+            $copy = (new CustomFormField())->setGroupName(CustomFormFieldTranslationInput::clean($groupName));
+            $violations->addAll($this->validator->validateProperty($copy, 'groupName'));
+            if ($copy->getGroupName() !== $field->getGroupName()) {
+                $changes[self::fieldPath($field).'groupName'] = ['from' => $field->getGroupName(), 'to' => $copy->getGroupName()];
+            }
+        }
+
+        return new CheckResult($violations, $changes);
     }
 
     /**
-     * Positions of the custom form fields are renumbered from 1.
+     * Positions of the custom form fields are renumbered from 1. A group name moves the field to that group, an empty
+     * one out of any group; null keeps its group.
      *
      * @throws ReadOnlyActorException    when the actor is read-only
      * @throws AccessDeniedException     when the actor may not edit the custom form
-     * @throws ValidationFailedException when the reference is not another field of the same custom form
+     * @throws ValidationFailedException when the reference is not another field of the same custom form, or the group
+     *                                   name is too long
      */
-    public function moveField(Actor $actor, CustomFormField $field, PositionPlacement $placement): CustomFormField
+    public function moveField(Actor $actor, CustomFormField $field, PositionPlacement $placement, ?string $groupName = null): CustomFormField
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
-        $this->checkMoveField($actor, $field, $placement)->throwIfInvalid($placement);
+        $this->checkMoveField($actor, $field, $placement, $groupName)->throwIfInvalid($placement);
 
-        return $this->transactionRunner->run(function () use ($actor, $field, $placement): CustomFormField {
+        return $this->transactionRunner->run(function () use ($actor, $field, $placement, $groupName): CustomFormField {
             $field->setPosition($placement->resolvePosition());
+            if (null !== $groupName) {
+                $field->setGroupName(CustomFormFieldTranslationInput::clean($groupName));
+            }
             $this->manager()->flush();
             (new CustomFormHandler($this->manager()))->setCustomForm($field->getCustomForm())->cleanFieldsPositions();
             $this->logField($actor, 'customFormField.%name%.updated', $field);

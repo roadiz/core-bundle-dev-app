@@ -618,6 +618,14 @@
                 <source>customFormAnswer.%id%.deleted</source>
                 <target />
             </trans-unit>
+            <trans-unit id="customFormAnswer.%id%.processed" xml:space="preserve">
+                <source>customFormAnswer.%id%.processed</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="customFormAnswer.%id%.unprocessed" xml:space="preserve">
+                <source>customFormAnswer.%id%.unprocessed</source>
+                <target />
+            </trans-unit>
             <trans-unit id="duplicated.custom.form.%name%" xml:space="preserve">
                 <source>duplicated.custom.form.%name%</source>
                 <target />

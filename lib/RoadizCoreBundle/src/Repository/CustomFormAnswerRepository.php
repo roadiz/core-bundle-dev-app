@@ -22,6 +22,69 @@ final class CustomFormAnswerRepository extends EntityRepository
         parent::__construct($registry, CustomFormAnswer::class, $dispatcher);
     }
 
+    /**
+     * Marks the answer as processed unless it already is, in one conditional UPDATE: of concurrent writers, only one
+     * changes the row.
+     *
+     * @return bool whether the row was changed
+     */
+    public function markProcessed(CustomFormAnswer $answer, ?string $processedBy, \DateTime $processedAt): bool
+    {
+        $qb = $this->createQueryBuilder('cfa');
+
+        return 1 === (int) $qb->update()
+            ->set('cfa.processedAt', ':processedAt')
+            ->set('cfa.processedBy', ':processedBy')
+            ->andWhere($qb->expr()->eq('cfa.id', ':id'))
+            ->andWhere($qb->expr()->isNull('cfa.processedAt'))
+            ->setParameter('processedAt', $processedAt)
+            ->setParameter('processedBy', $processedBy)
+            ->setParameter('id', $answer->getId())
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
+     * Marks the answer as not processed if it is, in one conditional UPDATE.
+     *
+     * @return bool whether the row was changed
+     */
+    public function markUnprocessed(CustomFormAnswer $answer): bool
+    {
+        $qb = $this->createQueryBuilder('cfa');
+
+        return 1 === (int) $qb->update()
+            ->set('cfa.processedAt', 'NULL')
+            ->set('cfa.processedBy', 'NULL')
+            ->andWhere($qb->expr()->eq('cfa.id', ':id'))
+            ->andWhere($qb->expr()->isNotNull('cfa.processedAt'))
+            ->setParameter('id', $answer->getId())
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
+     * Replaces the identifier of who processed answers, when the user is renamed, or with null when it is deleted.
+     *
+     * @return int the number of answers changed
+     */
+    public function replaceProcessedBy(string $userIdentifier, ?string $replacement): int
+    {
+        // `system` names the console, never an account.
+        if ('system' === $userIdentifier) {
+            return 0;
+        }
+        $qb = $this->createQueryBuilder('cfa');
+
+        return (int) $qb->update()
+            ->set('cfa.processedBy', ':replacement')
+            ->andWhere($qb->expr()->eq('cfa.processedBy', ':userIdentifier'))
+            ->setParameter('replacement', $replacement)
+            ->setParameter('userIdentifier', $userIdentifier)
+            ->getQuery()
+            ->execute();
+    }
+
     public function countByCustomForm(CustomForm $customForm): int
     {
         $qb = $this->createQueryBuilder('cfa');

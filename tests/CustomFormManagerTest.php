@@ -657,6 +657,32 @@ final class CustomFormManagerTest extends WebTestCase
         self::assertSame([1.0, 2.0, 3.0], $positions);
     }
 
+    public function testMovingAFieldCanChangeItsGroup(): void
+    {
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $actor = $this->actor(self::ROLES);
+        $a = $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('a', groupName: 'Identity'));
+        $b = $this->manager()->createField($actor, $this->reload($customForm), new CustomFormFieldInput('b'));
+        $path = sprintf('custom_form_fields/%d/groupName', $b->getId());
+
+        self::assertArrayNotHasKey($path, $this->manager()->checkMoveField($actor, $this->reloadField($b), PositionPlacement::first())->changes, 'null keeps the group');
+        self::assertSame(['groupName'], $this->paths($this->manager()->checkMoveField($actor, $this->reloadField($b), PositionPlacement::first(), str_repeat('g', 251))->violations));
+        $field = $this->reloadField($b);
+        $reference = $this->em()->find(CustomFormField::class, $a->getId());
+        self::assertInstanceOf(CustomFormField::class, $reference);
+        $check = $this->manager()->checkMoveField($actor, $field, PositionPlacement::before($reference), ' Identity ');
+        self::assertSame(['from' => null, 'to' => 'Identity'], $check->changes[$path]);
+
+        $this->manager()->moveField($actor, $field, PositionPlacement::before($reference), ' Identity ');
+        self::assertSame(['b', 'a'], $this->reload($customForm)->getFieldsNames());
+        self::assertSame('Identity', $this->reloadField($b)->getGroupName());
+
+        $this->manager()->moveField($actor, $this->reloadField($b), PositionPlacement::last(), '');
+        self::assertSame(['a', 'b'], $this->reload($customForm)->getFieldsNames());
+        self::assertNull($this->reloadField($b)->getGroupName(), 'an empty group name moves the field out of any group');
+        self::assertSame('Identity', $this->reloadField($a)->getGroupName());
+    }
+
     public function testNewFieldIsPlacedAfterTheLastOne(): void
     {
         $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());

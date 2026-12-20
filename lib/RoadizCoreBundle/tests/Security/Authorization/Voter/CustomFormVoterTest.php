@@ -9,9 +9,12 @@ use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter as V;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManager;
+use Symfony\Component\Security\Core\Authorization\Strategy\UnanimousStrategy;
 use Symfony\Component\Security\Core\Authorization\Voter\RoleHierarchyVoter;
+use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use Symfony\Component\Security\Core\Role\RoleHierarchy;
 use Symfony\Component\Security\Core\User\InMemoryUser;
@@ -22,10 +25,16 @@ final class CustomFormVoterTest extends TestCase
     private const array FORM_ATTRIBUTES = [V::READ, V::CREATE, V::EDIT, V::DELETE, V::DUPLICATE, V::EDIT_WEBHOOK, V::EDIT_RETENTION];
     private const array FIELD_ATTRIBUTES = [V::READ, V::CREATE, V::EDIT, V::DELETE];
 
-    private function vote(array $roles, string $attribute, mixed $subject): int
+    /**
+     * @param list<VoterInterface> $otherVoters voters of a project denying with a unanimous strategy
+     */
+    private function vote(array $roles, string $attribute, mixed $subject, array $otherVoters = []): int
     {
         $hierarchy = Yaml::parseFile(__DIR__.'/../../../../config/packages/role_hierarchy.yaml')['security']['role_hierarchy'];
-        $voter = new V(new AccessDecisionManager([new RoleHierarchyVoter(new RoleHierarchy($hierarchy))]));
+        // Fields are also voted on their custom form, through the decision manager: it holds the voter itself.
+        $voters = new \ArrayObject([new RoleHierarchyVoter(new RoleHierarchy($hierarchy)), ...$otherVoters]);
+        $voter = new V(new AccessDecisionManager($voters, [] !== $otherVoters ? new UnanimousStrategy() : null));
+        $voters->append($voter);
         $roles = ['ROLE_BACKEND_USER', ...$roles];
 
         return $voter->vote(
@@ -80,6 +89,33 @@ final class CustomFormVoterTest extends TestCase
                 'field '.$attribute
             );
         }
+    }
+
+    public function testFieldIsVotedOnItsCustomForm(): void
+    {
+        $locked = (new CustomForm())->setName('locked');
+        $field = (new CustomFormField())->setLabel('Email')->setCustomForm($locked);
+        // A project voter denying the edition of one custom form, with a unanimous strategy.
+        $lock = new class($locked) implements VoterInterface {
+            public function __construct(private readonly CustomForm $locked)
+            {
+            }
+
+            public function vote(TokenInterface $token, mixed $subject, array $attributes, ?Vote $vote = null): int
+            {
+                return $subject === $this->locked && \in_array(V::EDIT, $attributes, true) ? self::ACCESS_DENIED : self::ACCESS_ABSTAIN;
+            }
+        };
+        $roles = ['ROLE_ACCESS_CUSTOMFORMS', 'ROLE_ACCESS_CUSTOMFORMS_DELETE'];
+
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $this->vote($roles, V::READ, $field, [$lock]));
+        foreach ([V::CREATE, V::EDIT] as $attribute) {
+            self::assertSame(VoterInterface::ACCESS_DENIED, $this->vote($roles, $attribute, $field, [$lock]), $attribute);
+        }
+        // Deleting a field only needs its role, as deleting answers does.
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $this->vote($roles, V::DELETE, $field, [$lock]));
+        // A field being created has no custom form yet: it is voted by role only.
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $this->vote($roles, V::CREATE, new CustomFormField(), [$lock]));
     }
 
     public function testAbstainsOnUnsupportedSubjectOrAttribute(): void

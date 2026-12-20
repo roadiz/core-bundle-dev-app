@@ -20,6 +20,10 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  * - EDIT_WEBHOOK on a custom form: ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS.
  * - EDIT_RETENTION on a custom form: ROLE_ACCESS_CUSTOMFORMS_RETENTION.
  *
+ * A field of a custom form is also voted on its custom form: READ on a field needs READ on its custom form, CREATE
+ * and EDIT need EDIT on it. DELETE on a field only needs its role, as deleting answers does. A field without custom
+ * form yet (being created) is only voted by role.
+ *
  * CREATE is voted on the custom form or field to create: listing custom forms or opening
  * the creation form has no subject and requires ROLE_ACCESS_CUSTOMFORMS.
  * Custom form answers are decided by CustomFormAnswerVoter.
@@ -91,6 +95,15 @@ final class CustomFormVoter extends Voter
             $vote?->addReason(\sprintf('You must be granted with %s.', $role));
 
             return false;
+        }
+
+        if ($subject instanceof CustomFormField && self::DELETE !== $attribute && $subject->hasCustomForm()) {
+            $formAttribute = self::READ === $attribute ? self::READ : self::EDIT;
+            if (!$this->accessDecisionManager->decide($token, [$formAttribute], $subject->getCustomForm())) {
+                $vote?->addReason(\sprintf('You must be granted %s on the custom form of the field.', $formAttribute));
+
+                return false;
+            }
         }
 
         return true;

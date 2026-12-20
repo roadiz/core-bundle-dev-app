@@ -10,7 +10,7 @@ controllers, commands and message handlers instead of flushing entities by hand.
 
 | Service | Namespace | Purpose |
 | --- | --- | --- |
-| [`CustomFormManager`](#custom-forms) | `RZ\Roadiz\CoreBundle\CustomForm` | Create, edit, duplicate and delete custom forms; configure their CRM webhook; create, edit, order and delete their fields; delete and export their answers |
+| [`CustomFormManager`](#custom-forms) | `RZ\Roadiz\CoreBundle\CustomForm` | Create, edit, duplicate and delete custom forms; configure their CRM webhook; create, edit, order and delete their fields; process, delete and export their answers |
 | [`AttributeManager`](#attributes) | `RZ\Roadiz\CoreBundle\Attribute` | Create, edit and delete attributes and attribute groups; import and export attributes |
 
 The attribute values of a node are managed by `RZ\Roadiz\CoreBundle\Node\NodeAttributeManager`.
@@ -119,8 +119,12 @@ The webhook message itself is sent when an answer is submitted: see [Answers](#a
 | --- | --- | --- |
 | `checkCreateField()`, `createField()` | `CustomForm`, `CustomFormFieldInput` | `CustomFormVoter::EDIT` on the custom form, `CREATE` on the field |
 | `checkUpdateField()`, `updateField()` | `CustomFormField`, `CustomFormFieldInput` | `EDIT` on the field |
-| `checkMoveField()`, `moveField()` | `CustomFormField`, `PositionPlacement` | `EDIT` on the custom form |
+| `checkMoveField()`, `moveField()` | `CustomFormField`, `PositionPlacement`, optional group name | `EDIT` on the custom form |
 | `checkDeleteField()`, `deleteField()` | `CustomFormField` | `DELETE` on the field (`ROLE_ACCESS_CUSTOMFORMS_DELETE`) |
+
+`CustomFormVoter` also votes a field on its custom form: `READ` on a field needs `READ` on its custom form, `CREATE` and
+`EDIT` need `EDIT` on it. A voter restricting a custom form thus restricts the edition of its fields too. `DELETE` on a
+field only needs `ROLE_ACCESS_CUSTOMFORMS_DELETE`.
 
 - **`CustomFormFieldInput`** holds the label, description, placeholder, type (one of
   `CustomFormField::$availableTypes`), `required` and `expanded` flags, default values, group name, autocomplete and an
@@ -133,20 +137,31 @@ The webhook message itself is sent when an answer is submitted: see [Answers](#a
   many.
 - **Ordering**: `RZ\Roadiz\CoreBundle\Model\PositionPlacement::first()`, `last()`, `before($field)` or
   `after($field)`. The reference must be another field of the same custom form; positions are renumbered from 1.
+  A group name moves the field to that group, an empty one out of any group, and `null` (the default) keeps its group.
 
 ```php
 use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 
 $customFormManager->moveField($actor, $field, PositionPlacement::after($otherField));
+$customFormManager->moveField($actor, $field, PositionPlacement::first(), 'Contact details');
 ```
 
 ## Answers {#answers}
 
 | Methods | Input | Votes |
 | --- | --- | --- |
+| `checkProcessAnswer()`, `processAnswer()`, `unprocessAnswer()` | `CustomFormAnswer` | `CustomFormAnswerVoter::PROCESS` (`ROLE_ACCESS_CUSTOMFORMS`) |
 | `checkDeleteAnswer()`, `deleteAnswer()` | `CustomFormAnswer` | `CustomFormAnswerVoter::DELETE` (`ROLE_ACCESS_CUSTOMFORMS_DELETE`) |
 | `exportAnswers()` | `CustomForm` | `CustomFormAnswerVoter::EXPORT_ANSWERS` (`ROLE_ACCESS_CUSTOMFORMS`) |
 
+- **Processing**: `processAnswer()` marks the answer as handled: `processedAt` is now and `processedBy` the user
+  identifier of the actor (`system` for the system actor). `unprocessAnswer()` clears both. Both are idempotent:
+  processing an answer that already is keeps its first date and user, and logs nothing. The change is one conditional
+  `UPDATE`, so of concurrent calls only one writes and logs. `checkProcessAnswer($actor, $answer, false)` checks the
+  unprocessing.
+- **Retention of `processedBy`**: only a local account is named (`system` for the console, `null` for a user without
+  local account, such as an OpenID account), and only while the account exists. It follows a renamed user, and becomes
+  `null` when the user is deleted (back office, API or console alike): the answer stays processed, by an unknown user.
 - **Deletion**: the values and private attachments of the answer are deleted with it, files after the commit.
 - **Export**: `exportAnswers()` returns the column headers (`ip`, `submitted.date`, then one column per field, then
   `locale` once the custom form is translated) and the rows, latest answer first, read one by one while iterated. It

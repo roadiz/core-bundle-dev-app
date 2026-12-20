@@ -15,6 +15,7 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  * Make access decisions on custom form answers, from the custom forms roles.
  *
  * - READ on an answer: ROLE_ACCESS_CUSTOMFORMS.
+ * - PROCESS on an answer, to mark it as processed or not: ROLE_ACCESS_CUSTOMFORMS.
  * - DELETE on an answer: ROLE_ACCESS_CUSTOMFORMS_DELETE.
  * - EXPORT_ANSWERS on a custom form: ROLE_ACCESS_CUSTOMFORMS. The export covers every answer of
  *   the custom form, so it is voted once on the custom form; each exported answer stays readable
@@ -22,11 +23,12 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  * - DELETE_ANSWERS on a custom form: ROLE_ACCESS_CUSTOMFORMS_DELETE, to delete every answer of the
  *   custom form at once (deleting a custom form that has answers).
  *
- * @extends Voter<'READ'|'DELETE'|'EXPORT_ANSWERS'|'DELETE_ANSWERS', CustomFormAnswer|CustomForm>
+ * @extends Voter<'READ'|'PROCESS'|'DELETE'|'EXPORT_ANSWERS'|'DELETE_ANSWERS', CustomFormAnswer|CustomForm>
  */
 final class CustomFormAnswerVoter extends Voter
 {
     public const string READ = 'READ';
+    public const string PROCESS = 'PROCESS';
     public const string DELETE = 'DELETE';
     public const string EXPORT_ANSWERS = 'EXPORT_ANSWERS';
     public const string DELETE_ANSWERS = 'DELETE_ANSWERS';
@@ -39,7 +41,7 @@ final class CustomFormAnswerVoter extends Voter
     #[\Override]
     public function supportsAttribute(string $attribute): bool
     {
-        return \in_array($attribute, [self::READ, self::DELETE, self::EXPORT_ANSWERS, self::DELETE_ANSWERS], true);
+        return \in_array($attribute, [self::READ, self::PROCESS, self::DELETE, self::EXPORT_ANSWERS, self::DELETE_ANSWERS], true);
     }
 
     #[\Override]
@@ -52,7 +54,7 @@ final class CustomFormAnswerVoter extends Voter
     protected function supports(string $attribute, mixed $subject): bool
     {
         return match (true) {
-            $subject instanceof CustomFormAnswer => self::READ === $attribute || self::DELETE === $attribute,
+            $subject instanceof CustomFormAnswer => \in_array($attribute, [self::READ, self::PROCESS, self::DELETE], true),
             $subject instanceof CustomForm => self::EXPORT_ANSWERS === $attribute || self::DELETE_ANSWERS === $attribute,
             default => false,
         };

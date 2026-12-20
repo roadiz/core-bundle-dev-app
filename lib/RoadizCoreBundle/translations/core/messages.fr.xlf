@@ -605,6 +605,14 @@
                 <source>customFormAnswer.%id%.deleted</source>
                 <target state="final">La réponse #%id% a été supprimée</target>
             </trans-unit>
+            <trans-unit id="customFormAnswer.%id%.processed" xml:space="preserve" approved="yes">
+                <source>customFormAnswer.%id%.processed</source>
+                <target state="final">La réponse #%id% a été marquée comme traitée</target>
+            </trans-unit>
+            <trans-unit id="customFormAnswer.%id%.unprocessed" xml:space="preserve" approved="yes">
+                <source>customFormAnswer.%id%.unprocessed</source>
+                <target state="final">La réponse #%id% a été marquée comme non traitée</target>
+            </trans-unit>
             <trans-unit id="duplicated.custom.form.%name%" xml:space="preserve" approved="yes">
                 <source>duplicated.custom.form.%name%</source>
                 <target state="final">Le formulaire personnalisé «%name%» a bien été dupliqué</target>

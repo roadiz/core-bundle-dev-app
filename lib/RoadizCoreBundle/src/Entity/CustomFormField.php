@@ -137,6 +137,14 @@ class CustomFormField extends AbstractField implements \Stringable
         return $this;
     }
 
+    /**
+     * False for a new field not attached to a custom form yet.
+     */
+    public function hasCustomForm(): bool
+    {
+        return isset($this->customForm);
+    }
+
     public function getCustomForm(): CustomForm
     {
         return $this->customForm;

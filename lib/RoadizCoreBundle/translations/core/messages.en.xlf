@@ -605,6 +605,14 @@
                 <source>customFormAnswer.%id%.deleted</source>
                 <target state="final">Answer "%id%" deleted.</target>
             </trans-unit>
+            <trans-unit id="customFormAnswer.%id%.processed" xml:space="preserve" approved="yes">
+                <source>customFormAnswer.%id%.processed</source>
+                <target state="final">Answer "%id%" marked as processed.</target>
+            </trans-unit>
+            <trans-unit id="customFormAnswer.%id%.unprocessed" xml:space="preserve" approved="yes">
+                <source>customFormAnswer.%id%.unprocessed</source>
+                <target state="final">Answer "%id%" marked as not processed.</target>
+            </trans-unit>
             <trans-unit id="duplicated.custom.form.%name%" xml:space="preserve" approved="yes">
                 <source>duplicated.custom.form.%name%</source>
                 <target state="final">Custom form “%name%” has been duplicated.</target>

@@ -6,6 +6,7 @@ namespace App\Tests;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Events;
+use Doctrine\ORM\Tools\SchemaTool;
 use League\Flysystem\FilesystemOperator;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -33,6 +34,7 @@ use RZ\Roadiz\CoreBundle\EventSubscriber\CustomFormWebhookSubscriber;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormAnswerRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
+use RZ\Roadiz\CoreBundle\User\UserManager;
 use Symfony\Bridge\Twig\Mime\NotificationEmail;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -129,6 +131,112 @@ final class CustomFormAnswerManagerTest extends WebTestCase
         self::assertNull($this->em()->find(CustomFormAnswer::class, $id));
         self::assertTrue($this->logs->hasInfoRecords());
         $this->assertNoPersonalDataIn((string) json_encode([$check, $this->records()]));
+    }
+
+    public function testProcessingIsVotedIdempotentAndLogged(): void
+    {
+        $customForm = $this->createCustomForm();
+        $answer = $this->createAnswer($customForm, 'processed@test.test');
+        $actor = $this->actor(self::ROLES);
+
+        try {
+            $this->manager()->checkProcessAnswer($this->actor(['ROLE_BACKEND_USER']), $answer);
+            self::fail('Processing an answer requires ROLE_ACCESS_CUSTOMFORMS.');
+        } catch (AccessDeniedException) {
+            $this->addToAssertionCount(1);
+        }
+        try {
+            $this->manager()->processAnswer($this->actor(self::ROLES, readOnly: true), $answer);
+            self::fail('A read-only actor only checks.');
+        } catch (ReadOnlyActorException) {
+            $this->addToAssertionCount(1);
+        }
+        $path = sprintf('custom_form_answers/%d/processed', $answer->getId());
+        self::assertSame([$path => ['from' => false, 'to' => true]], $this->manager()->checkProcessAnswer($actor, $answer)->changes);
+        self::assertSame([], $this->manager()->checkProcessAnswer($actor, $answer, false)->changes, 'not processed yet');
+
+        $this->manager()->processAnswer($actor, $answer);
+        $this->em()->clear();
+        $answer = $this->em()->find(CustomFormAnswer::class, $answer->getId()) ?? throw new \LogicException();
+        self::assertTrue($answer->isProcessed());
+        self::assertNotNull($answer->getProcessedBy());
+        self::assertSame($actor->token?->getUserIdentifier(), $answer->getProcessedBy());
+        $processedAt = $answer->getProcessedAt();
+
+        // Processing again keeps the first processing and logs nothing.
+        $this->manager()->processAnswer($this->actor(self::DELETE_ROLES), $answer);
+        self::assertSame($processedAt, $answer->getProcessedAt());
+        self::assertSame($actor->token?->getUserIdentifier(), $answer->getProcessedBy());
+        self::assertCount(1, $this->logs->getRecords());
+
+        $this->manager()->unprocessAnswer($actor, $answer);
+        $this->em()->clear();
+        $answer = $this->em()->find(CustomFormAnswer::class, $answer->getId()) ?? throw new \LogicException();
+        self::assertFalse($answer->isProcessed());
+        self::assertNull($answer->getProcessedBy());
+        $this->manager()->unprocessAnswer($actor, $answer);
+        self::assertCount(2, $this->logs->getRecords());
+
+        $this->manager()->processAnswer(Actor::system(), $answer);
+        self::assertSame('system', $answer->getProcessedBy());
+        $this->assertNoPersonalDataIn((string) json_encode($this->records()));
+    }
+
+    public function testConcurrentProcessingWritesAndLogsOnce(): void
+    {
+        $answer = $this->createAnswer($this->createCustomForm(), 'race@test.test');
+        $actor = $this->actor(self::ROLES);
+        $connection = $this->em()->getConnection();
+
+        // Another request processes the answer after this one loaded it.
+        $connection->executeStatement(
+            'UPDATE custom_form_answers SET processed_at = ?, processed_by = ? WHERE id = ?',
+            [(new \DateTime('-1 hour'))->format('Y-m-d H:i:s'), 'other-writer', $answer->getId()],
+        );
+        self::assertFalse($answer->isProcessed(), 'stale in this request');
+        $this->manager()->processAnswer($actor, $answer);
+        self::assertSame('other-writer', $answer->getProcessedBy(), 'the first writer is kept');
+        self::assertCount(0, $this->logs->getRecords());
+
+        // Another request unprocesses it after this one loaded it.
+        $connection->executeStatement('UPDATE custom_form_answers SET processed_at = NULL, processed_by = NULL WHERE id = ?', [$answer->getId()]);
+        self::assertTrue($answer->isProcessed(), 'stale in this request');
+        $this->manager()->unprocessAnswer($actor, $answer);
+        self::assertFalse($answer->isProcessed());
+        self::assertCount(0, $this->logs->getRecords());
+    }
+
+    public function testProcessingUserIsKeptOnlyWhileItsAccountExists(): void
+    {
+        $customForm = $this->createCustomForm();
+        $byUser = $this->createAnswer($customForm, 'by-user@test.test');
+        $bySystem = $this->createAnswer($customForm, 'by-system@test.test');
+        $user = $this->createUser(self::DELETE_ROLES);
+        $this->manager()->processAnswer(Actor::fromToken(new UsernamePasswordToken($user, 'main', $user->getRoles())), $byUser);
+        $this->manager()->processAnswer(Actor::system(), $bySystem);
+
+        $user->setUsername($this->prefix.'-renamed@example.com');
+        $this->em()->flush();
+        self::assertSame($user->getUsername(), $this->storedProcessedBy($byUser), 'follows the renamed user');
+
+        static::getContainer()->get(UserManager::class)->delete(Actor::system(), $user);
+        $this->em()->clear();
+        $byUser = $this->em()->find(CustomFormAnswer::class, $byUser->getId()) ?? throw new \LogicException();
+        self::assertTrue($byUser->isProcessed());
+        self::assertNull($byUser->getProcessedBy(), 'erased with the account');
+        self::assertSame('system', $this->storedProcessedBy($bySystem));
+    }
+
+    private function storedProcessedBy(CustomFormAnswer $answer): mixed
+    {
+        return $this->em()->getConnection()->fetchOne('SELECT processed_by FROM custom_form_answers WHERE id = ?', [$answer->getId()]);
+    }
+
+    public function testMigrationMatchesTheMapping(): void
+    {
+        $sql = (new SchemaTool($this->em()))->getUpdateSchemaSql($this->em()->getMetadataFactory()->getAllMetadata());
+
+        self::assertSame([], array_values(array_filter($sql, fn (string $statement) => str_contains($statement, 'custom_form_answers'))));
     }
 
     public function testExportIsVotedAndLoggedWithTheNumberOfAnswers(): void
