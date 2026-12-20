@@ -117,6 +117,16 @@ resources:
                 extraProperties:
                     roadiz_api.audit:
                         subjectless: 'proves that a reasoned exemption lifts the rule'
+            # A subject-less write without URI variable (a maintenance action on the whole site).
+            admin_test_fixture_valid_subjectless_write:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/test_fixtures/valid_maintenance
+                security: "is_granted('ROLE_SUPERADMIN')"
+                input: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.audit:
+                        subjectless: 'proves that a reasoned exemption lifts the rule on a write without URI variable'
 
     # Item operations protected by nothing, by a global role (RoleVoter ignores the subject),
     # by a negation or by a disjunction;
@@ -282,6 +292,23 @@ resources:
                 extraProperties:
                     roadiz_api.audit:
                         security: 'trust me'
+            # A write on an item votes on it: a role alone is not enough, even with a reason.
+            # A creation in disguise: a subject-less write with an input.
+            admin_test_fixture_insecure_subjectless_input:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/test_fixtures/insecure_subjectless_input
+                security: "is_granted('ROLE_SUPERADMIN')"
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: 'a write with an input'
+            admin_test_fixture_insecure_subjectless_write:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/test_fixtures/insecure/{id}/subjectless_write
+                uriVariables: [id]
+                security: "is_granted('ROLE_SUPERADMIN')"
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: 'a write on an item'
             # Exemptions of rules that do not apply to the operation.
             admin_test_fixture_insecure_exemption_obsolete:
                 class: ApiPlatform\Metadata\Get

@@ -525,6 +525,14 @@
                 <source>webhook.%item%.triggered</source>
                 <target state="final">Le webhook « %item% » a été déclenché.</target>
             </trans-unit>
+            <trans-unit id="cache.deleted" xml:space="preserve" approved="yes">
+                <source>cache.deleted</source>
+                <target state="final">Le cache a bien été vidé.</target>
+            </trans-unit>
+            <trans-unit id="cache.assets.deleted" xml:space="preserve" approved="yes">
+                <source>cache.assets.deleted</source>
+                <target state="final">Le cache des miniatures de documents a bien été vidé.</target>
+            </trans-unit>
             <trans-unit id="user.last_active_superadmin" xml:space="preserve" approved="yes">
                 <source>user.last_active_superadmin</source>
                 <target state="final">Cette modification ne laisserait aucun compte super-administrateur actif.</target>

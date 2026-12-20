@@ -167,6 +167,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Node content, per translation   | `PATCH` and `DELETE /nodes/{id}/sources/{locale}` ([Node-sources](./api-bundle.md#node-sources))                                                       |
 | URL aliases, per translation    | `POST /nodes/{id}/sources/{locale}/url_aliases`, `PATCH` and `DELETE …/url_aliases/{aliasId}` ([URL aliases](./api-bundle.md#url-aliases))             |
 | Version revert                  | `POST /node_sources/{id}/versions/{version}/revert`, same for `document_translations` and `tag_translations`; dry run it first to show the `changes` and the skipped values in `warnings` ([Reverting a version](./api-bundle.md#reverting-a-version)) |
+| Caches                          | `POST /cache/clear`, `POST /cache/assets/clear`, never in a batch ([Caches](./api-bundle.md#caches))                                                   |
 | Node-source preview            | `GET /node_sources/{id}/preview-url`: a short-lived preview URL to open; issues a credential, so refused to read-only tokens and chrooted users ([Preview URL](./api-bundle.md#preview-url)) |
 | Node status, in bulk            | `POST /nodes/bulk/{action}`: `publish`, `reject`, `review`, `archive`, `unarchive`, `delete`, `undelete` ([Bulk actions](./api-bundle.md#bulk-actions)) |
 | Node visibility, in bulk        | `POST /nodes/bulk/{action}`: `show`, `hide` ([Bulk actions](./api-bundle.md#bulk-actions))                                                              |

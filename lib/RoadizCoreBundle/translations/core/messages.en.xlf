@@ -525,6 +525,14 @@
                 <source>webhook.%item%.triggered</source>
                 <target state="final">Webhook “%item%” has been triggered.</target>
             </trans-unit>
+            <trans-unit id="cache.deleted" xml:space="preserve" approved="yes">
+                <source>cache.deleted</source>
+                <target state="final">Cache has been purged.</target>
+            </trans-unit>
+            <trans-unit id="cache.assets.deleted" xml:space="preserve" approved="yes">
+                <source>cache.assets.deleted</source>
+                <target state="final">Document thumbnails cache has been purged.</target>
+            </trans-unit>
             <trans-unit id="user.last_active_superadmin" xml:space="preserve" approved="yes">
                 <source>user.last_active_superadmin</source>
                 <target state="final">This change would leave no active superadmin account.</target>

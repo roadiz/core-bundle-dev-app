@@ -862,6 +862,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/redirections`, `/api/admin/redirections/{id}` | `ROLE_ACCESS_REDIRECTIONS`        | Redirections, `?search=`, `?node=`, `?type=`, see [Redirections](#redirections)                        |
 | POST, PATCH, DELETE | `/api/admin/redirections[/{id}]`                 | `RedirectionVoter` (`CREATE`, `EDIT`, `DELETE`), readable target node | Redirection writes (`?dryRun=1` checks only), see [Redirections](#redirections) |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
+| POST   | `/api/admin/cache/clear`, `/api/admin/cache/assets/clear` | `ROLE_ACCESS_DOCTRINE_CACHE_DELETE` | Clear the application caches or the document thumbnails, `?dryRun=1`, never in a batch, see [Caches](#caches) |
 | GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents, folders, tags, custom forms, node-types, settings and users containing a text, as far as readable, see [Search](#search) |
 | GET    | `/api/admin/reports`                                     | `ROLE_BACKEND_USER`                | Reports the user may run, with their parameters (and their counts with `?counts=true`), see [Reports](#reports) |
 | GET    | `/api/admin/reports/{key}`                               | role of the report (else `403`)    | Paginated items of a report, as far as readable; unknown report `404`, invalid parameter `400`          |
@@ -2550,6 +2551,31 @@ curl 'https://example.com/api/admin/stats?under=12' -H "Authorization: Bearer $A
 }
 ```
 
+### Caches
+
+Two writes clear the caches as the back-office does, with `ROLE_ACCESS_DOCTRINE_CACHE_DELETE`:
+
+- `POST /api/admin/cache/clear` purges OPcache, the node-source URLs, the configured reverse proxies and Cloudflare
+  (the subscribers of `CachePurgeRequestEvent`), then the Symfony cache pools. It answers `200` with the `messages`
+  and `errors` the purge subscribers reported, each `{message, description}`: an error does not stop the other
+  purges.
+- `POST /api/admin/cache/assets/clear` removes the generated document thumbnails, generated again on their next
+  request. It answers `204`.
+
+Both are logged, accept `?dryRun=1` (only the right is checked) and cannot run in a [batch](#batch): a cache clear
+cannot be rolled back. In PHP, `CacheManager::clear()` and `clearAssets()` do the same for an `Actor`.
+
+```bash
+curl -X POST 'https://example.com/api/admin/cache/clear' -H "Authorization: Bearer $API_TOKEN"
+```
+
+```json
+{
+    "messages": [{ "message": "Reverse proxy cache cleared.", "description": "Reverse proxy cache [default]" }],
+    "errors": []
+}
+```
+
 ### Reports
 
 Reports are editorial worklists: what to translate, publish or document next. `/api/admin/reports` lists the reports
@@ -3623,7 +3649,7 @@ admin_events_calendar_get_collection:
 
 | Exemption       | Lifts                                                                                    |
 |-----------------|------------------------------------------------------------------------------------------|
-| `subjectless`   | the vote on `object.getEntity()` and, on a collection, the filtered provider: a read protected by a role whose items every holder of the role may see |
+| `subjectless`   | the vote on `object.getEntity()` and, on a collection, the filtered provider: a read protected by a role whose items every holder of the role may see, or a write without URI variable whose subject is the whole site (a cache clear) |
 | `listing`       | the listing of a `GetCollection`                                                         |
 | `read_only`     | `roadiz_api.dry_run` or `roadiz_api.safe`: the operation is refused to read-only tokens  |
 | `logs_coverage` | the logs of an admin item of an entity                                                   |

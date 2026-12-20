@@ -47,7 +47,8 @@ use Symfony\Component\Routing\RouterInterface;
  *   AdminFilteredCollectionProviderInterface):
  *   `security` is set (subject-less attribute or role) and the provider implements
  *   AdminFilteredCollectionProviderInterface;
- * - subject-less resource (exemption `subjectless`): a read whose `security` is set (a role);
+ * - subject-less resource (exemption `subjectless`): a read, or a write without URI variable (a maintenance action
+ *   such as a cache clear, whose subject is the whole site), whose `security` is set (a role);
  * - an object vote never uses a role (RoleVoter ignores the subject), a negation nor a
  *   disjunction;
  * - a usage operation (path ending with `/usage`) is served by AdminUsageProvider, which votes
@@ -91,7 +92,8 @@ final readonly class AdminSurfaceAuditor
 {
     public const string EXTRA_PROPERTY = 'roadiz_api.audit';
     /**
-     * Rules an operation may lift: `subjectless` lets a read be protected by a role in security.
+     * Rules an operation may lift: `subjectless` lets a read, or a write without URI variable, be protected by a role in
+     * security.
      */
     public const array OPERATION_EXEMPTIONS = ['subjectless', 'listing', 'read_only', 'logs_coverage'];
     private const string ADMIN_PATH = '#^/api/admin/#';
@@ -277,8 +279,14 @@ final readonly class AdminSurfaceAuditor
         $versionRevert = 1 === preg_match('#/versions/\{version\}/revert(\{\._format\})?$#', $uriTemplate);
 
         if (isset($exemptions['subjectless'])) {
-            if ('' === $security || !$safeMethod) {
-                yield ['security', 'a subject-less operation is a read protected by a role in security.'];
+            // A write with a URI variable targets an item: it votes on it, never on a role alone.
+            if ('' === $security || (!$safeMethod && [] !== ($operation->getUriVariables() ?? []))) {
+                yield ['security', 'a subject-less operation is a read, or a write without URI variable, protected by a role in security.'];
+            }
+            // A write that denormalizes an input creates or changes something: it votes on it (securityPostDenormalize).
+            $input = $operation->getInput();
+            if (!$safeMethod && !(\is_array($input) && \array_key_exists('class', $input) && null === $input['class'])) {
+                yield ['security', 'a subject-less write takes no input (input: false).'];
             }
             if ($this->votesOn($security, 'object\.getEntity\(\)\s*\)')) {
                 yield ['audit', 'extraProperties.'.$this->obsolete('subjectless')];

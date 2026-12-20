@@ -538,6 +538,14 @@
                 <source>webhook.%item%.triggered</source>
                 <target />
             </trans-unit>
+            <trans-unit id="cache.deleted" xml:space="preserve">
+                <source>cache.deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="cache.assets.deleted" xml:space="preserve">
+                <source>cache.assets.deleted</source>
+                <target />
+            </trans-unit>
             <trans-unit id="user.last_active_superadmin" xml:space="preserve">
                 <source>user.last_active_superadmin</source>
                 <target />

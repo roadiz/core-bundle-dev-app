@@ -4,7 +4,7 @@ title: Site configuration services
 
 # Site configuration services
 
-Since Roadiz 2.8, Core services change settings, translations, webhooks and redirections on behalf of an explicit
+Since Roadiz 2.8, Core services change settings, translations, webhooks and redirections, and clear caches, on behalf of an explicit
 actor, whatever the current security token. The back-office and the `translations:*` commands use them: use them in
 your own controllers, commands and message handlers instead of flushing entities and dispatching events by hand.
 
@@ -14,6 +14,7 @@ your own controllers, commands and message handlers instead of flushing entities
 | [`TranslationManager`](#translations) | `RZ\Roadiz\CoreBundle\Translation` | Create, edit, make default and delete translations |
 | [`WebhookManager`](#webhooks) | `RZ\Roadiz\CoreBundle\Webhook` | Create, edit, delete and manually trigger webhooks |
 | [`RedirectionManager`](#redirections) | `RZ\Roadiz\CoreBundle\Redirection` | Create, edit and delete redirections |
+| [`CacheManager`](#caches) | `RZ\Roadiz\CoreBundle\Cache` | Clear the application caches and the document thumbnails |
 
 ## Common contract {#contract}
 
@@ -261,6 +262,19 @@ if ($redirectionManager->checkCreate($actor, $input)->isValid()) {
 ```
 
 Both the redirections page and the node SEO page use `RedirectionManager`.
+
+## Caches {#caches}
+
+| Methods | Votes | Events |
+| --- | --- | --- |
+| `check()` | `ROLE_ACCESS_DOCTRINE_CACHE_DELETE` | none |
+| `clear()` | same | `CachePurgeRequestEvent`, then the Symfony cache pools are cleared |
+| `clearAssets()` | same | `CachePurgeAssetsRequestEvent` (document thumbnails) |
+
+There is no input nor transaction: a cache clear cannot be rolled back. `clear()` returns the dispatched
+`CachePurgeRequestEvent`, whose `getMessages()` and `getErrors()` hold what each purge subscriber (OPcache, node-source
+URLs, reverse proxies, Cloudflare, your own) reported. Both writing methods refuse a read-only actor and write a
+history entry. The back-office cache pages and `POST /api/admin/cache/clear` use `CacheManager`.
 
 ## Back-office forms {#back-office-forms}
 
