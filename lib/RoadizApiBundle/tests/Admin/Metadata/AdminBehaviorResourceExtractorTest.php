@@ -15,9 +15,13 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsageCounts;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminTranslationsProcessor;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageCountsProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionRevertProcessor;
+use RZ\Roadiz\ApiBundle\Admin\Version\AdminVersionReverterInterface;
 use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Entity\BehaviorThing;
 use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Resource\AdminBehaviorThing;
 use RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\ValidResource;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 
 final class AdminBehaviorResourceExtractorTest extends TestCase
 {
@@ -86,6 +90,43 @@ final class AdminBehaviorResourceExtractorTest extends TestCase
         self::assertSame(['class' => BehaviorThing::class, 'item' => 'admin_behavior_things_get'], $patch['extraProperties']['roadiz_api.translations']);
     }
 
+    /**
+     * Only the subjects a reverter supports get `revert`, with the edit vote by default.
+     */
+    public function testRevertOnlyForSupportedSubjects(): void
+    {
+        $reverter = new class implements AdminVersionReverterInterface {
+            #[\Override]
+            public function supports(string $class): bool
+            {
+                return BehaviorThing::class === $class;
+            }
+
+            #[\Override]
+            public function check(Actor $actor, object $subject, int $version): CheckResult
+            {
+                return new CheckResult();
+            }
+
+            #[\Override]
+            public function revert(Actor $actor, object $subject, int $version): void
+            {
+            }
+        };
+        $declaration = ['versions' => [
+            ['operations' => ['revert' => ['security' => "is_granted('EDIT_CONTENT', object.getEntity())"]]],
+            ['uri' => '/admin/sub_categories/{id}', 'class' => \stdClass::class],
+        ]];
+
+        $operations = $this->extract($declaration, reverters: [$reverter])[AdminVersion::class][0]['operations'];
+        self::assertSame(['admin_behavior_thing_versions_get_collection', 'admin_behavior_thing_version_get', 'admin_behavior_thing_version_revert', 'admin_sub_category_versions_get_collection', 'admin_sub_category_version_get'], array_column($operations, 'name'));
+        $revert = $operations[2];
+        self::assertSame(['/admin/behavior_things/{id}/versions/{version}/revert', "is_granted('EDIT_CONTENT', object.getEntity())", AdminVersionRevertProcessor::class], [$revert['uriTemplate'], $revert['security'], $revert['processor']]);
+        self::assertSame(['roadiz_api.admin' => true, 'roadiz_api.versions' => ['class' => BehaviorThing::class], 'roadiz_api.dry_run' => true], $revert['extraProperties']);
+
+        self::assertNotContains('admin_behavior_thing_version_revert', array_column($this->extract(['versions' => null])[AdminVersion::class][0]['operations'], 'name'), 'No reverter, no revert.');
+    }
+
     public function testNoUsageCountsUnderAnotherUriVariable(): void
     {
         $resources = $this->extract(['usage' => ['uri' => '/admin/events/{event}/dates/{id}']]);
@@ -131,11 +172,12 @@ final class AdminBehaviorResourceExtractorTest extends TestCase
     }
 
     /**
-     * @param array<mixed> $declaration
+     * @param array<mixed>                        $declaration
+     * @param list<AdminVersionReverterInterface> $reverters
      *
      * @return array<string, list<array<string, mixed>>>
      */
-    private function extract(array $declaration, string $resourceClass = AdminBehaviorThing::class): array
+    private function extract(array $declaration, string $resourceClass = AdminBehaviorThing::class, array $reverters = []): array
     {
         $inner = new class([$resourceClass => [['shortName' => 'Thing', 'operations' => [['class' => Get::class, 'name' => 'admin_behavior_things_get', 'uriTemplate' => '/admin/behavior_things/{id}{._format}', 'normalizationContext' => ['groups' => ['thing']], 'extraProperties' => [AdminBehaviorResourceExtractor::EXTRA_PROPERTY => $declaration, 'kept' => true]]]]], AdminUsage::class => [['shortName' => 'AdminUsage', 'operations' => [['class' => Get::class, 'name' => 'hand_written']]]], AdminLog::class => [['shortName' => 'AdminLog', 'operations' => []]], AdminVersion::class => [['shortName' => 'AdminVersion', 'operations' => []]]]) implements ResourceExtractorInterface {
             /**
@@ -152,6 +194,6 @@ final class AdminBehaviorResourceExtractorTest extends TestCase
             }
         };
 
-        return new AdminBehaviorResourceExtractor($inner)->getResources();
+        return new AdminBehaviorResourceExtractor($inner, $reverters)->getResources();
     }
 }

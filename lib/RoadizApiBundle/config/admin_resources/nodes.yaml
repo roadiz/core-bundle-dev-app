@@ -72,6 +72,9 @@ resources:
                                           A version with its `title`, `publishedAt`, `unpublishedAt` and node-type `fields` values in `data`
                                           (filtered and serialized as the node item fields; relations are not versioned), to
                                           compare with the current node-source before overwriting it. 404 for an unknown version.
+                                  # VersionReverter: NodesSourcesUpdater votes each restored value (EDIT_BASE_CONTENT for the title…).
+                                  revert:
+                                      security: "is_granted('EDIT_CONTENT', object.getEntity())"
             # Settings (NodeUpdater votes each changed field): EDIT_CONTENT only as a guard, so that an
             # editor with the status right alone may still hide a node.
             admin_nodes_patch:

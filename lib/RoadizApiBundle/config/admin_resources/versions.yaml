@@ -7,6 +7,10 @@
 # provider): every back-office user. Every loggable entity has its versions (AdminSurfaceAuditor).
 # Unlike the back-office, which reaches node-source versions through EDIT_CONTENT, a chrooted user
 # can read the versions of their chroot node (READ includes it).
+# A third operation, `POST …/versions/{version}/revert`, is generated when an AdminVersionReverterInterface supports
+# the subject class (CoreVersionReverter: node-sources, document and tag translations): after the provider, its
+# `security` votes the edit right on the subject (`object.getEntity()`), then AdminVersionRevertProcessor restores the
+# version through the reverter.
 resources:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion:
         shortName: AdminVersion

@@ -9,6 +9,7 @@ use ApiPlatform\Metadata\Extractor\ResourceExtractorInterface;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
+use ApiPlatform\Metadata\Post;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminEntityTranslations;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage;
@@ -20,7 +21,10 @@ use RZ\Roadiz\ApiBundle\Admin\State\AdminTranslationsProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageCountsProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionRevertProcessor;
+use RZ\Roadiz\ApiBundle\Admin\Version\AdminVersionReverterInterface;
 use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\String\Inflector\EnglishInflector;
 
 /**
@@ -57,7 +61,9 @@ use Symfony\Component\String\Inflector\EnglishInflector;
  *   costly reads (AdminRateLimitListener::COSTLY);
  * - logs, `get_collection`: `<name>_logs_get_collection`, `GET {uri}/logs`, AdminLog;
  * - versions, `get_collection`: `<name>_versions_get_collection`, `GET {uri}/versions`, and `get`:
- *   `<name>_version_get`, `GET {uri}/versions/{version}`, AdminVersion;
+ *   `<name>_version_get`, `GET {uri}/versions/{version}`, AdminVersion; `revert`, only when an
+ *   AdminVersionReverterInterface supports the subject class: `<name>_version_revert`,
+ *   `POST {uri}/versions/{version}/revert`, `security` defaulting to `is_granted('EDIT', object.getEntity())`;
  * - translations (on the declaring item only), `get`: `<name>_translations_get`, `GET {uri}/translations`,
  *   AdminEntityTranslations; `patch`: `<name>_translation_patch` and `delete`: `<name>_translation_delete`,
  *   `{uri}/translations/{locale}`, on the declaring resource (the PATCH answers its item); `delete: false` generates
@@ -74,8 +80,13 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
     private const array OPTIONS = ['uri', 'name', 'operations'];
     private const array OVERRIDES = ['security', 'description', 'extraProperties'];
 
+    /**
+     * @param iterable<AdminVersionReverterInterface> $versionReverters
+     */
     public function __construct(
         private ResourceExtractorInterface $decorated,
+        #[AutowireIterator(AdminVersionReverterInterface::class)]
+        private iterable $versionReverters = [],
     ) {
     }
 
@@ -244,6 +255,7 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
                     'provider' => AdminVersionProvider::class,
                     'extraProperties' => [AdminVersionProvider::EXTRA_PROPERTY => $config],
                 ]],
+                ...$this->revertOperation($name, $uri, $label, $config),
             ],
             'translations' => $onItem && Get::class === ($item['class'] ?? null) && \is_string($item['name'] ?? null)
                 ? $this->translationOperations($name, $uri, $label, [...$config, 'item' => $item['name']], $item, $context)
@@ -282,6 +294,51 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
                 // An empty `groups` stays an object.
                 'normalizationContext' => ['preserve_empty_objects' => true],
                 'extraProperties' => [AdminUsageProvider::EXTRA_PROPERTY => $config, AdminRateLimitListener::COSTLY => true],
+            ]],
+        ];
+    }
+
+    /**
+     * `POST {uri}/versions/{version}/revert`, none when no reverter supports the subject class.
+     *
+     * @param array<string, mixed> $config
+     *
+     * @return array<string, array{class-string|null, array<string, mixed>}>
+     */
+    private function revertOperation(string $name, string $uri, string $label, array $config): array
+    {
+        $class = $config['class'] ?? null;
+        if (!\is_string($class) || !(class_exists($class) || interface_exists($class))) {
+            return [];
+        }
+        $supported = false;
+        foreach ($this->versionReverters as $reverter) {
+            $supported = $supported || $reverter->supports($class);
+        }
+        if (!$supported) {
+            return [];
+        }
+
+        return [
+            'revert' => [AdminVersion::class, [
+                'class' => Post::class,
+                'name' => $name.'_version_revert',
+                'uriTemplate' => $uri.'/versions/{version}/revert',
+                'description' => \sprintf(
+                    'Restores the values of the version as a new version of the %1$s, voted and validated as an edit; values that cannot be restored any more (e.g. a field removed since) are skipped with a warning. 200 with the applied `changes` and `warnings`; `dryRun=1` checks only. 404 unless the %1$s is readable or for an unknown version, 403 without ROLE_ACCESS_VERSIONS or the edit right.',
+                    $label
+                ),
+                'uriVariables' => [
+                    'id' => ['from_class' => AdminVersion::class, 'identifiers' => ['subjectId']],
+                    'version' => 'version',
+                ],
+                'status' => 200,
+                'throwOnNotFound' => true,
+                'security' => "is_granted('EDIT', object.getEntity())",
+                'provider' => AdminVersionProvider::class,
+                'processor' => AdminVersionRevertProcessor::class,
+                'input' => false,
+                'extraProperties' => [AdminVersionProvider::EXTRA_PROPERTY => $config, 'roadiz_api.dry_run' => true],
             ]],
         ];
     }

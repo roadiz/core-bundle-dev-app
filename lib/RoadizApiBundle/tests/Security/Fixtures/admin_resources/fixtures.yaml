@@ -253,6 +253,18 @@ resources:
                 extraProperties:
                     roadiz_api.versions:
                         class: RZ\Roadiz\CoreBundle\Entity\Node
+            # A version revert voting a role: nothing votes the edit right on the subject.
+            admin_test_fixture_insecure_version_revert:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/test_fixtures/insecure/{id}/versions/{version}/revert
+                uriVariables: [id, version]
+                security: "is_granted('ROLE_ACCESS_VERSIONS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminVersionRevertProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.versions:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
 
             # An exemption without reason is ignored.
             admin_test_fixture_insecure_exemption_reason:

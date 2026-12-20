@@ -857,6 +857,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/node_sources/{id}/versions[/{version}]`      | `NodeVoter::READ` on its node (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of a node-source and its field values                   |
 | GET    | `/api/admin/document_translations/{id}/versions[/{version}]` | readable document (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the translated metadata of a document                        |
 | GET    | `/api/admin/tag_translations/{id}/versions[/{version}]`  | `TagVoter::READ` on its tag (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of a tag translation                                      |
+| POST   | `/api/admin/node_sources/{id}/versions/{version}/revert` | as its versions, then `NodeVoter::EDIT_CONTENT` on the node-source; `NodesSourcesUpdater` votes each restored value | Restores a version, see [Reverting a version](#reverting-a-version) |
+| POST   | `/api/admin/document_translations/{id}/versions/{version}/revert` | as its versions, then `DocumentVoter::EDIT` on its document | Restores a version of the translated metadata of a document |
+| POST   | `/api/admin/tag_translations/{id}/versions/{version}/revert` | as its versions, then `TagVoter::EDIT` on its tag | Restores a version of a tag translation |
 
 ### Nodes
 
@@ -1939,7 +1942,6 @@ Node-source ids are in the node item `sources`, document and tag translation ids
   entity. A value without any record up to that version (e.g. after `versions:purge`) is omitted.
 - A chrooted user can read the versions of their chroot node itself, whose current content they can already read;
   the back-office only shows versions from the content edit page, which excludes the chroot node.
-- Reverting a version is not available yet.
 
 ```bash
 curl 'https://example.com/api/admin/node_sources/34/versions/3' \
@@ -1955,6 +1957,33 @@ curl 'https://example.com/api/admin/node_sources/34/versions/3' \
     "loggedAt": "2026-11-30T10:12:00+00:00",
     "username": "editor@example.com",
     "data": { "title": "About us", "publishedAt": "2026-11-02T00:00:00+00:00", "fields": { "content": "…" } }
+}
+```
+
+#### Reverting a version {#reverting-a-version}
+
+`POST …/versions/{version}/revert` on a node-source, a document translation or a tag translation restores the values
+of that version as a new version, through the Core service that edits the entity: its votes, validation, events and
+webhooks apply as for an edit. It answers `404` and `403` as the version item, then `403` without the edit right
+(`EDIT_CONTENT` on the node-source, `EDIT` on the document or the tag) or for a read-only token, and `422` when a
+restored value is invalid. Node settings (`/api/admin/nodes/{id}/versions`) cannot be reverted.
+
+- Only the values that differ from the current ones are restored, and `required` is only checked on them.
+- A value that cannot be restored any more is skipped with a warning: a node-type field removed or hidden since that
+  version, a universal field outside the default translation, a field the user may not view, a publication date the
+  node type no longer manages.
+- It answers `200` with the applied `changes` and the `warnings`, the same body as `?dryRun=1`, which writes nothing:
+  dry run it first to show the user what will change.
+
+```bash
+curl -X POST 'https://example.com/api/admin/node_sources/34/versions/3/revert?dryRun=1' \
+    -H 'Authorization: Bearer rzp_…'
+```
+
+```json
+{
+    "changes": { "nodes/12/sources/en/title": { "from": "About", "to": "About us" } },
+    "warnings": ["Field “Legacy intro” is not edited on node-sources and was ignored."]
 }
 ```
 
@@ -2020,6 +2049,46 @@ final readonly class EventVersionNormalizer implements AdminVersionNormalizerInt
             'title' => $data['title'] ?? null,
             'placeId' => $data['place']['id'] ?? null,
         ];
+    }
+}
+```
+
+The `versions` behaviour generates `POST …/versions/{version}/revert` only when a service implementing
+`AdminVersionReverterInterface` (autoconfigured, experimental) supports the entity class; without one, there is no
+revert operation. The operation votes `is_granted('EDIT', object.getEntity())` (`object` is the version, override it
+with `operations: {revert: {security: …}}`), after the `404` and `403` of the versions. `check()` returns the changes
+and warnings without writing, `revert()` restores the version, both on behalf of the actor: vote
+`ROLE_ACCESS_VERSIONS` and the edit rights again, and refuse a read-only actor in `revert()`, as a Core service does.
+The processor answers the result of `check()` once `revert()` succeeds.
+
+```php
+namespace App\Api\Version;
+
+use App\Entity\Event;
+use App\Event\EventManager;
+use RZ\Roadiz\ApiBundle\Admin\Version\AdminVersionReverterInterface;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+
+final readonly class EventVersionReverter implements AdminVersionReverterInterface
+{
+    public function __construct(private EventManager $eventManager)
+    {
+    }
+
+    public function supports(string $class): bool
+    {
+        return is_a($class, Event::class, true);
+    }
+
+    public function check(Actor $actor, object $subject, int $version): CheckResult
+    {
+        return $this->eventManager->checkRevert($actor, $subject, $version);
+    }
+
+    public function revert(Actor $actor, object $subject, int $version): void
+    {
+        $this->eventManager->revert($actor, $subject, $version);
     }
 }
 ```
@@ -2907,6 +2976,7 @@ admin_events_get:
 |                | `counts`: `usage_counts_get`, `GET /admin/events/usage_counts` (`AdminUsageCounts`, see [Usage counts](#usage-counts)) | `AdminUsageCountsProvider` | `is_granted('ROLE_BACKEND_USER')` |
 | `logs`         | `logs_get_collection`: `GET /admin/events/{id}/logs` (`AdminLog`)            | `AdminLogProvider`            | `is_granted('ROLE_BACKEND_USER')`       |
 | `versions`     | `versions_get_collection`: `GET …/versions`, `version_get`: `GET …/versions/{version}` (`AdminVersion`) | `AdminVersionProvider` | `is_granted('ROLE_BACKEND_USER')` |
+|                | `revert`: `version_revert`, `POST …/versions/{version}/revert`, only when a reverter supports the entity (see [Reverting a version](#reverting-a-version)) | `AdminVersionProvider`, `AdminVersionRevertProcessor` | `is_granted('EDIT', object.getEntity())` |
 | `translations` | `translations_get`: `GET …/translations` (`AdminEntityTranslations`), `translation_patch` and `translation_delete`: `PATCH`, `DELETE …/translations/{locale}` (on your resource) | `AdminTranslationsProvider`, `AdminTranslationsProcessor` | `READ`, then `EDIT` on `object.getEntity()` |
 
 Each behaviour takes the subject options of its provider (`security`, `logs_security`, `versions_security`, see

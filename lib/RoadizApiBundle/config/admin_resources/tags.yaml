@@ -52,6 +52,8 @@ resources:
                                         without ROLE_ACCESS_VERSIONS.
                                 get:
                                     description: A version with the versioned `name` and `description` in `data`. 404 for an unknown version.
+                                revert:
+                                    security: "is_granted('EDIT', object.getEntity().getTag())"
     # Subtree export: tags are not chrooted, descendants are not filtered (TagVoter::READ only
     # needs the role of the collection).
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminTagExport:

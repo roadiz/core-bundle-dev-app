@@ -89,6 +89,34 @@ final class BehaviorHistoryTest extends ApiTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    /**
+     * A third-party reverter (BehaviorThingVersionReverter) gets `POST …/versions/{version}/revert`, voted EDIT on the
+     * subject by default.
+     */
+    public function testRevert(): void
+    {
+        $em = $this->em();
+        $thing = new BehaviorThing();
+        $thing->title = 'First';
+        $em->persist($thing);
+        $em->flush();
+        $thing->title = 'Second';
+        $em->flush();
+        $uri = '/api/admin/test_behavior_things/'.$thing->id.'/versions/1/revert';
+        $client = self::createClient();
+        $options = ['auth_bearer' => self::personaApiToken(Persona::SUPERADMIN)['secret'], 'headers' => ['Accept' => 'application/json']];
+
+        $planned = $client->request('POST', $uri.'?dryRun=1', $options)->toArray();
+        self::assertSame(['changes' => ['title' => ['from' => 'Second', 'to' => 'First']], 'warnings' => []], $planned);
+        self::assertSame($planned, $client->request('POST', $uri, $options)->toArray());
+        $em->clear();
+        self::assertSame('First', $em->find(BehaviorThing::class, $thing->id)?->title);
+
+        // Without ROLE_ACCESS_VERSIONS.
+        $client->request('POST', $uri, ['auth_bearer' => self::personaApiToken(Persona::BACKEND_MINIMAL)['secret']]);
+        self::assertResponseStatusCodeSame(403);
+    }
+
     private function em(): EntityManagerInterface
     {
         return static::getContainer()->get(EntityManagerInterface::class);

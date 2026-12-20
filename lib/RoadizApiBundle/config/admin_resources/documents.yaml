@@ -65,3 +65,5 @@ resources:
                                         document is readable (as its item), 403 without ROLE_ACCESS_VERSIONS.
                                 get:
                                     description: A version with the versioned `name`, `description`, `copyright` and `externalUrl` in `data`. 404 for an unknown version.
+                                revert:
+                                    security: "is_granted('EDIT', object.getEntity().getDocument())"

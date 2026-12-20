@@ -38,9 +38,17 @@ final class AdminDryRun
             $result = $check();
             $result->throwIfInvalid(null);
 
-            return new JsonResponse(['changes' => (object) $result->changes, 'warnings' => $result->warnings]);
+            return self::response($result);
         } catch (ValidationFailedException $exception) {
             throw new ValidationException($exception->getViolations());
         }
+    }
+
+    /**
+     * A 200 with the `changes` and `warnings` of a check.
+     */
+    public static function response(CheckResult $result): JsonResponse
+    {
+        return new JsonResponse(['changes' => (object) $result->changes, 'warnings' => $result->warnings]);
     }
 }

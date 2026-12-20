@@ -14,12 +14,13 @@ use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageCountsProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionRevertProcessor;
 use RZ\Roadiz\CoreBundle\Entity;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * The usage, usage counts, logs and versions operations of the core resources, generated from their `roadiz_api.behaviors`
- * declarations, are those written by hand before (snapshot: name, path, security, provider and subject).
+ * declarations, are those written by hand before (snapshot: name, path, security, provider, version processor and subject).
  */
 final class AdminHistoryBehaviorsTest extends KernelTestCase
 {
@@ -32,7 +33,8 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
         $usage = [AdminUsageProvider::class, AdminUsageProvider::EXTRA_PROPERTY];
         $usageCounts = [AdminUsageCountsProvider::class, AdminUsageProvider::EXTRA_PROPERTY];
         $logs = [AdminLogProvider::class, AdminLogProvider::EXTRA_PROPERTY];
-        $versions = [AdminVersionProvider::class, AdminVersionProvider::EXTRA_PROPERTY];
+        $versions = [AdminVersionProvider::class, AdminVersionProvider::EXTRA_PROPERTY, null];
+        $revert = [AdminVersionProvider::class, AdminVersionProvider::EXTRA_PROPERTY, AdminVersionRevertProcessor::class];
         $documentTranslation = ['class' => Entity\DocumentTranslation::class, 'security' => "is_granted('READ', object.getDocument()) and (not object.getDocument().isPrivate() or is_granted('READ_PRIVATE', object.getDocument())) and not object.getDocument().isRaw()"];
         $nodeSource = ['class' => Entity\NodesSources::class, 'security' => "is_granted('READ', object.getNode())"];
         $tagTranslation = ['class' => Entity\TagTranslation::class, 'security' => "is_granted('READ', object.getTag())"];
@@ -61,12 +63,15 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
             ],
             AdminVersion::class => [
                 'admin_document_translation_version_get' => ['/admin/document_translations/{id}/versions/{version}', self::BACKEND, $versions, $documentTranslation],
+                'admin_document_translation_version_revert' => ['/admin/document_translations/{id}/versions/{version}/revert', "is_granted('EDIT', object.getEntity().getDocument())", $revert, $documentTranslation],
                 'admin_document_translation_versions_get_collection' => ['/admin/document_translations/{id}/versions', self::BACKEND, $versions, $documentTranslation],
                 'admin_node_source_version_get' => ['/admin/node_sources/{id}/versions/{version}', self::BACKEND, $versions, $nodeSource],
+                'admin_node_source_version_revert' => ['/admin/node_sources/{id}/versions/{version}/revert', "is_granted('EDIT_CONTENT', object.getEntity())", $revert, $nodeSource],
                 'admin_node_source_versions_get_collection' => ['/admin/node_sources/{id}/versions', self::BACKEND, $versions, $nodeSource],
                 'admin_node_version_get' => ['/admin/nodes/{id}/versions/{version}', self::BACKEND, $versions, ['class' => Entity\Node::class]],
                 'admin_node_versions_get_collection' => ['/admin/nodes/{id}/versions', self::BACKEND, $versions, ['class' => Entity\Node::class]],
                 'admin_tag_translation_version_get' => ['/admin/tag_translations/{id}/versions/{version}', self::BACKEND, $versions, $tagTranslation],
+                'admin_tag_translation_version_revert' => ['/admin/tag_translations/{id}/versions/{version}/revert', "is_granted('EDIT', object.getEntity().getTag())", $revert, $tagTranslation],
                 'admin_tag_translation_versions_get_collection' => ['/admin/tag_translations/{id}/versions', self::BACKEND, $versions, $tagTranslation],
             ],
         ], array_map($this->operations(...), [AdminUsage::class => AdminUsage::class, AdminUsageCounts::class => AdminUsageCounts::class, AdminLog::class => AdminLog::class, AdminVersion::class => AdminVersion::class]));
@@ -94,7 +99,7 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
                 $operations[(string) $name] = [
                     $operation->getUriTemplate(),
                     $operation->getSecurity(),
-                    [$operation->getProvider(), $property],
+                    [$operation->getProvider(), $property, ...AdminVersion::class === $resourceClass ? [$operation->getProcessor()] : []],
                     \is_array($subject) ? $subject : null,
                 ];
             }

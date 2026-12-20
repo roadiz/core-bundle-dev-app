@@ -144,12 +144,16 @@ final readonly class VersionReverter
     }
 
     /**
-     * Strict for scalars (0 and null differ), by value for objects such as dates; null and '' are both empty.
+     * Strict for scalars (0 and null differ), to the second for dates (a version keeps the microseconds the database
+     * drops), by value for other objects; null and '' are both empty.
      */
     private static function isSame(mixed $value, mixed $current): bool
     {
         if (\in_array($value, [null, ''], true) && \in_array($current, [null, ''], true)) {
             return true;
+        }
+        if ($value instanceof \DateTimeInterface && $current instanceof \DateTimeInterface) {
+            return $value->getTimestamp() === $current->getTimestamp();
         }
         if (\is_object($value) || \is_object($current)) {
             return $value == $current;

@@ -25,6 +25,7 @@ use RZ\Roadiz\ApiBundle\Admin\State\AdminLogProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageCountsProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionRevertProcessor;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouterInterface;
 
@@ -60,6 +61,9 @@ use Symfony\Component\Routing\RouterInterface;
  *   AdminVersionProvider and declares its subject (`roadiz_api.versions.class`), which the
  *   provider votes on before reading any version: the version item `security` is then a
  *   subject-less role, as the collections';
+ * - a version revert (path ending with `/versions/{version}/revert`) is a Post served by AdminVersionProvider (same
+ *   subject declaration), processed by AdminVersionRevertProcessor, whose `security` votes on the subject or one of
+ *   its getters (`is_granted('<ATTR>', object.getEntity()…)`);
  * - a bulk operation (path ending with `/bulk/{action}`) is served by AdminBulkProcessor, which votes every
  *   selected item, sets `security` (subject-less attribute or role, the processor also checks the listing) and
  *   declares the admin listing it selects from (`roadiz_api.listing`), registered in AdminListingRegistry;
@@ -270,6 +274,7 @@ final readonly class AdminSurfaceAuditor
         $bulk = 1 === preg_match('#/bulk/\{action\}(\{\._format\})?$#', $uriTemplate);
         $batch = 1 === preg_match('#/batch(\{\._format\})?$#', $uriTemplate);
         $versionItem = 1 === preg_match('#/versions/\{version\}(\{\._format\})?$#', $uriTemplate);
+        $versionRevert = 1 === preg_match('#/versions/\{version\}/revert(\{\._format\})?$#', $uriTemplate);
 
         if (isset($exemptions['subjectless'])) {
             if ('' === $security || !$safeMethod) {
@@ -311,6 +316,10 @@ final readonly class AdminSurfaceAuditor
             ) {
                 yield ['bulk', \sprintf('a bulk operation is a Post that sets security and extraProperties.roadiz_api.dry_run: true, is processed by AdminBulkProcessor and declares extraProperties.%s.class of a registered admin listing.', AdminListingRegistry::EXTRA_PROPERTY)];
             }
+        } elseif ($versionRevert) {
+            if (!$operation instanceof Post || AdminVersionRevertProcessor::class !== $operation->getProcessor() || !$this->votesOn($security, 'object\.getEntity\(\)')) {
+                yield ['versions', 'a version revert is a Post processed by AdminVersionRevertProcessor whose security votes on the subject: "is_granted(\'<ATTR>\', object.getEntity()…)".'];
+            }
         } elseif ($versionItem) {
             if ('' === $security) {
                 yield ['security', 'a version item needs a subject-less attribute or a role in security (the provider votes on the subject).'];
@@ -338,7 +347,7 @@ final readonly class AdminSurfaceAuditor
         }
 
         if (
-            ($versionItem || 1 === preg_match('#/versions(\{\._format\})?$#', $uriTemplate))
+            ($versionItem || $versionRevert || 1 === preg_match('#/versions(\{\._format\})?$#', $uriTemplate))
             && (AdminVersionProvider::class !== $provider || null === $this->getSubjectClass($operation, AdminVersionProvider::EXTRA_PROPERTY))
         ) {
             yield ['versions', \sprintf('a versions operation is served by AdminVersionProvider and declares extraProperties.%s.class.', AdminVersionProvider::EXTRA_PROPERTY)];

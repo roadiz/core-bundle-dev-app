@@ -60,6 +60,7 @@ final class AdminSecurityMetaTest extends AdminSurfaceAuditTestCase
             'versions InsecureResource::admin_test_fixture_insecure_versions',
             'versions InsecureResource::admin_test_fixture_insecure_version',
             'security InsecureResource::admin_test_fixture_insecure_version_security',
+            'versions InsecureResource::admin_test_fixture_insecure_version_revert',
             'audit InsecureResource::admin_test_fixture_insecure_exemption_reason',
             'listing InsecureResource::admin_test_fixture_insecure_exemption_reason',
             'audit InsecureResource::admin_test_fixture_insecure_exemption_unknown',
