@@ -8,6 +8,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 final readonly class CustomFormAnswerSerializer
@@ -64,14 +65,27 @@ final readonly class CustomFormAnswerSerializer
         foreach ($answer->getAnswerFields() as $answerAttr) {
             $field = $answerAttr->getCustomFormField();
             if ($field->isDocuments()) {
-                $answers[$columns[(int) $field->getId()] ?? $field->getLabel()] = implode(PHP_EOL, $answerAttr->getDocuments()->map(fn (Document $document) => $this->urlGenerator->generate('documentsDownloadPage', [
-                    'documentId' => $document->getId(),
-                ], UrlGeneratorInterface::ABSOLUTE_URL))->toArray());
+                $answers[$columns[(int) $field->getId()] ?? $field->getLabel()] = implode(PHP_EOL, $answerAttr->getDocuments()->map(fn (Document $document) => $this->documentReference($document))->toArray());
             } else {
                 $answers[$columns[(int) $field->getId()] ?? $field->getLabel()] = $answerAttr->getValue();
             }
         }
 
         return $answers;
+    }
+
+    /**
+     * The back-office download URL of an attachment, or its identifier when the back-office routes are not
+     * installed (e.g. the admin API without Rozier).
+     */
+    private function documentReference(Document $document): string
+    {
+        try {
+            return $this->urlGenerator->generate('documentsDownloadPage', [
+                'documentId' => $document->getId(),
+            ], UrlGeneratorInterface::ABSOLUTE_URL);
+        } catch (RouteNotFoundException) {
+            return (string) $document->getId();
+        }
     }
 }

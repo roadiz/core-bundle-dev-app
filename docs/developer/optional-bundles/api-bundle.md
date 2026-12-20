@@ -19,6 +19,7 @@ and stack types, [node moves](#node-move), [node duplication](#node-duplication)
 [node-sources](#node-sources), [URL aliases](#url-aliases), [version reverts](#reverting-a-version),
 [document creation](#document-creation), [edits](#document-edits) and [deletion](#document-deletion),
 [folders](#folder-writes), [tags](#tag-writes), [attributes](#attribute-writes), [custom forms](#custom-form-writes),
+[custom form answers](#custom-form-answers),
 [redirections](#redirections),
 [caches](#caches), [Solr reindex](#solr-reindex) and [preview URLs](#preview-url).
 :::
@@ -864,6 +865,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/attributes/export`                           | `ROLE_ACCESS_ATTRIBUTES`           | Every attribute in the back-office JSON format, see [Attribute writes](#attribute-writes)               |
 | GET    | `/api/admin/custom_forms`, `/api/admin/custom_forms/{id}` | `CustomFormVoter::READ` (`ROLE_ACCESS_CUSTOMFORMS`) | Custom forms (`?search=`) with their translations and webhook, configuration values never exposed |
 | POST, PATCH, DELETE | `/api/admin/custom_forms[/{id}[/duplicate\|/webhook\|/translations/{locale}]]` | `CustomFormVoter` (`CREATE`, `EDIT`, `EDIT_RETENTION`, `DELETE`, `DUPLICATE`, `EDIT_WEBHOOK`) | Custom form writes (`?dryRun=1` checks only), see [Custom form writes](#custom-form-writes) |
+| GET    | `/api/admin/custom_forms/{id}/answers`, `/api/admin/custom_form_answers/{id}` | `CustomFormVoter::READ` on the custom form (else `404`), `CustomFormAnswerVoter::READ` (`ROLE_ACCESS_CUSTOMFORMS`) | Answers (`?locale=`, `?processed=`, `?submittedAt[after\|before]=`), the item with its values, see [Custom form answers](#custom-form-answers) |
+| POST, DELETE | `/api/admin/custom_form_answers/{id}[/process\|/unprocess]` | `CustomFormAnswerVoter` (`PROCESS`, `DELETE`) | Mark an answer as processed or not, delete it (`?dryRun=1` checks only), see [Custom form answers](#custom-form-answers) |
+| GET    | `/api/admin/custom_forms/{id}/answers/export`            | `CustomFormAnswerVoter::EXPORT_ANSWERS` | Every answer of the custom form as CSV, formulas escaped, see [Custom form answers](#custom-form-answers) |
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
@@ -884,6 +888,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/documents/bulk/{action}`                     | `ROLE_ACCESS_DOCUMENTS`, each document voted | Add documents to folders or remove them, delete them, make them private or public, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/tags/bulk/{action}`                          | `ROLE_ACCESS_TAGS`, each tag voted | Show, hide or delete selected tags, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/redirections/bulk/{action}`                  | `ROLE_ACCESS_REDIRECTIONS`, each redirection voted | Delete redirections, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/custom_form_answers/bulk/{action}`           | `ROLE_ACCESS_CUSTOMFORMS`, each answer voted | Delete custom form answers, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/batch`                                       | `ROLE_BACKEND_USER`, each operation as if sent alone | Admin writes run in order, all or nothing, `?dryRun=1`, see [Batch](#batch) |
 | POST   | `/api/admin/solr/reindex`                                | `ROLE_SUPERADMIN`                  | Queue a full Solr reindex (`202`, `?dryRun=1` checks only), with RoadizSolrBundle only, see [Solr reindex](#solr-reindex) |
 | GET    | `/api/admin/listings/{key}/facets?facets[]=`             | role of the listing (else `403`)   | Readable items of a listing counted by value, see [Facets](#facets)                                     |
@@ -1841,6 +1846,45 @@ answers the custom form as `/api/admin/custom_forms/{id}` (`204` for a deletion)
 curl -X PATCH 'https://example.com/api/admin/custom_forms/3/webhook' -H "Authorization: Bearer $API_TOKEN" \
     -H 'Content-Type: application/merge-patch+json' \
     -d '{"enabled": true, "provider": "brevo", "fieldMapping": {"email": "EMAIL"}, "extraConfig": {"list_id": "12"}}'
+```
+
+#### Custom form answers {#custom-form-answers}
+
+Answers hold personal data (IP address, email, values, attachments). They are read with
+`CustomFormAnswerVoter::READ` (`ROLE_ACCESS_CUSTOMFORMS`), else a `404`, and written through `CustomFormManager`, as in
+the back-office: its logs and dry runs only hold answer identifiers and counts, never values.
+
+| Method and path                                    | Effect                                                                                   |
+|----------------------------------------------------|------------------------------------------------------------------------------------------|
+| `GET /custom_forms/{id}/answers`                   | Answers of the custom form, latest first, without their values (`404` unless the custom form is readable) |
+| `GET /custom_form_answers/{id}`                    | The answer with its `values`, in the field order, and its `ETag`                         |
+| `POST /custom_form_answers/{id}/process`, `…/unprocess` | Marks the answer as processed now by the user, or not (`PROCESS`); `200` with the answer |
+| `DELETE /custom_form_answers/{id}`                 | Deletes the answer, its values and attachments (`ROLE_ACCESS_CUSTOMFORMS_DELETE`); `204` |
+| `POST /custom_form_answers/bulk/delete`            | Deletes answers selected by `ids` or by the listing `filters` (see [Bulk actions](#bulk-actions)) |
+| `GET /custom_forms/{id}/answers/export`            | Every answer as a `text/csv` attachment (`EXPORT_ANSWERS`)                               |
+
+- **Filters** of the listing: `locale` (the locale of the submission), `processed` (`true` or `false`),
+  `submittedAt[after]` and `submittedAt[before]` (bounds included); `order[id|submittedAt]=asc|desc`. The listing is
+  registered as `RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer`, its `customForm` filter taken from the path.
+- **An answer** holds `customForm` (the IRI `/api/admin/custom_forms/{id}`), `locale`, `ip`, `email` (the first email
+  field, when valid), `submittedAt`, `processedAt`, `processedBy` and, on the item only, `values`: `field` (id), `name`,
+  `label`, `type`, `groupName`, `value` and, for a documents field, `documents` instead of a value. Attachments are
+  private documents, given as references (`id`, `label`, `accessible`) and never as file paths nor URLs: read them with
+  `/documents/{id}` and `/documents/{id}/download`, which vote on the user again.
+- **Processing** is idempotent: processing an answer already processed keeps its first date and user, and logs
+  nothing; its dry run lists no change. `processedBy` is the user identifier of a local account (`system` for the
+  console, `null` for a user without local account); it follows a renamed user, and is erased when the user is deleted.
+  Processing changes the item, hence its `ETag`: send `If-Match` (see [Concurrency](#concurrency)).
+- **Export**: columns `ip`, `submitted.date`, one per field (its label), then `locale` once the custom form is
+  translated; latest answer first, streamed. A documents field holds one back-office download URL per attachment, or
+  its document identifier when Rozier is not installed. A cell starting with `=`, `+`, `-`, `@`, a tab or a carriage return is
+  prefixed with `'`, so that spreadsheets do not run it as a formula. The export is logged (count only), allowed to
+  read-only tokens, counts as a costly read, and is never part of a [batch](#batch) (`GET`).
+
+```bash
+curl -X POST 'https://example.com/api/admin/custom_form_answers/bulk/delete?dryRun=1' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/json' -d '{"filters": {"customForm": "4", "processed": "true", "submittedAt": {"before": "2026-01-01"}}}'
+curl 'https://example.com/api/admin/custom_forms/4/answers/export' -H "Authorization: Bearer $API_TOKEN" -o answers.csv
 ```
 
 #### Folder and tag trees
@@ -3033,6 +3077,7 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
 | `tags`      | `show`, `hide` (`TagVoter::EDIT` on each tag)                               | none                               |
 | `tags`      | `delete` (descendants included, `TagVoter::DELETE`: a locked tag or one with a locked descendant is refused; a warning counts the tagged nodes) | none |
 | `redirections` | `delete` (`RedirectionVoter::DELETE`)                                   | none                               |
+| `custom_form_answers` | `delete` (`CustomFormAnswerVoter::DELETE_ANSWERS` on the custom form, then `DELETE`; `filters.customForm` is required) | none |
 
 - **Each item is voted** with the rights of the user (the voters of the back-office bulk actions): granted items are
   changed, refused ones are left unchanged and counted in `refused`. An item where the action changes nothing (a node

@@ -1,0 +1,123 @@
+# Custom form answers: personal data (CustomFormAnswerVoter, ROLE_ACCESS_CUSTOMFORMS to read, process and export,
+# ROLE_ACCESS_CUSTOMFORMS_DELETE to delete). Written by CustomFormManager, as in the back-office: logs and dry runs
+# only hold answer identifiers and counts. Bulk deletion: bulk.yaml.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminCustomFormAnswer:
+        shortName: AdminCustomFormAnswer
+        description: An answer to a custom form, with its values (personal data).
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_custom_form_answers_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/custom_forms/{id}/answers
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                description: |
+                    Answers of the custom form, latest first, without their values (read on the item). 404 unless
+                    the custom form is readable, 403 without ROLE_ACCESS_CUSTOMFORMS. Filters: `locale`, `processed`
+                    (boolean), `submittedAt[after|before]`; `order[id|submittedAt]=asc|desc`.
+                security: "is_granted('ROLE_ACCESS_CUSTOMFORMS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormAnswerProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer
+            admin_custom_form_answers_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/custom_form_answers/{id}
+                requirements: { id: '\d+' }
+                description: |
+                    An answer with its values in the field order. A documents field lists its attachments as
+                    document references (opaque when not readable), never as file paths nor URLs: read them with
+                    `/api/admin/documents/{id}`. 404 unless CustomFormAnswerVoter::READ is granted.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormAnswerProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        # Processing and deletion, logged by CustomFormManager (identifiers only).
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_CUSTOMFORMS')"
+            admin_custom_form_answers_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/custom_form_answers/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes a custom form answer.
+                description: |
+                    Deletes the answer with its values and attachments (CustomFormAnswerVoter::READ, else 404, then
+                    DELETE: ROLE_ACCESS_CUSTOMFORMS_DELETE). 204; `dryRun=1` checks only.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormAnswerProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormAnswerProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_custom_form_answer_process:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/custom_form_answers/{id}/process
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                input: false
+                status: 200
+                openapi:
+                    summary: Marks a custom form answer as processed.
+                description: |
+                    Marks the answer as processed now by the current user (CustomFormAnswerVoter::READ, else 404,
+                    then PROCESS), and logs it. An answer already processed keeps its date and user, nothing is
+                    logged. 200 with the answer; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('PROCESS', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormAnswerProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormAnswerProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_custom_form_answer_unprocess:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/custom_form_answers/{id}/unprocess
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                input: false
+                status: 200
+                openapi:
+                    summary: Marks a custom form answer as not processed.
+                description: |
+                    Clears the processing date and user of the answer (CustomFormAnswerVoter::READ, else 404, then
+                    PROCESS), and logs it. An answer not processed is unchanged, nothing is logged. 200 with the
+                    answer; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('PROCESS', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormAnswerProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormAnswerProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminCustomFormAnswerExport:
+        shortName: AdminCustomFormAnswerExport
+        description: The CSV export of the answers of a custom form.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_custom_form_answers_export:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/custom_forms/{id}/answers/export
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Exports the answers of a custom form.
+                description: |
+                    Every answer of the custom form as a `text/csv` attachment, streamed, latest first: `ip`,
+                    `submitted.date`, one column per field (its label), then `locale` once the custom form is
+                    translated. Cells starting with `=`, `+`, `-` or `@` are prefixed with `'` so that spreadsheets do
+                    not run them as formulas. The export is logged (count only). 404 unless the custom form is
+                    readable, 403 without CustomFormAnswerVoter::EXPORT_ANSWERS.
+                # `Accept: text/csv` is accepted; errors stay problem+json.
+                outputFormats:
+                    csv: ['text/csv']
+                    jsonld: ['application/ld+json']
+                    json: ['application/json']
+                security: "is_granted('EXPORT_ANSWERS', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormAnswerProvider
+                # The processor streams the file.
+                write: true
+                processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormAnswerProcessor
+                extraProperties:
+                    roadiz_api.costly: true

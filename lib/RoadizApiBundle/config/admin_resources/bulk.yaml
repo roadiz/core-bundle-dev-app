@@ -80,6 +80,24 @@ resources:
                     roadiz_api.dry_run: true
                     roadiz_api.listing:
                         class: RZ\Roadiz\CoreBundle\Entity\Redirection
+            admin_custom_form_answers_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/custom_form_answers/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Deletes custom form answers with their values and attachments (`delete`,
+                    CustomFormAnswerVoter::DELETE_ANSWERS on their custom form, then DELETE), selected by `ids` or by
+                    the `filters` of `/api/admin/custom_forms/{id}/answers` (`customForm` required), each one voted.
+                    `?dryRun=1` writes nothing.
+                security: "is_granted('ROLE_ACCESS_CUSTOMFORMS')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer
             # Bulk results are no resources of their own.
             admin_bulk_results_not_exposed:
                 class: ApiPlatform\Metadata\NotExposed
