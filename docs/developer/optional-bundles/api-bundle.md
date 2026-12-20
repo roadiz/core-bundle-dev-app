@@ -17,7 +17,7 @@ and stack types, [node moves](#node-move), [node duplication](#node-duplication)
 [node translation](#node-translation), [node statuses and trash](#node-status-and-trash),
 [node tags](#node-tags), [node attributes](#node-attributes), [node realms](#node-realms),
 [node-sources](#node-sources), [version reverts](#reverting-a-version), [document creation](#document-creation),
-[edits](#document-edits) and [deletion](#document-deletion), [folders](#folder-writes) and [preview URLs](#preview-url).
+[edits](#document-edits) and [deletion](#document-deletion), [folders](#folder-writes), [tags](#tag-writes) and [preview URLs](#preview-url).
 :::
 
 ## Features
@@ -853,6 +853,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/folders`, `/api/admin/folders/{id}`          | `FolderVoter::READ`                | Document folders, `?search=`, `?parent=`                                                                |
 | POST, PATCH, DELETE | `/api/admin/folders[/{id}[/children\|/move\|/translations/{locale}]]`, `PUT /api/admin/documents/{id}/folders` | `FolderVoter` (`CREATE`, `EDIT`, `DELETE`, `MOVE`), `DocumentVoter::EDIT` | Folder writes (`?dryRun=1` checks only), see [Folder writes](#folder-writes) |
 | GET    | `/api/admin/tags`, `/api/admin/tags/{id}`                | `TagVoter::READ`                   | Tags, `?search=`, `?parent=`; the item holds the documents of its translations                          |
+| POST, PATCH, DELETE | `/api/admin/tags[/{id}[/children\|/move\|/translations/{locale}]]` | `TagVoter` (`CREATE`, `EDIT`, `DELETE`) | Tag writes (`?dryRun=1` checks only), see [Tag writes](#tag-writes) |
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
@@ -1691,6 +1692,39 @@ folder as `/api/admin/folders/{id}` (`204` for a deletion):
 ```bash
 curl -X POST 'https://example.com/api/admin/folders/7/move' -H "Authorization: Bearer $API_TOKEN" \
     -H 'Content-Type: application/ld+json' -d '{"parent": null, "position": 1}'
+```
+
+#### Tag writes {#tag-writes}
+
+Tags are written through `TagManager`, as in the back-office; every write accepts `?dryRun=1` and answers the tag as
+`/api/admin/tags/{id}` (`204` for a deletion), with its `ETag` (see [Concurrency](#concurrency)):
+
+| Method and path                            | Right (tag readable, else `404`)                         | Effect                                                              |
+|--------------------------------------------|----------------------------------------------------------|---------------------------------------------------------------------|
+| `POST /tags`                               | `TagVoter::CREATE` (`ROLE_ACCESS_TAGS`)                  | Creates a root tag (`201`)                                          |
+| `POST /tags/{id}/children`                 | `CREATE` on the parent                                   | Creates a child tag (`201`)                                         |
+| `PATCH /tags/{id}`                         | `EDIT`                                                   | Merge-patch of `tagName`, `visible`, `locked`, `color`, `childrenOrder`, `childrenOrderDirection` |
+| `DELETE /tags/{id}`                        | `DELETE` (`ROLE_ACCESS_TAGS_DELETE`, refused for a locked tag) | Deletes the tag and its descendants, tagged nodes are kept    |
+| `POST /tags/{id}/move`                     | `EDIT`, then `CREATE` on the parent                      | `{parent?, position?, before?, after?}`, as a [node move](#node-move) |
+| `PATCH /tags/{id}/translations/{locale}`   | `EDIT`, `DocumentVoter::ATTACH` on each added document   | Translated `name`, `description` and ordered `documents` (see [Translation writes](#translation-writes)) |
+
+- A creation takes `tagName` (required), `visible` (default `true`), `locked` (default `false`), `color` (default
+  `#000000`), `childrenOrder` (`position`, `tagName`, `createdAt` or `updatedAt`, default `position`) and
+  `childrenOrderDirection` (`ASC` or `DESC`, default `ASC`). The tag name is stored as a slug, unique: a blank or used
+  one is a `422`. It is also the name of the new tag in the default translation. Create several tags at once with a
+  [batch](#batch).
+- A translation `documents` is the whole list of document ids, in order. Documents already in the translation are
+  kept, readable or not (send back the ids of the opaque references); an added document that does not exist or is
+  not readable is a `404`. In the default translation, the tag name follows the translated `name` unless the tag is
+  locked or the name is already used. Tag translations are not deleted (no `DELETE`): they go with their tag.
+- A move under the tag itself or one of its descendants, or a sibling that is not a child of the new parent, is a
+  `422`; a referenced tag that does not exist is a `404`.
+- Deleting a tag with a locked descendant is a `422`. Dry run a deletion first: its `changes` list every deleted tag,
+  and a warning counts the tagged nodes that lose them.
+
+```bash
+curl -X PATCH 'https://example.com/api/admin/tags/7/translations/fr' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/merge-patch+json' -d '{"name": "Concerts", "documents": [12, 4]}'
 ```
 
 #### Folder and tag trees

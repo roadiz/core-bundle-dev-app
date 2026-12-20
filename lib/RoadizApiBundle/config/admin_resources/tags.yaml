@@ -54,6 +54,112 @@ resources:
                                     description: A version with the versioned `name` and `description` in `data`. 404 for an unknown version.
                                 revert:
                                     security: "is_granted('EDIT', object.getEntity().getTag())"
+                        # Written by TagManager (TagTranslationsHandler); removed with their tag only, as in the back-office.
+                        translations:
+                            delete: false
+                            operations:
+                                patch:
+                                    description: |
+                                        Creates (201) or updates (200) the translation in an enabled locale (TagVoter::READ,
+                                        else 404, then EDIT) in `application/merge-patch+json`: `name` (required, at most
+                                        250 characters), `description` (`null` clears it) and `documents`, the whole ordered
+                                        list of document ids. Documents already in the translation are kept, readable or not;
+                                        an added document that does not exist or is not readable is a 404, one the user may
+                                        not attach a 403. In the default locale, the tag name follows `name` unless the tag is
+                                        locked or the name already used. Answers the tag; `dryRun=1` checks only.
+            # Creations (TagManager::create): ROLE_ACCESS_TAGS at the root (CREATE on a new tag), CREATE on the parent.
+            admin_tags_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/tags
+                openapi:
+                    summary: Creates a tag at the root.
+                description: |
+                    Creates a tag at the root (TagVoter::CREATE), see `/api/admin/tags/{id}/children` for the body.
+                    `dryRun=1` checks only. Several tags at once: `/api/admin/batch`.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminTagInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\TagCreateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_tag_children_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/tags/{id}/children
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Creates a tag under a parent tag.
+                description: |
+                    Creates a tag under the tag (TagVoter::READ, else 404, then CREATE): `tagName` (stored as a
+                    unique slug, and as its name in the default translation), `visible` (default `true`), `locked`
+                    (default `false`), `color` (default `#000000`), `childrenOrder` (`position`, `tagName`,
+                    `createdAt` or `updatedAt`, default `position`) and `childrenOrderDirection` (`ASC` or `DESC`,
+                    default `ASC`). A blank or already used tag name is a 422. 201 with the tag; `dryRun=1` checks
+                    only.
+                throwOnNotFound: true
+                security: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminTagInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\TagProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\TagCreateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_tags_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/tags/{id}
+                requirements: { id: '\d+' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates a tag.
+                description: |
+                    Updates the tag (TagVoter::READ, else 404, then EDIT) in `application/merge-patch+json`:
+                    `tagName`, `visible`, `locked`, `color` (`null` for the default color), `childrenOrder` and
+                    `childrenOrderDirection`; an absent property is unchanged, an unknown one ignored. `null` for
+                    another property, a value of the wrong type or out of its choices, a blank or already used tag
+                    name is a 422. 200 with the tag; `dryRun=1` checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\TagProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\TagPatchProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_tags_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/tags/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes a tag and its descendants.
+                description: |
+                    Deletes the tag and its descendants (TagVoter::READ, else 404, then DELETE: ROLE_ACCESS_TAGS_DELETE,
+                    refused for a locked tag); tagged nodes are kept, without these tags. A locked descendant is a
+                    422. 204; `dryRun=1` checks only, lists the deleted tags and warns about the tagged nodes.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\TagProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\TagDeleteProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Move (TagManager::move): EDIT on the tag, then CREATE on the parent (ROLE_ACCESS_TAGS at the root).
+            admin_tag_move:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/tags/{id}/move
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                status: 200
+                openapi:
+                    summary: Moves a tag.
+                description: |
+                    Moves the tag (TagVoter::READ, else 404, then EDIT) under `parent` (absent: the current parent,
+                    `null`: the root; CREATE on it), just `before` or `after` a sibling (a child of the parent), else
+                    at `position`, else at its current position. An unknown or unreadable parent or sibling is a 404;
+                    a move under the tag itself or a descendant, or an invalid sibling is a 422. 200 with the tag;
+                    `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminTagMoveInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\TagProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\TagMoveProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
     # Subtree export: tags are not chrooted, descendants are not filtered (TagVoter::READ only
     # needs the role of the collection).
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminTagExport:

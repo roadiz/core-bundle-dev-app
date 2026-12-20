@@ -97,6 +97,8 @@ final readonly class TagManager
                 ?? throw new \LogicException('No default translation found.');
             $tagTranslation = new TagTranslation($tag, $translation);
             $tagTranslation->setName(self::label($input->tagName));
+            // The inverse side too: the created tag is read with its translation.
+            $tag->getTranslatedTags()->add($tagTranslation);
             $manager = $this->manager();
             $manager->persist($tag);
             $manager->persist($tagTranslation);
@@ -253,6 +255,7 @@ final readonly class TagManager
             $tagTranslation = $this->tagTranslationRepository->findOneByTagAndTranslation($tag, $translation);
             if (null === $tagTranslation) {
                 $tagTranslation = new TagTranslation($tag, $translation);
+                $tag->getTranslatedTags()->add($tagTranslation);
                 $this->manager()->persist($tagTranslation);
             }
             if (null !== $this->followedTagName($tag, $translation, $input)) {

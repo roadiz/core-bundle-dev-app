@@ -117,7 +117,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   operations as N writes, refused requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
   writes per change: raise the limits in the project if needed. See [Security model](./api-bundle.md#security-model).
 - **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
-  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes, realms, version reverts and document edits (metadata, file, translations) accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
+  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes, realms, version reverts, document edits (metadata, file, translations), folder and tag writes accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
   preferences) ignore it and always write. With a dry run, nothing is written; the response is
   the error of the real request, or a `200` describing the planned `changes` and `warnings`. Use it to preview a
   change before the user confirms it.
@@ -143,7 +143,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, document creation, edits and deletion, and folders:
+Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, document creation, edits and deletion, folders and tag management:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -173,6 +173,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Document deletion               | `DELETE /documents/{id}`; dry run it first to warn about a document still used ([Document deletion](./api-bundle.md#document-deletion))                |
 | Folders                         | `POST /folders`, `POST /folders/{id}/children`, `PATCH` and `DELETE /folders/{id}`, `POST /folders/{id}/move`, `PATCH /folders/{id}/translations/{locale}` ([Folder writes](./api-bundle.md#folder-writes)) |
 | Document folders                | `PUT /documents/{id}/folders` ([Folder writes](./api-bundle.md#folder-writes))                                                                          |
+| Tags                            | `POST /tags`, `POST /tags/{id}/children`, `PATCH` and `DELETE /tags/{id}`, `POST /tags/{id}/move`, `PATCH /tags/{id}/translations/{locale}` with ordered `documents`; dry run a deletion first to warn about tagged nodes ([Tag writes](./api-bundle.md#tag-writes)) |
 | Documents in folders, in bulk   | `POST /documents/bulk/{action}`: `link_folders`, `unlink_folders` ([Bulk actions](./api-bundle.md#bulk-actions))                                       |
 | Document deletion and privacy, in bulk | `POST /documents/bulk/{action}`: `delete`, `private`, `public` ([Bulk actions](./api-bundle.md#bulk-actions))                                    |
 | Tags, in bulk                   | `POST /tags/bulk/{action}`: `show`, `hide`, `delete` ([Bulk actions](./api-bundle.md#bulk-actions))                                                    |
@@ -192,7 +193,6 @@ N writes. A chrooted user cannot yet refer to a node created earlier in the same
 
 ### Not available yet
 
-Editing tags,
-custom forms, users, groups, settings and languages are not part of the administration API yet: they are planned for
+Editing custom forms, users, groups, settings and languages are not part of the administration API yet: they are planned for
 later contract versions. Until then, send users to the Rozier back-office for these actions, and check `apiVersion`
 before relying on a new endpoint.
