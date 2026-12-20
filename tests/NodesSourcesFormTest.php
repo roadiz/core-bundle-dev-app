@@ -18,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Node\NodeFieldRelationWriter;
 use RZ\Roadiz\CoreBundle\Node\NodeTranslator;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
+use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -152,6 +153,38 @@ final class NodesSourcesFormTest extends WebTestCase
         self::assertNull($source->getUnpublishedAt());
         self::assertSame([], $source->getImages());
         self::assertSame([], $source->getRelatedArticleSources());
+    }
+
+    /**
+     * The form goes through the node-type rule of a nodes field: an added node of another node-type is reported,
+     * an existing one is kept.
+     */
+    public function testAddedNodesAreCheckedAgainstAllowedNodeTypes(): void
+    {
+        $source = $this->createSource('Article');
+        $page = $this->createSource('Page')->getNode();
+        $otherPage = $this->createSource('Page')->getNode();
+        $related = $this->createSource('Article')->getNode();
+        $article = static::getContainer()->get(DecoratedNodeTypes::class)->get('Article');
+        self::assertNotNull($article);
+        static::getContainer()->get(NodeFieldRelationWriter::class)->replaceNodes($source->getNode(), $article->getFieldByName('related_article') ?? throw new \LogicException(), [$page]);
+        $this->em()->flush();
+        $this->login([...self::ROLES, 'ROLE_ACCESS_DOCUMENTS']);
+
+        $values = $this->client->request('GET', $this->editUrl($source))->filter('#edit-node-source-form')->form()->getPhpValues();
+        $values['source']['relatedArticle'] = [(string) $page->getId(), (string) $otherPage->getId()];
+        $this->client->xmlHttpRequest('POST', $this->editUrl($source), $values);
+        self::assertResponseStatusCodeSame(422);
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertArrayHasKey('relatedArticle', $response['errors']);
+
+        $values['source']['relatedArticle'] = [(string) $page->getId(), (string) $related->getId()];
+        $this->client->request('POST', $this->editUrl($source), $values);
+        self::assertResponseRedirects();
+        self::assertSame(
+            [$page->getId(), $related->getId()],
+            array_map(fn (Node $item) => $item->getId(), static::getContainer()->get(AllStatusesNodeRepository::class)->findByNodeAndField($this->reload($source)->getNode(), $article->getFieldByName('related_article') ?? throw new \LogicException())),
+        );
     }
 
     /**

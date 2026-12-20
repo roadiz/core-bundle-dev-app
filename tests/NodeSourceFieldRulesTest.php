@@ -72,6 +72,8 @@ final class NodeSourceFieldRulesTest extends KernelTestCase
         self::assertSame(['field'], $this->paths($field, [$page, $neutral], true));
         self::assertSame([], $this->paths($field, [$page, $article], true));
         self::assertSame([], $this->paths($this->field(FieldType::NODES_T), [$neutral], true), 'Any node-type without default values.');
+        self::assertSame([], $this->paths($field, [$article, $neutral], true, [$neutral]), 'Nodes already referenced are kept.');
+        self::assertSame(['field'], $this->paths($field, [$neutral, $page, (new Node())->setNodeTypeName('Neutral')], true, [$neutral]), 'Only added nodes are checked.');
     }
 
     public function testFormatsOnlyOnChangedValues(): void
@@ -106,15 +108,17 @@ final class NodeSourceFieldRulesTest extends KernelTestCase
     }
 
     /**
+     * @param array<mixed>|null $previous
+     *
      * @return list<string>
      */
-    private function paths(NodeTypeField $field, mixed $value, bool $changed): array
+    private function paths(NodeTypeField $field, mixed $value, bool $changed, ?array $previous = null): array
     {
         $rules = new NodeSourceFieldRules(self::getContainer()->get(ValidatorInterface::class));
 
         return array_values(array_unique(array_map(
             fn (ConstraintViolationInterface $violation) => $violation->getPropertyPath(),
-            iterator_to_array($rules->validate($field, $value, $changed)),
+            iterator_to_array($rules->validate($field, $value, $changed, $previous)),
         )));
     }
 

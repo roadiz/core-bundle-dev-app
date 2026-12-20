@@ -35,8 +35,8 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * for the others; children-nodes fields are never checked. The other rules are only checked on changed values,
  * so that existing contents can still be saved: item counts (`minLength`/`maxLength`) of documents, nodes,
  * custom forms, many-to-many and multiple-provider fields, text lengths, node-types allowed in a nodes field
- * (its default values), choices, e-mail, country, colour, JSON and YAML syntax, document hotspots and crop
- * alignments.
+ * (its default values, on the nodes added to the previous value only), choices, e-mail, country, colour, JSON and
+ * YAML syntax, document hotspots and crop alignments.
  *
  * Violation paths start with the field name.
  */
@@ -61,7 +61,10 @@ final readonly class NodeSourceFieldRules
     {
     }
 
-    public function validate(NodeTypeField $field, mixed $value, bool $changed): ConstraintViolationListInterface
+    /**
+     * @param array<mixed>|null $previous the value before the change: nodes already referenced are kept valid
+     */
+    public function validate(NodeTypeField $field, mixed $value, bool $changed, ?array $previous = null): ConstraintViolationListInterface
     {
         $context = $this->validator->startContext();
         $path = $field->getName();
@@ -74,8 +77,9 @@ final readonly class NodeSourceFieldRules
         if ($changed && \is_array($value)) {
             $allowedNodeTypes = self::listDefaultValues($field);
             if (FieldType::NODES_T === $field->getType() && [] !== $allowedNodeTypes) {
+                $added = array_filter($value, fn (Node $node) => !\in_array($node, $previous ?? [], true));
                 $context->atPath($path)->validate(
-                    array_map(fn (Node $node) => $node->getNodeTypeName(), $value),
+                    array_values(array_map(fn (Node $node) => $node->getNodeTypeName(), $added)),
                     new Choice(choices: $allowedNodeTypes, multiple: true),
                 );
             }

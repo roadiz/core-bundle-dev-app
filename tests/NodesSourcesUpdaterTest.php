@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\Tests\Helper\EffectsCollectorTrait;
+use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Exception\EntityManagerClosed;
 use Monolog\Handler\TestHandler;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
@@ -27,6 +30,7 @@ use RZ\Roadiz\CoreBundle\Node\NodeTranslator;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesInput;
 use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesUpdater;
+use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
@@ -421,6 +425,91 @@ final class NodesSourcesUpdaterTest extends KernelTestCase
         self::assertContains('folder_references', $this->paths($check->violations), 'Folders require ROLE_ACCESS_DOCUMENTS.');
         $check = $this->updater()->check($documentsActor, $page, new NodesSourcesInput(['folder_references' => [$folder->getId()]]));
         self::assertNotContains('folder_references', $this->paths($check->violations));
+    }
+
+    /**
+     * The node-types allowed in a nodes field are checked on the added nodes only: existing references stay valid.
+     */
+    public function testAddedNodesOnlyMustMatchAllowedNodeTypes(): void
+    {
+        $source = $this->createSource('Article');
+        $page = $this->createSource('Page')->getNode();
+        $otherPage = $this->createSource('Page')->getNode();
+        $article = $this->createSource('Article')->getNode();
+        static::getContainer()->get(NodeFieldRelationWriter::class)->replaceNodes($source->getNode(), $this->field('Article', 'related_article'), [$page]);
+        $this->em()->flush();
+
+        $refused = $this->updater()->check(Actor::system(), $source, new NodesSourcesInput(['related_article' => [$page->getId(), $otherPage->getId()]]));
+        self::assertSame(['related_article'], $this->paths($refused->violations), 'An added node of another node-type is refused.');
+
+        $this->updater()->update(Actor::system(), $source, new NodesSourcesInput(['related_article' => [$article->getId(), $page->getId()]]));
+        self::assertSame(
+            [$article->getId(), $page->getId()],
+            array_map(fn (Node $related) => $related->getId(), static::getContainer()->get(AllStatusesNodeRepository::class)->findByNodeAndField($this->reload($source)->getNode(), $this->field('Article', 'related_article'))),
+            'The existing reference is kept while another one is added and the list reordered.',
+        );
+    }
+
+    /**
+     * A failing update with a new document reference leaves no link behind: the rolled-back
+     * NodesSourcesDocuments, persisted by cascade, cannot be flushed later in the request.
+     */
+    public function testFailingDocumentsUpdateLeavesNoLink(): void
+    {
+        $source = $this->createSource('Article');
+        $document = $this->createDocument();
+        static::getContainer()->get('event_dispatcher')->addListener(
+            NodesSourcesPreUpdatedEvent::class,
+            fn () => throw new \RuntimeException('Listener failure.'),
+        );
+
+        try {
+            $this->updater()->update(Actor::system(), $source, new NodesSourcesInput(['images' => [$document->getId()]]));
+            self::fail('The listener failure must be thrown.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Listener failure.', $exception->getMessage());
+        }
+
+        $connection = $this->em()->getConnection();
+        $links = fn (): int => (int) $connection->fetchOne('SELECT COUNT(*) FROM nodes_sources_documents WHERE ns_id = ?', [$source->getId()]);
+        self::assertSame(0, $links());
+        self::assertFalse($this->em()->isOpen(), 'No later flush can save the rolled-back link.');
+        try {
+            $this->em()->flush();
+            self::fail('A closed entity manager must not flush.');
+        } catch (EntityManagerClosed) {
+        }
+        self::assertSame(0, $links());
+    }
+
+    /**
+     * The node-sources are counted again under lock inside the transaction, from the latest committed rows: a
+     * translation removed concurrently, after the check and unseen by the transaction snapshot, is counted.
+     */
+    public function testRemovalRecountsUnderLock(): void
+    {
+        $translated = $this->createTranslatedSource();
+        $node = $translated->getNode();
+        $sibling = $node->getNodeSources()->filter(fn (NodesSources $source) => $source !== $translated)->first();
+        self::assertInstanceOf(NodesSources::class, $sibling);
+        $connection = $this->em()->getConnection();
+        $concurrent = DriverManager::getConnection($connection->getParams(), $connection->getConfiguration());
+
+        try {
+            static::getContainer()->get(TransactionRunner::class)->run(function () use ($connection, $concurrent, $node, $sibling, $translated): void {
+                // The first read takes the snapshot of this transaction.
+                self::assertSame(2, (int) $connection->fetchOne('SELECT COUNT(*) FROM nodes_sources WHERE node_id = ?', [$node->getId()]));
+                $concurrent->executeStatement('DELETE FROM nodes_sources WHERE id = ?', [$sibling->getId()]);
+                $this->updater()->remove(Actor::system(), $translated);
+            });
+            self::fail('The last node-source must not be removed.');
+        } catch (ValidationFailedException) {
+        } finally {
+            $concurrent->close();
+        }
+
+        static::getContainer()->get('doctrine')->resetManager();
+        self::assertNotNull($this->em()->find(NodesSources::class, $translated->getId()));
     }
 
     public function testLastNodeSourceCannotBeRemoved(): void

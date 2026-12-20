@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\NodeSource;
 
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
@@ -138,8 +140,69 @@ final readonly class NodesSourcesUpdater
     public function checkRemoval(Actor $actor, NodesSources $source): CheckResult
     {
         $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::DELETE, $source);
+        $violations = $this->removalViolations($source, $this->allStatusesNodesSourcesRepository->countByNode($source->getNode()));
+
+        return new CheckResult($violations, [
+            sprintf('nodes/%s/sources/%s', $source->getNode()->getId(), $source->getTranslation()->getLocale()) => [
+                'from' => $source->getId(),
+                'to' => null,
+            ],
+        ]);
+    }
+
+    /**
+     * Removes a node-source in one transaction. Its node is locked and its node-sources counted again inside
+     * the transaction, so that concurrent removals cannot remove every translation of a node.
+     * NodesSourcesDeletedEvent is dispatched before the removal is flushed, while the node-source still has its
+     * id; external effects are sent after the commit.
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not remove the node-source
+     * @throws ValidationFailedException when it is the last node-source of its node
+     */
+    public function remove(Actor $actor, NodesSources $source): void
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $this->checkRemoval($actor, $source)->throwIfInvalid($source);
+
+        $this->transactionRunner->run(function () use ($actor, $source): void {
+            $node = $source->getNode();
+            $manager = $this->managerRegistry->getManagerForClass(NodesSources::class);
+            if (!$manager instanceof EntityManagerInterface) {
+                throw new \LogicException('No entity manager for node-sources.');
+            }
+            // Serializes the removals of the node translations; the locking count reads the latest committed
+            // rows, even in a transaction whose snapshot was taken earlier.
+            $manager->lock($node, LockMode::PESSIMISTIC_WRITE);
+            $violations = $this->removalViolations($source, $this->allStatusesNodesSourcesRepository->countByNode($node, forUpdate: true));
+            if ($violations->count() > 0) {
+                throw new ValidationFailedException($source, $violations);
+            }
+
+            $translationName = $source->getTranslation()->getName();
+            $this->eventDispatcher->dispatch(new NodesSourcesDeletedEvent($source));
+            $node->removeNodeSources($source);
+            $manager->remove($source);
+            $manager->flush();
+
+            $context = ['entity' => $node];
+            if ($actor->isSystem()) {
+                $context['username'] = 'system';
+            }
+            $this->logger->info($this->translator->trans('node_source.%node_source%.deleted.%translation%', [
+                '%node_source%' => $node->getNodeName(),
+                '%translation%' => $translationName,
+            ]), $context);
+        });
+    }
+
+    /**
+     * The last node-source of a node cannot be removed.
+     */
+    private function removalViolations(NodesSources $source, int $sourceCount): ConstraintViolationList
+    {
         $violations = new ConstraintViolationList();
-        if ($this->allStatusesNodesSourcesRepository->countByNode($source->getNode()) <= 1) {
+        if ($sourceCount <= 1) {
             $parameters = [
                 '%node_source%' => $source->getNode()->getNodeName(),
                 '%translation%' => $source->getTranslation()->getName(),
@@ -154,46 +217,7 @@ final readonly class NodesSourcesUpdater
             ));
         }
 
-        return new CheckResult($violations, [
-            sprintf('nodes/%s/sources/%s', $source->getNode()->getId(), $source->getTranslation()->getLocale()) => [
-                'from' => $source->getId(),
-                'to' => null,
-            ],
-        ]);
-    }
-
-    /**
-     * Removes a node-source in one transaction. NodesSourcesDeletedEvent is dispatched before the removal is
-     * flushed, while the node-source still has its id; external effects are sent after the commit.
-     *
-     * @throws ReadOnlyActorException    when the actor is read-only
-     * @throws AccessDeniedException     when the actor may not remove the node-source
-     * @throws ValidationFailedException when it is the last node-source of its node
-     */
-    public function remove(Actor $actor, NodesSources $source): void
-    {
-        $this->authorizationChecker->denyUnlessWritable($actor);
-        $this->checkRemoval($actor, $source)->throwIfInvalid($source);
-
-        $this->transactionRunner->run(function () use ($actor, $source): void {
-            $node = $source->getNode();
-            $translationName = $source->getTranslation()->getName();
-            $this->eventDispatcher->dispatch(new NodesSourcesDeletedEvent($source));
-            $node->removeNodeSources($source);
-            $manager = $this->managerRegistry->getManagerForClass(NodesSources::class)
-                ?? throw new \LogicException('No entity manager for node-sources.');
-            $manager->remove($source);
-            $manager->flush();
-
-            $context = ['entity' => $node];
-            if ($actor->isSystem()) {
-                $context['username'] = 'system';
-            }
-            $this->logger->info($this->translator->trans('node_source.%node_source%.deleted.%translation%', [
-                '%node_source%' => $node->getNodeName(),
-                '%translation%' => $translationName,
-            ]), $context);
-        });
+        return $violations;
     }
 
     /**
@@ -270,7 +294,8 @@ final readonly class NodesSourcesUpdater
                 if (\in_array($field->getType(), [FieldType::NODES_T, FieldType::CUSTOM_FORMS_T], true) && $source->getNode()->getNodeSources()->count() > 1) {
                     $warnings[] = $this->translator->trans('node_source.field.%field%.is.shared.by.all.translations', ['%field%' => $name]);
                 }
-                $violations->addAll($this->rules->validate($field, $new, true));
+                // Existing references are kept valid: only added ones must match the field rules on node-types.
+                $violations->addAll($this->rules->validate($field, $new, true, \is_array($current) ? $current : null));
             }
 
             $changes[$prefix.$name] = ['from' => $from, 'to' => $to];

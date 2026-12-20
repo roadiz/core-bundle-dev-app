@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Repository;
 
+use Doctrine\DBAL\LockMode;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 
 final class AllStatusesNodesSourcesRepository extends NodesSourcesRepository
@@ -38,14 +39,21 @@ final class AllStatusesNodesSourcesRepository extends NodesSourcesRepository
 
     /**
      * Number of node-sources of the node, in any translation.
+     *
+     * @param bool $forUpdate locks the counted rows until the current transaction ends, reading the latest
+     *                        committed ones
      */
-    public function countByNode(Node $node): int
+    public function countByNode(Node $node, bool $forUpdate = false): int
     {
         $qb = $this->createQueryBuilder(self::NODESSOURCES_ALIAS);
         $qb->select($qb->expr()->count(self::NODESSOURCES_ALIAS.'.id'))
             ->andWhere($qb->expr()->eq(self::NODESSOURCES_ALIAS.'.node', ':node'))
             ->setParameter('node', $node);
+        $query = $qb->getQuery();
+        if ($forUpdate) {
+            $query->setLockMode(LockMode::PESSIMISTIC_WRITE);
+        }
 
-        return (int) $qb->getQuery()->getSingleScalarResult();
+        return (int) $query->getSingleScalarResult();
     }
 }
