@@ -50,9 +50,11 @@ final class MeTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         $me = $response->toArray();
         // Exact key set: no email, password, 2FA, confirmation token nor security dates.
-        self::assertSame(['@context', '@id', '@type', 'apiVersion', 'id', 'username', 'roles', 'chroot', 'token', 'inbox'], array_keys($me));
+        self::assertSame(['@context', '@id', '@type', 'apiVersion', 'extensions', 'id', 'username', 'roles', 'chroot', 'token', 'inbox'], array_keys($me));
         self::assertSame('/api/admin/me', $me['@id']);
         self::assertSame(RoadizApiBundle::API_VERSION, $me['apiVersion']);
+        // No admin extension in the regular test container (see AdminExtensionsMeTest).
+        self::assertSame([], $me['extensions']);
         self::assertSame($user->getId(), $me['id']);
         self::assertSame($user->getUserIdentifier(), $me['username']);
         self::assertEqualsCanonicalizing(
@@ -117,9 +119,10 @@ final class MeTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         $capabilities = $response->toArray();
-        self::assertSame(['@context', '@id', '@type', 'apiVersion', 'roles', 'node', 'attributes', 'creatable'], array_keys($capabilities));
+        self::assertSame(['@context', '@id', '@type', 'apiVersion', 'extensions', 'roles', 'node', 'attributes', 'creatable'], array_keys($capabilities));
         self::assertNull($capabilities['node']);
         self::assertSame(RoadizApiBundle::API_VERSION, $capabilities['apiVersion']);
+        self::assertSame([], $capabilities['extensions']);
         self::assertSame($attributes, $capabilities['attributes']);
         $visible = array_map(fn (NodeType $nodeType) => $nodeType->getName(), self::getContainer()->get(DecoratedNodeTypes::class)->allVisible());
         sort($visible);

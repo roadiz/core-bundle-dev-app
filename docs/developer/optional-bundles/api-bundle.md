@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.25.0`**, which is read-only apart from personal token management,
+This page describes contract version **`0.26.0`**, which is read-only apart from personal token management,
 [preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states,
 [bulk actions](#bulk-actions), [node creation](#node-creation), [node settings](#node-settings),
 [node moves](#node-move), [node duplication](#node-duplication), [node transtype](#node-transtype),
@@ -571,7 +571,8 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.25.0",
+    "apiVersion": "0.26.0",
+    "extensions": [],
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
     "attributes": {
@@ -589,6 +590,53 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 `apiVersion` (semantic versioning) is the version of the administration API contract, also returned by
 `/api/admin/me`: check it from your scripts. The attribute list is versioned by it.
 
+Since `0.26.0`, both endpoints also return `extensions`: the bundles extending the administration API, sorted by
+`name`, each with its own contract `version` and `creatable`, the keys of the entities the token may create through it
+(sorted; empty for a read-only token and with `?node={id}`). It is empty when no bundle declares an extension.
+
+```json
+"extensions": [
+    {"name": "events_api", "version": "1.0.0", "creatable": ["events", "places"]}
+]
+```
+
+### Declaring a bundle extension {#extensions}
+
+A bundle adding admin resources declares itself with a service implementing `AdminExtensionInterface`
+(autoconfigured, experimental): `getName()` is a stable snake_case key, unique among the extensions (a duplicate is
+an error); `getVersion()` is the semantic version of the bundle's own admin contract, bumped when its resources change
+(`apiVersion` only versions Roadiz's); `getCreatableEntities()` returns the entities the actor may create, checking
+roles with `ActorAuthorizationChecker`, never the security token of the request. It is not called for a read-only
+token. Domain settings stay in the bundle's own endpoints.
+
+```php
+use RZ\Roadiz\ApiBundle\Admin\Extension\AdminExtensionInterface;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
+
+final readonly class EventsAdminExtension implements AdminExtensionInterface
+{
+    public function __construct(private ActorAuthorizationChecker $authorizationChecker)
+    {
+    }
+
+    public function getName(): string
+    {
+        return 'events_api';
+    }
+
+    public function getVersion(): string
+    {
+        return '1.0.0';
+    }
+
+    public function getCreatableEntities(Actor $actor): array
+    {
+        return $this->authorizationChecker->isGranted($actor, 'ROLE_ACCESS_EVENTS') ? ['events', 'places'] : [];
+    }
+}
+```
+
 ## Endpoint reference
 
 To map the screens of a back-office application to these endpoints, see
@@ -599,11 +647,11 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | Method | Path                                                     | Required right                     | Notes                                                                                                   |
 |--------|----------------------------------------------------------|------------------------------------|---------------------------------------------------------------------------------------------------------|
 | POST   | `/api/cli/token`                                         | password (+ 2FA code)              | Issues a personal token, see [Password login](#password-login)                      |
-| GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, current `token` (id, name, readOnly, expiresAt), `inbox` (unread) |
+| GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, `extensions`, current `token` (id, name, readOnly, expiresAt), `inbox` (unread) |
 | GET    | `/api/admin/me/tokens`                                   | `ROLE_BACKEND_USER`                | Active tokens of the current user                                                                       |
 | GET    | `/api/admin/me/tokens/{id}`                              | owner                              | `404` for another user's, revoked or expired token                                                     |
 | DELETE | `/api/admin/me/tokens/{id}`                              | owner                              | `204`; a read-only token may only revoke itself                                                         |
-| GET    | `/api/admin/capabilities`                                | `ROLE_BACKEND_USER`                | `?node={id}` for node attributes; `creatable` node-types and entities                                  |
+| GET    | `/api/admin/capabilities`                                | `ROLE_BACKEND_USER`                | `?node={id}` for node attributes; `creatable` node-types and entities; `extensions`                    |
 | GET    | `/api/admin/me/inbox`, `/api/admin/me/inbox/{id}`        | owner (else `404`)                 | Inbox entries of the current user, see [Inbox](#inbox)                                                  |
 | GET    | `/api/admin/me/inbox/summary`                            | any token                          | `unread` count of the current user, also in `/api/admin/me` (`inbox.unread`)                            |
 | POST   | `/api/admin/me/inbox/{id}/read`, `…/unread`, `…/archive` | owner (else `404`), writable token | `200` with the entry; refused to read-only tokens (`403`)                                               |

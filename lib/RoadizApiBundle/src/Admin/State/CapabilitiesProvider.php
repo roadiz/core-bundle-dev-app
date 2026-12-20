@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
+use RZ\Roadiz\ApiBundle\Admin\Extension\AdminExtensions;
 use RZ\Roadiz\ApiBundle\Admin\Node\ProposedChildTypes;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminCapabilities;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
@@ -84,6 +85,7 @@ final readonly class CapabilitiesProvider implements ProviderInterface
         private DecoratedNodeTypes $nodeTypes,
         private ProposedChildTypes $proposedChildTypes,
         private ChildTypePolicy $childTypePolicy,
+        private AdminExtensions $adminExtensions,
     ) {
     }
 
@@ -101,6 +103,8 @@ final readonly class CapabilitiesProvider implements ProviderInterface
         return new AdminCapabilities(
             $user,
             RoadizApiBundle::API_VERSION,
+            // Like `creatable.entities`: created without a parent, so nothing under a node.
+            $this->adminExtensions->describe($this->adminAuthentication->getActor(), !$readOnly && null === $node),
             array_values($this->roleHierarchy->getReachableRoleNames($user->getRoles())),
             $node?->getId(),
             $attributes,

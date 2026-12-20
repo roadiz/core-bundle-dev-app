@@ -5,8 +5,14 @@ from its own origin) on the [API Bundle](./api-bundle.md) administration surface
 client must handle; every endpoint, field and status code is detailed in the
 [endpoint reference](./api-bundle.md#endpoint-reference).
 
-It describes contract version **`0.25.0`**. Sites may run different versions: read `apiVersion` from
+It describes contract version **`0.26.0`**. Sites may run different versions: read `apiVersion` from
 `GET /api/admin/me` or `GET /api/admin/capabilities` for each site the client connects to.
+
+Sites may also install bundles extending the administration API. Read `extensions` from the same endpoints to
+discover them: each entry has a `name` (stable key), its own contract `version`, to check like `apiVersion`, and
+`creatable`, the entities the user may create through it ("New…" actions). Show a bundle's screens only when its
+`name` is listed with a version the client supports. See
+[Declaring a bundle extension](./api-bundle.md#extensions).
 
 ## Declaring the client on each site
 
@@ -63,7 +69,7 @@ These endpoints describe the user and what the interface should offer, before an
 
 | Endpoint                                  | Use                                                                                                        |
 |-------------------------------------------|------------------------------------------------------------------------------------------------------------|
-| `GET /api/admin/me`                       | `apiVersion`, user `id` and `username`, effective `roles`, `chroot`, current `token`, unread `inbox` count |
+| `GET /api/admin/me`                       | `apiVersion`, `extensions`, user `id` and `username`, effective `roles`, `chroot`, current `token`, unread `inbox` count |
 | `GET /api/admin/capabilities[?node={id}]` | Node attributes (`SEARCH`, `READ_AT_ROOT`, `CREATE_AT_ROOT`, or per node `EDIT_*`, `PUBLISH`, `DELETE`…) and `creatable` node-types and entities, see [Capabilities and versioning](./api-bundle.md#capabilities-and-versioning) |
 | `GET /api/admin/listings`                 | Listings the user may open, with the filters each one accepts, see [Listings](./api-bundle.md#listings)   |
 | `GET /api/admin/node_types[/{name}]`      | Node-type schemas and the fields the user may view, to build columns, filters and forms                    |
@@ -72,7 +78,7 @@ These endpoints describe the user and what the interface should offer, before an
 | `GET /api/admin/me/preferences`           | Opaque per-user JSON document owned by the client, see [Preferences](./api-bundle.md#preferences)         |
 
 Hide what the user cannot do from these answers rather than waiting for a `403`. A read-only token gets every write
-attribute as `false` and empty `creatable` lists.
+attribute as `false` and empty `creatable` lists, `extensions` included.
 
 ## Conventions
 

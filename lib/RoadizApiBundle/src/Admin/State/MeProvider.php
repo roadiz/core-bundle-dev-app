@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
+use RZ\Roadiz\ApiBundle\Admin\Extension\AdminExtensions;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminMe;
 use RZ\Roadiz\ApiBundle\Inbox\InboxManager;
 use RZ\Roadiz\ApiBundle\Repository\ApiTokenRepository;
@@ -27,6 +28,7 @@ final readonly class MeProvider implements ProviderInterface
         private RoleHierarchyInterface $roleHierarchy,
         private NodeChrootResolver $nodeChrootResolver,
         private InboxManager $inboxManager,
+        private AdminExtensions $adminExtensions,
     ) {
     }
 
@@ -44,6 +46,7 @@ final readonly class MeProvider implements ProviderInterface
         return new AdminMe(
             $token,
             RoadizApiBundle::API_VERSION,
+            $this->adminExtensions->describe($this->adminAuthentication->getActor(), !$this->adminAuthentication->isReadOnly()),
             $user->getId() ?? throw new \LogicException('The current user is not persisted.'),
             $user->getUserIdentifier(),
             array_values($this->roleHierarchy->getReachableRoleNames($user->getRoles())),

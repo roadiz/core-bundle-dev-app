@@ -14,14 +14,22 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 final readonly class AdminCapabilities implements AdminResourceInterface
 {
     /**
-     * @param list<string>                                           $roles
-     * @param array<string, bool>                                    $attributes
-     * @param array{nodeTypes: list<string>, entities: list<string>} $creatable
+     * @param list<array{name: string, version: string, creatable: list<string>}> $extensions
+     * @param list<string>                                                        $roles
+     * @param array<string, bool>                                                 $attributes
+     * @param array{nodeTypes: list<string>, entities: list<string>}              $creatable
      */
     public function __construct(
         private User $user,
         /** Version of the administration API contract: it versions the attribute list. */
         public string $apiVersion,
+        /**
+         * Bundles extending the administration API (AdminExtensionInterface), sorted by name:
+         * `name`, `version` (the extension's own contract version) and `creatable` (keys of the
+         * entities the token may create through it, sorted; empty for a read-only token and with
+         * `node`).
+         */
+        public array $extensions,
         /** Effective roles of the current user, role hierarchy applied. */
         public array $roles,
         /** Node id of `?node=`, null for subject-less rights. */

@@ -16,15 +16,22 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 final readonly class AdminMe implements AdminResourceInterface
 {
     /**
-     * @param list<string>                                                    $roles  effective roles (role hierarchy applied)
-     * @param array{id: int, nodeName: string}|null                           $chroot
-     * @param array{id: int, name: string, readOnly: bool, expiresAt: string} $token
-     * @param array{unread: int}                                              $inbox
+     * @param list<array{name: string, version: string, creatable: list<string>}> $extensions
+     * @param list<string>                                                        $roles      effective roles (role hierarchy applied)
+     * @param array{id: int, nodeName: string}|null                               $chroot
+     * @param array{id: int, name: string, readOnly: bool, expiresAt: string}     $token
+     * @param array{unread: int}                                                  $inbox
      */
     public function __construct(
         private ApiToken $currentToken,
         /** Version of the administration API contract (semantic versioning). */
         public string $apiVersion,
+        /**
+         * Bundles extending the administration API (AdminExtensionInterface), sorted by name:
+         * `name`, `version` (the extension's own contract version) and `creatable` (keys of the
+         * entities the token may create through it, sorted; empty for a read-only token).
+         */
+        public array $extensions,
         /** Id of the current user. */
         public int $id,
         /** Username of the current user. */
