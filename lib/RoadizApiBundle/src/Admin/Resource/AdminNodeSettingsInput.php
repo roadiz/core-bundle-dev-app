@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Admin\Resource;
 
+use Symfony\Component\Validator\Constraints as Assert;
+
 /**
  * Body of `PATCH /api/admin/nodes/{id}` (NodeUpdater), merge-patch: an absent or `null` property is unchanged.
  * Each changed property is voted: the status right for `visible`, `hideChildren`, `locked` and `shadow`, the home
- * right for `home`, the settings right for the others.
+ * right for `home`, the settings right for the others (`stackTypes` included).
  */
 final readonly class AdminNodeSettingsInput
 {
@@ -27,6 +29,13 @@ final readonly class AdminNodeSettingsInput
         public ?string $childrenOrderDirection = null,
         /** HTTP cache time-to-live, in minutes (0 or more). */
         public ?int $ttl = null,
+        /**
+         * Node-type names of the stack, replacing the current ones (`[]` removes them all).
+         *
+         * @var list<mixed>|null validated as strings: the serializer does not check collection items
+         */
+        #[Assert\All([new Assert\NotNull(), new Assert\Type('string')])]
+        public ?array $stackTypes = null,
     ) {
     }
 }

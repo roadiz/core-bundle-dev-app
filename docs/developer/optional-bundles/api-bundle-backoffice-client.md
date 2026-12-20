@@ -117,7 +117,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   operations as N writes, refused requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
   writes per change: raise the limits in the project if needed. See [Security model](./api-bundle.md#security-model).
 - **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
-  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes and version reverts accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
+  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes, realms and version reverts accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
   preferences) ignore it and always write. With a dry run, nothing is written; the response is
   the error of the real request, or a `200` describing the planned `changes` and `warnings`. Use it to preview a
   change before the user confirms it.
@@ -142,7 +142,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, version reverts, preview URLs, document creation and deletion:
+Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, document creation and deletion:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -152,7 +152,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Signals on a view               | `PUT` and `DELETE /views/{id}/signal`, `POST …/signal/subscribe`, `…/mute`, `…/evaluate` ([Signals](./api-bundle.md#signals))                           |
 | Inbox state                     | `POST /me/inbox/{id}/read`, `…/unread`, `…/archive`, `POST /me/inbox/read-all` ([Inbox](./api-bundle.md#inbox))                                         |
 | Node creation                   | `POST /nodes/{id}/children`, `POST /nodes` at the root ([Node creation](./api-bundle.md#node-creation))                                                |
-| Node settings                   | `PATCH /nodes/{id}` in `application/merge-patch+json` ([Node settings](./api-bundle.md#node-settings))                                                 |
+| Node settings and stack types   | `PATCH /nodes/{id}` in `application/merge-patch+json` ([Node settings](./api-bundle.md#node-settings))                                                 |
 | Node move                       | `POST /nodes/{id}/move` ([Node move](./api-bundle.md#node-move))                                                                                       |
 | Node duplication and paste      | `POST /nodes/{id}/duplicate` ([Node duplication](./api-bundle.md#node-duplication))                                                                    |
 | Node transtype                  | `POST /nodes/{id}/transtype`; dry run it first to show the warnings ([Node transtype](./api-bundle.md#node-transtype))                                  |
@@ -160,6 +160,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Node status and trash           | `POST /nodes/{id}/{transition}`: `publish`, `reject`, `review`, `archive`, `unarchive`, `undelete`; `DELETE /nodes/{id}`; `POST /nodes/trash/empty`, dry run it first to show the kept chroots ([Node status and trash](./api-bundle.md#node-status-and-trash)) |
 | Node tags                       | `PUT /nodes/{id}/tags` ([Node tags](./api-bundle.md#node-tags))                                                                                        |
 | Node attributes                 | `POST /nodes/{id}/attribute_values`, `PATCH`, `DELETE` and `POST …/move` on `/nodes/{id}/attribute_values/{attributeValue}` ([Node attributes](./api-bundle.md#node-attributes)) |
+| Node realms                     | `POST /nodes/{id}/realms`, `DELETE /nodes/{id}/realms/{realmNode}` ([Node realms](./api-bundle.md#node-realms))                                         |
 | Node content, per translation   | `PATCH` and `DELETE /nodes/{id}/sources/{locale}` ([Node-sources](./api-bundle.md#node-sources))                                                       |
 | Version revert                  | `POST /node_sources/{id}/versions/{version}/revert`, same for `document_translations` and `tag_translations`; dry run it first to show the `changes` and the skipped values in `warnings` ([Reverting a version](./api-bundle.md#reverting-a-version)) |
 | Node-source preview            | `GET /node_sources/{id}/preview-url`: a short-lived preview URL to open; issues a credential, so refused to read-only tokens and chrooted users ([Preview URL](./api-bundle.md#preview-url)) |

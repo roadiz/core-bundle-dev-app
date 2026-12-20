@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\GeneratedEntity\NSPage;
 use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Handler\TestHandler;
@@ -325,6 +326,60 @@ final class NodeUpdaterTest extends WebTestCase
         self::assertResponseStatusCodeSame(206);
         self::assertTrue($this->reload($node)->isLocked());
         self::assertCount(2, $updated);
+    }
+
+    public function testSetStackTypesReplacesThemInOneTransaction(): void
+    {
+        $node = $this->createNode('stacks');
+        $node->addStackType(static::getContainer()->get(NodeTypes::class)->get('Page') ?? throw new \LogicException());
+        $this->em()->flush();
+        $updated = self::collectEvents(NodeUpdatedEvent::class);
+        $actor = $this->actor(self::ROLES);
+
+        $check = $this->updater()->checkStackTypes($actor, $node, ['Unknown', 'Article']);
+        self::assertSame(['stackTypes[0]'], array_map(fn ($violation) => $violation->getPropertyPath(), iterator_to_array($check->violations)));
+        try {
+            $this->updater()->setStackTypes($actor, $node, ['Unknown', 'Article']);
+            self::fail('An unknown node-type must be refused.');
+        } catch (ValidationFailedException) {
+        }
+        try {
+            $this->updater()->checkStackTypes($this->actor(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES']), $node, ['Article']);
+            self::fail('Stack types need the settings right.');
+        } catch (AccessDeniedException) {
+        }
+
+        $check = $this->updater()->checkStackTypes($actor, $node, ['Neutral', 'Article', 'Article']);
+        self::assertSame([sprintf('nodes/%s/stackTypes', $node->getId()) => ['from' => ['Page'], 'to' => ['Article', 'Neutral']]], $check->changes);
+        $this->updater()->setStackTypes($actor, $node, ['Neutral', 'Article', 'Article']);
+        self::assertSame(['Article', 'Neutral'], NodeUpdater::stackTypeNames($this->reload($node)));
+        self::assertCount(1, $updated);
+
+        // The same list again changes nothing, and is not voted: the status right alone may send it back.
+        $statusOnly = $this->actor(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_STATUS']);
+        self::assertSame([], $this->updater()->checkStackTypes($statusOnly, $node, ['Neutral', 'Article'])->changes);
+        $this->updater()->setStackTypes($actor, $this->reload($node), ['Article', 'Neutral']);
+        self::assertCount(1, $updated);
+    }
+
+    /**
+     * The node-types bag also resolves node-source classes: a stack type is only a canonical node-type name.
+     */
+    public function testStackTypesRefuseNodeSourceClassNames(): void
+    {
+        $node = $this->createNode('stack-class');
+        $node->addStackType(static::getContainer()->get(NodeTypes::class)->get('Page') ?? throw new \LogicException());
+        $this->em()->flush();
+        $actor = $this->actor(self::ROLES);
+
+        $check = $this->updater()->checkStackTypes($actor, $node, ['Page', NSPage::class]);
+        self::assertSame(['stackTypes[1]'], array_map(fn ($violation) => $violation->getPropertyPath(), iterator_to_array($check->violations)));
+        try {
+            $this->updater()->setStackTypes($actor, $node, [NSPage::class]);
+            self::fail('A node-source class must be refused.');
+        } catch (ValidationFailedException) {
+        }
+        self::assertSame(['Page'], NodeUpdater::stackTypeNames($this->reload($node)));
     }
 
     /**

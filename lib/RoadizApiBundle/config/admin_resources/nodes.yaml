@@ -89,11 +89,12 @@ resources:
                 description: |
                     Updates the node settings (NodeVoter::READ, else 404, then EDIT_CONTENT), in
                     `application/merge-patch+json`: an absent or `null` property is unchanged, an unknown one
-                    ignored. `nodeName`, `dynamicNodeName`, `childrenOrder`, `childrenOrderDirection` and `ttl` need
-                    the settings right, `visible`, `hideChildren`, `locked` and `shadow` the status right, `home`
-                    the home right (refused to chrooted users): 403 for a changed property the user may not set.
-                    A node name already used, an unknown `childrenOrder` or a negative `ttl` is a 422. 200 with
-                    the node; `dryRun=1` checks only.
+                    ignored. `nodeName`, `dynamicNodeName`, `childrenOrder`, `childrenOrderDirection`, `ttl` and
+                    `stackTypes` (node-type names replacing the stack types, `[]` for none) need the settings right,
+                    `visible`, `hideChildren`, `locked` and `shadow` the status right, `home` the home right (refused
+                    to chrooted users): 403 for a changed property the user may not set. A node name already used,
+                    an unknown `childrenOrder`, a negative `ttl` or an unknown node-type in `stackTypes` is a 422.
+                    Everything is saved in one transaction. 200 with the node; `dryRun=1` checks only.
                 security: "is_granted('EDIT_CONTENT', object.getEntity())"
                 input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSettingsInput
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
@@ -357,6 +358,41 @@ resources:
                 input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminPlacementInput
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeAttributeValueProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Realms (NodeRealmManager, which votes EDIT_REALMS): a realm node is loaded inside the node, else 404.
+            admin_node_realms_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/realms
+                uriVariables: [id]
+                openapi:
+                    summary: Makes a node join a realm.
+                description: |
+                    Makes the node join the `realm` (id) (NodeVoter::READ, else 404, then EDIT_REALMS), with
+                    `inheritanceType` `root` (default: its descendants inherit the realm, written at once) or `none`
+                    (the node alone). An unknown realm is a 404; a realm already joined or any other inheritance type
+                    is a 422. 201 with the node; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT_REALMS', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeRealmInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeRealmProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_realm_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/nodes/{id}/realms/{realmNode}
+                uriVariables: [id]
+                requirements: { id: '\d+', realmNode: '\d+' }
+                openapi:
+                    summary: Makes a node leave a realm.
+                description: |
+                    Makes the node leave the realm of the realm node (an `id` of the node `realms`) (NodeVoter::READ,
+                    else 404, then EDIT_REALMS); the realm nodes its descendants inherited are removed asynchronously. A
+                    realm node of another node is a 404. 204; `dryRun=1` checks only.
+                security: "is_granted('EDIT_REALMS', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeRealmProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
             # Workflow transitions (NodeStatusTransitioner), named as the bulk actions: EDIT_CONTENT as a

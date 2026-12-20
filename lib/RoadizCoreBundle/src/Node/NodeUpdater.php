@@ -11,6 +11,7 @@ use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
+use RZ\Roadiz\CoreBundle\Entity\StackType;
 use RZ\Roadiz\CoreBundle\Event\Node\NodePathChangedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeVisibilityChangedEvent;
@@ -24,6 +25,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\Constraints\Length;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -214,6 +216,81 @@ final readonly class NodeUpdater
     public function removeStackType(Actor $actor, Node $node, NodeType $nodeType): Node
     {
         return $this->changeStackTypes($actor, $node, fn () => $node->removeStackType($nodeType));
+    }
+
+    /**
+     * Replacing the stack types of a node is voted EDIT_SETTING only when they change, as check() votes changed fields
+     * only. An added name that is not the name of a node-type (unknown, or a node-source class) is a violation.
+     *
+     * @param list<string> $nodeTypeNames node-type names, each kept once
+     *
+     * @throws AccessDeniedException when the actor may not change the node settings
+     */
+    public function checkStackTypes(Actor $actor, Node $node, array $nodeTypeNames): CheckResult
+    {
+        $from = self::stackTypeNames($node);
+        $to = array_values(array_unique($nodeTypeNames));
+        sort($to);
+        if ($from === $to) {
+            return new CheckResult();
+        }
+        $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::EDIT_SETTING, $node);
+        $violations = new ConstraintViolationList();
+        foreach ($nodeTypeNames as $index => $name) {
+            // The bag also indexes node-types by node-source class: only the canonical name is a stack type.
+            if (!\in_array($name, $from, true) && $this->nodeTypes->get($name)?->getName() !== $name) {
+                $violations->add(new ConstraintViolation($this->translator->trans('This node type does not exist.', [], 'validators'), 'This node type does not exist.', [], $node, sprintf('stackTypes[%d]', $index), $name));
+            }
+        }
+
+        return new CheckResult($violations, [
+            sprintf('nodes/%s/stackTypes', $node->getId()) => ['from' => $from, 'to' => $to],
+        ]);
+    }
+
+    /**
+     * Replaces the stack types of a node in one transaction: those left out are removed, the others added.
+     *
+     * @param list<string> $nodeTypeNames node-type names, each kept once
+     *
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not change the node settings
+     * @throws ValidationFailedException when an added node-type does not exist
+     */
+    public function setStackTypes(Actor $actor, Node $node, array $nodeTypeNames): Node
+    {
+        $this->authorizationChecker->denyUnlessWritable($actor);
+        $result = $this->checkStackTypes($actor, $node, $nodeTypeNames);
+        $result->throwIfInvalid($nodeTypeNames);
+        if ([] === $result->changes) {
+            return $node;
+        }
+
+        return $this->transactionRunner->run(function () use ($actor, $node, $nodeTypeNames): Node {
+            $current = self::stackTypeNames($node);
+            foreach ($node->getStackTypes()->toArray() as $stackType) {
+                if (!\in_array($stackType->getNodeTypeName(), $nodeTypeNames, true)) {
+                    $node->getStackTypes()->removeElement($stackType);
+                }
+            }
+            foreach (array_diff($nodeTypeNames, $current) as $name) {
+                $node->addStackType($this->nodeTypes->get($name) ?? throw new \LogicException('Checked node-type.'));
+            }
+            $this->flushAndDispatch($actor, $node, [], false);
+
+            return $node;
+        });
+    }
+
+    /**
+     * @return list<string> stack type names of a node, sorted
+     */
+    public static function stackTypeNames(Node $node): array
+    {
+        $names = array_values(array_map(fn (StackType $stackType) => $stackType->getNodeTypeName(), $node->getStackTypes()->toArray()));
+        sort($names);
+
+        return $names;
     }
 
     private function changeStackTypes(Actor $actor, Node $node, \Closure $change): Node

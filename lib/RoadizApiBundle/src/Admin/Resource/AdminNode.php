@@ -19,6 +19,8 @@ readonly class AdminNode implements AdminResourceInterface
      * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null}>|null $ancestors
      * @param list<array{id: int, label: string}>|null                                          $tags
      * @param list<array<string, mixed>>|null                                                   $attributeValues
+     * @param list<array<string, mixed>>|null                                                   $realms
+     * @param list<string>|null                                                                 $stackTypes
      */
     public function __construct(
         private Node $node,
@@ -71,6 +73,14 @@ readonly class AdminNode implements AdminResourceInterface
          * `/api/admin/nodes/{id}/attribute_values`.
          */
         public ?array $attributeValues = null,
+        /**
+         * Item only (null in collections and exports): realms the node joined, inherited ones included, as `{id, realm,
+         * name, inheritanceType}` (`id` of the realm node, `realm` id, `root`, `none` or `auto` when inherited); edit them
+         * with `/api/admin/nodes/{id}/realms`.
+         */
+        public ?array $realms = null,
+        /** Item only (null in collections and exports): node-type names of the stack, sorted; set them with `PATCH`. */
+        public ?array $stackTypes = null,
     ) {
     }
 

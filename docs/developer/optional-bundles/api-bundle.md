@@ -814,6 +814,8 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/nodes/{id}/attribute_values`                 | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_ATTRIBUTE` | Add an attribute to the node (`?dryRun=1` checks only), see [Node attributes](#node-attributes) |
 | PATCH, DELETE | `/api/admin/nodes/{id}/attribute_values/{attributeValue}` | as above, value of the node (else `404`) | Set or reset its value by locale and its realm, or remove it (`?dryRun=1` checks only) |
 | POST   | `/api/admin/nodes/{id}/attribute_values/{attributeValue}/move` | as above                     | Move it among the attribute values of the node (`?dryRun=1` checks only)                               |
+| POST   | `/api/admin/nodes/{id}/realms`                           | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_REALMS` | Make the node join a realm (`?dryRun=1` checks only), see [Node realms](#node-realms) |
+| DELETE | `/api/admin/nodes/{id}/realms/{realmNode}`               | as above, realm node of the node (else `404`) | Make the node leave a realm (`?dryRun=1` checks only)                                    |
 | POST   | `/api/admin/nodes/{id}/{transition}`                     | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then the transition rights | `publish`, `reject`, `review`, `archive`, `unarchive` or `undelete` (`?recursive=1`, `?dryRun=1`), see [Node status and trash](#node-status-and-trash) |
 | GET    | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`)     | Node-source in one translation, its fields and URL aliases, see [Node-sources](#node-sources)          |
 | PATCH  | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then a right per change | Update the node-source fields (`?dryRun=1` checks only), see [Node-sources](#node-sources) |
@@ -893,6 +895,10 @@ A node exposes its settings (`nodeName`, `dynamicNodeName`, `nodeType`, `status`
   nor attach (`TagVoter::READ`, `TagVoter::ATTACH`) are left out.
 - `attributeValues` (item only, `null` in collections and exports) lists the attribute values of the node in order, as
   `{id, attribute, code, type, realm, values}`, see [Node attributes](#node-attributes).
+- `realms` (item only, `null` in collections and exports) lists the realms the node joined, inherited ones included,
+  as `{id, realm, name, inheritanceType}`, see [Node realms](#node-realms).
+- `stackTypes` (item only, `null` in collections and exports) lists the node-type names of the stack, sorted; set them
+  with [`PATCH /api/admin/nodes/{id}`](#node-settings).
 
 #### Node filters
 
@@ -994,6 +1000,7 @@ curl -X PATCH 'https://example.com/api/admin/nodes/12' \
 | `childrenOrder`                                  | `EDIT_SETTING`      | `position`, `nodeName`, `createdAt`, `updatedAt` or `ns.publishedAt`         |
 | `childrenOrderDirection`                         | `EDIT_SETTING`      | `ASC` or `DESC`                                                             |
 | `ttl`                                            | `EDIT_SETTING`      | HTTP cache time-to-live, in minutes, 0 or more                              |
+| `stackTypes`                                     | `EDIT_SETTING`      | Node-type names replacing the stack types (`[]` for none), as the stack types form |
 | `visible`, `hideChildren`, `locked`, `shadow`    | `EDIT_STATUS`       | Locking a node stops its dynamic node name; a shadow node is also locked     |
 | `home`                                           | `EDIT_HOME`         | Refused to chrooted users                                                   |
 
@@ -1003,7 +1010,9 @@ curl -X PATCH 'https://example.com/api/admin/nodes/12' \
 - The response is a `200` with the node, as `/api/admin/nodes/{id}`. `?dryRun=1` writes nothing and answers `200`
   with `{changes, warnings}`, changes keyed `nodes/{id}/{property}` as `{from, to}`; a read-only token may only dry
   run (`403` otherwise).
-- `422` for a node name already used, an unknown `childrenOrder` or `childrenOrderDirection`, or a negative `ttl`.
+- `422` for a node name already used, an unknown `childrenOrder` or `childrenOrderDirection`, a negative `ttl`, or an
+  unknown node-type in `stackTypes` (by `stackTypes[n]`). The settings and the stack types are saved in one
+  transaction: nothing is saved on error.
 
 ### Node move
 
@@ -1220,6 +1229,27 @@ curl -X POST 'https://example.com/api/admin/nodes/12/attribute_values/31/move' \
 - `{attributeValue}` is an id of the node `attributeValues`: one of another node is a `404`.
 - Writes answer with the node (`200`, `201`), whose `ETag` covers the attribute values: `If-Match` applies. `?dryRun=1`
   writes nothing and answers `200` with the planned `changes`; a read-only token may only dry run (`403` otherwise).
+
+### Node realms
+
+`/api/admin/nodes/{id}/realms` changes the realms of a node, as the back-office node realms tab (`NodeRealmManager`).
+The node must be readable (`404`) and the user granted `NodeVoter::EDIT_REALMS` on it (`ROLE_ACCESS_REALM_NODES`, else
+`403`). The node item lists them in `realms`: `id` of the realm node, `realm` id and `name`, `inheritanceType`.
+
+```bash
+curl -X POST 'https://example.com/api/admin/nodes/12/realms' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' -d '{"realm": 2, "inheritanceType": "root"}'
+curl -X DELETE 'https://example.com/api/admin/nodes/12/realms/57' -H "Authorization: Bearer $API_TOKEN"
+```
+
+- `POST` makes the node join the `realm` (id, unknown: `404`) with `inheritanceType` `root` (default: its descendants
+  inherit it as `auto`, written at once) or `none` (the node alone). A realm already joined, or `auto` (written by
+  Roadiz on inheriting nodes only), is a `422`. `201` with the node.
+- `DELETE …/realms/{realmNode}` makes the node leave the realm of one of its `realms` (`204`), one of another node being
+  a `404`. The realm nodes its descendants inherited are removed asynchronously.
+- Realms protect the public website only: they change nothing to the administration API.
+- `If-Match` is the `ETag` of the node item. `?dryRun=1` writes nothing and answers `200` with `changes` keyed
+  `nodes/{id}/realms/{realmId}`; a read-only token may only dry run (`403` otherwise).
 
 ### Node-sources
 

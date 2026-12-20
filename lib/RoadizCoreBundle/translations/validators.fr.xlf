@@ -382,6 +382,10 @@
                 <source>unpublished_at.must_be_after.published_at</source>
                 <target state="final">La date de dépublication doit être postérieure à la date de publication.</target>
             </trans-unit>
+            <trans-unit id="This node type does not exist." xml:space="preserve" approved="yes">
+                <source>This node type does not exist.</source>
+                <target state="final">Ce type de nœud n’existe pas.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

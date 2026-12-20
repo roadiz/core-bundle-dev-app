@@ -383,6 +383,10 @@
                 <source>unpublished_at.must_be_after.published_at</source>
                 <target />
             </trans-unit>
+            <trans-unit id="This node type does not exist." xml:space="preserve">
+                <source>This node type does not exist.</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>

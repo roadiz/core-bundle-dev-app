@@ -17,6 +17,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
+use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\UrlAlias;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
@@ -24,9 +25,11 @@ use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemInterface;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderInterface;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderLocator;
 use RZ\Roadiz\CoreBundle\Explorer\RoleAwareExplorerProviderInterface;
+use RZ\Roadiz\CoreBundle\Node\NodeUpdater;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodesSourcesDocumentsRepository;
 use RZ\Roadiz\CoreBundle\Repository\NotPublishedNodeRepository;
+use RZ\Roadiz\CoreBundle\Repository\RealmNodeRepository;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeFieldVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
@@ -53,6 +56,7 @@ final readonly class AdminNodeNormalizer
         private NodesSourcesDocumentsRepository $nodesSourcesDocumentsRepository,
         private AdminDocumentNormalizer $documentNormalizer,
         private AdminTagReferences $tagReferences,
+        private RealmNodeRepository $realmNodeRepository,
     ) {
     }
 
@@ -90,6 +94,8 @@ final readonly class AdminNodeNormalizer
             $ancestors,
             null !== $ancestors ? $this->tags($node, $locale) : null,
             null !== $ancestors ? $this->attributeValues($node) : null,
+            null !== $ancestors ? $this->realms($node) : null,
+            null !== $ancestors ? NodeUpdater::stackTypeNames($node) : null,
         );
     }
 
@@ -123,6 +129,21 @@ final readonly class AdminNodeNormalizer
                 'values' => $values,
             ];
         }, $attributeValues);
+    }
+
+    /**
+     * Realms a node joined, inherited ones included, by realm node id.
+     *
+     * @return list<array{id: int, realm: int|string|null, name: string, inheritanceType: string}>
+     */
+    public function realms(Node $node): array
+    {
+        return array_map(fn (RealmNode $realmNode) => [
+            'id' => (int) $realmNode->getId(),
+            'realm' => self::id($realmNode->getRealm()->getId()),
+            'name' => $realmNode->getRealm()->getName(),
+            'inheritanceType' => $realmNode->getInheritanceType(),
+        ], $this->realmNodeRepository->findByNode($node));
     }
 
     /**

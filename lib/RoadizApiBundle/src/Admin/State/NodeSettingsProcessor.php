@@ -10,12 +10,18 @@ use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNode;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSettingsInput;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
+use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Node\NodeSettingsInput;
 use RZ\Roadiz\CoreBundle\Node\NodeUpdater;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
- * `PATCH /api/admin/nodes/{id}`: NodeUpdater, which votes each changed setting, 200 with the node. See AdminDryRun.
+ * `PATCH /api/admin/nodes/{id}`: NodeUpdater, which votes each changed setting, and replaces the stack types in the
+ * same transaction, 200 with the node. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNodeSettingsInput, AdminNode|JsonResponse>
  */
@@ -24,6 +30,7 @@ final readonly class NodeSettingsProcessor implements ProcessorInterface
     public function __construct(
         private AdminAuthentication $adminAuthentication,
         private NodeUpdater $nodeUpdater,
+        private TransactionRunner $transactionRunner,
         private AdminNodeNormalizer $normalizer,
     ) {
     }
@@ -48,15 +55,40 @@ final readonly class NodeSettingsProcessor implements ProcessorInterface
         $input->childrenOrder = $data->childrenOrder ?? $input->childrenOrder;
         $input->childrenOrderDirection = $data->childrenOrderDirection ?? $input->childrenOrderDirection;
         $input->ttl = $data->ttl ?? $input->ttl;
+        /** @var list<string>|null $stackTypes validated */
+        $stackTypes = $data->stackTypes;
 
         return AdminDryRun::run(
             $context,
-            fn () => $this->nodeUpdater->check($actor, $node, $input),
-            function () use ($actor, $node, $input): AdminNode {
-                $node = $this->nodeUpdater->update($actor, $node, $input);
+            fn () => $this->check($actor, $node, $input, $stackTypes),
+            function () use ($actor, $node, $input, $stackTypes): AdminNode {
+                // Checked first: a refusal leaves the transaction unopened.
+                $this->check($actor, $node, $input, $stackTypes)->throwIfInvalid($input);
+                $node = $this->transactionRunner->run(function () use ($actor, $node, $input, $stackTypes): Node {
+                    $node = $this->nodeUpdater->update($actor, $node, $input);
+
+                    return null !== $stackTypes ? $this->nodeUpdater->setStackTypes($actor, $node, $stackTypes) : $node;
+                });
 
                 return $this->normalizer->toResource($node, true, null, $this->normalizer->ancestors($node, null));
             },
         );
+    }
+
+    /**
+     * @param list<string>|null $stackTypes
+     */
+    private function check(Actor $actor, Node $node, NodeSettingsInput $input, ?array $stackTypes): CheckResult
+    {
+        $settings = $this->nodeUpdater->check($actor, $node, $input);
+        if (null === $stackTypes) {
+            return $settings;
+        }
+        $stacks = $this->nodeUpdater->checkStackTypes($actor, $node, $stackTypes);
+        $violations = new ConstraintViolationList();
+        $violations->addAll($settings->violations);
+        $violations->addAll($stacks->violations);
+
+        return new CheckResult($violations, [...$settings->changes, ...$stacks->changes]);
     }
 }
