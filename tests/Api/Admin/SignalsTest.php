@@ -22,6 +22,7 @@ use RZ\Roadiz\ApiBundle\Message\Handler\EvaluateSignalMessageHandler;
 use RZ\Roadiz\ApiBundle\Message\SignalRaisedMessage;
 use RZ\Roadiz\ApiBundle\Repository\SignalRepository;
 use RZ\Roadiz\ApiBundle\Signal\SignalEvaluator;
+use RZ\Roadiz\ApiBundle\Signal\SignalManager;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -458,6 +459,37 @@ final class SignalsTest extends ApiTestCase
             fn (Envelope $envelope) => $envelope->getMessage() instanceof EvaluateSignalMessage,
         ));
         self::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM api_signals WHERE next_run_at <= ?', [$now]));
+    }
+
+    /**
+     * The views a user owns carry at most MAX_SIGNALS_PER_USER signals: a new one is a 422 (dry run included),
+     * redefining an existing one is still allowed.
+     */
+    public function testSignalsPerUserAreCapped(): void
+    {
+        $connection = self::connection();
+        $now = (new \DateTimeImmutable('+1 day'))->format('Y-m-d H:i:s');
+        $lastViewId = 0;
+        for ($i = 0; $i < SignalManager::MAX_SIGNALS_PER_USER; ++$i) {
+            $connection->insert('api_views', [
+                'name' => 'View '.$i, 'resource_class' => Node::class, 'filters' => '{}', 'shared' => 0,
+                'owner_id' => self::persona(Persona::EDITOR)->getId(), 'created_at' => $now, 'updated_at' => $now,
+            ]);
+            $lastViewId = (int) $connection->lastInsertId();
+            $connection->insert('api_signals', [
+                'view_id' => $lastViewId, 'frequency' => 'daily', 'priority' => 'normal',
+                'next_run_at' => $now, 'created_at' => $now,
+            ]);
+        }
+        $view = $this->createView(Persona::EDITOR, ['name' => 'One more', 'resourceClass' => Node::class]);
+
+        foreach (['', '?dryRun=1'] as $query) {
+            $response = $this->request(Persona::EDITOR, 'PUT', $view['@id'].'/signal'.$query, ['frequency' => 'hourly'], 422);
+            self::assertStringContainsString('maximum', $response['violations'][0]['message'] ?? '');
+        }
+        self::assertSame(SignalManager::MAX_SIGNALS_PER_USER, (int) $connection->fetchOne('SELECT COUNT(*) FROM api_signals'));
+
+        $this->request(Persona::EDITOR, 'PUT', '/api/admin/views/'.$lastViewId.'/signal', ['frequency' => 'weekly']);
     }
 
     public function testMigrationMatchesTheMapping(): void

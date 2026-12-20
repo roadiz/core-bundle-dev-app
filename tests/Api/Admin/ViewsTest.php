@@ -13,6 +13,7 @@ use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Repository\ViewRepository;
+use RZ\Roadiz\ApiBundle\View\ViewManager;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -375,6 +376,35 @@ final class ViewsTest extends ApiTestCase
         } finally {
             self::connection()->delete('positioned_page_user', ['id' => $pageUser->getId()]);
         }
+    }
+
+    /**
+     * A user owns at most MAX_VIEWS_PER_USER views: one more is a 422 (dry run included), deleting one frees a slot.
+     */
+    public function testViewsPerUserAreCapped(): void
+    {
+        $connection = self::connection();
+        $now = (new \DateTimeImmutable())->format('Y-m-d H:i:s');
+        $ownerId = self::persona(Persona::EDITOR)->getId();
+        for ($i = 0; $i < ViewManager::MAX_VIEWS_PER_USER; ++$i) {
+            $connection->insert('api_views', [
+                'name' => 'View '.$i, 'resource_class' => Node::class, 'filters' => '{}', 'shared' => 0,
+                'owner_id' => $ownerId, 'created_at' => $now, 'updated_at' => $now,
+            ]);
+        }
+        $body = ['name' => 'One more', 'resourceClass' => Node::class];
+
+        foreach (['/api/admin/views', '/api/admin/views?dryRun=1'] as $uri) {
+            $response = self::createClient()->request('POST', $uri, ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret'], 'json' => $body]);
+            self::assertProblemJson(422);
+            self::assertStringContainsString('maximum', $response->toArray(false)['violations'][0]['message'] ?? '');
+        }
+        self::assertSame(ViewManager::MAX_VIEWS_PER_USER, (int) $connection->fetchOne('SELECT COUNT(*) FROM api_views'));
+        // Another user is not affected.
+        $this->create(Persona::ADMIN, $body);
+
+        $connection->executeStatement('DELETE FROM api_views WHERE owner_id = ? AND name = ?', [$ownerId, 'View 0']);
+        $this->create(Persona::EDITOR, $body);
     }
 
     /**

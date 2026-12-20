@@ -20,6 +20,7 @@ resources:
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\AdminReportProvider
                 extraProperties:
+                    roadiz_api.costly: true
                     roadiz_api.audit:
                         listing: >-
                             catalogue of the reports, not entities; `counts=true` counts each granted report for the
@@ -48,6 +49,7 @@ resources:
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\AdminReportProvider
                 extraProperties:
+                    roadiz_api.costly: true
                     roadiz_api.audit:
                         listing: 'report items, one AdminReportInterface per key'
             # Report items are no resources of their own: their IRI is not dereferenceable.

@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\DependencyInjection;
 use RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor;
 use RZ\Roadiz\ApiBundle\Controller\CliPagesController;
 use RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController;
+use RZ\Roadiz\ApiBundle\Controller\DocumentPreviewController;
 use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
 use Symfony\Component\Config\Definition\Processor;
 use Symfony\Component\Config\FileLocator;
@@ -59,10 +60,22 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
                     'limit' => 60,
                     'interval' => '1 minute',
                 ],
+                // Costly reads (`roadiz_api.costly` operations: usage, reports, exports).
+                AdminRateLimitListener::COSTLY_LIMITER => [
+                    'policy' => 'sliding_window',
+                    'limit' => 30,
+                    'interval' => '1 minute',
+                ],
                 // On-demand signal evaluations (each counts a listing), per user.
                 SignalProcessor::EVALUATE_LIMITER => [
                     'policy' => 'sliding_window',
                     'limit' => 10,
+                    'interval' => '1 minute',
+                ],
+                // Valid signed previews of private images, per IP.
+                DocumentPreviewController::LIMITER => [
+                    'policy' => 'sliding_window',
+                    'limit' => 300,
                     'interval' => '1 minute',
                 ],
                 // Exchanges of browser login codes, per IP.

@@ -66,7 +66,7 @@
         "james-heinrich/getid3": "^1.9",
         "lcobucci/clock": "^3.0",
         "lcobucci/jwt": "^5.3",
-        "league/commonmark": "^2.2.0",
+        "league/commonmark": "^2.10.8",
         "league/flysystem": "^3.0",
         "league/flysystem-bundle": "^3.0",
         "lexik/jwt-authentication-bundle": "^3.1.0",

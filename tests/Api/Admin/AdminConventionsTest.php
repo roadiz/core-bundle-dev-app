@@ -160,4 +160,68 @@ final class AdminConventionsTest extends ApiTestCase
             $writeLimiter->reset();
         }
     }
+
+    /**
+     * Costly reads (usage, usage counts, reports, exports) have their own budget: exhausting it
+     * refuses them with 429, while other reads of the same user keep working.
+     */
+    public function testCostlyReadsAreRateLimitedIndependentlyOfReads(): void
+    {
+        $user = self::persona(Persona::PUBLISHER);
+        $container = self::getContainer();
+        $readFactory = $container->get('limiter.'.AdminRateLimitListener::LIMITER);
+        $costlyFactory = $container->get('limiter.'.AdminRateLimitListener::COSTLY_LIMITER);
+        self::assertInstanceOf(RateLimiterFactoryInterface::class, $readFactory);
+        self::assertInstanceOf(RateLimiterFactoryInterface::class, $costlyFactory);
+        $readLimiter = $readFactory->create('user_'.$user->getUserIdentifier());
+        $costlyLimiter = $costlyFactory->create('user_'.$user->getUserIdentifier());
+        $readLimiter->reset();
+        $costlyLimiter->reset();
+        $secret = self::personaApiToken(Persona::PUBLISHER)['secret'];
+
+        try {
+            // A costly read consumes the costly budget only.
+            $readBefore = $readLimiter->consume(0)->getRemainingTokens();
+            $costlyBefore = $costlyLimiter->consume(0)->getRemainingTokens();
+            self::createClient()->request('GET', '/api/admin/reports?counts=true', ['auth_bearer' => $secret]);
+            self::assertResponseIsSuccessful();
+            self::assertSame($readBefore, $readLimiter->consume(0)->getRemainingTokens());
+            self::assertSame($costlyBefore - 1, $costlyLimiter->consume(0)->getRemainingTokens());
+
+            self::assertTrue($costlyLimiter->consume($costlyLimiter->consume(0)->getRemainingTokens())->isAccepted());
+            foreach (['/api/admin/nodes/usage_counts?id[]=1', '/api/admin/reports/missing_translations', '/api/admin/nodes/1/export'] as $uri) {
+                $response = self::createClient()->request('GET', $uri, ['auth_bearer' => $secret]);
+                self::assertProblemJson(429);
+                self::assertGreaterThanOrEqual(1, (int) ($response->getHeaders(false)['retry-after'][0] ?? 0));
+            }
+
+            // Other reads are not affected.
+            self::createClient()->request('GET', '/api/admin/nodes?itemsPerPage=1', ['auth_bearer' => $secret]);
+            self::assertResponseIsSuccessful();
+        } finally {
+            $readLimiter->reset();
+            $costlyLimiter->reset();
+        }
+    }
+
+    /**
+     * Admin resources are left out of the public JSON-LD contexts, as of the public documentation:
+     * the entrypoint context does not list them and their own context is a 404, public contexts
+     * are still served.
+     */
+    public function testAdminResourcesHaveNoPublicJsonLdContext(): void
+    {
+        $response = self::createClient()->request('GET', '/api/contexts/Entrypoint', ['headers' => ['Accept' => 'application/ld+json']]);
+        self::assertResponseIsSuccessful();
+        $keys = array_keys($response->toArray()['@context']);
+        self::assertContains('webResponse', $keys);
+        self::assertSame([], array_values(array_filter($keys, static fn (string $key): bool => str_starts_with($key, 'admin'))));
+
+        self::createClient()->request('GET', '/api/contexts/WebResponse', ['headers' => ['Accept' => 'application/ld+json']]);
+        self::assertResponseIsSuccessful();
+        foreach (['AdminNode', 'AdminApiToken', 'AdminUsage'] as $shortName) {
+            self::createClient()->request('GET', '/api/contexts/'.$shortName, ['headers' => ['Accept' => 'application/ld+json']]);
+            self::assertResponseStatusCodeSame(404);
+        }
+    }
 }

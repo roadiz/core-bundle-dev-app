@@ -51,3 +51,5 @@ resources:
                     `roadiz_api.admin.tree_max_nodes` items, folders and documents, is a 422.
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\LeafExportProvider
+                extraProperties:
+                    roadiz_api.costly: true

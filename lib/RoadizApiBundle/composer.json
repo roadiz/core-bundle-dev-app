@@ -21,7 +21,7 @@
     "require": {
         "php": ">=8.4",
         "api-platform/symfony": "^4.2",
-        "league/commonmark": "^2.2.0",
+        "league/commonmark": "^2.10.8",
         "roadiz/core-bundle": "2.8.*",
         "symfony/framework-bundle": "7.4.*",
         "symfony/rate-limiter": "7.4.*"

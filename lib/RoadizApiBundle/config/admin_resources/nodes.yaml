@@ -279,6 +279,8 @@ resources:
                     A subtree of more than `roadiz_api.admin.tree_max_nodes` nodes is a 422.
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeExportProvider
+                extraProperties:
+                    roadiz_api.costly: true
     # Translation diff: same filtering as the node item.
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTranslationDiff:
         shortName: AdminNodeTranslationDiff

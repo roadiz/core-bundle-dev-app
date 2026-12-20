@@ -30,9 +30,13 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * Editing a signal needs ViewVoter::EDIT on its view. A signal of a personal view only targets its owner; targeting
  * other users or groups needs a shared view and ROLE_ACCESS_SHARED_VIEWS. Targeting grants no right: each recipient
  * is evaluated with their own rights (SignalEvaluator).
+ * The views a user owns carry at most MAX_SIGNALS_PER_USER signals: creating another one is a violation.
  */
 final readonly class SignalManager
 {
+    /** Maximum number of signals on the views a user owns: each one is evaluated on schedule by the worker. */
+    public const int MAX_SIGNALS_PER_USER = 20;
+
     public function __construct(
         private EntityManagerInterface $entityManager,
         private SignalRepository $signalRepository,
@@ -220,6 +224,11 @@ final readonly class SignalManager
         }
 
         $signal = $this->find($view);
+        $owner = $view->getOwner();
+        // ponytail: soft cap, concurrent creations may exceed it by a few signals; a lock per owner if it matters.
+        if (null === $signal && null !== $owner && $this->signalRepository->countByViewOwner($owner) >= self::MAX_SIGNALS_PER_USER) {
+            $violations->add(new ConstraintViolation(\sprintf('The owner of this view already has %d signals, the maximum: delete one first.', self::MAX_SIGNALS_PER_USER), null, [], $input, '', null));
+        }
         $path = 'views/'.$view->getId().'/signal/';
         $changes = [];
         foreach ([

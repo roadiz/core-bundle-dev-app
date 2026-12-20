@@ -44,6 +44,8 @@ services:
         arguments:
             $readLimiter: '@?limiter.roadiz_api_admin_read'
             $writeLimiter: '@?limiter.roadiz_api_admin_write'
+            $costlyLimiter: '@?limiter.roadiz_api_admin_costly'
+            $resourceMetadataCollectionFactory: '@api_platform.metadata.resource.metadata_collection_factory'
 
     RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor:
         arguments:
@@ -52,6 +54,10 @@ services:
     RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController:
         arguments:
             $exchangeLimiter: '@?limiter.roadiz_api_cli_exchange'
+
+    RZ\Roadiz\ApiBundle\Controller\DocumentPreviewController:
+        arguments:
+            $previewLimiter: '@?limiter.roadiz_api_document_preview'
 
     RZ\Roadiz\ApiBundle\Controller\CliPagesController:
         arguments:
@@ -74,6 +80,12 @@ services:
         decorates: api_platform.metadata.resource.metadata_collection_factory
         decoration_priority: 300
         arguments: ['@.inner']
+
+    # Given to the JSON-LD context action and context builder by AdminJsonLdContextPass.
+    RZ\Roadiz\ApiBundle\Admin\Metadata\PublicResourceNameCollectionFactory:
+        arguments:
+            $decorated: '@api_platform.metadata.resource.name_collection_factory'
+            $resourceMetadataCollectionFactory: '@api_platform.metadata.resource.metadata_collection_factory'
 
     roadiz_api.admin.property_filter:
         parent: api_platform.serializer.property_filter

@@ -20,6 +20,7 @@ use RZ\Roadiz\ApiBundle\Admin\State\AdminTranslationsProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageCountsProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider;
+use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
 use Symfony\Component\String\Inflector\EnglishInflector;
 
 /**
@@ -52,7 +53,8 @@ use Symfony\Component\String\Inflector\EnglishInflector;
  *
  * - usage, `get`: `<name>_usage_get`, `GET {uri}/usage`, AdminUsage; `counts`: `<name>_usage_counts_get`,
  *   `GET {collection}/usage_counts?id[]=` (`{uri}` without `/{id}`, when no other URI variable is left), AdminUsageCounts:
- *   a declaring item without `requirements.id` gets ITEM_ID_REQUIREMENT so that its route does not match it;
+ *   a declaring item without `requirements.id` gets ITEM_ID_REQUIREMENT so that its route does not match it; both are
+ *   costly reads (AdminRateLimitListener::COSTLY);
  * - logs, `get_collection`: `<name>_logs_get_collection`, `GET {uri}/logs`, AdminLog;
  * - versions, `get_collection`: `<name>_versions_get_collection`, `GET {uri}/versions`, and `get`:
  *   `<name>_version_get`, `GET {uri}/versions/{version}`, AdminVersion;
@@ -199,7 +201,7 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
                     'description' => \sprintf('Where the %1$s is used, one group per usage contributor, at most `itemsPerPage` (default 50, 1 to 100) items per group; `?group={key}&page=` pages one group. 404 unless the %1$s is readable.', $label),
                     'security' => $subject,
                     'provider' => AdminUsageProvider::class,
-                    'extraProperties' => [AdminUsageProvider::EXTRA_PROPERTY => $config],
+                    'extraProperties' => [AdminUsageProvider::EXTRA_PROPERTY => $config, AdminRateLimitListener::COSTLY => true],
                 ]],
                 ...$this->usageCountsOperation($name, $uri, $label, $config),
             ],
@@ -278,7 +280,7 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
                 'provider' => AdminUsageCountsProvider::class,
                 // An empty `groups` stays an object.
                 'normalizationContext' => ['preserve_empty_objects' => true],
-                'extraProperties' => [AdminUsageProvider::EXTRA_PROPERTY => $config],
+                'extraProperties' => [AdminUsageProvider::EXTRA_PROPERTY => $config, AdminRateLimitListener::COSTLY => true],
             ]],
         ];
     }

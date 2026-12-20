@@ -49,12 +49,12 @@ final class AdminBehaviorResourceExtractorTest extends TestCase
         self::assertSame('admin_behavior_thing_usage_get', $usage['name']);
         self::assertSame('/admin/behavior_things/{id}/usage', $usage['uriTemplate']);
         self::assertSame("is_granted('X', object.getEntity())", $usage['security']);
-        self::assertSame(['roadiz_api.admin' => true, 'roadiz_api.usage' => ['class' => BehaviorThing::class, 'security' => 'custom'], 'foo' => true], $usage['extraProperties']);
+        self::assertSame(['roadiz_api.admin' => true, 'roadiz_api.usage' => ['class' => BehaviorThing::class, 'security' => 'custom'], 'roadiz_api.costly' => true, 'foo' => true], $usage['extraProperties']);
 
         // Usage counts on the collection URI, with the same subject.
         $counts = $resources[AdminUsageCounts::class][0]['operations'][0];
         self::assertSame(['admin_behavior_thing_usage_counts_get', '/admin/behavior_things/usage_counts', "is_granted('Y')", AdminUsageCountsProvider::class], [$counts['name'], $counts['uriTemplate'], $counts['security'], $counts['provider']]);
-        self::assertSame(['roadiz_api.admin' => true, 'roadiz_api.usage' => ['class' => BehaviorThing::class, 'security' => 'custom']], $counts['extraProperties']);
+        self::assertSame(['roadiz_api.admin' => true, 'roadiz_api.usage' => ['class' => BehaviorThing::class, 'security' => 'custom'], 'roadiz_api.costly' => true], $counts['extraProperties']);
 
         self::assertSame(['admin_behavior_thing_logs_get_collection'], array_column($resources[AdminLog::class][0]['operations'], 'name'));
         self::assertSame([

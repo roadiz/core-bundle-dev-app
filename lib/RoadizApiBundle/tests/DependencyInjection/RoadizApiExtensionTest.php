@@ -51,6 +51,7 @@ final class RoadizApiExtensionTest extends TestCase
         self::assertIsArray($limiters);
         self::assertSame(600, $limiters[AdminRateLimitListener::LIMITER]['limit'] ?? null);
         self::assertSame(60, $limiters[AdminRateLimitListener::WRITE_LIMITER]['limit'] ?? null);
+        self::assertSame(30, $limiters[AdminRateLimitListener::COSTLY_LIMITER]['limit'] ?? null);
         self::assertSame(10, $limiters[SignalProcessor::EVALUATE_LIMITER]['limit'] ?? null);
     }
 

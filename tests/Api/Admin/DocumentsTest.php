@@ -13,6 +13,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\FilesystemOperator;
+use RZ\Roadiz\ApiBundle\Controller\DocumentPreviewController;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
@@ -27,6 +28,7 @@ use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use Symfony\Component\HttpFoundation\UriSigner;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -236,6 +238,37 @@ final class DocumentsTest extends ApiTestCase
         // Not an image: no preview, even signed.
         self::createClient()->request('GET', $signer->sign($previewUrl($pdf), new \DateTimeImmutable('+1 minute')));
         self::assertProblemJson(404);
+    }
+
+    /**
+     * The rendered preview is kept in the application cache by file hash: the file is decoded once
+     * (here, still served once the file is gone). Valid requests are limited per IP.
+     */
+    public function testPrivateImagePreviewIsCachedAndRateLimited(): void
+    {
+        $document = $this->createDocument('cached.png', mimeType: 'image/png', private: true, hash: 'cached-'.$this->token);
+        $this->writeFile($document, self::png());
+        $url = $this->get('/api/admin/documents/'.$document->getId(), Persona::EDITOR)['thumbnailUrl'];
+        self::assertIsString($url);
+
+        $first = self::createClient()->request('GET', $url)->getContent();
+        $this->storage()->delete((string) $document->getMountPath());
+        $response = self::createClient()->request('GET', $url);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame($first, $response->getContent());
+
+        $factory = self::getContainer()->get('limiter.'.DocumentPreviewController::LIMITER);
+        self::assertInstanceOf(RateLimiterFactoryInterface::class, $factory);
+        $limiter = $factory->create('ip_127.0.0.1');
+        try {
+            $limiter->reset();
+            self::assertTrue($limiter->consume($limiter->consume(0)->getRemainingTokens())->isAccepted());
+            $response = self::createClient()->request('GET', $url);
+            self::assertResponseStatusCodeSame(429);
+            self::assertGreaterThanOrEqual(1, (int) ($response->getHeaders(false)['retry-after'][0] ?? 0));
+        } finally {
+            $limiter->reset();
+        }
     }
 
     /**

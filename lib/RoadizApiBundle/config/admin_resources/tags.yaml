@@ -70,3 +70,5 @@ resources:
                     400). A subtree of more than `roadiz_api.admin.tree_max_nodes` tags is a 422.
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\LeafExportProvider
+                extraProperties:
+                    roadiz_api.costly: true

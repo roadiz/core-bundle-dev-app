@@ -152,4 +152,18 @@ final class SignalRepository extends ServiceEntityRepository
 
         return $byView;
     }
+
+    /**
+     * Number of signals of the views $owner owns.
+     */
+    public function countByViewOwner(User $owner): int
+    {
+        return (int) $this->createQueryBuilder('s')
+            ->select('COUNT(s.id)')
+            ->innerJoin('s.view', 'v')
+            ->andWhere('v.owner = :owner')
+            ->setParameter('owner', $owner)
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
 }

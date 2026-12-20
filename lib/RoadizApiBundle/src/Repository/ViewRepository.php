@@ -46,6 +46,11 @@ final class ViewRepository extends ServiceEntityRepository
         return $qb->getQuery()->getResult();
     }
 
+    public function countByOwner(User $owner): int
+    {
+        return $this->count(['owner' => $owner]);
+    }
+
     /**
      * Deletes the personal views whose owner was deleted (no voter grants them anymore).
      *

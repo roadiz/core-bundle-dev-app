@@ -10,6 +10,7 @@ use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingFilter;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
 use RZ\Roadiz\ApiBundle\Entity\View;
 use RZ\Roadiz\ApiBundle\Inbox\InboxManager;
+use RZ\Roadiz\ApiBundle\Repository\ViewRepository;
 use RZ\Roadiz\ApiBundle\Security\ViewVoter;
 use RZ\Roadiz\ApiBundle\Signal\SignalInboxProducer;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
@@ -22,6 +23,7 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -34,6 +36,7 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * violation, whereas a collection ignores it. `page`, `itemsPerPage` and `dryRun` are dropped. The listing is then
  * counted for the actor: a filter it refuses (400), or that references an item the actor cannot read (404), is a
  * violation. Filters are stored sorted by name, scalars as strings, so that a view replays as a query string.
+ * A user owns at most MAX_VIEWS_PER_USER views: creating another one is a violation.
  */
 final readonly class ViewManager
 {
@@ -41,6 +44,8 @@ final readonly class ViewManager
     public const int MAX_FILTERS_SIZE = 4096;
     /** Maximum size, in bytes, of the JSON encoded display settings of a view. */
     public const int MAX_DISPLAY_SIZE = 16384;
+    /** Maximum number of views a user owns, personal and shared: each one may carry a scheduled signal. */
+    public const int MAX_VIEWS_PER_USER = 50;
     private const array DROPPED_PARAMETERS = ['page', 'itemsPerPage', 'dryRun'];
 
     public function __construct(
@@ -50,6 +55,7 @@ final readonly class ViewManager
         private TransactionRunner $transactionRunner,
         private ValidatorInterface $validator,
         private InboxManager $inboxManager,
+        private ViewRepository $viewRepository,
     ) {
     }
 
@@ -59,6 +65,13 @@ final readonly class ViewManager
     public function checkCreate(Actor $actor, ViewInput $input): CheckResult
     {
         $this->authorizationChecker->denyAccessUnlessGranted($actor, ViewVoter::CREATE, $input);
+        $owner = $actor->token?->getUser();
+        // ponytail: soft cap, concurrent creations may exceed it by a few views; a lock per owner if it matters.
+        if ($owner instanceof User && $this->viewRepository->countByOwner($owner) >= self::MAX_VIEWS_PER_USER) {
+            return new CheckResult(new ConstraintViolationList([
+                self::violation($input, '', \sprintf('You already own %d views, the maximum: delete one first.', self::MAX_VIEWS_PER_USER)),
+            ]));
+        }
         [$violations, $filters] = $this->validate($actor, $input);
 
         return new CheckResult($violations, self::changes('views/new', null, $input, $filters));

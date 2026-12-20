@@ -27,6 +27,13 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
  */
 final readonly class MarkdownInternalLinks
 {
+    /**
+     * Bounds of the CommonMark parser (unbounded by default), so that a pathological value stored by an editor
+     * (deeply nested blocks, thousands of delimiters on one line) cannot make every usage and report request costly.
+     * Deeper blocks and further delimiters are read as text: links inside them are still found.
+     */
+    public const array PARSER_LIMITS = ['max_nesting_level' => 20, 'max_delimiters_per_line' => 1000];
+
     public function __construct(
         private NodeUsageScope $usageScope,
         private AdminNodeRepository $nodeRepository,
@@ -76,7 +83,7 @@ final readonly class MarkdownInternalLinks
         }
         $defaultLocale = $this->translationRepository->findDefault()?->getLocale();
 
-        $environment = new Environment();
+        $environment = new Environment(self::PARSER_LIMITS);
         $environment->addExtension(new CommonMarkCoreExtension());
         $parser = new MarkdownParser($environment);
         $links = [];
