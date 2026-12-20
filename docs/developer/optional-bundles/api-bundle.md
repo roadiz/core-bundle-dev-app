@@ -10,14 +10,17 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.27.0`**, which is read-only apart from personal token management,
+This page describes contract version **`0.28.0`**, which is read-only apart from personal token management,
 [preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states,
 [bulk actions](#bulk-actions), [batches](#batch), [node creation](#node-creation), [node settings](#node-settings)
 and stack types, [node moves](#node-move), [node duplication](#node-duplication), [node transtype](#node-transtype),
 [node translation](#node-translation), [node statuses and trash](#node-status-and-trash),
 [node tags](#node-tags), [node attributes](#node-attributes), [node realms](#node-realms),
-[node-sources](#node-sources), [version reverts](#reverting-a-version), [document creation](#document-creation),
-[edits](#document-edits) and [deletion](#document-deletion), [folders](#folder-writes), [tags](#tag-writes), [attributes](#attribute-writes), [custom forms](#custom-form-writes) and [preview URLs](#preview-url).
+[node-sources](#node-sources), [URL aliases](#url-aliases), [version reverts](#reverting-a-version),
+[document creation](#document-creation), [edits](#document-edits) and [deletion](#document-deletion),
+[folders](#folder-writes), [tags](#tag-writes), [attributes](#attribute-writes), [custom forms](#custom-form-writes),
+[redirections](#redirections),
+[caches](#caches), [Solr reindex](#solr-reindex) and [preview URLs](#preview-url).
 :::
 
 ## Features
@@ -658,7 +661,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.27.0",
+    "apiVersion": "0.28.0",
     "extensions": [],
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,

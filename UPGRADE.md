@@ -109,6 +109,11 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
   version revert, document and folder writes, `ETag`/`If-Match` (`412`) and `POST /api/admin/batch`; bundle
   operations may set `roadiz_api.etag` (`false`, `{ignore: […]}`) and `roadiz_api.batch: false`, and service-backed
   translation handlers implement `check()` ([details][u28-api]).
+- **Clients and bundles written against contract `0.27.0`**: `0.28.0` adds document downloads, tag, URL alias,
+  redirection and attribute writes, tag and redirection bulk actions, cache clears, the Solr full reindex and node-type
+  exports; costly operations use the costly limiter whatever their method, and the `subjectless` audit exemption
+  accepts a write without URI variable nor input. With several hosts, set a shared `LOCK_DSN` for the
+  `solr-full-reindex` lock ([details][u28-api-28]).
 
 [u28-php]: https://docs.roadiz.io/developer/upgrade/2.8.html#php-8-4-minimum
 [u28-orm]: https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-orm-3
@@ -148,6 +153,7 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
 [u28-behaviour]: https://docs.roadiz.io/developer/upgrade/2.8.html#behaviour-changes
 [u28-deprecations]: https://docs.roadiz.io/developer/upgrade/2.8.html#deprecations
 [u28-api]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-27-0
+[u28-api-28]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-28-0
 
 # Upgrade to 2.7
 
