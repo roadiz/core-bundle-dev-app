@@ -584,6 +584,8 @@ curl -X PATCH 'https://example.com/api/admin/nodes/12' -H "Authorization: Bearer
   ETag may both succeed, the last one winning.
 - Saved views, their signals, inbox entries and your tokens have no ETag: their counts, statuses, producer updates
   and `lastUsedAt` change without any write, so `If-Match` would fail for no reason.
+- The ETag of a document leaves out its `thumbnailUrl`: the signed preview URL of a private image changes at each
+  read.
 - The ETag is computed from the item as `GET` returns it in plain JSON, whatever the format and `properties[]`. It
   depends on what the user may read and on the query parameters the item reads (e.g. `locale` for the ancestors of a
   node): read and write with the same ones.
@@ -602,6 +604,17 @@ admin_events_archive:
     uriTemplate: /admin/events/{id}/archive
     extraProperties:
         roadiz_api.etag: false
+```
+
+When only a few top-level properties change at read time, such as a signed URL, leave them out of the hash
+instead, on the item `Get`: its writes keep their ETag.
+
+```yaml
+admin_events_get:
+    class: ApiPlatform\Metadata\Get
+    uriTemplate: /admin/events/{id}
+    extraProperties:
+        roadiz_api.etag: { ignore: [ticketingUrl] }
 ```
 
 The check calls the provider of the `Get` again, before the write processor: an operation that deserializes the
@@ -727,7 +740,8 @@ The translations of an entity are written one locale at a time, under its item p
   erased. There is no `PUT`. Both answers return the parent item, as its `GET`.
 - `{locale}` is a locale Roadiz offers (`fr`, `fr_CA`, `zh_Hant_TW`, `es_419`). A locale unknown to the site is a `404`; a disabled one is a `422` on `PATCH`, its translation stays deletable.
 - `DELETE` on the default locale is a `422`; a missing translation is a `404`.
-- Writes accept `?dryRun=1` (`roadiz_api.dry_run: true`) and report their changes as `translations/{locale}/{field}`.
+- Writes accept `?dryRun=1` (`roadiz_api.dry_run: true`) and report their changes as `translations/{locale}/{field}`,
+  or as the application service checking them reports them (e.g. `documents/{id}/translations/{locale}/{field}`).
 - Rights are voted on the parent entity (its `EDIT` or `TRANSLATE` attribute), not on the translation.
 
 Node sources are the exception: a node source is a first-class entity, with its own identifier, versions and URL, so
@@ -1505,6 +1519,35 @@ A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageW
     ],
     "...": "..."
 }
+```
+
+#### Document edits {#document-edits}
+
+A document is edited with the rights of the back-office: it must be readable (else `404`), then `DocumentVoter::EDIT`
+is voted. Each write accepts `?dryRun=1`, sends the document `ETag` and checks `If-Match` (see [Concurrency](#concurrency)).
+
+- `PATCH /api/admin/documents/{id}` (`application/merge-patch+json`) edits `filename`, `private`, `createdAt`,
+  `copyrightValidSince`, `copyrightValidUntil`, `embedId`, `embedPlatform`, `imageWidth`, `imageHeight`,
+  `mediaDuration`, `imageAverageColor`, `imageCropAlignment` and `hotspot`. Other properties (`mimeType`, `url`,
+  `folders`…) are ignored. Each changed value is voted: `RENAME` for `filename`, whose extension cannot change
+  (`422`); `TOGGLE_PRIVATE` for `private` (`ROLE_ACCESS_DOCUMENTS_PRIVACY`); `EDIT_CREATION_DATE` for `createdAt`;
+  `EDIT_LIMITATIONS` for the copyright dates. A refused change is a `403`. A dry run warns when the file URL
+  changes (rename, privacy).
+- `POST /api/admin/documents/{id}/file` (`multipart/form-data`) replaces the file with `file`; `keepPrevious=1`
+  keeps the previous file as a new `original_…` document. The new file goes through the back-office validation:
+  a failed upload or a file type that is never stored is a `422` on `file`. Its MIME type is detected from its
+  content, and it is stored in a new folder, so the file URL changes. This operation cannot be [batched](#batch)
+  (JSON only).
+- `PATCH /api/admin/documents/{id}/translations/{locale}` writes `name`, `description`, `copyright` and
+  `externalUrl` (see [Translation writes](#translation-writes)). Translations are not deleted through the API, as in
+  the back-office: there is no `DELETE`.
+
+```bash
+curl -X PATCH 'https://example.com/api/admin/documents/12' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/merge-patch+json' -H 'If-Match: "Xr1zQ0mH2qk5d9tLw3c8aB"' \
+    -d '{"filename": "poster-2026.jpg", "imageCropAlignment": "top"}'
+curl -X POST 'https://example.com/api/admin/documents/12/file' -H "Authorization: Bearer $API_TOKEN" \
+    -F 'file=@poster-v2.jpg' -F 'keepPrevious=1'
 ```
 
 #### Document deletion
@@ -3312,15 +3355,29 @@ final readonly class EventTranslationsHandler implements AdminTranslationsHandle
 ```
 
 The handler is called after the votes: return only values the entity item exposes. A `ValidationFailedException`
-answers `422` with its violations. `changes` and logs list the properties of the patch whose value differs from the
-`getTranslations()` entry.
+answers `422` with its violations. `changes` and logs list the translated properties of the patch (those of the
+`getTranslations()` entries, `id` and `locale` excepted) whose value differs from the entry, `null` and `''` being
+both empty; other keys are ignored.
 
 When an application service already writes the translations (votes, flushes and logs, as the Core `*Manager` and
 `*Updater` services do), implement `AdminServiceTranslationsHandlerInterface` instead: the processor then neither
-flushes nor logs, so each write is logged once, by the service. It still checks the locale and answers; `upsert()`
-with `$dryRun` calls the service check (its violations thrown as a `ValidationFailedException`), and `upsert()` and
-`delete()` otherwise write through the service. Apply the patch to the service input with
-[`AdminMergePatch`](#update-merge-patch).
+flushes nor logs, so each write is logged once, by the service. It still checks the locale and answers:
+
+- `check()` answers a dry run with the service check (`CheckResult`): its `changes` and `warnings` are reported as
+  they are, side effects included (e.g. a folder name following its default label), and its violations are a `422`;
+- `upsert()` (never called with `$dryRun` by the processor) and `delete()` write through the service.
+
+Apply the patch to the service input with [`AdminMergePatch`](#update-merge-patch), in both methods.
+
+```php
+public function check(object $subject, string $locale, array $patch): CheckResult
+{
+    $translation = $this->translationRepository->findOneByLocaleAndAvailable($locale);
+    $input = $this->mergePatch->apply(EventTranslationInput::fromEvent($subject, $translation), $patch, ['title']);
+
+    return $this->eventManager->checkTranslation($this->adminAuthentication->getActor(), $subject, $translation, $input);
+}
+```
 
 ### Reusing the generic endpoints
 

@@ -25,7 +25,9 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
  *   resource when all its operations are admin ones, so their schemas are not generated either;
  * - ETag and If-Match (AdminEtag): an unsafe item operation (Put, Patch, Delete, `POST /{id}/{verb}`) gets
  *   `roadiz_api.etag: {item: <name>}`, the item Get of its class whose path is the longest prefix of its own, and that
- *   Get gets its own name. A declared `roadiz_api.etag` (`{item: <Get name>}`, or `false` to disable) is kept.
+ *   Get gets its own name. A declared `roadiz_api.etag` (`{item: <Get name>}`, or `false` to disable) is kept. On
+ *   the item Get, `{ignore: [<property>…]}` leaves top-level properties computed at read time (e.g. a signed URL)
+ *   out of the hash, for the Get and its writes; `false` sends no ETag header with the Get.
  *
  * Admin providers paginate with AdminPagination.
  *
@@ -95,7 +97,7 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
     /**
      * `roadiz_api.etag` of the admin item operations by name: unsafe ones and the Gets they name.
      *
-     * @return array<string, array{item: string}>
+     * @return array<string, array{item: string, ignore?: list<string>}>
      */
     private function etags(string $resourceClass, ResourceMetadataCollection $collection): array
     {
@@ -116,7 +118,7 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
                 if ('GET' === $operation->getMethod()) {
                     $gets[(string) $name] = $path;
                     if (\array_key_exists(self::ETAG, $operation->getExtraProperties() ?? [])) {
-                        $declaredGets[(string) $name] = true;
+                        $declaredGets[(string) $name] = $operation->getExtraProperties()[self::ETAG];
                     }
                 } elseif (\in_array($operation->getMethod(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
                     $writes[(string) $name] = [$path, $operation->getExtraProperties() ?? []];
@@ -149,11 +151,18 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
             }
             $etags[$name] = ['item' => $declared['item']];
         }
-        // A Get declaring its own roadiz_api.etag keeps it (`false`: no ETag header).
+        // A Get declaring `roadiz_api.etag: false` keeps it (no ETag header); `{ignore: [<property>…]}` is kept.
         foreach ($etags as ['item' => $item]) {
-            if (!isset($declaredGets[$item])) {
-                $etags[$item] = ['item' => $item];
+            $declared = $declaredGets[$item] ?? [];
+            if (false === $declared) {
+                continue;
             }
+            $ignore = \is_array($declared) ? ($declared['ignore'] ?? []) : null;
+            if (!\is_array($ignore) || !array_is_list($ignore) || [] !== array_filter($ignore, static fn (mixed $property): bool => !\is_string($property))) {
+                throw new \LogicException(\sprintf('Admin operation "%s" of "%s": %s of an item Get is false or {ignore: [<property>…]}.', $item, $resourceClass, self::ETAG));
+            }
+            /* @var list<string> $ignore */
+            $etags[$item] = ['item' => $item, ...[] !== $ignore ? ['ignore' => $ignore] : []];
         }
 
         return $etags;

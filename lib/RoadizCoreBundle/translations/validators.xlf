@@ -351,6 +351,10 @@
                 <source>filename.extensionCannotChange</source>
                 <target />
             </trans-unit>
+            <trans-unit id="document.embedPlatform.unknown" xml:space="preserve">
+                <source>document.embedPlatform.unknown</source>
+                <target />
+            </trans-unit>
             <trans-unit id="document.type_not_allowed" xml:space="preserve">
                 <source>document.type_not_allowed</source>
                 <target />

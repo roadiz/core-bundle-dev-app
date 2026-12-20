@@ -57,6 +57,14 @@ final class AdminEtagTest extends TestCase
         $this->etag(null)->assertIfMatch($this->patch(), ['id' => 1], ['request' => $this->request('*')]);
     }
 
+    public function testIgnoredPropertiesAreLeftOutOfTheHash(): void
+    {
+        $etag = $this->etag(new \stdClass(), ['a' => 1, 'signedUrl' => 'https://example.com/?_expiration='.time()]);
+        $get = new Get(name: 'admin_get', class: ValidResource::class, extraProperties: ['roadiz_api.etag' => ['item' => 'admin_get', 'ignore' => ['signedUrl']]]);
+
+        self::assertSame($etag->of(new \stdClass(), $get), $this->etag(new \stdClass())->of(new \stdClass(), $get->withExtraProperties([])));
+    }
+
     private function patch(): Patch
     {
         return new Patch(name: 'admin_patch', class: ValidResource::class, extraProperties: ['roadiz_api.etag' => ['item' => 'admin_get']]);
@@ -72,7 +80,10 @@ final class AdminEtagTest extends TestCase
         return $request;
     }
 
-    private function etag(?object $item): AdminEtag
+    /**
+     * @param array<string, mixed> $normalized
+     */
+    private function etag(?object $item, array $normalized = ['a' => 1]): AdminEtag
     {
         $factory = $this->createStub(ResourceMetadataCollectionFactoryInterface::class);
         $factory->method('create')->willReturn(new ResourceMetadataCollection(ValidResource::class, [
@@ -83,7 +94,7 @@ final class AdminEtagTest extends TestCase
         $provider = $this->createStub(ProviderInterface::class);
         $provider->method('provide')->willReturn($item);
         $normalizer = $this->createStub(NormalizerInterface::class);
-        $normalizer->method('normalize')->willReturn(['a' => 1]);
+        $normalizer->method('normalize')->willReturn($normalized);
 
         return new AdminEtag($factory, $normalizer, new AdminItem($factory, $provider));
     }

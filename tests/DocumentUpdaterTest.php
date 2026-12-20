@@ -207,6 +207,8 @@ final class DocumentUpdaterTest extends WebTestCase
             'createdAt' => fn (DocumentUpdateInput $input) => $input->createdAt = new \DateTime('+1 year'),
             'imageCropAlignment' => fn (DocumentUpdateInput $input) => $input->imageCropAlignment = 'middle',
             'thumbnails' => fn (DocumentUpdateInput $input) => $input->thumbnails = [$document],
+            'color.should.be.formatted.in.hexadecimal' => fn (DocumentUpdateInput $input) => $input->imageAverageColor = 'red',
+            'document.embedPlatform.unknown' => fn (DocumentUpdateInput $input) => $input->embedPlatform = 'unknown-platform',
         ] as $expected => $change) {
             $input = DocumentUpdateInput::fromDocument($document);
             $change($input);
@@ -216,6 +218,12 @@ final class DocumentUpdaterTest extends WebTestCase
             }
             self::assertContains($expected, $found);
         }
+
+        // A known platform and an hexadecimal color, whatever its case.
+        $input = DocumentUpdateInput::fromDocument($document);
+        $input->embedPlatform = 'youtube';
+        $input->imageAverageColor = '#A1b2C3';
+        self::assertTrue($this->updater()->check($actor, $document, $input)->isValid());
 
         $input = DocumentUpdateInput::fromDocument($document);
         $input->filename = $this->prefix.'.html';
@@ -278,6 +286,9 @@ final class DocumentUpdaterTest extends WebTestCase
 
         self::assertSame([true], $seen);
         self::assertSame('Caption', $this->translations()->findOneByDocumentAndTranslation($document, $translation)?->getName());
+        // Saved again unchanged: nothing is written nor dispatched.
+        $this->updater()->updateTranslation(Actor::system(), $document, $translation, new DocumentTranslationInput('Caption'));
+        self::assertSame([true], $seen);
         try {
             $this->updater()->checkTranslation($this->actor(['ROLE_BACKEND_USER']), $document, $translation, new DocumentTranslationInput('Other'));
             self::fail('Translating must be denied.');

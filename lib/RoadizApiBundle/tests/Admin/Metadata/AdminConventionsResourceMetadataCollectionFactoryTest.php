@@ -98,6 +98,8 @@ final class AdminConventionsResourceMetadataCollectionFactoryTest extends TestCa
             'admin_part' => new Get(uriTemplate: '/things/{id}/parts/{part}', routePrefix: '/admin', extraProperties: $admin),
             'admin_lonely' => new Get(uriTemplate: '/admin/lonely/{id}', extraProperties: $admin),
             'admin_quiet' => new Get(uriTemplate: '/admin/quiet/{id}', extraProperties: [...$admin, Factory::ETAG => false]),
+            'admin_signed' => new Get(uriTemplate: '/admin/signed/{id}', extraProperties: [...$admin, Factory::ETAG => ['ignore' => ['signedUrl']]]),
+            'admin_signed_patch' => new Patch(uriTemplate: '/admin/signed/{id}', extraProperties: $admin),
             'admin_collection' => new GetCollection(uriTemplate: '/admin/things', extraProperties: $admin),
             'admin_patch' => new Patch(uriTemplate: '/admin/things/{id}', extraProperties: $admin),
             'admin_verb' => new Post(uriTemplate: '/admin/things/{id}/publish', extraProperties: $admin),
@@ -115,6 +117,8 @@ final class AdminConventionsResourceMetadataCollectionFactoryTest extends TestCa
             'admin_part' => ['item' => 'admin_part'],
             'admin_lonely' => null,
             'admin_quiet' => false,
+            'admin_signed' => ['item' => 'admin_signed', 'ignore' => ['signedUrl']],
+            'admin_signed_patch' => ['item' => 'admin_signed'],
             'admin_collection' => null,
             'admin_patch' => ['item' => 'admin_item'],
             'admin_verb' => ['item' => 'admin_item'],
@@ -134,6 +138,18 @@ final class AdminConventionsResourceMetadataCollectionFactoryTest extends TestCa
         $this->expectExceptionMessage('roadiz_api.etag is false or {item: <name of an admin item Get of the class>}');
 
         $this->create(['admin_patch' => new Patch(uriTemplate: '/admin/things/{id}', extraProperties: ['roadiz_api.admin' => true, Factory::ETAG => ['item' => 'unknown']])]);
+    }
+
+    public function testIgnoredEtagPropertiesAreAList(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('roadiz_api.etag of an item Get is false or {ignore: [<property>…]}');
+
+        $admin = ['roadiz_api.admin' => true];
+        $this->create([
+            'admin_get' => new Get(uriTemplate: '/admin/things/{id}', extraProperties: [...$admin, Factory::ETAG => ['ignore' => 'signedUrl']]),
+            'admin_patch' => new Patch(uriTemplate: '/admin/things/{id}', extraProperties: $admin),
+        ]);
     }
 
     public function testAdminPatchDefaultsToMergePatch(): void

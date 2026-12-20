@@ -48,7 +48,8 @@ final readonly class AdminEtag
     }
 
     /**
-     * `"<base64url(sha256(json))>"`, 22 characters.
+     * `"<base64url(sha256(json))>"`, 22 characters, without the top-level properties the Get ignores
+     * (`roadiz_api.etag: {ignore: [<property>…]}`: values computed at read time, such as signed URLs).
      */
     public function of(object $item, HttpOperation $get): string
     {
@@ -58,6 +59,10 @@ final readonly class AdminEtag
             'operation_name' => $get->getName(),
             'resource_class' => $get->getClass(),
         ]);
+        $ignore = $get->getExtraProperties()[AdminConventionsResourceMetadataCollectionFactory::ETAG]['ignore'] ?? [];
+        if (\is_array($data) && \is_array($ignore)) {
+            $data = array_diff_key($data, array_flip($ignore));
+        }
         $hash = base64_encode(hash('sha256', json_encode($data, \JSON_THROW_ON_ERROR), true));
 
         return '"'.substr(strtr($hash, '+/', '-_'), 0, 22).'"';

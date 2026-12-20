@@ -350,6 +350,10 @@
                 <source>filename.extensionCannotChange</source>
                 <target state="final">L’extension du fichier ne peut pas être modifiée, conservez « .%extension% ».</target>
             </trans-unit>
+            <trans-unit id="document.embedPlatform.unknown" xml:space="preserve" approved="yes">
+                <source>document.embedPlatform.unknown</source>
+                <target state="final">Plateforme d’intégration inconnue, utilisez l’une de celles-ci : %platforms%.</target>
+            </trans-unit>
             <trans-unit id="document.type_not_allowed" xml:space="preserve" approved="yes">
                 <source>document.type_not_allowed</source>
                 <target state="final">Le type de fichier ".%extension%" n’est pas autorisé.</target>

@@ -117,7 +117,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   operations as N writes, refused requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
   writes per change: raise the limits in the project if needed. See [Security model](./api-bundle.md#security-model).
 - **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
-  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes, realms and version reverts accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
+  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes, realms, version reverts and document edits (metadata, file, translations) accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
   preferences) ignore it and always write. With a dry run, nothing is written; the response is
   the error of the real request, or a `200` describing the planned `changes` and `warnings`. Use it to preview a
   change before the user confirms it.
@@ -142,7 +142,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, document creation and deletion:
+Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, document creation, edits and deletion:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -167,6 +167,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Node status, in bulk            | `POST /nodes/bulk/{action}`: `publish`, `reject`, `review`, `archive`, `unarchive`, `delete`, `undelete` ([Bulk actions](./api-bundle.md#bulk-actions)) |
 | Node visibility, in bulk        | `POST /nodes/bulk/{action}`: `show`, `hide` ([Bulk actions](./api-bundle.md#bulk-actions))                                                              |
 | Node tags, in bulk              | `POST /nodes/bulk/{action}`: `tag`, `untag` with `parameters.tags` ([Bulk actions](./api-bundle.md#bulk-actions))                                      |
+| Document metadata and file      | `PATCH /documents/{id}` in `application/merge-patch+json`, `POST /documents/{id}/file` in `multipart/form-data`, `PATCH /documents/{id}/translations/{locale}` ([Document edits](./api-bundle.md#document-edits)) |
 | Document upload and import      | `POST /documents` (multipart), `POST /documents/import`, `POST /documents/embed`, never in a batch ([Document creation](./api-bundle.md#document-creation)) |
 | Document deletion               | `DELETE /documents/{id}`; dry run it first to warn about a document still used ([Document deletion](./api-bundle.md#document-deletion))                |
 | Documents in folders, in bulk   | `POST /documents/bulk/{action}`: `link_folders`, `unlink_folders` ([Bulk actions](./api-bundle.md#bulk-actions))                                       |
@@ -187,7 +188,7 @@ N writes. A chrooted user cannot yet refer to a node created earlier in the same
 
 ### Not available yet
 
-Editing documents (creating and deleting them is available), and editing tags, folders,
+Editing tags, folders,
 custom forms, users, groups, settings and languages are not part of the administration API yet: they are planned for
 later contract versions. Until then, send users to the Rozier back-office for these actions, and check `apiVersion`
 before relying on a new endpoint.

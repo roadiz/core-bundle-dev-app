@@ -86,7 +86,10 @@ resources:
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
                 extraProperties:
-                    # /usage, /logs of the document, /versions of its translations (AdminBehaviorResourceExtractor).
+                    # The signed preview URL of a private image changes at each read: left out of the ETag.
+                    roadiz_api.etag: { ignore: [thumbnailUrl] }
+                    # /usage, /logs of the document, /versions and /translations of its translations
+                    # (AdminBehaviorResourceExtractor).
                     roadiz_api.behaviors:
                         usage:
                             # As AdminDocumentNormalizer::canRead(); raw copies are never exposed.
@@ -122,6 +125,59 @@ resources:
                                     description: A version with the versioned `name`, `description`, `copyright` and `externalUrl` in `data`. 404 for an unknown version.
                                 revert:
                                     security: "is_granted('EDIT', object.getEntity().getDocument())"
+                        # DocumentTranslationsHandler (DocumentUpdater); never deleted, as in the back-office.
+                        translations:
+                            security: *document_security
+                            delete: false
+            # Metadata (DocumentUpdater): EDIT, then the service votes each changed value.
+            admin_documents_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/documents/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Updates the metadata of a document.
+                description: |
+                    Updates the document (readable, else 404, then DocumentVoter::EDIT) in
+                    `application/merge-patch+json`: `filename` (RENAME; the extension cannot change), `private`
+                    (TOGGLE_PRIVATE), `createdAt` (EDIT_CREATION_DATE; `null` keeps it), `copyrightValidSince` and
+                    `copyrightValidUntil` (EDIT_LIMITATIONS), `embedId`, `embedPlatform`, `imageWidth`, `imageHeight`,
+                    `mediaDuration`, `imageAverageColor`, `imageCropAlignment` and `hotspot`. An absent property is
+                    unchanged, other properties (`mimeType`, `url`, `folders`…) are ignored; `null` clears a
+                    nullable property, else 422. A changed value the user may not set is a 403; an invalid value, a
+                    file name already used or a new extension a 422. 200 with the document; `dryRun=1` checks only
+                    and warns when the file URL changes (rename, privacy).
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentPatchProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # File replacement (DocumentFileReplacer): EDIT, upload validated by Core (DocumentFileRules).
+            admin_document_file_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/documents/{id}/file
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                status: 200
+                inputFormats:
+                    multipart: ['multipart/form-data']
+                openapi:
+                    summary: Replaces the file of a document.
+                description: |
+                    Replaces the file of the document (readable, else 404, then DocumentVoter::EDIT) with `file`,
+                    sent as `multipart/form-data`; `keepPrevious=1` keeps the previous file as a new document named
+                    `original_…`. The file name and MIME type (detected from the content) follow the new file, which
+                    is stored in a new folder: the file URL changes. A missing or failed upload, or a file type that
+                    is never stored, is a 422 on `file`. 200 with the document; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentFileProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
             admin_documents_delete:
                 class: ApiPlatform\Metadata\Delete
                 uriTemplate: /admin/documents/{id}

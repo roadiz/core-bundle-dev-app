@@ -138,6 +138,10 @@ final class BehaviorTranslationsTest extends ApiTestCase
         self::assertResponseStatusCodeSame(204);
         self::assertSame(['en' => ['title' => 'Gadget']], $this->gadget($id)->translations);
 
+        // A dry run creating the translation reports the patch keys.
+        $result = $this->patch($client, $uri.'?dryRun=1', ['title' => 'Truc'], $secret)->toArray();
+        self::assertSame(['translations/fr/title' => ['from' => null, 'to' => 'Truc']], $result['changes']);
+
         $item = $this->patch($client, $uri, ['title' => 'Truc'], $secret)->toArray();
         self::assertResponseStatusCodeSame(201);
         self::assertSame('/api/admin/test_behavior_gadgets/'.$id, $item['@id']);
@@ -146,6 +150,12 @@ final class BehaviorTranslationsTest extends ApiTestCase
         $this->patch($client, $uri, ['title' => 'Machin'], $secret);
         self::assertResponseStatusCodeSame(200);
         self::assertSame(['title' => 'Machin'], $this->gadget($id)->translations['fr']);
+
+        // A generic dry run reports the translated properties that change only.
+        $result = $this->patch($client, $uri.'?dryRun=1', ['title' => 'Machin', 'foo' => 'bar'], $secret)->toArray();
+        self::assertSame(['changes' => [], 'warnings' => []], $result);
+        $result = $this->patch($client, $uri.'?dryRun=1', ['title' => 'Bidule'], $secret)->toArray();
+        self::assertSame(['translations/fr/title' => ['from' => 'Machin', 'to' => 'Bidule']], $result['changes']);
 
         // Unchanged: nothing logged.
         $this->patch($client, $uri, ['title' => 'Machin'], $secret);
@@ -168,9 +178,13 @@ final class BehaviorTranslationsTest extends ApiTestCase
         $client = self::createClient();
         $uri = '/api/admin/test_behavior_things/'.$id.'/translations';
 
-        $result = $this->patch($client, $uri.'/fr?dryRun=1', ['title' => 'Truc'], $secret)->toArray();
+        // A service-backed handler answers with its check: its own changes and warnings, other keys ignored.
+        $result = $this->patch($client, $uri.'/fr?dryRun=1', ['title' => 'Truc', 'foo' => 'bar'], $secret)->toArray();
         self::assertResponseStatusCodeSame(200);
-        self::assertSame(['changes' => ['translations/fr/title' => ['from' => null, 'to' => 'Truc']], 'warnings' => []], $result);
+        self::assertSame([
+            'changes' => ['things/'.$id.'/translations/fr/title' => ['from' => null, 'to' => 'Truc']],
+            'warnings' => ['The thing title is public.'],
+        ], $result);
         $this->patch($client, $uri.'/fr?dryRun=1', ['title' => ''], $secret);
         self::assertProblemJson(422);
 

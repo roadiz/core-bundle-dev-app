@@ -15,6 +15,7 @@ use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\DocumentTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Event\Document\DocumentTranslationUpdatedEvent;
+use RZ\Roadiz\CoreBundle\Form\Constraint\HexadecimalColor;
 use RZ\Roadiz\CoreBundle\Form\Constraint\UniqueFilename;
 use RZ\Roadiz\CoreBundle\Repository\DocumentTranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
@@ -22,6 +23,7 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use RZ\Roadiz\Documents\Events\DocumentUpdatedEvent;
+use RZ\Roadiz\Documents\MediaFinders\EmbedFinderFactory;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\Utils\StringHandler;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -41,7 +43,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * The actor must be granted DocumentVoter::EDIT or EDIT_LIMITATIONS, then each changed value is voted: EDIT and READ
  * for most fields, plus RENAME for the file name, TOGGLE_PRIVATE for privacy and EDIT_CREATION_DATE for the creation
  * date; EDIT_LIMITATIONS alone for the copyright dates; ATTACH on each added thumbnail; folders are set through
- * DocumentFolderLinker. Translations need EDIT and READ, and are created on save only. Changes are saved in one
+ * DocumentFolderLinker. Translations need EDIT and READ, and are created on save only; saving an existing one
+ * unchanged writes nothing. Changes are saved in one
  * transaction; DocumentUpdatedEvent and DocumentTranslationUpdatedEvent are dispatched after the flush, inside it.
  */
 final readonly class DocumentUpdater
@@ -67,6 +70,7 @@ final readonly class DocumentUpdater
         private EventDispatcherInterface $eventDispatcher,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
+        private EmbedFinderFactory $embedFinderFactory,
     ) {
     }
 
@@ -103,6 +107,13 @@ final readonly class DocumentUpdater
         $violations->addAll($this->validator->validate($input));
         if (isset($fieldChanges['filename'])) {
             $violations->addAll($this->validateFilename($document, $input, (string) $fieldChanges['filename'][1]));
+        }
+        // Checked when changed only: a value set before (e.g. a platform since removed) never blocks other edits.
+        if (isset($fieldChanges['imageAverageColor'])) {
+            $violations->addAll($this->validator->startContext()->atPath('imageAverageColor')->validate($input->imageAverageColor, [new HexadecimalColor()])->getViolations());
+        }
+        if (isset($fieldChanges['embedPlatform']) && null !== $input->embedPlatform && '' !== $input->embedPlatform && !$this->embedFinderFactory->supports($input->embedPlatform)) {
+            $violations->add($this->violation($input, 'document.embedPlatform.unknown', 'embedPlatform', ['%platforms%' => implode(', ', $this->embedFinderFactory->getPlatforms())], $input->embedPlatform));
         }
         if (isset($fieldChanges['createdAt'])) {
             $constraints = [new LessThanOrEqual('now')];
@@ -196,7 +207,12 @@ final readonly class DocumentUpdater
     public function updateTranslation(Actor $actor, Document $document, TranslationInterface $translation, DocumentTranslationInput $input): DocumentTranslation
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
-        $this->checkTranslation($actor, $document, $translation, $input)->throwIfInvalid($input);
+        $check = $this->checkTranslation($actor, $document, $translation, $input);
+        $check->throwIfInvalid($input);
+        $existing = $this->documentTranslationRepository->findOneByDocumentAndTranslation($document, $translation);
+        if (null !== $existing && [] === $check->changes) {
+            return $existing;
+        }
 
         return $this->transactionRunner->run(function () use ($actor, $document, $translation, $input): DocumentTranslation {
             $documentTranslation = $this->documentTranslationRepository->findOneByDocumentAndTranslation($document, $translation);
@@ -204,6 +220,8 @@ final readonly class DocumentUpdater
                 $documentTranslation = new DocumentTranslation();
                 $documentTranslation->setDocument($document);
                 $documentTranslation->setTranslation($translation);
+                // Callers read the document translations again in the same request.
+                $document->addDocumentTranslation($documentTranslation);
                 $this->manager()->persist($documentTranslation);
             }
             $documentTranslation->setName($input->name);

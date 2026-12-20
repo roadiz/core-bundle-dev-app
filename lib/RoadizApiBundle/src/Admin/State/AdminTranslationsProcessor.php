@@ -28,8 +28,9 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  *   422), and answers the item;
  * - DELETE answers 204, in a disabled locale too (clean-up), a 422 for the default locale, a 404 for a missing
  *   translation;
- * - with `?dryRun=1`, a 200 with the planned `changes` (`translations/{locale}/{field}`, or `translations/{locale}`
- *   for a deletion) once validated, nothing written;
+ * - with `?dryRun=1`, a 200 with the planned `changes` once validated, nothing written: those of the service check for an
+ *   AdminServiceTranslationsHandlerInterface, else `translations/{locale}/{field}` for each translated property of the
+ *   patch whose value differs (`translations/{locale}` for a deletion);
  * - otherwise flushes and logs the changes with the entity (`['entity' => $subject]`), listed in its logs, unless
  *   the handler is an AdminServiceTranslationsHandlerInterface (its service flushes and logs).
  *
@@ -82,12 +83,10 @@ final readonly class AdminTranslationsProcessor implements ProcessorInterface
             throw new UnprocessableEntityHttpException(\sprintf('The locale "%s" is disabled.', $locale));
         }
         $patch = AdminMergePatch::body($request);
-        $changes = [];
-        foreach ($patch as $field => $value) {
-            if (($previous[$field] ?? null) !== $value) {
-                $changes['translations/'.$locale.'/'.$field] = ['from' => $previous[$field] ?? null, 'to' => $value];
-            }
+        if ($dryRun && $handler instanceof AdminServiceTranslationsHandlerInterface) {
+            return AdminDryRun::run($context, fn () => $handler->check($subject, $locale, $patch), static fn () => throw new \LogicException('Dry run only.'));
         }
+        $changes = self::changes($data, $locale, $previous, $patch);
         try {
             $created = $handler->upsert($subject, $locale, $patch, $dryRun);
         } catch (ValidationFailedException $exception) {
@@ -111,6 +110,38 @@ final readonly class AdminTranslationsProcessor implements ProcessorInterface
         }
 
         return $this->getItem($operation, $uriVariables, $context);
+    }
+
+    /**
+     * Changes of a generic merge-patch: the translated properties (those of the `getTranslations()` entries, or the
+     * patch keys for a created translation; `id` and `locale` excepted) whose value differs, `null` and `''` being both
+     * empty.
+     *
+     * @param array<string, mixed>|null $previous
+     * @param array<string, mixed>      $patch
+     *
+     * @return array<string, array{from: mixed, to: mixed}>
+     */
+    private static function changes(AdminEntityTranslations $data, string $locale, ?array $previous, array $patch): array
+    {
+        $fields = [];
+        foreach ($data->translations as $translation) {
+            $fields = [...$fields, ...$translation];
+        }
+        // A created translation, or an entity without any yet, has no known properties: report the patch keys.
+        if (null === $previous || [] === $fields) {
+            $fields = $patch;
+        }
+        unset($fields['id'], $fields['locale']);
+        $changes = [];
+        foreach (array_intersect_key($patch, $fields) as $field => $value) {
+            $from = $previous[$field] ?? null;
+            if ($from !== $value && !(\in_array($from, [null, ''], true) && \in_array($value, [null, ''], true))) {
+                $changes['translations/'.$locale.'/'.$field] = ['from' => $from, 'to' => $value];
+            }
+        }
+
+        return $changes;
     }
 
     /**
