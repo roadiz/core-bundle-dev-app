@@ -240,6 +240,30 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTranstypeProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
+            # Translation (NodeTranslatorService): TRANSLATE on the node, then on each translated descendant.
+            # Synchronous and uncapped, as in the back-office.
+            admin_node_translate:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/translate
+                uriVariables: [id]
+                status: 200
+                openapi:
+                    summary: Translates a node, and its descendants.
+                description: |
+                    Translates the node (NodeVoter::READ, else 404, then TRANSLATE) into `to`, copying its
+                    node-source in `from` (absent or `null`: the default translation; a node without it is copied
+                    from the default translation, else from its first node-source). With `offspring: true`, its
+                    descendants are translated too (TRANSLATE on each one) and those already translated are
+                    skipped, so that an interrupted translation can be resumed. An unknown locale, a node already
+                    translated (without `offspring`) or without any node-source is a 422. 200 with the node;
+                    `dryRun=1` checks only and lists in `warnings` the nodes copied from another locale than `from`.
+                throwOnNotFound: true
+                security: "is_granted('TRANSLATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTranslateInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTranslateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
             # Tags (NodeTagger): EDIT_TAGS on the node, then ATTACH on each newly linked tag.
             admin_node_tags_put:
                 class: ApiPlatform\Metadata\Put

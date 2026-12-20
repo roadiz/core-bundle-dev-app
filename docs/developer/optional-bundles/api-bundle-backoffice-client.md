@@ -117,7 +117,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   operations as N writes, refused requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
   writes per change: raise the limits in the project if needed. See [Security model](./api-bundle.md#security-model).
 - **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
-  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, status transitions, trash (emptying included), tags and version reverts accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
+  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags and version reverts accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
   preferences) ignore it and always write. With a dry run, nothing is written; the response is
   the error of the real request, or a `200` describing the planned `changes` and `warnings`. Use it to preview a
   change before the user confirms it.
@@ -142,7 +142,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, statuses, trash, tags, version reverts and preview URLs:
+Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, version reverts and preview URLs:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -156,6 +156,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Node move                       | `POST /nodes/{id}/move` ([Node move](./api-bundle.md#node-move))                                                                                       |
 | Node duplication and paste      | `POST /nodes/{id}/duplicate` ([Node duplication](./api-bundle.md#node-duplication))                                                                    |
 | Node transtype                  | `POST /nodes/{id}/transtype`; dry run it first to show the warnings ([Node transtype](./api-bundle.md#node-transtype))                                  |
+| Node translation                | `POST /nodes/{id}/translate`, `offspring` for the descendants; dry run it first to show the warnings ([Node translation](./api-bundle.md#node-translation)) |
 | Node status and trash           | `POST /nodes/{id}/{transition}`: `publish`, `reject`, `review`, `archive`, `unarchive`, `undelete`; `DELETE /nodes/{id}`; `POST /nodes/trash/empty`, dry run it first to show the kept chroots ([Node status and trash](./api-bundle.md#node-status-and-trash)) |
 | Node tags                       | `PUT /nodes/{id}/tags` ([Node tags](./api-bundle.md#node-tags))                                                                                        |
 | Node content, per translation   | `PATCH` and `DELETE /nodes/{id}/sources/{locale}` ([Node-sources](./api-bundle.md#node-sources))                                                       |
@@ -181,7 +182,7 @@ N writes. A chrooted user cannot yet refer to a node created earlier in the same
 
 ### Not available yet
 
-Creating node translations, uploading or editing documents, and editing tags, folders,
+Uploading or editing documents, and editing tags, folders,
 custom forms, users, groups, settings and languages are not part of the administration API yet: they are planned for
 later contract versions. Until then, send users to the Rozier back-office for these actions, and check `apiVersion`
 before relying on a new endpoint.

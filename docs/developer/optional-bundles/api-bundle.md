@@ -14,7 +14,7 @@ This page describes contract version **`0.26.0`**, which is read-only apart from
 [preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states,
 [bulk actions](#bulk-actions), [node creation](#node-creation), [node settings](#node-settings),
 [node moves](#node-move), [node duplication](#node-duplication), [node transtype](#node-transtype),
-[node statuses](#node-status-and-trash),
+[node translation](#node-translation), [node statuses](#node-status-and-trash),
 [node tags](#node-tags) and [preview URLs](#preview-url).
 :::
 
@@ -809,6 +809,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/nodes/{id}/move`                             | `NodeVoter::READ` (else `404`), `NodeVoter::MOVE`, `NodeVoter::CREATE` on the parent | Move the node (`?dryRun=1` checks only), see [Node move](#node-move) |
 | POST   | `/api/admin/nodes/{id}/duplicate`                        | `NodeVoter::READ` (else `404`), `NodeVoter::DUPLICATE`, `NodeVoter::CREATE` on the parent | Duplicate the node and its children (`?dryRun=1` checks only), see [Node duplication](#node-duplication) |
 | POST   | `/api/admin/nodes/{id}/transtype`                        | `NodeVoter::READ` (else `404`), `NodeVoter::TRANSTYPE` | Change the node-type of the node (`?dryRun=1` lists the warnings), see [Node transtype](#node-transtype) |
+| POST   | `/api/admin/nodes/{id}/translate`                        | `NodeVoter::READ` (else `404`), `NodeVoter::TRANSLATE` on each node | Translate the node, and its descendants with `offspring` (`?dryRun=1` lists the warnings), see [Node translation](#node-translation) |
 | PUT    | `/api/admin/nodes/{id}/tags`                             | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_TAGS` | Replace the node tags (`?dryRun=1` checks only), see [Node tags](#node-tags) |
 | POST   | `/api/admin/nodes/{id}/{transition}`                     | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then the transition rights | `publish`, `reject`, `review`, `archive`, `unarchive` or `undelete` (`?recursive=1`, `?dryRun=1`), see [Node status and trash](#node-status-and-trash) |
 | GET    | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`)     | Node-source in one translation, its fields and URL aliases, see [Node-sources](#node-sources)          |
@@ -1083,6 +1084,36 @@ curl -X POST 'https://example.com/api/admin/nodes/12/transtype?dryRun=1' \
     - the `allowedChildren` of the new type exclude types of existing children: they can no longer be duplicated in
       place or moved under a node of this type.
 - A read-only token may only dry run (`403` otherwise).
+
+### Node translation
+
+`POST /api/admin/nodes/{id}/translate` translates a node, as the back-office "Translate" action (without the
+translation assistant):
+
+```bash
+curl -X POST 'https://example.com/api/admin/nodes/12/translate?dryRun=1' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"from": "en", "to": "fr", "offspring": true}'
+```
+
+| Property    | Description                                                                                          |
+|-------------|------------------------------------------------------------------------------------------------------|
+| `to`        | Locale to translate into (required), see `/api/admin/translations`                                   |
+| `from`      | Locale of the node-source to copy; absent or `null`: the default translation                         |
+| `offspring` | `true` to translate the descendants too (default `false`)                                            |
+
+- The node must be readable (`404`) and the user granted `NodeVoter::TRANSLATE` on it and on each translated
+  descendant (`403`); a chrooted user may not translate its own chroot node.
+- `422` on `to` or `from` for an unknown locale, on `translation` for a node already translated into `to` (without
+  `offspring`), on `sourceTranslation` for a node without any node-source.
+- Each new node-source is a copy of the node-source in `from`; a node without it is copied from the default
+  translation, else from its first node-source. With `offspring`, nodes already translated are skipped, so that an
+  interrupted translation can be resumed.
+- The response is a `200` with the node, as `/api/admin/nodes/{id}`, and its `ETag`. `?dryRun=1` writes nothing and
+  answers `200` with `changes` keyed `nodes/{id}/sources/{to}` as `{from: null, to: <copied locale>}`, and a
+  translated warning per node copied from another locale than `from`; a read-only token may only dry run (`403`
+  otherwise).
+- The whole subtree is translated in the request, synchronously and without any size limit, as in the back-office.
 
 ### Node status and trash
 
