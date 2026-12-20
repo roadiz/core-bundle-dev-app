@@ -246,7 +246,7 @@ final class NodesTest extends ApiTestCase
         self::assertSame($this->nodeId('Page level 1'), $node['parent']);
         self::assertCount(1, $node['sources']);
         $source = $node['sources'][0];
-        self::assertSame(['@type', 'id', 'locale', 'title', 'publishedAt', 'unpublishedAt', 'fields'], array_keys($source));
+        self::assertSame(['@id', '@type', 'id', 'node', 'locale', 'title', 'publishedAt', 'unpublishedAt', 'metaTitle', 'metaDescription', 'noIndex', 'fields', 'urlAliases'], array_keys($source));
         self::assertSame('Fields test node', $source['title']);
         self::assertNull($source['unpublishedAt']);
         $fields = $source['fields'];
@@ -406,7 +406,7 @@ final class NodesTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         $node = $response->toArray();
         self::assertSame(['@context', '@id', '@type', 'nodeName', 'sources'], array_keys($node));
-        self::assertSame(['@type', 'title'], array_keys($node['sources'][0]));
+        self::assertSame(['@id', '@type', 'title'], array_keys($node['sources'][0]));
     }
 
     public function testUnknownNodeIs404(): void

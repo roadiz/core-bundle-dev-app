@@ -32,7 +32,7 @@ final readonly class AdminTreeNode implements AdminResourceInterface
         /** Position among its siblings. */
         public float $position,
         /** Translations of the node (locale and title), default translation first; `fields` is always null. */
-        #[ApiProperty(genId: false)]
+        #[ApiProperty(readableLink: true)]
         public array $sources,
         /** Number of children the user may read (deleted nodes excluded). */
         public int $childrenCount,

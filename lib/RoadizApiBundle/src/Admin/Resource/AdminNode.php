@@ -48,8 +48,8 @@ readonly class AdminNode implements AdminResourceInterface
         public ?int $parent,
         public ?\DateTime $createdAt,
         public ?\DateTime $updatedAt,
-        /** Node-sources, default translation first. */
-        #[ApiProperty(genId: false)]
+        /** Node-sources, default translation first, without `urlAliases`. */
+        #[ApiProperty(readableLink: true)]
         public array $sources,
         /**
          * Item only (null in collections and exports): readable ancestors, root first, as `{id, nodeName,

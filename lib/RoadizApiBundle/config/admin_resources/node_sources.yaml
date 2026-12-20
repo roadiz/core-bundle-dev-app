@@ -1,0 +1,77 @@
+# Node-sources (`rz source view`, `rz source edit`): one translation of a node, read as the node item (NodeVoter::READ,
+# chroot included, else 404) and written by NodesSourcesUpdater, which votes each change.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSource:
+        shortName: AdminNodeSource
+        description: A node-source, the content of a node in one translation.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_node_source_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/nodes/{id}/sources/{locale}
+                # Read from the node-source (`node` for the node id) to generate its IRI, in the node `sources` too.
+                uriVariables:
+                    id: { fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSource, identifiers: [node] }
+                    locale: locale
+                requirements: { id: '\d+', locale: '[a-z]{2,3}(_[A-Za-z0-9]{2,4}){0,2}' }
+                description: |
+                    The node-source of the node in `{locale}`, as in the node `sources` with its `fields` and
+                    `urlAliases` (`{id, alias}`). 404 unless the node is readable, or without a node-source in the locale.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceItemProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        # Node-source ids are those of the node item `sources`, as its versions.
+                        logs:
+                            uri: /admin/node_sources/{id}
+                            security: "is_granted('READ', object.getNode())"
+                            logs_security: "is_granted('READ_LOGS', object.getNode())"
+                            operations:
+                                get_collection:
+                                    description: |
+                                        Logs of the node-source, newest first. 404 unless its node is readable, 403 unless
+                                        its logs are (NodeVoter::READ_LOGS). `clientIp` and `additionalData` are null
+                                        without ROLE_ACCESS_LOGS.
+            admin_node_source_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/nodes/{id}/sources/{locale}
+                uriVariables:
+                    id: { fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSource, identifiers: [node] }
+                    locale: locale
+                requirements: { id: '\d+', locale: '[a-z]{2,3}(_[A-Za-z0-9]{2,4}){0,2}' }
+                openapi:
+                    summary: Updates a node-source.
+                description: |
+                    Updates the node-source (NodeVoter::READ, else 404, then EDIT_CONTENT) in
+                    `application/merge-patch+json`: base fields (`title`, `publishedAt`, `unpublishedAt`, `metaTitle`,
+                    `metaDescription`, `noIndex`, EDIT_BASE_CONTENT when changed) at the top, node-type fields in
+                    `fields` (NodeTypeFieldVoter::VIEW on each one sent, else 403); an absent field is unchanged, other
+                    properties are ignored. References are ids, documents `{document, hotspot?, imageCropAlignment?}`
+                    in order, a list replacing the whole relation. An unknown field, an invalid value, an empty
+                    `required` field, a newly added reference refused by the field rules or a universal field outside
+                    the translation editing them is a 422 by field name. 200 with the node-source; `dryRun=1` checks only.
+                security: "is_granted('EDIT_CONTENT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeSourcePatchProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_source_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/nodes/{id}/sources/{locale}
+                uriVariables:
+                    id: { fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSource, identifiers: [node] }
+                    locale: locale
+                requirements: { id: '\d+', locale: '[a-z]{2,3}(_[A-Za-z0-9]{2,4}){0,2}' }
+                openapi:
+                    summary: Deletes a node-source.
+                description: |
+                    Deletes the translation of the node in `{locale}` (NodeVoter::READ, else 404, then DELETE). The
+                    last node-source of a node is a 422: trash the node instead. 204; `dryRun=1` checks only.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceDeleteProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true

@@ -58,6 +58,7 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
                 'admin_logs_get_collection' => ['/admin/logs', "is_granted('ROLE_ACCESS_LOGS')", [AdminLogProvider::class, AdminLogProvider::EXTRA_PROPERTY], null],
                 'admin_logs_not_exposed' => ['/admin/logs/{id}', null, [null, AdminLogProvider::EXTRA_PROPERTY], null],
                 'admin_node_logs_get_collection' => ['/admin/nodes/{id}/logs', "is_granted('SEARCH')", $logs, ['class' => Entity\Node::class, 'logs_security' => "is_granted('READ_LOGS', object)"]],
+                'admin_node_source_logs_get_collection' => ['/admin/node_sources/{id}/logs', self::BACKEND, $logs, [...$nodeSource, 'logs_security' => "is_granted('READ_LOGS', object.getNode())"]],
                 'admin_tag_logs_get_collection' => ['/admin/tags/{id}/logs', "is_granted('ROLE_ACCESS_TAGS')", $logs, ['class' => Entity\Tag::class]],
                 'admin_translation_logs_get_collection' => ['/admin/translations/{id}/logs', self::BACKEND, $logs, ['class' => Entity\Translation::class, 'security' => self::BACKEND]],
             ],

@@ -17,6 +17,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
+use RZ\Roadiz\CoreBundle\Entity\UrlAlias;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemInterface;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderInterface;
@@ -161,14 +162,47 @@ final readonly class AdminNodeNormalizer
         usort($sources, fn (NodesSources $a, NodesSources $b) => [!$a->getTranslation()->isDefaultTranslation(), $a->getTranslation()->getId()]
             <=> [!$b->getTranslation()->isDefaultTranslation(), $b->getTranslation()->getId()]);
 
-        return array_map(fn (NodesSources $source) => new AdminNodeSource(
+        return array_map(fn (NodesSources $source) => $this->toSource($source, $withFields ? $this->normalizeFields($source, $nodeType) : null), $sources);
+    }
+
+    /**
+     * The node-source item (`/api/admin/nodes/{id}/sources/{locale}`): its fields and URL aliases.
+     */
+    public function source(NodesSources $source): AdminNodeSource
+    {
+        $aliases = array_map(
+            fn (UrlAlias $alias) => ['id' => (int) $alias->getId(), 'alias' => $alias->getAlias()],
+            $source->getUrlAliases()->toArray(),
+        );
+        usort($aliases, fn (array $a, array $b) => $a['id'] <=> $b['id']);
+
+        return $this->toSource(
+            $source,
+            $this->normalizeFields($source, $this->nodeTypes->get($source->getNode()->getNodeTypeName())),
+            $aliases,
+        );
+    }
+
+    /**
+     * @param array<string, mixed>|null                $fields
+     * @param list<array{id: int, alias: string}>|null $urlAliases
+     */
+    private function toSource(NodesSources $source, ?array $fields, ?array $urlAliases = null): AdminNodeSource
+    {
+        return new AdminNodeSource(
+            $source,
             (int) $source->getId(),
+            (int) $source->getNode()->getId(),
             $source->getTranslation()->getLocale(),
             $source->getTitle(),
             $source->getPublishedAt(),
             $source->getUnpublishedAt(),
-            $withFields ? $this->normalizeFields($source, $nodeType) : null,
-        ), $sources);
+            $source->getMetaTitle(),
+            $source->getMetaDescription(),
+            $source->isNoIndex(),
+            $fields,
+            $urlAliases,
+        );
     }
 
     /**

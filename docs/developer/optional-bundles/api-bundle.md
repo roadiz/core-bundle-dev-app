@@ -810,6 +810,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/nodes/{id}/transtype`                        | `NodeVoter::READ` (else `404`), `NodeVoter::TRANSTYPE` | Change the node-type of the node (`?dryRun=1` lists the warnings), see [Node transtype](#node-transtype) |
 | PUT    | `/api/admin/nodes/{id}/tags`                             | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_TAGS` | Replace the node tags (`?dryRun=1` checks only), see [Node tags](#node-tags) |
 | POST   | `/api/admin/nodes/{id}/{transition}`                     | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then the transition rights | `publish`, `reject`, `review`, `archive`, `unarchive` or `undelete` (`?recursive=1`, `?dryRun=1`), see [Node status and trash](#node-status-and-trash) |
+| GET    | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`)     | Node-source in one translation, its fields and URL aliases, see [Node-sources](#node-sources)          |
+| PATCH  | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then a right per change | Update the node-source fields (`?dryRun=1` checks only), see [Node-sources](#node-sources) |
+| DELETE | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`), `NodeVoter::DELETE` | Delete one translation of the node, never the last one (`?dryRun=1` checks only), see [Node-sources](#node-sources) |
 | GET    | `/api/admin/tree`                                        | `NodeVoter::READ_AT_ROOT`          | Root nodes and children down to `?depth=` (default 1); refused to chrooted users                        |
 | GET    | `/api/admin/nodes/{id}/tree`                             | `NodeVoter::READ` (else `404`)     | Node and children down to `?depth=` (default 1, 0 for none)                                            |
 | GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
@@ -851,6 +854,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/custom_forms/usage_counts`                   | `ROLE_ACCESS_CUSTOMFORMS`          | Usage group totals of `?id[]=` (at most 100), see [Usage counts](#usage-counts)                         |
 | GET    | `/api/admin/logs`                                        | `ROLE_ACCESS_LOGS`                 | Global history, newest first, entries about unreadable entities left out, see [Global history](#global-history) |
 | GET    | `/api/admin/nodes/{id}/logs`                             | `NodeVoter::READ` (else `404`), `READ_LOGS` (else `403`) | Logs of the node and its node-sources, newest first, see [History and versions](#history-and-versions) |
+| GET    | `/api/admin/node_sources/{id}/logs`                      | `NodeVoter::READ` on its node (else `404`), `READ_LOGS` (else `403`) | Logs of one node-source                                                  |
 | GET    | `/api/admin/documents/{id}/logs`, `/api/admin/folders/{id}/logs`, `/api/admin/tags/{id}/logs` | `ROLE_ACCESS_DOCUMENTS` or `ROLE_ACCESS_TAGS` (else `403`), readable entity (else `404`), `ROLE_ACCESS_LOGS` (else `403`) | Logs of the entity, see [History and versions](#history-and-versions) |
 | GET    | `/api/admin/translations/{id}/logs`                      | `ROLE_BACKEND_USER`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the translation                                                                 |
 | GET    | `/api/admin/nodes/{id}/versions[/{version}]`             | `NodeVoter::READ` (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the node settings, see [Versions](#versions)                     |
@@ -864,8 +868,8 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 ### Nodes
 
 A node exposes its settings (`nodeName`, `dynamicNodeName`, `nodeType`, `status`, `visible`, `locked`, `shadow`, `home`, `position`,
-`parent`…) and its node-sources (one per translation, default first, with `id`, `locale`, `title`, `publishedAt`,
-`unpublishedAt` and `fields`). On the item endpoint, `fields` holds the node-type field values; it is `null` in collections.
+`parent`…) and its node-sources (one per translation, default first, with `id`, `node`, `locale`, `title`,
+`publishedAt`, `unpublishedAt`, `metaTitle`, `metaDescription`, `noIndex` and `fields`; see [Node-sources](#node-sources)). On the item endpoint, `fields` holds the node-type field values; it is `null` in collections.
 
 - Fields the user may not view (`NodeTypeFieldVoter::VIEW`) are omitted.
 - Relations are lists of `{id, label, accessible}` (a single object or `null` for a many-to-one field). A related node
@@ -1131,6 +1135,50 @@ curl -X PUT 'https://example.com/api/admin/nodes/12/tags' \
 - The response is a `200` with the node, its `tags` included. `?dryRun=1` writes nothing and answers `200` with
   `changes` keyed `nodes/{id}/tags` as `{from, to}` (tag ids), empty when nothing changes; a read-only token may only
   dry run (`403` otherwise).
+
+### Node-sources
+
+`/api/admin/nodes/{id}/sources/{locale}` reads one translation of a node, as in the node `sources`, with its `fields`
+and its `urlAliases` (`{id, alias}`, by id). The node must be readable and have a node-source in the locale (`404`).
+Document references are ids and labels, never URLs: the representation only changes with the node-source content and
+relations.
+
+`PATCH` updates it, as the back-office node-source form. The body is `application/merge-patch+json`, shaped as the
+item: base fields at the top, node-type fields in `fields`. An absent field is unchanged; other properties (`id`,
+`locale`, `urlAliases`…) are ignored.
+
+```bash
+curl -X PATCH 'https://example.com/api/admin/nodes/12/sources/fr' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/merge-patch+json' \
+    -d '{"title": "Accueil", "fields": {"sub_title": "Bienvenue", "images": [{"document": 7, "hotspot": {"x": 0.5, "y": 0.3}}, 9], "node_references": [21, 34]}}'
+```
+
+- Base fields: `title`, `publishedAt` and `unpublishedAt` (publishable node-types only), `metaTitle`,
+  `metaDescription`, `noIndex`. Changing one needs `NodeVoter::EDIT_BASE_CONTENT` (`403`).
+- Node-type fields take the values of the node item `fields`, except relations: a list of ids (a single id or `null`
+  for a many-to-one field), in order, replacing the whole relation. A `documents` item is an id or
+  `{document, hotspot, imageCropAlignment}`. Each field sent needs `NodeTypeFieldVoter::VIEW` (`403`), and each newly
+  referenced item its read or attach right (refused or unknown: `422`). Nodes and custom forms references are shared
+  by every translation (a warning says so).
+- The node must be readable (`404`) and the user granted `NodeVoter::EDIT_CONTENT` on it (`403`).
+- `422`, by field name: an unknown field, an invalid value, an empty `required` field (checked on every field the user
+  may view), a newly added reference refused by the field rules (existing ones are kept), or a universal field
+  changed outside the default translation, where universal fields are edited. Hidden and `children-nodes` fields
+  are ignored with a warning.
+- The response is a `200` with the node-source. `?dryRun=1` writes nothing and answers `200` with `{changes,
+  warnings}`, changes keyed `nodes/{id}/sources/{locale}/{field}` as `{from, to}`; a read-only token may only dry run
+  (`403` otherwise).
+
+Each node-source has its own `ETag` (see [Concurrency](#concurrency)): writing one translation, or reordering its
+documents, changes its ETag and the node one, not the ETag of the other translations (unless it changes what they
+share: nodes and custom forms references, universal fields). Send it in `If-Match` with
+`PATCH` and `DELETE`.
+
+`DELETE` removes the translation (`NodeVoter::DELETE`, `204`; `?dryRun=1` checks only). The last node-source of a
+node is a `422`: move the node to the trash instead.
+
+`/api/admin/node_sources/{id}/logs` lists the logs of one node-source, as `/api/admin/nodes/{id}/logs` for the whole
+node.
 
 ### Creation places
 
