@@ -887,6 +887,27 @@ class DocumentRepository extends EntityRepository implements DocumentRepositoryI
     }
 
     /**
+     * Ids, among `$ids`, of the documents a declared reference (EntityReferenceProviderInterface)
+     * or a setting uses. Derived documents (thumbnails) are not "used" by their original here.
+     *
+     * @param list<int> $ids
+     *
+     * @return list<int>
+     */
+    public function findUsedIds(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+        $used = [
+            ...array_keys($this->entityReferenceQueries->countReferrers(Document::class, $ids)),
+            ...$this->getAllDocumentsIdUsedInSettings(),
+        ];
+
+        return array_values(array_filter($ids, fn (int $id) => \in_array($id, $used, true)));
+    }
+
+    /**
      * Unused documents, neither raw copies nor derived documents (see unusedCondition()).
      */
     public function getAllUnusedQueryBuilder(): QueryBuilder

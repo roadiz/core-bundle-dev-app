@@ -6,12 +6,15 @@ namespace App\Tests;
 
 use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemOperator;
+use Psr\Log\NullLogger;
 use RZ\Roadiz\CoreBundle\Document\DocumentDeleter;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
 use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
@@ -19,7 +22,13 @@ use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use RZ\Roadiz\CoreBundle\Reference\CoreEntityReferenceProvider;
+use RZ\Roadiz\CoreBundle\Reference\EntityReferenceProviderInterface;
+use RZ\Roadiz\CoreBundle\Reference\EntityReferenceQueries;
+use RZ\Roadiz\CoreBundle\Reference\EntityReferences;
+use RZ\Roadiz\CoreBundle\Repository\DocumentRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use RZ\Roadiz\Documents\DocumentFolderGenerator;
 use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
@@ -27,6 +36,8 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * DocumentDeleter votes DELETE on each document and its raw document for an explicit actor, warns about documents
@@ -124,6 +135,61 @@ final class DocumentDeleterTest extends WebTestCase
         self::assertSame([sprintf('documents/%s', $document->getId()) => ['from' => $document->getId(), 'to' => null]], $result->changes);
         self::assertCount(0, $deleted);
         self::assertNotNull($this->em()->find(Document::class, $document->getId()));
+    }
+
+    public function testCheckManyWarnsOnlyAboutUsedDocuments(): void
+    {
+        $unused = $this->createDocument('-unused');
+        [$id, $filename] = $this->createUsedDocument();
+        $used = $this->em()->find(Document::class, $id);
+        $unused = $this->em()->find(Document::class, $unused->getId());
+        self::assertInstanceOf(Document::class, $used);
+        self::assertInstanceOf(Document::class, $unused);
+
+        $result = $this->deleter()->checkMany(Actor::system(), [$unused, $used]);
+
+        self::assertCount(1, $result->warnings);
+        self::assertStringContainsString($filename, $result->warnings[0]);
+    }
+
+    /**
+     * References declared by bundles and projects (EntityReferenceProviderInterface) make a document used.
+     */
+    public function testDeclaredReferenceIsAWarning(): void
+    {
+        $document = $this->createDocument();
+        // A third-party declaration: here, filing in a folder uses the document.
+        $folder = (new Folder())->setFolderName($this->prefix);
+        $folder->addDocument($document);
+        $this->em()->persist($folder);
+        $this->em()->flush();
+        $container = static::getContainer();
+        $registry = $container->get(ManagerRegistry::class);
+        $references = new EntityReferences([new CoreEntityReferenceProvider(), new class implements EntityReferenceProviderInterface {
+            #[\Override]
+            public function getEntityReferences(): iterable
+            {
+                return [Folder::class => 'documents'];
+            }
+        }], $registry);
+        $deleter = new DocumentDeleter(
+            new DocumentRepository($registry, $container->get(EventDispatcherInterface::class), new EntityReferenceQueries($references, $registry)),
+            $registry,
+            $container->get(ActorAuthorizationChecker::class),
+            $this->runner(),
+            $container->get(EventDispatcherInterface::class),
+            $container->get(TranslatorInterface::class),
+            new NullLogger(),
+        );
+
+        try {
+            self::assertCount(0, $this->deleter()->check(Actor::system(), $document)->warnings);
+            self::assertCount(1, $deleter->check(Actor::system(), $document)->warnings);
+        } finally {
+            // Before tearDown() deletes the documents with SQL: the folder link would block it.
+            $this->em()->remove($folder);
+            $this->em()->flush();
+        }
     }
 
     public function testReadOnlyAndUngrantedActorsAreRefused(): void

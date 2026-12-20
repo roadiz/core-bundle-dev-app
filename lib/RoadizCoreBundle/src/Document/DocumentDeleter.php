@@ -58,7 +58,7 @@ final readonly class DocumentDeleter
     }
 
     /**
-     * A document still used (node-sources, tags, attributes, settings) is a warning.
+     * A document still used (any declared reference, bundles included, or a setting) is a warning.
      *
      * @param list<Document> $documents
      *
@@ -72,14 +72,10 @@ final readonly class DocumentDeleter
             $changes[sprintf('documents/%s', $document->getId())] = ['from' => $document->getId(), 'to' => null];
         }
         $warnings = [];
-        $usedInSettings = $this->documentRepository->getAllDocumentsIdUsedInSettings();
+        $ids = array_values(array_filter(array_map(fn (Document $document) => $document->getId(), $documents)));
+        $used = $this->documentRepository->findUsedIds($ids);
         foreach ($documents as $document) {
-            if (
-                !$document->getNodesSourcesByFields()->isEmpty()
-                || !$document->getTagTranslations()->isEmpty()
-                || !$document->getAttributeDocuments()->isEmpty()
-                || \in_array($document->getId(), $usedInSettings, true)
-            ) {
+            if (\in_array($document->getId(), $used, true)) {
                 $warnings[] = $this->translator->trans('document.delete.still_used', ['%name%' => $document->getFilename()]);
             }
         }

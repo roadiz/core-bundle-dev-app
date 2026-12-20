@@ -163,6 +163,38 @@ final class DocumentUpdaterTest extends WebTestCase
         self::assertSame($document->getId(), $this->reload($thumbnail)->getOriginal()?->getId());
     }
 
+    /**
+     * Private thumbnails (derivatives of a private document) are hidden from getThumbnails(), hence from the input:
+     * changing the public thumbnails must keep them attached.
+     */
+    public function testChangingThumbnailsKeepsPrivateThumbnails(): void
+    {
+        $document = $this->createDocument(private: true);
+        $private = $this->createDocument('private', private: true);
+        $private->setOriginal($document);
+        $this->em()->flush();
+        $public = $this->createDocument('public');
+        $document = $this->reload($document);
+        $input = DocumentUpdateInput::fromDocument($document);
+        self::assertSame([], $input->thumbnails);
+        $public = $this->em()->find(Document::class, $public->getId());
+        self::assertInstanceOf(Document::class, $public);
+        $input->thumbnails = [$public];
+
+        $this->updater()->update($this->actor(self::DOCUMENTS), $document, $input);
+
+        self::assertSame($document->getId(), $this->reload($private)->getOriginal()?->getId());
+        self::assertSame($document->getId(), $this->reload($public)->getOriginal()?->getId());
+
+        $document = $this->reload($document);
+        $input = DocumentUpdateInput::fromDocument($document);
+        $input->thumbnails = [];
+        $this->updater()->update($this->actor(self::DOCUMENTS), $document, $input);
+
+        self::assertSame($document->getId(), $this->reload($private)->getOriginal()?->getId());
+        self::assertNull($this->reload($public)->getOriginal());
+    }
+
     public function testInvalidValuesAreViolations(): void
     {
         $document = $this->createDocument();

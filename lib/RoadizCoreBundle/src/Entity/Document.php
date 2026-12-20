@@ -684,14 +684,21 @@ class Document implements \Stringable, AdvancedDocumentInterface, HasThumbnailIn
     #[\Override]
     public function setThumbnails(Collection $thumbnails): static
     {
-        if ($this->thumbnails->count()) {
-            foreach ($this->thumbnails as $thumbnail) {
-                if ($thumbnail instanceof HasThumbnailInterface) {
-                    $thumbnail->setOriginal(null);
-                }
+        // Private thumbnails are hidden by getThumbnails(), so callers do not pass them back: they are kept.
+        $all = [];
+        foreach ($this->thumbnails as $thumbnail) {
+            if ($thumbnail->isPrivate()) {
+                $all[spl_object_id($thumbnail)] = $thumbnail;
+            } elseif ($thumbnail instanceof HasThumbnailInterface) {
+                $thumbnail->setOriginal(null);
             }
         }
-        $this->thumbnails = $thumbnails->filter(fn (DocumentInterface $thumbnail) => $thumbnail !== $this);
+        foreach ($thumbnails as $thumbnail) {
+            if ($thumbnail !== $this) {
+                $all[spl_object_id($thumbnail)] = $thumbnail;
+            }
+        }
+        $this->thumbnails = new ArrayCollection(array_values($all));
         foreach ($this->thumbnails as $thumbnail) {
             if ($thumbnail instanceof HasThumbnailInterface) {
                 $thumbnail->setOriginal($this);

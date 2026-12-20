@@ -18,10 +18,12 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  *
  * This is overridable from project by inheriting this class and overriding service.
  *
- * @extends Voter<'READ'|'READ_PRIVATE'|'DOWNLOAD'|'ATTACH'|'EDIT'|'RENAME'|'TOGGLE_PRIVATE'|'EDIT_LIMITATIONS'|'EDIT_CREATION_DATE'|'DELETE', Document>
+ * @extends Voter<'CREATE'|'READ'|'READ_PRIVATE'|'DOWNLOAD'|'ATTACH'|'EDIT'|'RENAME'|'TOGGLE_PRIVATE'|'EDIT_LIMITATIONS'|'EDIT_CREATION_DATE'|'DELETE', Document>
  */
 class DocumentVoter extends Voter
 {
+    /** Creating a document (upload, import, embed): voted on a new document. */
+    public const string CREATE = 'CREATE';
     public const string READ = 'READ';
     public const string READ_PRIVATE = 'READ_PRIVATE';
     public const string DOWNLOAD = 'DOWNLOAD';
@@ -34,6 +36,7 @@ class DocumentVoter extends Voter
     public const string DELETE = 'DELETE';
 
     private const array ATTRIBUTES = [
+        self::CREATE,
         self::READ,
         self::READ_PRIVATE,
         self::DOWNLOAD,

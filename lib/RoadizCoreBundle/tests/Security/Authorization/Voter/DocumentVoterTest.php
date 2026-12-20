@@ -25,6 +25,7 @@ use Symfony\Component\Yaml\Yaml;
 final class DocumentVoterTest extends TestCase
 {
     private const array ALL = [
+        DocumentVoter::CREATE,
         DocumentVoter::READ,
         DocumentVoter::READ_PRIVATE,
         DocumentVoter::DOWNLOAD,
@@ -75,6 +76,7 @@ final class DocumentVoterTest extends TestCase
     public static function roleMatrixProvider(): iterable
     {
         $documents = [
+            DocumentVoter::CREATE,
             DocumentVoter::READ,
             DocumentVoter::READ_PRIVATE,
             DocumentVoter::DOWNLOAD,

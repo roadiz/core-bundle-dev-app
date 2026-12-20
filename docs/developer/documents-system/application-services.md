@@ -54,7 +54,8 @@ DocumentUploader::check(Actor $actor, File $file, ?Folder $folder = null, bool $
 DocumentUploader::upload(Actor $actor, File $file, ?Folder $folder = null, bool $allowDuplicates = false): Document
 ```
 
-- **Votes**: `ROLE_ACCESS_DOCUMENTS`, and `FolderVoter::ATTACH` on the target folder.
+- **Votes**: `ROLE_ACCESS_DOCUMENTS`, and `FolderVoter::ATTACH` on the target folder. `DocumentVoter::CREATE`, voted on a
+  new document, needs the same role: callers which authorize on an entity (API resources) vote it.
 - **Validation**: a failed upload, or a file extension that must never be stored, is a violation on `file`. The same
   rules apply when replacing a file (`DocumentFileRules`).
 - **MIME type**: detected from the file content, the type declared by the client being only a fallback. A file keeps
@@ -121,7 +122,7 @@ actor must be granted `DocumentVoter::EDIT` or `EDIT_LIMITATIONS`, then only the
 | `private` | `EDIT`, `READ`, `TOGGLE_PRIVATE` (requires `ROLE_ACCESS_DOCUMENTS_PRIVACY`) |
 | `createdAt` | `EDIT`, `READ`, `EDIT_CREATION_DATE` |
 | `copyrightValidSince`, `copyrightValidUntil` | `EDIT_LIMITATIONS` only |
-| `thumbnails` | `EDIT`, `READ`, and `DocumentVoter::ATTACH` on each added thumbnail |
+| `thumbnails` (public ones: private thumbnails are kept) | `EDIT`, `READ`, and `DocumentVoter::ATTACH` on each added thumbnail |
 | `folders` | Through [`DocumentFolderLinker::setFolders()`](#adding-documents-to-folders) |
 | Any other field | `EDIT`, `READ` |
 
@@ -174,7 +175,8 @@ DocumentDeleter::deleteMany(Actor $actor, array $documents): void
 ```
 
 - **Votes**: `DocumentVoter::DELETE` on each document and on its raw document, which is deleted too.
-- **Warnings**: a document still used by node-sources, tags, attributes or settings.
+- **Warnings**: a document still used by a [declared reference](#declaring-entity-references) (bundles and projects
+  included) or by a setting.
 - **Events**: `DocumentDeletedEvent` for each deleted document, raw documents and bulk deletions included, before the
   flush while the document still has its id.
 - **Files**: deleted once the deletion is committed.
@@ -185,6 +187,7 @@ An entity is **used** when another entity references it through a declared assoc
 
 - unused documents: the back-office *Unused documents* list, the `documents:prune:unused` command and the `orphan`
   filter of the administration API;
+- the "still used" warning when deleting documents (`DocumentDeleter`);
 - the usage groups and usage counts of the administration API (`/usage`, `/usage_counts`), for any entity: see
   [Usage](../optional-bundles/api-bundle.md#usage).
 
