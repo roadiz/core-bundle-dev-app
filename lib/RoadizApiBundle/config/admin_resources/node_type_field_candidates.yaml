@@ -18,6 +18,9 @@ resources:
                 uriVariables: [name, field]
                 security: "is_granted('ROLE_ACCESS_NODES')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\FieldCandidateProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: 'values a relation field accepts, not a listing of one entity'
             # Candidates are no resources of their own: their IRI is not dereferenceable.
             admin_field_candidates_not_exposed:
                 class: ApiPlatform\Metadata\NotExposed

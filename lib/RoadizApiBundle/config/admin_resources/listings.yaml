@@ -16,6 +16,9 @@ resources:
                     collection of the class.
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\AdminListingProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: 'catalogue of the listings, not entities'
             # Listing definitions are no resources of their own: read them with /admin/listings.
             admin_listings_not_exposed:
                 class: ApiPlatform\Metadata\NotExposed
@@ -39,3 +42,10 @@ resources:
                     read, 400 for an unknown facet or an invalid filter.
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\AdminListingFacetsProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: >-
+                            counts of a listing, not an entity: ROLE_BACKEND_USER; the provider answers 404 for an
+                            unknown listing and 403 unless the listing isGranted() the actor, as its collection, and
+                            counts only the items the listing lets the actor read
+                            (tests/Api/Admin/ListingFacetsTest.php, AdminReadAccessTest.php)

@@ -3,7 +3,7 @@
 # answers 404 unless `roadiz_api.versions.security` (default `is_granted('READ', object)`) grants
 # it, then 403 unless `roadiz_api.versions.versions_security` (default
 # `is_granted('ROLE_ACCESS_VERSIONS')`) does. `security` is subject-less (checked before the
-# provider): every back-office user. Every loggable entity has its versions (AdminHistoryCoverageTest).
+# provider): every back-office user. Every loggable entity has its versions (AdminSurfaceAuditor).
 # Unlike the back-office, which reaches node-source versions through EDIT_CONTENT, a chrooted user
 # can read the versions of their chroot node (READ includes it).
 resources:

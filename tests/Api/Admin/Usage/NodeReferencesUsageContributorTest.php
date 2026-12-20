@@ -9,7 +9,7 @@ use App\Story\PersonaStory;
 use App\Tests\Helper\PersonaClientTrait;
 use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributorInterface;
 use RZ\Roadiz\ApiBundle\Admin\Usage\NodeReferencesUsageContributor;
-use RZ\Roadiz\ApiBundle\Tests\Admin\Usage\AdminUsageContributorTestCase;
+use RZ\Roadiz\ApiBundle\Test\AdminUsageContributorTestCase;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
 use RZ\Roadiz\CoreBundle\Entity\User;

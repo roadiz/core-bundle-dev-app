@@ -9,6 +9,7 @@ services:
     RZ\Roadiz\ApiBundle\:
         resource: '../src/'
         exclude:
+            - '../src/Admin/Audit/AdminSurfaceViolation.php'
             - '../src/Admin/Resource/'
             - '../src/DependencyInjection/'
             - '../src/Entity/'
@@ -25,7 +26,12 @@ services:
             - '../src/View/ViewInput.php'
             - '../src/Signal/SignalFrequency.php'
             - '../src/Signal/SignalInput.php'
+            - '../src/Test/'
             - '../src/RoadizApiBundle.php'
+
+    # Public: fetched by AdminSurfaceAuditTestCase in the test suites of bundles and projects.
+    RZ\Roadiz\ApiBundle\Admin\Audit\AdminSurfaceAuditor:
+        public: true
 
     RZ\Roadiz\ApiBundle\Routing\RoadizApiRouteLoader:
         arguments:

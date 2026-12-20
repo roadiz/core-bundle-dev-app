@@ -56,6 +56,8 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor
                 extraProperties:
+                    roadiz_api.audit:
+                        read_only: 'subscribes the current user to a signal: tests/Api/Admin/SignalsTest.php'
                     roadiz_api.signal_action: subscribe
             admin_view_signal_mute:
                 class: ApiPlatform\Metadata\Post
@@ -72,6 +74,8 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor
                 extraProperties:
+                    roadiz_api.audit:
+                        read_only: 'mutes a signal for the current user: tests/Api/Admin/SignalsTest.php'
                     roadiz_api.signal_action: mute
             admin_view_signal_evaluate:
                 class: ApiPlatform\Metadata\Post
@@ -90,4 +94,7 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor
                 extraProperties:
+                    roadiz_api.audit:
+                        read_only: >-
+                            raises or resolves the inbox entry of the current user: tests/Api/Admin/SignalsTest.php
                     roadiz_api.signal_action: evaluate

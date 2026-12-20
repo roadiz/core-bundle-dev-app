@@ -92,6 +92,24 @@ resources:
                     roadiz_api.versions:
                         class: RZ\Roadiz\CoreBundle\Entity\Node
 
+            # A collection lifting the listing rule with a reason.
+            admin_test_fixture_valid_exempted_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/valid_exempted
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: 'proves that a reasoned exemption lifts the rule'
+            # A subject-less read lifting the object vote with a reason.
+            admin_test_fixture_valid_subjectless:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/valid/{id}/subjectless
+                security: "is_granted('ROLE_BACKEND_USER')"
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: 'proves that a reasoned exemption lifts the rule'
+
     # Item operations protected by nothing, by a global role (RoleVoter ignores the subject),
     # by a negation or by a disjunction;
     # creation without securityPostDenormalize; collection without a filtered provider.
@@ -215,6 +233,34 @@ resources:
                     roadiz_api.versions:
                         class: RZ\Roadiz\CoreBundle\Entity\Node
 
+            # An exemption without reason is ignored.
+            admin_test_fixture_insecure_exemption_reason:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/test_fixtures/insecure_exemption_reason
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: ''
+            # The security rule cannot be lifted.
+            admin_test_fixture_insecure_exemption_unknown:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/exemption_unknown
+                extraProperties:
+                    roadiz_api.audit:
+                        security: 'trust me'
+            # Exemptions of rules that do not apply to the operation.
+            admin_test_fixture_insecure_exemption_obsolete:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/exemption_obsolete
+                security: "is_granted('READ', object.getEntity())"
+                extraProperties:
+                    roadiz_api.audit:
+                        read_only: 'a read is never refused to read-only tokens'
+                        listing: 'not a collection'
+                        logs_coverage: 'not an admin item of an entity'
+                        subjectless: 'already votes on the entity'
+
     # An admin resource served outside /api/admin/ has no fixture: AdminConventionsResourceMetadataCollectionFactory
     # rejects it when its metadata is built (see its unit test).
 
@@ -256,3 +302,21 @@ resources:
                 extraProperties:
                     roadiz_api.listing:
                         class: RZ\Roadiz\CoreBundle\Entity\Node
+
+    # Admin items of an entity (UnversionedLoggable, mapped by AdminSurfaceKernel): without logs, or exempted.
+    RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\HistoryResource:
+        shortName: AdminTestFixtureHistory
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_test_fixture_history_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/history/{id}
+                security: "is_granted('READ', object.getEntity())"
+            admin_test_fixture_history_exempted_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/history_exempted/{id}
+                security: "is_granted('READ', object.getEntity())"
+                extraProperties:
+                    roadiz_api.audit:
+                        logs_coverage: 'proves that a reasoned exemption lifts the rule'

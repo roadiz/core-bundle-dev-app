@@ -8,7 +8,7 @@ use App\Story\Persona;
 use App\Tests\Helper\PersonaClientTrait;
 use RZ\Roadiz\ApiBundle\Admin\Usage\AdminUsageContributorInterface;
 use RZ\Roadiz\ApiBundle\Admin\Usage\DocumentNodesUsageContributor;
-use RZ\Roadiz\ApiBundle\Tests\Admin\Usage\AdminUsageContributorTestCase;
+use RZ\Roadiz\ApiBundle\Test\AdminUsageContributorTestCase;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\User;

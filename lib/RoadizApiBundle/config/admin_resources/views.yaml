@@ -21,6 +21,9 @@ resources:
                     `count`), null without signal.
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\ViewProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: 'saved views of the current user, not entities of a listing'
             admin_views_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/views/{id}
@@ -32,6 +35,9 @@ resources:
                     `signal` is the state of its signal for the current user, as in the collection.
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\ViewProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        logs_coverage: 'saved views: listing settings of their owner, like preferences, not content'
             admin_views_post:
                 class: ApiPlatform\Metadata\Post
                 uriTemplate: /admin/views
@@ -88,6 +94,11 @@ resources:
                     refuses the filters for the user (as `status: unavailable` on the view).
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\ViewItemProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: >-
+                            items of the listing of a view, which the provider votes on (ViewVoter::READ, 404)
+                            before its listing (isGranted(), 403): tests/Api/Admin/ViewsTest.php
             # View items are no resources of their own: their IRI is not dereferenceable.
             admin_view_items_not_exposed:
                 class: ApiPlatform\Metadata\NotExposed

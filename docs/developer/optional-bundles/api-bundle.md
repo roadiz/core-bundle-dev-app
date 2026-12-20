@@ -2418,7 +2418,7 @@ resources:
                     roadiz_api.dry_run: true
 ```
 
-Security expressions follow the rules the bundle's own resources are tested against:
+Security expressions follow the rules the bundle's own resources are [audited](#auditing-your-resources) against:
 
 - an item operation (`Get`, `Put`, `Patch`, `Delete`, `POST /{id}/{verb}`) votes on the entity:
   `is_granted('<ATTRIBUTE>', object.getEntity())`, optionally `and`-ed with a role. Never a role alone on the object
@@ -2454,6 +2454,58 @@ Their examples use `config/api_resources/`: in a bundle, put these operations in
 An overridable entity, declared by an interface mapped with Doctrine `resolve_target_entities`, may be named by its
 interface: in the subject `class` of usage, logs and versions operations, and in the `classname` of a node-type
 field (relation field candidates). The API resolves it to the configured entity.
+
+### Auditing your resources
+
+`AdminSurfaceAuditor` checks the rules above on every admin operation, and a few more: usage, logs, versions and bulk
+operations served by their generic provider or processor, every route under `/api/admin/` or `/api/cli/` served by
+API Platform, every Gedmo loggable entity with a versions collection, and every admin item of an entity
+(`GET /admin/{resource}/{id}`) with its logs. Roadiz runs it on its own resources; run it in your test suite by
+extending `AdminSurfaceAuditTestCase`. It only reports violations whose class (resource, entity, route controller)
+starts with one of your namespaces:
+
+```php
+namespace Acme\EventsBundle\Tests;
+
+use RZ\Roadiz\ApiBundle\Test\AdminSurfaceAuditTestCase;
+
+final class AdminSurfaceAuditTest extends AdminSurfaceAuditTestCase
+{
+    protected static function getAuditedNamespaces(): array
+    {
+        return ['Acme\EventsBundle\\'];
+    }
+}
+```
+
+The test boots the usual `KernelTestCase` kernel (`KERNEL_CLASS`, or override `getKernelClass()`), which must enable
+the administration surface. The classes of `RZ\Roadiz\ApiBundle\Test` extend PHPUnit: add `phpunit/phpunit` (or
+`symfony/test-pack`) to your dev dependencies. `AdminUsageContributorTestCase`, in the same namespace, tests the
+security contract of a [usage contributor](#adding-a-usage-group).
+
+When an operation must break a rule, lift it next to the operation with its reason, ideally naming the test that
+covers the access control:
+
+```yaml
+admin_events_calendar_get_collection:
+    class: ApiPlatform\Metadata\GetCollection
+    uriTemplate: /admin/events/calendar
+    # …
+    extraProperties:
+        roadiz_api.audit:
+            listing: 'calendar grid of the events, not a filtered listing: tests/Api/EventsCalendarTest.php'
+```
+
+| Exemption       | Lifts                                                                                    |
+|-----------------|------------------------------------------------------------------------------------------|
+| `subjectless`   | the vote on `object.getEntity()` and, on a collection, the filtered provider: a read protected by a role whose items every holder of the role may see |
+| `listing`       | the listing of a `GetCollection`                                                         |
+| `read_only`     | `roadiz_api.dry_run` or `roadiz_api.safe`: the operation is refused to read-only tokens  |
+| `logs_coverage` | the logs of an admin item of an entity                                                   |
+
+A route under `/api/admin/` or `/api/cli/` not served by API Platform states its reason in
+`options: {roadiz_api.audit: {route: '…'}}`. A missing reason, an unknown rule, or an exemption lifting a rule the
+operation already follows (or that does not apply) is itself a violation.
 
 ## Configuration reference
 

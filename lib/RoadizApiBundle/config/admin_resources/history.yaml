@@ -3,7 +3,7 @@
 # (`roadiz_api.logs.class`), answers 404 unless `roadiz_api.logs.security` (default
 # `is_granted('READ', object)`) grants it, then 403 unless `roadiz_api.logs.logs_security` (default
 # `is_granted('ROLE_ACCESS_LOGS')`) does; the IP address and raw data need ROLE_ACCESS_LOGS too.
-# Every admin item `/admin/{resource}/{id}` of an entity has its logs (AdminHistoryCoverageTest).
+# Every admin item `/admin/{resource}/{id}` of an entity has its logs (AdminSurfaceAuditor).
 # The global history `/admin/logs` is served by the LogListing (ROLE_ACCESS_LOGS), which leaves out
 # the entries about entities the user may not read; never the IP address.
 resources:

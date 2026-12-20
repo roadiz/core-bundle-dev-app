@@ -12,11 +12,18 @@ resources:
                 uriTemplate: /admin/node_types
                 security: "is_granted('ROLE_ACCESS_NODES')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: 'node-type schemas, fields filtered by NodeTypeFieldVoter::VIEW: ROLE_ACCESS_NODES'
+                        listing: 'node-type schemas, not entities'
             admin_node_types_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/node_types/{name}
                 security: "is_granted('ROLE_ACCESS_NODES')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: 'node-type schema, fields filtered by NodeTypeFieldVoter::VIEW: ROLE_ACCESS_NODES'
     # Creation places of a node-type, for a client creating from a list filtered by type.
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTypeParents:
         shortName: AdminNodeTypeParents
@@ -34,6 +41,11 @@ resources:
                     `/api/admin/capabilities?node={id}`.
                 security: "is_granted('ROLE_ACCESS_NODES')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeParentsProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: >-
+                            node-types proposing a node-type, fields filtered by NodeTypeFieldVoter::VIEW:
+                            ROLE_ACCESS_NODES
 properties:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeType:
         name:

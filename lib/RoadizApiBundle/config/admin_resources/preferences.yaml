@@ -22,3 +22,8 @@ resources:
                 input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminPreferencesInput
                 provider: RZ\Roadiz\ApiBundle\Admin\State\PreferencesProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\PreferencesProcessor
+                extraProperties:
+                    roadiz_api.audit:
+                        read_only: >-
+                            replaces the preferences as a whole, nothing to check without writing:
+                            tests/Api/Admin/MePreferencesTest.php

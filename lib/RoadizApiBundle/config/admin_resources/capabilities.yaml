@@ -12,3 +12,9 @@ resources:
                 uriTemplate: /admin/capabilities
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\CapabilitiesProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: >-
+                            subject-less node attributes and creations of the current token: ROLE_BACKEND_USER; with
+                            ?node=, the provider answers 404 unless NodeVoter::READ is granted on the node
+                            (tests/Api/Admin/NodesTest.php)

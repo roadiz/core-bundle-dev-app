@@ -1,11 +1,17 @@
 # Routes of the administration surface, imported by the `roadiz_api` route loader
-# only when `roadiz_api.admin.enabled` is true.
+# only when `roadiz_api.admin.enabled` is true. A route under /api/admin/ or /api/cli/ that API
+# Platform does not serve states why in `options.roadiz_api.audit.route` (AdminSurfaceAuditor).
 
 # Check path of the `json_login` authenticator of the `api_cli` firewall (CliTokenSuccessHandler).
 roadiz_api_cli_token:
     path: /api/cli/token
     methods: [POST]
     controller: RZ\Roadiz\ApiBundle\Controller\CliTokenController
+    options:
+        roadiz_api.audit:
+            route: >-
+                json_login check path of the api_cli firewall (PUBLIC_ACCESS on the exact path, password + 2FA +
+                login_throttling + UserChecker): tests/Api/Cli/CliTokenTest.php, CliAccessControlTest.php
 
 # Browser login flow: the code issued by the consent page is exchanged here (public path of the
 # `api_cli` firewall, rate limited) for a personal API token.
@@ -13,6 +19,12 @@ roadiz_api_cli_token_exchange:
     path: /api/cli/token/exchange
     methods: [POST]
     controller: RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController
+    options:
+        roadiz_api.audit:
+            route: >-
+                browser login code exchange of the api_cli firewall (PUBLIC_ACCESS on the exact path, single-use
+                PKCE code, rate limited, ApiTokenIssuer conditions): tests/Api/Cli/CliBrowserAuthorizationTest.php,
+                CliAccessControlTest.php
 
 # Preview of a private image for an <img> (no bearer token): signed, short-lived URL issued in
 # the resource of a readable document; PUBLIC_ACCESS on this exact path (security.yaml).
@@ -21,6 +33,12 @@ roadiz_api_admin_document_preview:
     methods: [GET]
     requirements: { id: '[1-9][0-9]*' }
     controller: RZ\Roadiz\ApiBundle\Controller\DocumentPreviewController
+    options:
+        roadiz_api.audit:
+            route: >-
+                image of a private document for an <img> (PUBLIC_ACCESS on the exact path): signed and expiring
+                URL issued only in the resource of a readable document, re-encoded small image:
+                tests/Api/Admin/DocumentsTest.php
 
 # Back-office pages (firewall `main`) issuing personal API tokens to a command-line client.
 roadiz_api_cli_authorize:

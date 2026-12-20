@@ -10,7 +10,7 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 
 /**
  * Kernel of the security meta-test: the host application kernel with the administration
- * surface enabled and the meta-test fixtures loaded.
+ * surface enabled and the meta-test fixtures loaded (resources, routes, entity).
  *
  * It reuses the whole `test` configuration (surface already enabled there, `api_admin`
  * firewall included), with its own container class and cache directory, and adds the
@@ -49,6 +49,15 @@ final class AdminSurfaceKernel extends Kernel
             $container->loadFromExtension('framework', [
                 'router' => ['resource' => __DIR__.'/Fixtures/routes.yaml', 'type' => 'yaml'],
             ]);
+            // Metadata only (no table): a loggable entity proving the versions coverage rule.
+            $container->loadFromExtension('doctrine', ['orm' => ['entity_managers' => ['default' => ['mappings' => [
+                'RoadizApiTestFixtures' => [
+                    'is_bundle' => false,
+                    'type' => 'attribute',
+                    'dir' => __DIR__.'/Fixtures/Entity',
+                    'prefix' => 'RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Entity',
+                ],
+            ]]]]]);
         });
     }
 }

@@ -61,6 +61,10 @@ resources:
                 security: "is_granted('ROLE_ACCESS_CUSTOMFORMS')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider
                 extraProperties:
+                    roadiz_api.audit:
+                        subjectless: >-
+                            custom forms have no voter: ROLE_ACCESS_CUSTOMFORMS, as the back-office usage page; the
+                            provider answers 404 for an unknown custom form (tests/Api/Admin/UsageTest.php)
                     roadiz_api.usage:
                         class: RZ\Roadiz\CoreBundle\Entity\CustomForm
                         security: "is_granted('ROLE_ACCESS_CUSTOMFORMS')"

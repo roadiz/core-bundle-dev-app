@@ -11,8 +11,15 @@ resources:
                 uriTemplate: /admin/translations
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\TranslationProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: 'site translations, no per-item right: ROLE_BACKEND_USER'
+                        listing: 'site translations, no per-item right'
             admin_translations_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/translations/{id}
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\TranslationProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: 'site translation, no per-item right: ROLE_BACKEND_USER'

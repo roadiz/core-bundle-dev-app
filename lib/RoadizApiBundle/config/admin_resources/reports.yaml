@@ -19,6 +19,11 @@ resources:
                     report of the page.
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\AdminReportProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: >-
+                            catalogue of the reports, not entities; `counts=true` counts each granted report for the
+                            actor (AdminReportInterface::run())
             # Report definitions are no resources of their own: run them with /admin/reports/{key}.
             admin_reports_not_exposed:
                 class: ApiPlatform\Metadata\NotExposed
@@ -42,6 +47,9 @@ resources:
                 uriVariables: [key]
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\AdminReportProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: 'report items, one AdminReportInterface per key'
             # Report items are no resources of their own: their IRI is not dereferenceable.
             admin_report_rows_not_exposed:
                 class: ApiPlatform\Metadata\NotExposed
