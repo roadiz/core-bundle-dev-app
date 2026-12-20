@@ -132,6 +132,36 @@ final class BatchTest extends ApiTestCase
         self::assertSame([], $this->children($parent));
     }
 
+    /**
+     * `If-Match` per operation: a stale ETag refuses the batch (412, everything rolled back); a valid one passes, and
+     * the operation result carries the ETag of the next GET.
+     */
+    public function testIfMatchInsideABatch(): void
+    {
+        $parent = $this->createNode();
+        $uri = '/api/admin/nodes/'.$parent;
+        $etag = $this->etag($uri);
+
+        $this->batch([
+            ['method' => 'POST', 'path' => $uri.'/children', 'body' => ['nodeType' => 'Page']],
+            ['method' => 'PATCH', 'path' => $uri, 'body' => ['ttl' => 5], 'headers' => ['If-Match' => '"stale"']],
+        ], Persona::ADMIN);
+        $problem = self::assertProblemJson(412);
+        self::assertSame(1, $problem['operationIndex'] ?? null);
+        self::assertSame(412, $problem['problem']['status'] ?? null);
+        self::assertSame([], $this->children($parent));
+        self::assertSame($etag, $this->etag($uri));
+
+        $result = $this->batch([
+            ['method' => 'PATCH', 'path' => $uri, 'body' => ['ttl' => 5], 'headers' => ['If-Match' => $etag]],
+        ], Persona::ADMIN);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(200, $result['results'][0]['status'] ?? null);
+        self::assertIsString($result['results'][0]['etag'] ?? null);
+        self::assertNotSame($etag, $result['results'][0]['etag']);
+        self::assertSame($this->etag($uri), $result['results'][0]['etag']);
+    }
+
     public function testReadOnlyTokenMayOnlyDryRun(): void
     {
         $parent = $this->createNode();
@@ -248,6 +278,17 @@ final class BatchTest extends ApiTestCase
         }
 
         return $result;
+    }
+
+    private function etag(string $uri): string
+    {
+        $response = self::createClient()->request('GET', $uri, [
+            'auth_bearer' => self::personaApiToken(Persona::ADMIN)['secret'],
+            'headers' => ['Accept' => 'application/json'],
+        ]);
+        self::assertResponseStatusCodeSame(200);
+
+        return $response->getHeaders()['etag'][0] ?? throw new \LogicException('Missing ETag.');
     }
 
     /**

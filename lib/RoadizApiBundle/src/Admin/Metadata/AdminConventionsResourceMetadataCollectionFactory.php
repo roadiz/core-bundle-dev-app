@@ -22,7 +22,10 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
  * - collections paginated with a client `itemsPerPage` bounded by
  *   `paginationMaximumItemsPerPage` (the operation's, else MAXIMUM_ITEMS_PER_PAGE);
  * - left out of the project's public documentation (OpenAPI and Hydra): the operation, and the
- *   resource when all its operations are admin ones, so their schemas are not generated either.
+ *   resource when all its operations are admin ones, so their schemas are not generated either;
+ * - ETag and If-Match (AdminEtag): an unsafe item operation (Put, Patch, Delete, `POST /{id}/{verb}`) gets
+ *   `roadiz_api.etag: {item: <name>}`, the item Get of its class whose path is the longest prefix of its own, and that
+ *   Get gets its own name. A declared `roadiz_api.etag` (`{item: <Get name>}`, or `false` to disable) is kept.
  *
  * Admin providers paginate with AdminPagination.
  *
@@ -36,6 +39,7 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
 final readonly class AdminConventionsResourceMetadataCollectionFactory implements ResourceMetadataCollectionFactoryInterface
 {
     public const string PROPERTY_FILTER = 'roadiz_api.admin.property_filter';
+    public const string ETAG = 'roadiz_api.etag';
     public const int MAXIMUM_ITEMS_PER_PAGE = 100;
 
     public function __construct(
@@ -47,6 +51,7 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
     public function create(string $resourceClass): ResourceMetadataCollection
     {
         $collection = $this->decorated->create($resourceClass);
+        $etags = $this->etags($resourceClass, $collection);
         foreach ($collection as $index => $resource) {
             $operations = $resource->getOperations();
             if (null === $operations) {
@@ -65,7 +70,11 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
                 }
                 $operation = $operation
                     ->withHideHydraOperation(true)
-                    ->withExtraProperties([...($operation->getExtraProperties() ?? []), 'rfc_7807_compliant_errors' => true])
+                    ->withExtraProperties([
+                        ...($operation->getExtraProperties() ?? []),
+                        'rfc_7807_compliant_errors' => true,
+                        ...isset($etags[$name]) ? [self::ETAG => $etags[$name]] : [],
+                    ])
                     ->withNormalizationContext([...($operation->getNormalizationContext() ?? []), 'skip_null_values' => false])
                     ->withFilters(array_values(array_unique([...($operation->getFilters() ?? []), self::PROPERTY_FILTER])));
                 if ($operation instanceof CollectionOperationInterface) {
@@ -81,6 +90,73 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
         }
 
         return $collection;
+    }
+
+    /**
+     * `roadiz_api.etag` of the admin item operations by name: unsafe ones and the Gets they name.
+     *
+     * @return array<string, array{item: string}>
+     */
+    private function etags(string $resourceClass, ResourceMetadataCollection $collection): array
+    {
+        $gets = [];
+        $declaredGets = [];
+        $writes = [];
+        foreach ($collection as $resource) {
+            foreach ($resource->getOperations() ?? [] as $name => $operation) {
+                if (
+                    !$operation instanceof HttpOperation
+                    || $operation instanceof NotExposed
+                    || $operation instanceof CollectionOperationInterface
+                    || true !== ($operation->getExtraProperties()['roadiz_api.admin'] ?? null)
+                ) {
+                    continue;
+                }
+                $path = preg_replace('#\{\._format\}$#', '', ($operation->getRoutePrefix() ?? '').($operation->getUriTemplate() ?? '')) ?? '';
+                if ('GET' === $operation->getMethod()) {
+                    $gets[(string) $name] = $path;
+                    if (\array_key_exists(self::ETAG, $operation->getExtraProperties() ?? [])) {
+                        $declaredGets[(string) $name] = true;
+                    }
+                } elseif (\in_array($operation->getMethod(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+                    $writes[(string) $name] = [$path, $operation->getExtraProperties() ?? []];
+                }
+            }
+        }
+
+        $etags = [];
+        foreach ($writes as $name => [$path, $extraProperties]) {
+            if (!\array_key_exists(self::ETAG, $extraProperties)) {
+                $item = null;
+                $length = -1;
+                foreach ($gets as $get => $getPath) {
+                    if (($path === $getPath || str_starts_with($path, $getPath.'/')) && \strlen($getPath) > $length) {
+                        $item = $get;
+                        $length = \strlen($getPath);
+                    }
+                }
+                if (null !== $item) {
+                    $etags[$name] = ['item' => $item];
+                }
+                continue;
+            }
+            $declared = $extraProperties[self::ETAG];
+            if (false === $declared) {
+                continue;
+            }
+            if (!\is_array($declared) || !\is_string($declared['item'] ?? null) || !isset($gets[$declared['item']])) {
+                throw new \LogicException(\sprintf('Admin operation "%s" of "%s": %s is false or {item: <name of an admin item Get of the class>}.', $name, $resourceClass, self::ETAG));
+            }
+            $etags[$name] = ['item' => $declared['item']];
+        }
+        // A Get declaring its own roadiz_api.etag keeps it (`false`: no ETag header).
+        foreach ($etags as ['item' => $item]) {
+            if (!isset($declaredGets[$item])) {
+                $etags[$item] = ['item' => $item];
+            }
+        }
+
+        return $etags;
     }
 
     private function assertServable(string $resourceClass, string $name, HttpOperation $operation): void

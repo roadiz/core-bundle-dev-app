@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Tests\Admin\Metadata;
 
 use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\HttpOperation;
 use ApiPlatform\Metadata\NotExposed;
 use ApiPlatform\Metadata\Operations;
 use ApiPlatform\Metadata\Patch;
+use ApiPlatform\Metadata\Post;
+use ApiPlatform\Metadata\Put;
 use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
 use ApiPlatform\Metadata\Resource\ResourceMetadataCollection;
 use PHPUnit\Framework\TestCase;
@@ -85,6 +88,52 @@ final class AdminConventionsResourceMetadataCollectionFactoryTest extends TestCa
         $this->expectExceptionMessage('roadiz_api.behaviors is only expanded from YAML resource files');
 
         $this->create(['admin_item' => new Get(uriTemplate: '/admin/things/{id}', extraProperties: ['roadiz_api.admin' => true, 'roadiz_api.behaviors' => ['logs' => null]])]);
+    }
+
+    public function testUnsafeItemOperationsGetTheEtagOfTheirItem(): void
+    {
+        $admin = ['roadiz_api.admin' => true];
+        $operations = $this->create([
+            'admin_item' => new Get(uriTemplate: '/admin/things/{id}{._format}', extraProperties: $admin),
+            'admin_part' => new Get(uriTemplate: '/things/{id}/parts/{part}', routePrefix: '/admin', extraProperties: $admin),
+            'admin_lonely' => new Get(uriTemplate: '/admin/lonely/{id}', extraProperties: $admin),
+            'admin_quiet' => new Get(uriTemplate: '/admin/quiet/{id}', extraProperties: [...$admin, Factory::ETAG => false]),
+            'admin_collection' => new GetCollection(uriTemplate: '/admin/things', extraProperties: $admin),
+            'admin_patch' => new Patch(uriTemplate: '/admin/things/{id}', extraProperties: $admin),
+            'admin_verb' => new Post(uriTemplate: '/admin/things/{id}/publish', extraProperties: $admin),
+            'admin_part_delete' => new Delete(uriTemplate: '/admin/things/{id}/parts/{part}', extraProperties: $admin),
+            'admin_quiet_put' => new Put(uriTemplate: '/admin/quiet/{id}', extraProperties: $admin),
+            'admin_create' => new Post(uriTemplate: '/admin/things', extraProperties: $admin),
+            'admin_disabled' => new Put(uriTemplate: '/admin/things/{id}', extraProperties: [...$admin, Factory::ETAG => false]),
+            'admin_declared' => new Patch(uriTemplate: '/admin/elsewhere/{id}', extraProperties: [...$admin, Factory::ETAG => ['item' => 'admin_part']]),
+            'public_patch' => new Patch(uriTemplate: '/things/{id}'),
+        ]);
+
+        $etags = array_map(static fn (HttpOperation $operation): mixed => $operation->getExtraProperties()[Factory::ETAG] ?? null, $operations);
+        self::assertSame([
+            'admin_item' => ['item' => 'admin_item'],
+            'admin_part' => ['item' => 'admin_part'],
+            'admin_lonely' => null,
+            'admin_quiet' => false,
+            'admin_collection' => null,
+            'admin_patch' => ['item' => 'admin_item'],
+            'admin_verb' => ['item' => 'admin_item'],
+            // The longest prefix.
+            'admin_part_delete' => ['item' => 'admin_part'],
+            'admin_quiet_put' => ['item' => 'admin_quiet'],
+            'admin_create' => null,
+            'admin_disabled' => false,
+            'admin_declared' => ['item' => 'admin_part'],
+            'public_patch' => null,
+        ], $etags);
+    }
+
+    public function testDeclaredEtagMustNameAnItemGet(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('roadiz_api.etag is false or {item: <name of an admin item Get of the class>}');
+
+        $this->create(['admin_patch' => new Patch(uriTemplate: '/admin/things/{id}', extraProperties: ['roadiz_api.admin' => true, Factory::ETAG => ['item' => 'unknown']])]);
     }
 
     public function testAdminPatchDefaultsToMergePatch(): void

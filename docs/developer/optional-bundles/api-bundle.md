@@ -209,8 +209,8 @@ roadiz_api:
   `127.0.0.1` and `[::1]`. Wildcards and regular expressions are not supported.
 - The bundle prepends a `nelmio_cors` path for `^/api/(admin|cli)/`, which takes precedence over the project paths:
   only these origins are allowed there, with the `GET`, `POST`, `PUT`, `PATCH` and `DELETE` methods and the
-  `Authorization` and `Content-Type` headers. A preflight from another origin gets no `Access-Control-Allow-Origin`
-  header.
+  `Authorization`, `Content-Type` and `If-Match` headers; the `ETag`, `Link`, `Retry-After` and `WWW-Authenticate`
+  response headers are exposed. A preflight from another origin gets no `Access-Control-Allow-Origin` header.
 - Empty by default: the project `nelmio_cors` configuration applies unchanged to these paths.
 - Like `enabled`, the list is read when the container is built: environment variables are not supported.
 - The prepended path inherits the project `nelmio_cors.defaults` it does not set. Do not set `defaults.hosts` nor
@@ -429,7 +429,8 @@ read the preferences, not write them. Preferences are deleted with their user.
 
 Keep values JSON-friendly: nested empty objects come back as empty arrays (`{"filters": {}}` is read as
 `{"filters": []}`), and an object whose keys are `0`, `1`, `2`… is read as a list, so it is refused at the top level.
-Writes are last-write-wins: two tabs saving at the same time keep the second document.
+Without `If-Match`, writes are last-write-wins: two tabs saving at the same time keep the second document. Send the
+`ETag` of the last read in `If-Match` to get a `412` instead (see [Concurrency](#concurrency)).
 
 ### Automatic revocation
 
@@ -554,6 +555,57 @@ framework:
 ```
 
 The mapping applies to the whole application, not only to `/api/admin/`.
+
+### Concurrency {#concurrency}
+
+An item that can be written (`/api/admin/nodes/{id}`, `/api/admin/me/preferences`…) is sent with a strong `ETag`:
+`GET` answers it, and so does a write answering the item (`200` or `201`). The ETag of a write is that of the item
+read again after it, as the next `GET` with the same query parameters answers it, even when the response body
+differs (e.g. node ancestors labelled in the default locale). A dry run, a `204`, another document (the `node` and
+`redirections` of a move) or another item (the node created by `POST /nodes/{id}/children`, read with its own `GET`)
+carries none. Send the last ETag back in `If-Match` with the next write on the item, its sub-resources included
+(`PATCH`, `PUT`, `DELETE`, `POST …/{id}/{verb}`, `…/{id}/translations/{locale}`):
+
+```bash
+curl -i 'https://example.com/api/admin/nodes/12' -H "Authorization: Bearer $API_TOKEN"
+# ETag: "Xr1zQ0mH2qk5d9tLw3c8aB"
+curl -X PATCH 'https://example.com/api/admin/nodes/12' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/merge-patch+json' -H 'If-Match: "Xr1zQ0mH2qk5d9tLw3c8aB"' \
+    -d '{"visible": false}'
+```
+
+- When the item changed since it was read, the write is refused with a `412` problem: read the item again, merge,
+  then retry. A dry run checks `If-Match` too.
+- Without `If-Match`, the last write wins. `If-Match: *` always matches; a weak `W/"…"` form of the ETag (added by a
+  compressing proxy) is accepted.
+- An item the user may not read is still a `404`, never a `412`. An item gone between the read check and the
+  precondition is a `412`.
+- The check and the write are not atomic, nothing is locked: two writes sent at the same time with the same valid
+  ETag may both succeed, the last one winning.
+- Saved views, their signals, inbox entries and your tokens have no ETag: their counts, statuses, producer updates
+  and `lastUsedAt` change without any write, so `If-Match` would fail for no reason.
+- The ETag is computed from the item as `GET` returns it in plain JSON, whatever the format and `properties[]`. It
+  depends on what the user may read and on the query parameters the item reads (e.g. `locale` for the ancestors of a
+  node): read and write with the same ones.
+- Other operations ignore `If-Match`. Responses of other reads may carry API Platform's `ETag` (a hash of the
+  response body): it is not checked by any write.
+
+A third-party admin resource gets the same behaviour without configuration: each unsafe item operation
+(`Put`, `Patch`, `Delete`, `POST /{id}/{verb}`) is given `roadiz_api.etag: {item: <Get name>}`, the item `Get` of the
+same class whose `uriTemplate` (same variable names) is the longest prefix of its own. Declare it to name another
+`Get` of the class, or set `roadiz_api.etag: false` to disable it, e.g. when the item has values that change without
+any write (counts or dates computed at read time, signed URLs, flags about the current request):
+
+```yaml
+admin_events_archive:
+    class: ApiPlatform\Metadata\Post
+    uriTemplate: /admin/events/{id}/archive
+    extraProperties:
+        roadiz_api.etag: false
+```
+
+The check calls the provider of the `Get` again, before the write processor: an operation that deserializes the
+request into the item itself (no `input` DTO) would compare the modified item. Use an `input` DTO, as the bundle does.
 
 ### Pagination
 
@@ -2459,7 +2511,9 @@ curl -X POST 'https://example.com/api/admin/batch' \
 - **Each operation is handled as if it were sent alone**, with the same token: the `access_control` rules of the
   project (a rule not granted, or a `requires_channel` other than the scheme of the batch request, is a `403`), its
   own security, voters, validation, `dryRun` and `If-Match` apply, and its result is its status, its JSON `body`, and its `etag` and `location` headers
-  when sent.
+  when sent. Send the ETag of each item in the `If-Match` of its operation: a stale one is a `412` that rolls back
+  the batch. The `etag` of a result is the one the next `GET` of the item answers once the batch is committed (see
+  [Concurrency](#concurrency)).
 - **The first operation answering `400` or more rolls back the whole batch**: nothing is written, and the effects of
   the former operations (webhooks, cache purges, search indexing, emails) are dropped. The batch answers the status
   of that operation, as a problem locating it (`operationIndex`) and holding its own `problem`:
@@ -2819,7 +2873,7 @@ A write processor supports `dryRun=1` with `AdminDryRun::run($context, $check, $
 | `401`  | The token is missing, invalid, expired or revoked                                                    |
 | `403`  | A vote refuses the write, or a read-only token writes without `dryRun=1`                             |
 | `404`  | The item or a referenced entity is unknown or not readable: never a `403` for what the user cannot see |
-| `412`  | An `If-Match` precondition fails: the item changed since it was read                                 |
+| `412`  | An `If-Match` precondition fails: the item changed since it was read (see [Concurrency](#concurrency)) |
 | `422`  | Invalid values (violations by property), `null` on a non-nullable property, a refused state change   |
 | `429`  | A rate limit is exhausted, with `Retry-After` (see [Security model](#security-model))                |
 

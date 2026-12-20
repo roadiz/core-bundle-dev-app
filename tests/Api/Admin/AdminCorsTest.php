@@ -54,7 +54,7 @@ final class AdminCorsTest extends ApiTestCase
         if (null !== $allowOrigin && str_starts_with($uri, '/api/admin/')) {
             self::assertResponseStatusCodeSame(200);
             self::assertStringContainsString('PATCH', $headers['access-control-allow-methods'][0] ?? '');
-            self::assertSame('authorization, content-type', $headers['access-control-allow-headers'][0] ?? null);
+            self::assertSame('authorization, content-type, if-match', $headers['access-control-allow-headers'][0] ?? null);
         }
     }
 
@@ -69,6 +69,7 @@ final class AdminCorsTest extends ApiTestCase
         self::assertResponseStatusCodeSame(200);
         self::assertResponseHeaderSame('access-control-allow-origin', self::ALLOWED);
         self::assertResponseHeaderNotSame('access-control-allow-credentials', 'true');
+        self::assertResponseHeaderSame('access-control-expose-headers', 'etag, link, retry-after, www-authenticate');
     }
 
     public function testActualRequestFromOtherOriginGetsNoCorsHeader(): void

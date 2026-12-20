@@ -57,6 +57,19 @@ final class ViewsTest extends ApiTestCase
         self::assertStringNotContainsString((string) $admin['count'], json_encode(array_diff_key($chrooted, ['id' => 0, '@id' => 0, 'createdAt' => 0, 'updatedAt' => 0]), \JSON_THROW_ON_ERROR));
     }
 
+    public function testViewsAndSignalsHaveNoEtag(): void
+    {
+        // Their count, status and signal change without any write: If-Match would fail spuriously.
+        $view = $this->create(Persona::ADMIN, ['name' => 'Etag', 'resourceClass' => Node::class]);
+        $response = self::createClient()->request('PUT', $view['@id'], [
+            'auth_bearer' => self::personaApiToken(Persona::ADMIN)['secret'],
+            'headers' => ['If-Match' => '"stale"'],
+            'json' => ['name' => 'Etag again', 'resourceClass' => Node::class],
+        ]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertArrayNotHasKey('etag', $response->getHeaders());
+    }
+
     public function testViewIsSavedNormalized(): void
     {
         $view = $this->create(Persona::EDITOR, [

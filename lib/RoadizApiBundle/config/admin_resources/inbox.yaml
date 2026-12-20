@@ -45,6 +45,8 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\InboxEntryItemProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\InboxProcessor
                 extraProperties:
+                    # `count`, `updatedAt` and `resolvedAt` change with the producers, without any write: no ETag.
+                    roadiz_api.etag: false
                     roadiz_api.audit:
                         read_only: 'marks an inbox entry as read: tests/Api/Admin/MeInboxTest.php'
                     roadiz_api.inbox_action: read
@@ -61,6 +63,8 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\InboxEntryItemProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\InboxProcessor
                 extraProperties:
+                    # `count`, `updatedAt` and `resolvedAt` change with the producers, without any write: no ETag.
+                    roadiz_api.etag: false
                     roadiz_api.audit:
                         read_only: 'marks an inbox entry as unread: tests/Api/Admin/MeInboxTest.php'
                     roadiz_api.inbox_action: unread
@@ -77,6 +81,8 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\InboxEntryItemProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\InboxProcessor
                 extraProperties:
+                    # `count`, `updatedAt` and `resolvedAt` change with the producers, without any write: no ETag.
+                    roadiz_api.etag: false
                     roadiz_api.audit:
                         read_only: 'archives an inbox entry: tests/Api/Admin/MeInboxTest.php'
                     roadiz_api.inbox_action: archive

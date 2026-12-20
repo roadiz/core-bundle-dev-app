@@ -91,6 +91,17 @@ services:
             $decorated: '@api_platform.metadata.resource.name_collection_factory'
             $resourceMetadataCollectionFactory: '@api_platform.metadata.resource.metadata_collection_factory'
 
+    RZ\Roadiz\ApiBundle\Admin\State\AdminEtagRespondProcessor:
+        # Innermost decorator: API Platform's AddHeadersProcessor (0) keeps this ETag instead of its content hash.
+        decorates: api_platform.state_processor.respond
+        decoration_priority: 500
+        arguments: ['@.inner']
+
+    RZ\Roadiz\ApiBundle\Admin\State\AdminIfMatchProcessor:
+        # Before the operation processor, after the security checks (kernel.request).
+        decorates: api_platform.state_processor.write
+        arguments: ['@.inner']
+
     roadiz_api.admin.property_filter:
         parent: api_platform.serializer.property_filter
         tags: ['api_platform.filter']

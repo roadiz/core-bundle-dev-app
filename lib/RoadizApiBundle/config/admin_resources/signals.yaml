@@ -32,6 +32,8 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor
                 extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
                     roadiz_api.dry_run: true
             admin_view_signal_delete:
                 class: ApiPlatform\Metadata\Delete
@@ -42,6 +44,8 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor
                 extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
                     roadiz_api.dry_run: true
             admin_view_signal_subscribe:
                 class: ApiPlatform\Metadata\Post
@@ -56,6 +60,8 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor
                 extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
                     roadiz_api.audit:
                         read_only: 'subscribes the current user to a signal: tests/Api/Admin/SignalsTest.php'
                     roadiz_api.signal_action: subscribe
@@ -74,6 +80,8 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor
                 extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
                     roadiz_api.audit:
                         read_only: 'mutes a signal for the current user: tests/Api/Admin/SignalsTest.php'
                     roadiz_api.signal_action: mute
@@ -94,6 +102,8 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor
                 extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
                     roadiz_api.audit:
                         read_only: >-
                             raises or resolves the inbox entry of the current user: tests/Api/Admin/SignalsTest.php

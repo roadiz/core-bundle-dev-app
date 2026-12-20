@@ -30,4 +30,6 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\ApiTokenItemProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\ApiTokenRevokeProcessor
                 extraProperties:
+                    # `lastUsedAt` (touched on each authentication) and `current` change without any write: no ETag.
+                    roadiz_api.etag: false
                     roadiz_api.safe: true

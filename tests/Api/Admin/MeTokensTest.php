@@ -82,4 +82,18 @@ final class MeTokensTest extends ApiTestCase
             self::assertNull($connection->fetchOne('SELECT revoked_at FROM api_tokens WHERE id = ?', [$id]));
         }
     }
+
+    public function testRevocationIgnoresIfMatch(): void
+    {
+        // `lastUsedAt` and `current` change without any write: a GET then DELETE must never fail on If-Match.
+        $secret = self::personaApiToken(Persona::EDITOR)['secret'];
+        $own = self::personaApiToken(Persona::EDITOR)['token'];
+        $client = self::createClient();
+        $etag = $client->request('GET', '/api/admin/me/tokens/'.$own->getId(), ['auth_bearer' => $secret])->getHeaders()['etag'][0] ?? '';
+        // No admin ETag (API Platform may still send its body hash).
+        self::assertDoesNotMatchRegularExpression('#^"[A-Za-z0-9_-]{22}"$#', $etag);
+
+        $client->request('DELETE', '/api/admin/me/tokens/'.$own->getId(), ['auth_bearer' => $secret, 'headers' => ['If-Match' => '"stale"']]);
+        self::assertResponseStatusCodeSame(204);
+    }
 }

@@ -31,8 +31,8 @@ roadiz_api:
 ```
 
 - `cors_allow_origins` requires `nelmio/cors-bundle`. It allows `GET`, `POST`, `PUT`, `PATCH` and `DELETE` with the
-  `Authorization` and `Content-Type` headers on `^/api/(admin|cli)/`, and exposes the `Link`, `Retry-After` and
-  `WWW-Authenticate` response headers. See [Browser applications (CORS)](./api-bundle.md#cors).
+  `Authorization`, `Content-Type` and `If-Match` headers on `^/api/(admin|cli)/`, and exposes the `ETag`, `Link`,
+  `Retry-After` and `WWW-Authenticate` response headers. See [Browser applications (CORS)](./api-bundle.md#cors).
 - `web_redirect_uris` are matched character for character, and their origins must be listed in `cors_allow_origins`.
 - Both lists are read when the container is built: environment variables are not supported.
 
@@ -104,11 +104,15 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   `GET /api/admin/{resource}/usage_counts?id[]=…` once for the ids of the page (at most 100), not `/usage` per row.
   Each count equals the group `total` of `/usage`; rows the user may not read are missing from `items`. Unused
   documents are listed with the `orphan=true` filter. See [Usage counts](./api-bundle.md#usage-counts).
-- **Caching and concurrency**: every response is sent with `Cache-Control: no-store, private`, except
-  the signed preview of a private image (`thumbnailUrl`), cached by the browser until its URL expires (see
-  [Documents, folders and tags](./api-bundle.md#documents-folders-and-tags)). Responses may carry
-  an `ETag` (API Platform default), but no admin write checks `If-Match`: writes are last-write-wins, and a `PUT`
-  replaces the whole document.
+- **Caching**: every response is sent with `Cache-Control: no-store, private`, except the signed preview of a private
+  image (`thumbnailUrl`), cached by the browser until its URL expires (see
+  [Documents, folders and tags](./api-bundle.md#documents-folders-and-tags)).
+- **Concurrency**: an item that can be written is read with an `ETag`, also answered by the writes returning it
+  (saved views, signals, inbox entries and tokens excepted). Keep the last one per item and send it in `If-Match`
+  with every write on the item or its sub-resources (dry runs and batch operations included), with the same query
+  parameters (e.g. `locale`) as the read: a `412` means another user or tab changed it, so read it again and let the
+  user merge. Without `If-Match` the last write wins, and a `PUT` replaces the whole document. See
+  [Concurrency](./api-bundle.md#concurrency).
 - **Rate limits**, per user: 600 reads and 60 writes per minute (a `dryRun=1` request counts as a write, a batch of N
   operations as N writes, refused requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
   writes per change: raise the limits in the project if needed. See [Security model](./api-bundle.md#security-model).
@@ -168,7 +172,8 @@ Each item is voted with the user's rights; refused items are counted, and only r
 A batch runs several writes in order, all or nothing: use it to save a screen whose changes must not be half applied,
 such as a new page with its blocks and tags. Each operation is voted and validated as if sent alone; a later one
 refers to the response of a former one with `{{n.id}}` (`POST /nodes/{{0.id}}/children`). The first failing
-operation rolls back the whole batch, whose error locates it with `operationIndex`. A batch of N operations counts as
+operation rolls back the whole batch, whose error locates it with `operationIndex`; give each operation the `If-Match`
+of its item in `headers`, a stale one being a `412`. A batch of N operations counts as
 N writes. A chrooted user cannot yet refer to a node created earlier in the same batch: see
 [Batch](./api-bundle.md#batch).
 

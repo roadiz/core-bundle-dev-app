@@ -65,6 +65,8 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\ViewProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\ViewProcessor
                 extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
                     roadiz_api.dry_run: true
             admin_views_delete:
                 class: ApiPlatform\Metadata\Delete
@@ -75,6 +77,8 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\ViewProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\ViewProcessor
                 extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
                     roadiz_api.dry_run: true
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminViewItem:
         shortName: AdminViewItem

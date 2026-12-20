@@ -21,8 +21,8 @@ use Zenstruck\Foundry\Test\Factories;
 /**
  * `translations` behaviour of a third-party admin resource (AdminBehaviorKernel): `GET …/translations` default
  * locale first, `PATCH …/translations/{locale}` (201 created, 200 updated, the item), `DELETE` (204), locale checks
- * (unknown 404, disabled 422, default 422 on DELETE), validation (422), dryRun, votes, and a single log per write with
- * a service-backed handler.
+ * (unknown 404, disabled 422, default 422 on DELETE), validation (422), dryRun, votes, a single log per write with
+ * a service-backed handler, and If-Match on the item ETag (inherited by the third-party resource).
  */
 final class BehaviorTranslationsTest extends ApiTestCase
 {
@@ -215,14 +215,39 @@ final class BehaviorTranslationsTest extends ApiTestCase
         self::assertSame(['en' => ['title' => 'Thing']], $this->thing($id)->translations);
     }
 
+    public function testEtagOfTheItem(): void
+    {
+        $id = $this->createThing(['en' => ['title' => 'Thing']]);
+        $secret = self::personaApiToken(Persona::EDITOR)['secret'];
+        $client = self::createClient();
+        $item = '/api/admin/test_behavior_things/'.$id;
+        $etag = $client->request('GET', $item, ['auth_bearer' => $secret])->getHeaders()['etag'][0] ?? null;
+        self::assertIsString($etag);
+
+        // The generated translation writes check the ETag of the item they answer.
+        $this->patch($client, $item.'/translations/fr?dryRun=1', ['title' => 'Truc'], $secret, '"stale"');
+        self::assertProblemJson(412);
+        $client->request('DELETE', $item.'/translations/en', ['auth_bearer' => $secret, 'headers' => ['If-Match' => '"stale"']]);
+        self::assertProblemJson(412);
+        self::assertSame(['en' => ['title' => 'Thing']], $this->thing($id)->translations);
+
+        $response = $this->patch($client, $item.'/translations/fr', ['title' => 'Truc'], $secret, $etag);
+        self::assertResponseStatusCodeSame(201);
+        $updated = $response->getHeaders()['etag'][0] ?? null;
+        self::assertNotSame($etag, $updated);
+        self::assertSame($updated, $client->request('GET', $item, ['auth_bearer' => $secret])->getHeaders()['etag'][0] ?? null);
+        $this->patch($client, $item.'/translations/fr', ['title' => 'Machin'], $secret, $etag);
+        self::assertProblemJson(412);
+    }
+
     /**
      * @param array<string, mixed> $body
      */
-    private function patch(Client $client, string $uri, array $body, string $secret): ResponseInterface
+    private function patch(Client $client, string $uri, array $body, string $secret, ?string $ifMatch = null): ResponseInterface
     {
         return $client->request('PATCH', $uri, [
             'auth_bearer' => $secret,
-            'headers' => ['Content-Type' => self::MERGE_PATCH],
+            'headers' => ['Content-Type' => self::MERGE_PATCH, ...null !== $ifMatch ? ['If-Match' => $ifMatch] : []],
             'body' => json_encode((object) $body, \JSON_THROW_ON_ERROR),
         ]);
     }
