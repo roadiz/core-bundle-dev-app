@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\ListManager;
 
+use RZ\Roadiz\CoreBundle\Repository\EntityRepository;
 use Symfony\Component\HttpFoundation\Request;
 
 abstract class AbstractEntityListManager implements EntityListManagerInterface
@@ -228,6 +229,7 @@ abstract class AbstractEntityListManager implements EntityListManagerInterface
             && '' !== $field
             && \is_string($ordering)
             && \in_array(strtolower($ordering), ['asc', 'desc'])
+            && !EntityRepository::isSecretField($field)
         ) {
             $this->handleOrderingParam($field, $ordering);
             $this->queryArray['field'] = $field;
