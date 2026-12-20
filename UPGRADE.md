@@ -83,7 +83,8 @@ Each link says who is concerned and what to do.
   attributes][u28-cfa].
 - **Controllers and services**: [voters, voting strategy, read-only tokens, constructors][u28-services];
   [node-type admin controllers][u28-single-nt]; [copied node controllers, `NodeBulkActionTrait`, templates][u28-copied];
-  [list sorting][u28-sorting].
+  [list sorting and secret fields][u28-sorting].
+- **Markdown**: links to unsafe URLs (`javascript:`…) are no longer rendered ([details][u28-markdown]).
 - **Events**: [node events after the flush][u28-events]; [local caches cleared after the commit][u28-caches]; custom
   form webhooks need an `async` worker ([details][u28-cfa]).
 - **Rules**: [node-source field votes][u28-votes]; [document attachments][u28-attach]; [chroot nodes][u28-chroot];
@@ -125,6 +126,7 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
 [u28-single-nt]: https://docs.roadiz.io/developer/upgrade/2.8.html#new-votes-in-abstractsinglenodetypecontroller
 [u28-copied]: https://docs.roadiz.io/developer/upgrade/2.8.html#copied-controllers-nodebulkactiontrait-and-template-overrides
 [u28-sorting]: https://docs.roadiz.io/developer/upgrade/2.8.html#back-office-list-sorting
+[u28-markdown]: https://docs.roadiz.io/developer/upgrade/2.8.html#markdown
 [u28-events]: https://docs.roadiz.io/developer/upgrade/2.8.html#node-events-dispatched-after-the-flush
 [u28-caches]: https://docs.roadiz.io/developer/upgrade/2.8.html#local-caches-cleared-after-the-commit
 [u28-votes]: https://docs.roadiz.io/developer/upgrade/2.8.html#field-votes-and-refused-references
