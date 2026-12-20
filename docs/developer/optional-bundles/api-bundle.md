@@ -863,8 +863,10 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/attributes`, `/api/admin/attributes/{id}`, `/api/admin/attribute_groups`, `/api/admin/attribute_groups/{id}` | `AttributeVoter::READ` (`ROLE_ACCESS_ATTRIBUTES`) | Attributes (`?search=`, `?group=`) and attribute groups (`?search=`); the attribute item holds its documents |
 | POST, PATCH, DELETE | `/api/admin/attributes[/{id}[/translations/{locale}]]`, `/api/admin/attribute_groups[/{id}[/translations/{locale}]]`, `POST /api/admin/attributes/import` | `AttributeVoter` (`CREATE`, `EDIT`, `DELETE`) | Attribute writes and import (`?dryRun=1` checks only), see [Attribute writes](#attribute-writes) |
 | GET    | `/api/admin/attributes/export`                           | `ROLE_ACCESS_ATTRIBUTES`           | Every attribute in the back-office JSON format, see [Attribute writes](#attribute-writes)               |
-| GET    | `/api/admin/custom_forms`, `/api/admin/custom_forms/{id}` | `CustomFormVoter::READ` (`ROLE_ACCESS_CUSTOMFORMS`) | Custom forms (`?search=`) with their translations and webhook, configuration values never exposed |
+| GET    | `/api/admin/custom_forms`, `/api/admin/custom_forms/{id}` | `CustomFormVoter::READ` (`ROLE_ACCESS_CUSTOMFORMS`) | Custom forms (`?search=`) with their translations and webhook, configuration values never exposed; the item lists its fields |
 | POST, PATCH, DELETE | `/api/admin/custom_forms[/{id}[/duplicate\|/webhook\|/translations/{locale}]]` | `CustomFormVoter` (`CREATE`, `EDIT`, `EDIT_RETENTION`, `DELETE`, `DUPLICATE`, `EDIT_WEBHOOK`) | Custom form writes (`?dryRun=1` checks only), see [Custom form writes](#custom-form-writes) |
+| GET    | `/api/admin/custom_form_fields/{id}`                     | `CustomFormVoter::READ` on its custom form (else `404`) | A custom form field with its translations and `crmMapping`                          |
+| POST, PATCH, DELETE | `POST /api/admin/custom_forms/{id}/fields`, `/api/admin/custom_form_fields/{id}[/move\|/translations/{locale}]` | `CustomFormVoter` (`EDIT`, `CREATE`, `DELETE`, `EDIT_WEBHOOK` for `crmMapping`) | Custom form field writes (`?dryRun=1` checks only), see [Custom form writes](#custom-form-writes) |
 | GET    | `/api/admin/custom_forms/{id}/answers`, `/api/admin/custom_form_answers/{id}` | `CustomFormVoter::READ` on the custom form (else `404`), `CustomFormAnswerVoter::READ` (`ROLE_ACCESS_CUSTOMFORMS`) | Answers (`?locale=`, `?processed=`, `?submittedAt[after\|before]=`), the item with its values, see [Custom form answers](#custom-form-answers) |
 | POST, DELETE | `/api/admin/custom_form_answers/{id}[/process\|/unprocess]` | `CustomFormAnswerVoter` (`PROCESS`, `DELETE`) | Mark an answer as processed or not, delete it (`?dryRun=1` checks only), see [Custom form answers](#custom-form-answers) |
 | GET    | `/api/admin/custom_forms/{id}/answers/export`            | `CustomFormAnswerVoter::EXPORT_ANSWERS` | Every answer of the custom form as CSV, formulas escaped, see [Custom form answers](#custom-form-answers) |
@@ -1811,9 +1813,10 @@ curl -X POST 'https://example.com/api/admin/attributes/import?dryRun=1' -H "Auth
 
 #### Custom form writes {#custom-form-writes}
 
-Custom forms are written through `CustomFormManager`, as in the back-office; every write accepts `?dryRun=1` and
-answers the custom form as `/api/admin/custom_forms/{id}` (`204` for a deletion), with its `ETag` (see
-[Concurrency](#concurrency)). Every right needs `ROLE_ACCESS_CUSTOMFORMS`:
+Custom forms and their fields are written through `CustomFormManager`, as in the back-office; every write accepts
+`?dryRun=1` and answers the custom form as `/api/admin/custom_forms/{id}`, or the field as
+`/api/admin/custom_form_fields/{id}` (`204` for a deletion), with its `ETag` (see [Concurrency](#concurrency)). Every
+right needs `ROLE_ACCESS_CUSTOMFORMS`:
 
 | Method and path                                     | Effect                                                                                  |
 |-----------------------------------------------------|-----------------------------------------------------------------------------------------|
@@ -1822,6 +1825,11 @@ answers the custom form as `/api/admin/custom_forms/{id}` (`204` for a deletion)
 | `POST /custom_forms/{id}/duplicate`                 | Copies it with its fields, translations, retention time and webhook, without answers (`201` with the copy) |
 | `PATCH /custom_forms/{id}/webhook`                  | Merge-patches the CRM webhook: `enabled`, `provider`, `fieldMapping`, `extraConfig` (`ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS`) |
 | `PATCH`, `DELETE /custom_forms/{id}/translations/{locale}` | Values in another locale (see [Translation writes](#translation-writes))          |
+| `POST /custom_forms/{id}/fields`                    | Adds a field at the end (`201` with the field, as `/custom_form_fields/{id}`)           |
+| `PATCH /custom_form_fields/{id}`                    | Merge-patches `label`, `description`, `placeholder`, `type`, `required`, `expanded`, `defaultValues`, `groupName`, `autocomplete` and `crmMapping` |
+| `DELETE /custom_form_fields/{id}`                   | Deletes the field with its answer values and their attachments (`ROLE_ACCESS_CUSTOMFORMS_DELETE`, without the right to edit the custom form, as in the back-office); its dry run warns about them |
+| `POST /custom_form_fields/{id}/move`                | Places it `first`, `last`, `before` or `after` a `sibling` field id, and into the `groupName` group when set (`""` for none) |
+| `PATCH`, `DELETE /custom_form_fields/{id}/translations/{locale}` | `label`, `description`, `placeholder` and `choiceLabels` in another locale |
 
 - The technical `name` is derived from `displayName` on creation (a unique slug, an already used one is a `422`), then
   fixed: answers, exports and integrations refer to it. A `PATCH` ignores it.
@@ -1841,8 +1849,24 @@ answers the custom form as `/api/admin/custom_forms/{id}` (`204` for a deletion)
   with a value of its type (a string, an integer, or one of its choices); a missing required one is a `422` once
   enabled. Prefer a provider reading its credentials from the environment over credentials stored in the
   configuration (see [Passing secrets to a provider](../../extensions/webhook-system.md#passing-secrets-to-a-provider)).
+- The custom form item lists its `fields` by position, as summaries (`id`, `name`, `label`, `type`, `groupName`,
+  `required`); a field is read and written at `/custom_form_fields/{id}`, with its own `ETag` and `/logs`.
+- A field `name` is derived from its `label` on creation (with a numeric suffix when the custom form already has it),
+  or sent explicitly (unused in the custom form), then fixed: answers and the webhook mapping refer to it. Two fields of
+  a custom form never share a label. `type` is `0` string, `1` date-time, `2` text, `4` markdown, `5` boolean,
+  `6` integer, `7` decimal, `8` email, `9` documents, `15` single choice, `18` multiple choice, `22` date or
+  `25` country; choices are `defaultValues`, separated by commas. Only changed values are validated, as for the custom
+  form. Changing the type of a field holding answer values is a dry run warning.
+- A field `crmMapping` is the provider field its answers are sent to, stored in the custom form `webhook.fieldMapping`:
+  writing it needs `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS` only when it changes (`403` otherwise), so a user without it still
+  edits the other values. `null` or `""` unmaps the field. Map a new field with a `PATCH` once created. Changing it
+  validates the whole webhook, as `PATCH /custom_forms/{id}/webhook` does. Deleting a field removes its mapping.
+- Field translations hold `label`, `description`, `placeholder` and `choiceLabels`, labels keyed by the choice stored in
+  answers, each one distinct (e.g. `choiceLabels[large]`); the default locale is a `422`.
 
 ```bash
+curl -X POST 'https://example.com/api/admin/custom_form_fields/12/move' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/ld+json' -d '{"position": "after", "sibling": 14, "groupName": "contact"}'
 curl -X PATCH 'https://example.com/api/admin/custom_forms/3/webhook' -H "Authorization: Bearer $API_TOKEN" \
     -H 'Content-Type: application/merge-patch+json' \
     -d '{"enabled": true, "provider": "brevo", "fieldMapping": {"email": "EMAIL"}, "extraConfig": {"list_id": "12"}}'

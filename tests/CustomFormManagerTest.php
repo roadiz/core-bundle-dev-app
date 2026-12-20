@@ -162,6 +162,30 @@ final class CustomFormManagerTest extends WebTestCase
         self::assertSame(['color', 'email'], $this->paths($this->manager()->checkUpdate($actor, $customForm, $input)->violations));
     }
 
+    /**
+     * Field values stored before their constraint existed (a type no longer offered, a label shared by two fields)
+     * never block other edits of the field; they are validated once changed.
+     */
+    public function testStoredInvalidFieldValuesAreCheckedWhenChangedOnly(): void
+    {
+        $actor = $this->actor(self::ROLES);
+        $customForm = $this->manager()->create($actor, $this->input());
+        $this->createField($customForm, 'email');
+        $this->createField($customForm, 'phone');
+        $field = $this->createField($customForm, 'other');
+        $field->setLabel('email')->setType(FieldType::YAML_T);
+        $this->em()->flush();
+        $field = $this->reloadField($field);
+
+        $input = CustomFormFieldInput::fromField($field);
+        $input->required = true;
+        self::assertTrue($this->manager()->checkUpdateField($actor, $field, $input)->isValid());
+        $input->type = FieldType::JSON_T;
+        self::assertSame(['type'], $this->paths($this->manager()->checkUpdateField($actor, $field, $input)->violations));
+        $input->label = 'phone';
+        self::assertSame(['label', 'type'], $this->paths($this->manager()->checkUpdateField($actor, $field, $input)->violations));
+    }
+
     public function testRetentionTimeChangesAreVoted(): void
     {
         $customForm = $this->manager()->create($this->actor([...self::ROLES, 'ROLE_ACCESS_CUSTOMFORMS_RETENTION']), $this->input(retentionTime: CustomFormRetentionTime::OneMonth));

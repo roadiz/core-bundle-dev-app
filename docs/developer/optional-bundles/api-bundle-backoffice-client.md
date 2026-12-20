@@ -181,6 +181,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Tags                            | `POST /tags`, `POST /tags/{id}/children`, `PATCH` and `DELETE /tags/{id}`, `POST /tags/{id}/move`, `PATCH /tags/{id}/translations/{locale}` with ordered `documents`; dry run a deletion first to warn about tagged nodes ([Tag writes](./api-bundle.md#tag-writes)) |
 | Attributes                      | `POST /attributes`, `PATCH` and `DELETE /attributes/{id}`, `/attribute_groups` alike, `PATCH`/`DELETE …/translations/{locale}`, `GET /attributes/export`, `POST /attributes/import` with `{"attributes": <export>}` ([Attribute writes](./api-bundle.md#attribute-writes)) |
 | Custom forms                    | `POST /custom_forms`, `PATCH` and `DELETE /custom_forms/{id}`, `POST /custom_forms/{id}/duplicate`, `PATCH /custom_forms/{id}/webhook` (configuration write-only: show `webhook.configuredKeys` as set, send only changed keys), `PATCH`/`DELETE …/translations/{locale}` ([Custom form writes](./api-bundle.md#custom-form-writes)) |
+| Custom form fields              | `POST /custom_forms/{id}/fields`, `PATCH` and `DELETE /custom_form_fields/{id}`, `POST /custom_form_fields/{id}/move` with an optional `groupName`, `PATCH`/`DELETE …/translations/{locale}`; send `crmMapping` only when it changes (it needs the webhooks role) ([Custom form writes](./api-bundle.md#custom-form-writes)) |
 | Documents in folders, in bulk   | `POST /documents/bulk/{action}`: `link_folders`, `unlink_folders` ([Bulk actions](./api-bundle.md#bulk-actions))                                       |
 | Document deletion and privacy, in bulk | `POST /documents/bulk/{action}`: `delete`, `private`, `public` ([Bulk actions](./api-bundle.md#bulk-actions))                                    |
 | Tags, in bulk                   | `POST /tags/bulk/{action}`: `show`, `hide`, `delete` ([Bulk actions](./api-bundle.md#bulk-actions))                                                    |
@@ -207,6 +208,6 @@ N writes. A chrooted user cannot yet refer to a node created earlier in the same
 
 ### Not available yet
 
-Editing custom form fields, users, groups, settings and languages are not part of the administration API yet: they are planned for
+Managing users, groups, settings and languages are not part of the administration API yet: they are planned for
 later contract versions. Until then, send users to the Rozier back-office for these actions, and check `apiVersion`
 before relying on a new endpoint.

@@ -57,6 +57,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Fields: creating one votes EDIT on the custom form and CREATE on the field, editing EDIT on the field, deleting
  * DELETE on the field, and ordering EDIT on the custom form. A field name is derived from its label on creation, with a
  * numeric suffix when the custom form already has it, then fixed; an explicit name must be unused in the custom form.
+ * Field values are validated on a detached copy, only the changed ones on edition.
  *
  * Answers: deleting one votes CustomFormAnswerVoter::DELETE, marking one as processed or not PROCESS, exporting them
  * EXPORT_ANSWERS on the custom form. Logs and check results only hold answer identifiers and counts, never values,
@@ -640,7 +641,14 @@ final readonly class CustomFormManager
         $this->transactionRunner->run(function () use ($actor, $field): void {
             $this->logField($actor, 'customFormField.%name%.deleted', $field);
             $this->purgeHttpCache();
-            $field->getCustomForm()->getFields()->removeElement($field);
+            $customForm = $field->getCustomForm();
+            $customForm->getFields()->removeElement($field);
+            // A field later created with the same name must not inherit the CRM mapping.
+            $mapping = $customForm->getWebhookFieldMapping();
+            if (null !== $mapping && \array_key_exists($field->getName(), $mapping)) {
+                unset($mapping[$field->getName()]);
+                $customForm->setWebhookFieldMapping($mapping);
+            }
             $this->manager()->remove($field);
             $this->manager()->flush();
         });
@@ -913,6 +921,17 @@ final readonly class CustomFormManager
             if (($from[$property] ?? null) !== $to) {
                 $changes[self::fieldPath($field).$property] = ['from' => $from[$property] ?? null, 'to' => $to];
             }
+        }
+        if (null !== $field) {
+            // Checked when changed only: a value stored before its constraint existed (e.g. a type no longer offered
+            // or a label shared by two fields) never blocks other edits.
+            $changed = new ConstraintViolationList();
+            foreach ($violations as $violation) {
+                if (isset($changes[self::fieldPath($field).$violation->getPropertyPath()])) {
+                    $changed->add($violation);
+                }
+            }
+            $violations = $changed;
         }
 
         return new CheckResult($violations, $changes);

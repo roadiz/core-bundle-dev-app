@@ -1,5 +1,6 @@
-# Custom forms: CustomFormVoter (ROLE_ACCESS_CUSTOMFORMS; EDIT_RETENTION: ROLE_ACCESS_CUSTOMFORMS_RETENTION, EDIT_WEBHOOK:
-# ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS). Written by CustomFormManager, as in the back-office.
+# Custom forms and their fields: CustomFormVoter (ROLE_ACCESS_CUSTOMFORMS; EDIT_RETENTION: ROLE_ACCESS_CUSTOMFORMS_RETENTION,
+# EDIT_WEBHOOK: ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS; DELETE on a field: ROLE_ACCESS_CUSTOMFORMS_DELETE). Written by
+# CustomFormManager, as in the back-office.
 resources:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminCustomForm:
         shortName: AdminCustomForm
@@ -24,8 +25,10 @@ resources:
                 # Digits only: `/admin/custom_forms/usage_counts` counts usages.
                 requirements: { id: '\d+' }
                 description: |
-                    A custom form. Its webhook lists the `configuredKeys` of its provider configuration, never their
-                    values, which may be credentials.
+                    A custom form, with its `fields` by position as summaries (`id`, `name`, `label`, `type`,
+                    `groupName`, `required`; each one is `/api/admin/custom_form_fields/{id}`), only read on the item.
+                    Its webhook lists the `configuredKeys` of its provider configuration, never their values, which may
+                    be credentials.
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProvider
                 extraProperties:
@@ -153,5 +156,125 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProcessor
                 deserialize: false
                 validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminCustomFormField:
+        shortName: AdminCustomFormField
+        description: A custom form field with its translations and the provider field of the custom form CRM webhook it is mapped to.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_custom_form_fields_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/custom_form_fields/{id}
+                requirements: { id: '\d+' }
+                description: |
+                    A custom form field, with its translations and its `crmMapping`, the provider field of the custom
+                    form webhook mapped to it (null when not mapped). 404 unless its custom form is readable.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormFieldProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_CUSTOMFORMS')"
+                        # Written by CustomFormManager (CustomFormFieldTranslationsHandler).
+                        translations:
+                            operations:
+                                patch:
+                                    description: |
+                                        Creates (201) or updates (200) the translation in an enabled locale other than the
+                                        default one (CustomFormVoter::READ, else 404, then EDIT on the field and its custom
+                                        form) in `application/merge-patch+json`: `label` and `placeholder` (at most 250
+                                        characters), `description` and `choiceLabels` (labels by choice of the field, each
+                                        one distinct; the whole object). Values are trimmed, an empty one falls back to the
+                                        field own value, and a translation left without any value is deleted. The default
+                                        locale is a 422 (its values are the field own values). Answers the field;
+                                        `dryRun=1` checks only and warns about stored labels of removed choices.
+            admin_custom_form_fields_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/custom_forms/{id}/fields
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Adds a field to a custom form.
+                description: |
+                    Adds a field at the end of the custom form (CustomFormVoter::READ, else 404, then EDIT on it and
+                    CREATE on the field): `label` (required, at most 250 characters, unused by the other fields),
+                    `type` (0 string, 1 date-time, 2 text, 4 markdown, 5 boolean, 6 integer, 7 decimal, 8 email,
+                    9 documents, 15 single choice, 18 multiple choice, 22 date, 25 country; default 0), `description`,
+                    `placeholder` and `groupName` (at most 250 characters), `required` and `expanded` (default
+                    `false`), `defaultValues` (choices, separated by commas), `autocomplete` (an HTML autocomplete
+                    value of the back-office list, or null) and `name` (the technical name, unused in the custom form;
+                    absent, it is derived from the label, with a numeric suffix when already used), then fixed. Map it
+                    to the CRM webhook with a `PATCH` of its `crmMapping`. 201 with the field; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminCustomFormFieldInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormFieldProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_custom_form_fields_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/custom_form_fields/{id}
+                requirements: { id: '\d+' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates a custom form field.
+                description: |
+                    Updates the field (CustomFormVoter::READ, else 404, then EDIT on the field and its custom form) in
+                    `application/merge-patch+json`: `label`, `description`, `placeholder`, `type`, `required`,
+                    `expanded`, `defaultValues`, `groupName`, `autocomplete`, and `crmMapping` (the provider field of
+                    the custom form webhook, letters, digits, dots, hyphens and underscores, at most 255 characters;
+                    `null` or `""` unmaps it), which needs EDIT_WEBHOOK on the custom form when it changes and then
+                    validates the whole webhook, as `PATCH /custom_forms/{id}/webhook` does. The
+                    technical `name` is fixed: like any unknown property, it is ignored. An absent property is
+                    unchanged; `null` for a property that cannot be empty, a value of the wrong type or out of its
+                    choices is a 422. Only changed values are validated, so a value stored by an earlier version never
+                    blocks other edits. A dry run warns when the type of a field holding answer values changes, or when
+                    removed choices had translated labels. 200 with the field; `dryRun=1` checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormFieldProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormFieldProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_custom_form_fields_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/custom_form_fields/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes a custom form field and its answer values.
+                description: |
+                    Deletes the field, its answer values and their private attachments (CustomFormVoter::READ, else
+                    404, then DELETE: ROLE_ACCESS_CUSTOMFORMS_DELETE, as in the back-office). 204; `dryRun=1` checks
+                    only and warns about the deleted values.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormFieldProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormFieldProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_custom_form_field_move:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/custom_form_fields/{id}/move
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                status: 200
+                openapi:
+                    summary: Moves a field among those of its custom form.
+                description: |
+                    Moves the field (CustomFormVoter::READ, else 404, then EDIT on the field and its custom form)
+                    `first`, `last`, or `before` or `after` the `sibling`, another field of the custom form (else 422),
+                    and into the `groupName` group when set (`""` for none, at most 250 characters; absent or null keeps
+                    its group). Positions are renumbered from 1. 200 with the field; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminCustomFormFieldMoveInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormFieldProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormFieldProcessor
                 extraProperties:
                     roadiz_api.dry_run: true

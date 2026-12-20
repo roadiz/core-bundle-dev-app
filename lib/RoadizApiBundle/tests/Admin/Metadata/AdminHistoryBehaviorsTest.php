@@ -56,6 +56,7 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
                 'admin_attribute_group_logs_get_collection' => ['/admin/attribute_groups/{id}/logs', "is_granted('ROLE_ACCESS_ATTRIBUTES')", $logs, ['class' => Entity\AttributeGroup::class]],
                 'admin_attribute_logs_get_collection' => ['/admin/attributes/{id}/logs', "is_granted('ROLE_ACCESS_ATTRIBUTES')", $logs, ['class' => Entity\Attribute::class]],
                 'admin_custom_form_answer_logs_get_collection' => ['/admin/custom_form_answers/{id}/logs', "is_granted('ROLE_ACCESS_CUSTOMFORMS')", $logs, ['class' => Entity\CustomFormAnswer::class]],
+                'admin_custom_form_field_logs_get_collection' => ['/admin/custom_form_fields/{id}/logs', "is_granted('ROLE_ACCESS_CUSTOMFORMS')", $logs, ['class' => Entity\CustomFormField::class]],
                 'admin_custom_form_logs_get_collection' => ['/admin/custom_forms/{id}/logs', "is_granted('ROLE_ACCESS_CUSTOMFORMS')", $logs, ['class' => Entity\CustomForm::class]],
                 'admin_document_logs_get_collection' => ['/admin/documents/{id}/logs', "is_granted('ROLE_ACCESS_DOCUMENTS')", $logs, ['class' => Entity\Document::class, 'security' => self::DOCUMENT]],
                 'admin_folder_logs_get_collection' => ['/admin/folders/{id}/logs', "is_granted('ROLE_ACCESS_DOCUMENTS')", $logs, ['class' => Entity\Folder::class]],

@@ -5,17 +5,19 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Admin\Resource;
 
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
- * A custom form (`/api/admin/custom_forms`), with its translations and its CRM webhook. The webhook configuration
- * may hold provider credentials: only its keys are exposed, never its values.
+ * A custom form (`/api/admin/custom_forms`), with its translations, its CRM webhook and its fields. The webhook
+ * configuration may hold provider credentials: only its keys are exposed, never its values.
  */
 final readonly class AdminCustomForm implements AdminResourceInterface
 {
     /**
      * @param list<array{locale: string, displayName: string|null, description: string|null, email: string|null, groupLabels: array<string, string>|null, successMessage: string|null, confirmationEmailSubject: string|null}> $translations
      * @param array{enabled: bool, provider: string|null, fieldMapping: array<string, string|null>, configuredKeys: list<string>}                                                                                              $webhook
+     * @param list<array{id: int|null, name: string, label: string, type: int, groupName: string|null, required: bool}>|null                                                                                                   $fields
      */
     public function __construct(
         private CustomForm $customForm,
@@ -38,12 +40,17 @@ final readonly class AdminCustomForm implements AdminResourceInterface
         public array $translations,
         /** CRM webhook: `configuredKeys` lists the configuration keys holding a value, never the values. */
         public array $webhook,
+        /** Fields by position, as summaries (each one is `/api/admin/custom_form_fields/{id}`); only read on the item (null in collections). */
+        public ?array $fields,
         public ?\DateTimeInterface $createdAt,
         public ?\DateTimeInterface $updatedAt,
     ) {
     }
 
-    public static function fromEntity(CustomForm $customForm): self
+    /**
+     * @param bool $withFields reads the fields (item only: one query per custom form)
+     */
+    public static function fromEntity(CustomForm $customForm, bool $withFields = true): self
     {
         return new self(
             $customForm,
@@ -68,6 +75,14 @@ final readonly class AdminCustomForm implements AdminResourceInterface
                     fn (mixed $value) => !\in_array($value, [null, ''], true),
                 )))),
             ],
+            $withFields ? array_values($customForm->getFields()->map(fn (CustomFormField $field) => [
+                'id' => $field->getId(),
+                'name' => $field->getName(),
+                'label' => $field->getLabel(),
+                'type' => $field->getType()->value,
+                'groupName' => $field->getGroupName(),
+                'required' => $field->isRequired(),
+            ])->toArray()) : null,
             $customForm->getCreatedAt(),
             $customForm->getUpdatedAt(),
         );

@@ -51,7 +51,7 @@ final readonly class CustomFormProvider implements AdminFilteredCollectionProvid
         return $this->collection->provide($operation, $context, function (object|array $customForm): AdminCustomForm {
             \assert($customForm instanceof CustomForm);
 
-            return AdminCustomForm::fromEntity($customForm);
+            return AdminCustomForm::fromEntity($customForm, false);
         });
     }
 }
