@@ -9,6 +9,7 @@ use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Events;
 use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
+use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -34,6 +35,8 @@ use RZ\Roadiz\CoreBundle\Event\Realm\NodeLeftRealmEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\RealmNodesBulkWrittenEvent;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationDeletedEvent;
+use RZ\Roadiz\CoreBundle\Model\AttributeInterface;
+use RZ\Roadiz\CoreBundle\Repository\AttributeValueRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodeRepository;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
@@ -107,11 +110,40 @@ final readonly class SolariumSubscriber implements EventSubscriberInterface, Res
      * Fields holding a realm serialization group are not indexed (see ReservedFieldResolver):
      * when a realm group is created, changed or deleted, the nodes of the node-types holding
      * it are reindexed, with their ancestors aggregating their text.
+     *
+     * Attribute values are indexed under their attribute code, when it is searchable, by
+     * type: the nodes holding a value of an attribute are reindexed when it is deleted (its
+     * values are deleted by the database), or when its code, searchability or type changes.
+     * Blocks do not aggregate their attribute values into their ancestors.
      */
     public function onFlush(OnFlushEventArgs $event): void
     {
         $unitOfWork = $event->getObjectManager()->getUnitOfWork();
         $groups = [];
+        $attributes = [];
+        foreach ($unitOfWork->getScheduledEntityDeletions() as $entity) {
+            if ($entity instanceof AttributeInterface) {
+                $attributes[] = $entity;
+            }
+        }
+        foreach ($unitOfWork->getScheduledEntityUpdates() as $entity) {
+            if (
+                $entity instanceof AttributeInterface
+                && [] !== array_intersect_key($unitOfWork->getEntityChangeSet($entity), ['code' => 0, 'searchable' => 0, 'type' => 0])
+            ) {
+                $attributes[] = $entity;
+            }
+        }
+        if ([] !== $attributes) {
+            /** @var AttributeValueRepository $attributeValueRepository */
+            $attributeValueRepository = $event->getObjectManager()->getRepository(AttributeValue::class);
+            foreach ($attributes as $attribute) {
+                foreach ($attributeValueRepository->findNodeIdsByAttribute($attribute) as $nodeId) {
+                    $this->defer(new SolrReindexMessage(Node::class, $nodeId));
+                }
+            }
+        }
+
         foreach ([...$unitOfWork->getScheduledEntityInsertions(), ...$unitOfWork->getScheduledEntityDeletions()] as $entity) {
             // A node created in the same flush has no id yet: NodeCreatedEvent indexes it.
             if ($entity instanceof RealmNode && null !== $entity->getNode()->getId()) {

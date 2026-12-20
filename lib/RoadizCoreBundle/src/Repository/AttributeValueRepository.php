@@ -56,6 +56,19 @@ final class AttributeValueRepository extends EntityRepository
     }
 
     /**
+     * @return list<int> the ids of the nodes holding a value of the attribute
+     */
+    public function findNodeIdsByAttribute(AttributeInterface $attribute): array
+    {
+        $qb = $this->createQueryBuilder('av');
+        $qb->select('DISTINCT IDENTITY(av.node)')
+            ->andWhere($qb->expr()->eq('av.attribute', ':attribute'))
+            ->setParameter('attribute', $attribute);
+
+        return array_values(array_map(intval(...), $qb->getQuery()->getSingleColumnResult()));
+    }
+
+    /**
      * @return array<AttributeValue>
      */
     public function findByAttributable(

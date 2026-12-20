@@ -25,8 +25,11 @@ use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use RZ\Roadiz\Documents\DocumentFolderGenerator;
+use RZ\Roadiz\SolrBundle\Message\SolrReindexMessage;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
@@ -222,11 +225,40 @@ final class AttributeManagerTest extends WebTestCase
         self::assertCount(1, $check->warnings);
         self::assertStringContainsString('1', $check->warnings[0]);
 
+        // Values are indexed in Solr under the attribute code: renaming or deleting it reindexes the node.
+        $this->transport()->reset();
+        $attribute = $this->manager()->update($actor, $attribute, new AttributeInput($this->prefix.'-renamed'));
+        self::assertSame([$node->getId()], $this->reindexedNodeIds());
+        $this->transport()->reset();
+
         $id = $attribute->getId();
         $this->manager()->delete($actor, $attribute);
         $this->em()->clear();
         self::assertNull($this->em()->find(Attribute::class, $id));
         self::assertNull($this->em()->find(AttributeValue::class, $valueId));
+        self::assertSame([$node->getId()], $this->reindexedNodeIds());
+    }
+
+    private function transport(): InMemoryTransport
+    {
+        $transport = static::getContainer()->get('messenger.transport.async');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+
+        return $transport;
+    }
+
+    /**
+     * @return list<mixed> the node ids of the Solr reindexing messages sent
+     */
+    private function reindexedNodeIds(): array
+    {
+        return array_values(array_map(
+            fn (SolrReindexMessage $message) => $message->getIdentifier(),
+            array_filter(
+                array_map(fn (Envelope $envelope) => $envelope->getMessage(), $this->transport()->getSent()),
+                fn (object $message) => $message instanceof SolrReindexMessage && Node::class === $message->getClassname(),
+            ),
+        ));
     }
 
     public function testGroupsHaveUniqueTranslatedNamesAndKeepTheirAttributesOnDeletion(): void

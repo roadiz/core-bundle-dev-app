@@ -208,6 +208,8 @@ the scheduler transport. Run it by hand with `--dry-run` to only count what woul
 - **Type**: changing the type of an attribute that has node values is a warning; the values are kept as entered.
 - **Deletion**: deleting an attribute deletes its node values (the check warns how many, on how many nodes); deleting a
   group keeps its attributes, without group (the check warns how many).
+- **Search index**: with the Solr bundle, the nodes holding a value of an attribute are reindexed once the change is
+  committed, when the attribute is deleted or its code, type or `searchable` flag changes (whatever saves it).
 
 ```php
 use RZ\Roadiz\CoreBundle\Attribute\AttributeInput;
