@@ -265,12 +265,13 @@ The response is a `201 Created`. Errors:
 
 - `401`: every credential or account failure (wrong password, unknown, disabled, locked or expired account) gets the
   same `Invalid credentials.` problem document, so the endpoint does not reveal which accounts exist. Only two other
-  messages are exposed: `Two-factor authentication code required.` (right password, missing or wrong code), and the
-  throttling message after 3 failed attempts (`login_throttling`).
+  messages are exposed: `Two-factor authentication code required.` (right password on a usable account, missing or
+  wrong code), and the throttling message after 3 failed attempts (`login_throttling`).
 - `403`: the user is not a back-office user (front-office account).
 - `400`: invalid `name`, `readOnly` or `expiresIn`, or a request without a JSON body.
 
-The two-factor code is checked by [roadiz/two-factor-bundle](./two-factor-bundle.md), only after the password.
+The two-factor code is checked by [roadiz/two-factor-bundle](./two-factor-bundle.md), only after the password and
+the account status: a disabled, locked or expired account is never asked for a code.
 A token is never issued from another credential: a JWT, a personal token or a back-office session does not
 authenticate this endpoint.
 
@@ -301,7 +302,10 @@ authorization code flow for native applications (RFC 8252) with PKCE `S256` (RFC
 2. The user approves the request on the page, which shows the site host, the client name, the token access and
    lifetime. The page requires a back-office session that is not impersonated and whose login (password or single
    sign-on, two-factor authentication included) is less than 15 minutes old; a remembered (`remember_me`) or older
-   session is offered to log out and log in again. An invalid request is never redirected.
+   session is offered to log out and log in again. Approving requires the current password again, like the
+   [token creation page](#token-creation-page) (`roadiz_api_sudo` limiter); an account without password (single
+   sign-on) must have logged in less than 5 minutes ago instead. Denying requires nothing. An invalid request is
+   never redirected.
 3. The browser is redirected to `redirect_uri?code=…&state=…` (or `?error=access_denied&state=…` when denied). The
    code is valid once, for 60 seconds.
 4. The client exchanges the code, its `code_verifier` and the same `redirect_uri` (JSON or form body):
@@ -341,7 +345,7 @@ roadiz_api:
   `localhost`.
 - `expires_in` is refused: the token lives `web_token_lifetime` hours (8 by default, 24 at most). There is no refresh
   token: once expired, the application runs the flow again (the consent page requires a login of less than 15
-  minutes, like for command-line clients).
+  minutes and the current password, like for command-line clients).
 - The consent page shows the application origin. `read_only` and `client_name` work as above.
 - The exchange (`POST /api/cli/token/exchange`, called from the application origin) returns a token with
   `"createdFrom": "web"`. It is revoked like any other token (`DELETE /api/admin/me/tokens/{id}` to log out, and
@@ -350,12 +354,12 @@ roadiz_api:
   the application origin can read it. Generate the `code_verifier` and `state` with `crypto.getRandomValues()` and
   check `state` on the callback.
 
-### Token creation page
+### Token creation page {#token-creation-page}
 
 `/rz-admin/cli/tokens` issues a token from the back-office, for a client or an agent that cannot open a browser on
-the user's computer: it applies the same rules as the authorization page and requires the current password again
-(`roadiz_api_sudo` limiter, 5 attempts per 15 minutes by default). An account without password (single sign-on) must
-have logged in less than 5 minutes ago instead. The secret is shown once, the form cannot be submitted twice, and
+the user's computer: it applies the same rules as the authorization page, including the current password typed again
+(`roadiz_api_sudo` limiter, shared by both pages: 5 failed attempts per 15 minutes per user by default). An account
+without password (single sign-on) must have logged in less than 5 minutes ago instead. The secret is shown once, the form cannot be submitted twice, and
 the token is recorded with `"createdFrom": "backoffice"`.
 
 ### Creating a token from the console

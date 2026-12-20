@@ -48,7 +48,8 @@ A browser application logs in with the **authorization code flow with PKCE** (`S
 1. Generate a `code_verifier` and a `state` with `crypto.getRandomValues()`, then open
    `/rz-admin/cli/authorize?response_type=code&redirect_uri=…&code_challenge=…&code_challenge_method=S256&state=…`
    (optional `client_name` and `read_only=1`; `expires_in` is refused for browser applications).
-2. The user approves on the site back-office, which requires a login of less than 15 minutes.
+2. The user approves on the site back-office, which requires a login of less than 15 minutes and the current
+   password (or, for an account without password, a login of less than 5 minutes).
 3. On the callback, check `state`, then `POST /api/cli/token/exchange` with `code`, `code_verifier` and the same
    `redirect_uri`. The code is valid once, for 60 seconds. The `201` response holds the `token`
    (`"createdFrom": "web"`), its `id` and `expiresAt`.

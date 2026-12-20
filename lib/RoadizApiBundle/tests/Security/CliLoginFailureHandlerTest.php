@@ -27,7 +27,7 @@ final class CliLoginFailureHandlerTest extends TestCase
     {
         yield 'wrong password' => [new BadCredentialsException('The presented password is invalid.'), 'Invalid credentials.', false];
         yield 'unknown user (hidden by Symfony)' => [new BadCredentialsException('Bad credentials.', 0, new UserNotFoundException()), 'Invalid credentials.', true];
-        yield 'disabled, checked before the password' => [new UserNotEnabledException(), 'Invalid credentials.', true];
+        yield 'disabled, checked after the password' => [new UserNotEnabledException(), 'Invalid credentials.', false];
         yield 'locked, checked after the password' => [new UserLockedException(), 'Invalid credentials.', false];
         yield 'two-factor code required' => [new CustomUserMessageAuthenticationException('Two-factor authentication code required.'), 'Two-factor authentication code required.', false];
         yield 'throttled' => [new TooManyLoginAttemptsAuthenticationException(1), 'Too many failed login attempts, please try again in 1 minute.', false];

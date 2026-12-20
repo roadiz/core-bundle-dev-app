@@ -24,8 +24,8 @@ use Zenstruck\Foundry\Test\Factories;
 
 /**
  * Browser login flow of a command-line client: consent page `/rz-admin/cli/authorize` (session of
- * the `main` firewall: back-office user, recent full login, not impersonated, CSRF, never cached
- * nor framed, strict loopback redirection) and `POST /api/cli/token/exchange` (single-use code
+ * the `main` firewall: back-office user, recent full login, not impersonated, CSRF, password typed
+ * again, never cached nor framed, strict loopback redirection) and `POST /api/cli/token/exchange` (single-use code
  * bound to its PKCE challenge and redirect URI, rate limited).
  */
 final class CliBrowserAuthorizationTest extends WebTestCase
@@ -76,7 +76,7 @@ final class CliBrowserAuthorizationTest extends WebTestCase
     {
         $crawler = $client->request('GET', self::authorizeUrl($override));
         self::assertResponseIsSuccessful();
-        $client->submit($crawler->filter('button[name=decision][value=allow]')->form());
+        $client->submit($crawler->filter('button[name=decision][value=allow]')->form(['password' => PersonaStory::TEST_PASSWORD]));
 
         self::assertResponseStatusCodeSame(302);
         $location = (string) $client->getResponse()->headers->get('Location');
@@ -143,7 +143,7 @@ final class CliBrowserAuthorizationTest extends WebTestCase
         self::assertStringContainsString('localhost', $crawler->filter('.content-cli-authorize')->text());
         self::assertStringContainsString('53682', $crawler->filter('.content-cli-authorize')->text());
 
-        $client->submit($crawler->filter('button[name=decision][value=allow]')->form());
+        $client->submit($crawler->filter('button[name=decision][value=allow]')->form(['password' => PersonaStory::TEST_PASSWORD]));
         self::assertResponseStatusCodeSame(302);
         self::assertSecuredPage();
         self::assertResponseHeaderSame('referrer-policy', 'no-referrer');
@@ -337,6 +337,72 @@ final class CliBrowserAuthorizationTest extends WebTestCase
         self::assertSame($before, self::codeCount());
     }
 
+    /**
+     * Same confirmation as `/rz-admin/cli/tokens`: a session alone never turns into a token.
+     */
+    public function testConsentRequiresThePassword(): void
+    {
+        $client = self::createClient();
+        self::loginRecently($client, $this->createUser());
+        $before = self::codeCount();
+
+        $crawler = $client->request('GET', self::authorizeUrl());
+        self::assertCount(1, $crawler->filter('.content-cli-authorize input[name=password]'));
+        foreach (['', 'wrong-password'] as $password) {
+            $crawler = $client->submit($crawler->filter('button[name=decision][value=allow]')->form(['password' => $password]));
+            self::assertResponseStatusCodeSame(403);
+            self::assertSecuredPage();
+            self::assertFalse($client->getResponse()->headers->has('Location'));
+            self::assertNotSame('', trim($crawler->filter('.content-cli-authorize .uk-alert-danger')->text('')));
+        }
+        self::assertSame($before, self::codeCount());
+
+        // The page is shown again: the right password goes through.
+        $client->submit($crawler->filter('button[name=decision][value=allow]')->form(['password' => PersonaStory::TEST_PASSWORD]));
+        self::assertResponseStatusCodeSame(302);
+        self::assertStringStartsWith(self::REDIRECT_URI.'?code=', (string) $client->getResponse()->headers->get('Location'));
+    }
+
+    public function testConsentPasswordIsRateLimited(): void
+    {
+        $client = self::createClient();
+        self::loginRecently($client, $this->createUser());
+        $before = self::codeCount();
+
+        $crawler = $client->request('GET', self::authorizeUrl());
+        for ($i = 0; $i < 5; ++$i) {
+            $crawler = $client->submit($crawler->filter('button[name=decision][value=allow]')->form(['password' => 'wrong-password']));
+            self::assertResponseStatusCodeSame(403);
+        }
+
+        // Even the right password, once the limit is reached.
+        $client->submit($crawler->filter('button[name=decision][value=allow]')->form(['password' => PersonaStory::TEST_PASSWORD]));
+        self::assertResponseStatusCodeSame(429);
+        self::assertSame($before, self::codeCount());
+    }
+
+    public function testAccountWithoutPasswordNeedsAVeryRecentLogin(): void
+    {
+        $client = self::createClient();
+        $user = $this->createUser(withPassword: false);
+        $before = self::codeCount();
+
+        // Less than 15 minutes: the page opens, but more than 5 minutes: no code.
+        self::loginRecently($client, $user, time() - 6 * 60);
+        $crawler = $client->request('GET', self::authorizeUrl());
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('input[name=password]'));
+        $client->submit($crawler->filter('button[name=decision][value=allow]')->form());
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame($before, self::codeCount());
+
+        self::loginRecently($client, $user);
+        $crawler = $client->request('GET', self::authorizeUrl());
+        $client->submit($crawler->filter('button[name=decision][value=allow]')->form());
+        self::assertResponseStatusCodeSame(302);
+        self::assertSame($before + 1, self::codeCount());
+    }
+
     public function testRememberMeSessionMustLogInAgain(): void
     {
         $client = self::createClient();
@@ -516,14 +582,16 @@ final class CliBrowserAuthorizationTest extends WebTestCase
         return $em;
     }
 
-    private function createUser(): User
+    private function createUser(bool $withPassword = true): User
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $user = new User();
         $user->setUsername('cli_browser_'.bin2hex(random_bytes(4)));
         $user->setEmail($user->getUsername().'@example.test');
         $user->setUserRoles(['ROLE_BACKEND_USER']);
-        $user->setPlainPassword(PersonaStory::TEST_PASSWORD);
+        if ($withPassword) {
+            $user->setPlainPassword(PersonaStory::TEST_PASSWORD);
+        }
         $em->persist($user);
         $em->flush();
 

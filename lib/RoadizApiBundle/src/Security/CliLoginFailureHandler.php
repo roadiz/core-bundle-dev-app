@@ -6,7 +6,6 @@ namespace RZ\Roadiz\ApiBundle\Security;
 
 use RZ\Roadiz\ApiBundle\Http\ProblemJsonResponse;
 use RZ\Roadiz\CoreBundle\Entity\User;
-use RZ\Roadiz\CoreBundle\Security\Exception\UserNotEnabledException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
@@ -22,9 +21,11 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * every credential or account failure, so that `POST /api/cli/token` does not tell whether an
  * account exists or is disabled, locked or expired.
  *
- * Only two messages are exposed: throttling, and the custom messages thrown after the password
- * was checked (e.g. "Two-factor authentication code required."). Failures that end before the
- * password check cost a password hash too, to even out response times.
+ * Only two messages are exposed: throttling, and the custom messages thrown once the password
+ * and the account status were checked (e.g. "Two-factor authentication code required."). An
+ * unknown user is the only failure without a password check: it costs a password hash too, to
+ * even out response times. Account status failures come after the password check, so they
+ * never cost a second one.
  */
 final readonly class CliLoginFailureHandler implements AuthenticationFailureHandlerInterface
 {
@@ -39,7 +40,7 @@ final readonly class CliLoginFailureHandler implements AuthenticationFailureHand
     #[\Override]
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): Response
     {
-        if ($exception->getPrevious() instanceof UserNotFoundException || $exception instanceof UserNotEnabledException) {
+        if ($exception->getPrevious() instanceof UserNotFoundException) {
             $this->passwordHasherFactory->getPasswordHasher(User::class)->hash(bin2hex(random_bytes(16)));
         }
 

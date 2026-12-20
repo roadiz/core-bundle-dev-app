@@ -30,8 +30,10 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
  *   PKCE S256, loopback redirection or declared redirect URI of a browser application), the code
  *   is exchanged on `POST /api/cli/token/exchange`;
  * - `/rz-admin/cli/tokens`: creation page for a client without local browser, the secret is shown
- *   once; requires the password again (or, for an account without password, a login of less
- *   than SUDO_AUTHENTICATION_AGE seconds).
+ *   once.
+ *
+ * Both issue a token only with the password typed again (or, for an account without password, a
+ * login of less than SUDO_AUTHENTICATION_AGE seconds): a session alone never turns into a token.
  *
  * Both require a back-office User entity, not impersonated, fully authenticated (no remember-me)
  * less than MAX_AUTHENTICATION_AGE seconds ago; otherwise they offer to log in again. Responses
@@ -86,13 +88,7 @@ final class CliPagesController extends AbstractController
         }
 
         if (!$request->isMethod('POST')) {
-            return $this->page('authorize', [
-                'authorization' => $authorizationRequest,
-                'host' => $request->getHost(),
-                'lifetime' => $authorizationRequest->lifetime ?? $this->defaultLifetime,
-                'lifetime_hours' => $authorizationRequest->web ? $this->webTokenLifetime : null,
-                'csrf_token_id' => self::AUTHORIZE_CSRF,
-            ]);
+            return $this->consentPage($request, $user, $authorizationRequest);
         }
 
         if (!$this->isCsrfTokenValid(self::AUTHORIZE_CSRF, $request->request->getString('_token'))) {
@@ -100,6 +96,11 @@ final class CliPagesController extends AbstractController
         }
         if ('allow' !== $request->request->getString('decision')) {
             return self::secured(new RedirectResponse($authorizationRequest->redirectUrl(['error' => 'access_denied'])));
+        }
+
+        $sudoError = $this->checkSudo($request, $user);
+        if (null !== $sudoError) {
+            return $this->consentPage($request, $user, $authorizationRequest, $sudoError[0], $sudoError[1]);
         }
 
         $code = $this->authorizationCodes->createCode($user, $authorizationRequest);
@@ -219,15 +220,30 @@ final class CliPagesController extends AbstractController
                 : ['api_token.cli.error.recent_login', Response::HTTP_FORBIDDEN];
         }
 
-        $limit = $this->sudoLimiter?->create('user_'.$user->getUserIdentifier())->consume();
-        if (null !== $limit && !$limit->isAccepted()) {
+        $limiter = $this->sudoLimiter?->create('user_'.$user->getUserIdentifier());
+        if (null !== $limiter && !$limiter->consume()->isAccepted()) {
             return ['api_token.cli.error.too_many_attempts', Response::HTTP_TOO_MANY_REQUESTS];
         }
         if (!$this->passwordHasher->isPasswordValid($user, $request->request->getString('password'))) {
             return ['api_token.cli.error.password', Response::HTTP_FORBIDDEN];
         }
+        // Only failed attempts count, like login throttling.
+        $limiter?->reset();
 
         return null;
+    }
+
+    private function consentPage(Request $request, User $user, AuthorizationRequest $authorizationRequest, ?string $error = null, int $status = Response::HTTP_OK): Response
+    {
+        return $this->page('authorize', [
+            'authorization' => $authorizationRequest,
+            'host' => $request->getHost(),
+            'lifetime' => $authorizationRequest->lifetime ?? $this->defaultLifetime,
+            'lifetime_hours' => $authorizationRequest->web ? $this->webTokenLifetime : null,
+            'error' => $error,
+            'requires_password' => '' !== $user->getPassword(),
+            'csrf_token_id' => self::AUTHORIZE_CSRF,
+        ], $status);
     }
 
     /**

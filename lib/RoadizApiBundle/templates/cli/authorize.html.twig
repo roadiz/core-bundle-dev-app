@@ -4,9 +4,12 @@
 
 {%- block content_body -%}
     <article class="content content-cli-authorize">
-        {% if error is defined and error %}
+        {% if authorization is not defined %}
             <p class="uk-alert uk-alert-danger" role="alert">{% trans %}api_token.cli.authorize.error{% endtrans %} {{ error|trans }}</p>
         {% else %}
+            {% if error %}
+                <p class="uk-alert uk-alert-danger" role="alert">{{ error|trans }}</p>
+            {% endif %}
             <p>{{ 'api_token.cli.authorize.intro.%client%.%host%'|trans({'%client%': authorization.clientName, '%host%': host}) }}</p>
             <dl>
                 <dt>{% trans %}api_token.access{% endtrans %}</dt>
@@ -19,10 +22,19 @@
             {% else %}
                 <p class="uk-alert uk-alert-warning">{{ 'api_token.cli.authorize.warning.%port%'|trans({'%port%': authorization.port}) }}</p>
             {% endif %}
-            <form method="post" action="{{ path('roadiz_api_cli_authorize') }}" class="uk-form">
+            <form method="post" action="{{ path('roadiz_api_cli_authorize') }}" class="uk-form uk-form-stacked" autocomplete="off">
                 {% for name, value in authorization.toParameters %}
                     <input type="hidden" name="{{ name }}" value="{{ value }}">
                 {% endfor %}
+                {% if requires_password %}
+                    <div class="uk-form-row">
+                        <label class="uk-form-label" for="api_token_password">{% trans %}api_token.cli.tokens.password{% endtrans %}</label>
+                        {# Not required: denying needs no password. #}
+                        <input class="form-control" type="password" id="api_token_password" name="password" autocomplete="current-password">
+                    </div>
+                {% else %}
+                    <p>{% trans %}api_token.cli.tokens.no_password{% endtrans %}</p>
+                {% endif %}
                 <input type="hidden" name="_token" value="{{ csrf_token(csrf_token_id) }}">
                 <button class="uk-button uk-button-primary" type="submit" name="decision" value="allow">{% trans %}api_token.cli.authorize.allow{% endtrans %}</button>
                 <button class="uk-button" type="submit" name="decision" value="deny">{% trans %}api_token.cli.authorize.deny{% endtrans %}</button>

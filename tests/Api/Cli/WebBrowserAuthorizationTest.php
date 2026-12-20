@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Api\Cli;
 
 use App\Story\Persona;
+use App\Story\PersonaStory;
 use App\Tests\Helper\PersonaClientTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
@@ -57,7 +58,7 @@ final class WebBrowserAuthorizationTest extends WebTestCase
     {
         $crawler = $client->request('GET', self::authorizeUrl($override));
         self::assertResponseIsSuccessful();
-        $client->submit($crawler->filter('button[name=decision][value=allow]')->form());
+        $client->submit($crawler->filter('button[name=decision][value=allow]')->form(['password' => PersonaStory::TEST_PASSWORD]));
 
         self::assertResponseStatusCodeSame(302);
         $location = (string) $client->getResponse()->headers->get('Location');
@@ -106,7 +107,7 @@ final class WebBrowserAuthorizationTest extends WebTestCase
         self::assertStringContainsString(self::ORIGIN, $text);
         self::assertStringContainsString('8', $text);
 
-        $client->submit($crawler->filter('button[name=decision][value=allow]')->form());
+        $client->submit($crawler->filter('button[name=decision][value=allow]')->form(['password' => PersonaStory::TEST_PASSWORD]));
         self::assertResponseStatusCodeSame(302);
         parse_str((string) parse_url((string) $client->getResponse()->headers->get('Location'), \PHP_URL_QUERY), $query);
         self::assertIsString($query['code'] ?? null);
@@ -227,7 +228,7 @@ final class WebBrowserAuthorizationTest extends WebTestCase
         $user->setUsername('web_browser_'.bin2hex(random_bytes(4)));
         $user->setEmail($user->getUsername().'@example.test');
         $user->setUserRoles(['ROLE_BACKEND_USER']);
-        $user->setPlainPassword('A-Strong-Password-42!');
+        $user->setPlainPassword(PersonaStory::TEST_PASSWORD);
         $em->persist($user);
         $em->flush();
         self::loginRecently($client, $user);

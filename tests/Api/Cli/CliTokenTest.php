@@ -20,6 +20,7 @@ use RZ\Roadiz\ApiBundle\Message\Handler\ApiTokenIssuedMessageHandler;
 use RZ\Roadiz\ApiBundle\Security\CliTokenSuccessHandler;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\TwoFactorBundle\Entity\TwoFactorUser;
 use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Mime\Email;
@@ -214,14 +215,21 @@ final class CliTokenTest extends ApiTestCase
     }
 
     /**
-     * Unknown, disabled or locked accounts get the same answer as a wrong password: no
-     * account enumeration.
+     * Unknown, disabled or locked accounts get the same answer as a wrong password, with or
+     * without 2FA: no account enumeration, no confirmation of the password.
      */
     public function testFailuresDoNotRevealAccounts(): void
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $disabled = $this->createUser('disabled', fn (User $user) => $user->setEnabled(false));
         $locked = $this->createUser('locked', fn (User $user) => $user->setLocked(true));
+        $disabled2fa = $this->createUser('disabled_2fa', fn (User $user) => $user->setEnabled(false));
+        $em->flush();
+        $twoFactorUser = new TwoFactorUser();
+        $twoFactorUser->setUser($disabled2fa);
+        $twoFactorUser->setSecret('JBSWY3DPEHPK3PXP');
+        $twoFactorUser->setActivatedAt(new \DateTime());
+        $em->persist($twoFactorUser);
         $em->flush();
         $count = self::tokenCount();
 
@@ -231,6 +239,8 @@ final class CliTokenTest extends ApiTestCase
             'disabled, wrong password' => ['username' => $disabled->getUsername(), 'password' => 'wrong'],
             'disabled, right password' => ['username' => $disabled->getUsername(), 'password' => PersonaStory::TEST_PASSWORD],
             'locked, right password' => ['username' => $locked->getUsername(), 'password' => PersonaStory::TEST_PASSWORD],
+            'disabled with 2FA, right password' => ['username' => $disabled2fa->getUsername(), 'password' => PersonaStory::TEST_PASSWORD],
+            'disabled with 2FA, right password and a code' => ['username' => $disabled2fa->getUsername(), 'password' => PersonaStory::TEST_PASSWORD, '_auth_code' => '000000'],
             'empty password' => ['username' => Persona::EDITOR->username(), 'password' => ''],
         ] as $case => $body) {
             $response = self::login($body);
