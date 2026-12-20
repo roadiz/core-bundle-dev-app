@@ -5,7 +5,7 @@ from its own origin) on the [API Bundle](./api-bundle.md) administration surface
 client must handle; every endpoint, field and status code is detailed in the
 [endpoint reference](./api-bundle.md#endpoint-reference).
 
-It describes contract version **`0.28.0`**. Sites may run different versions: read `apiVersion` from
+It describes contract version **`0.29.0`**. Sites may run different versions: read `apiVersion` from
 `GET /api/admin/me` or `GET /api/admin/capabilities` for each site the client connects to.
 
 Sites may also install bundles extending the administration API. Read `extensions` from the same endpoints to

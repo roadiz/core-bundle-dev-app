@@ -114,6 +114,9 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
   exports; costly operations use the costly limiter whatever their method, and the `subjectless` audit exemption
   accepts a write without URI variable nor input. With several hosts, set a shared `LOCK_DSN` for the
   `solr-full-reindex` lock ([details][u28-api-28]).
+- **Clients and bundles written against contract `0.28.0`**: `0.29.0` adds custom form, field and answer management
+  (writes, CRM webhook with a write-only configuration, translations, answer processing, deletion and CSV export);
+  custom form `/usage` answers `404` instead of `403` without the role ([details][u28-api-29]).
 
 [u28-php]: https://docs.roadiz.io/developer/upgrade/2.8.html#php-8-4-minimum
 [u28-orm]: https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-orm-3
@@ -154,6 +157,7 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
 [u28-deprecations]: https://docs.roadiz.io/developer/upgrade/2.8.html#deprecations
 [u28-api]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-27-0
 [u28-api-28]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-28-0
+[u28-api-29]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-29-0
 
 # Upgrade to 2.7
 

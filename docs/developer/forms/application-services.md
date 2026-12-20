@@ -87,7 +87,8 @@ $attribute = $attributeManager->create(Actor::system(), $input);
 `DELETE_ANSWERS` requires `ROLE_ACCESS_CUSTOMFORMS_DELETE`.
 
 - **`CustomFormInput`** holds the display name, description, notification emails (separated by commas, each one
-  validated), retention time, `open` flag, close date and color (hexadecimal).
+  validated), retention time, `open` flag, close date and color (hexadecimal). On edition, only changed values are
+  validated: a value stored before its constraint existed never blocks other edits.
 - **Technical name**: derived from the display name on creation, then fixed, as answers, exports and integrations refer
   to it. `update()` keeps it; call `CustomForm::setName()` to rename it on purpose. It is unique.
 - **Retention time**: a `RZ\Roadiz\CoreBundle\CustomForm\CustomFormRetentionTime` case (`P7D`, `P14D`, `P1M`, `P3M`,
@@ -132,9 +133,11 @@ field only needs `ROLE_ACCESS_CUSTOMFORMS_DELETE`.
 - **Name**: without an explicit name, it is derived from the label on creation, with a numeric suffix when the custom
   form already has it (`email`, then `email2`), and kept on edition. An explicit name must be unused in the custom form.
 - **Label**: two fields of a custom form never share a label, as answers are exported by label.
+- **Validation**: on edition, only changed values are validated, as for custom forms: a value stored before its constraint existed (a
+  type no longer offered, a label shared by two fields) never blocks other edits.
 - **Type**: changing the type of a field that has answer values is a warning; the values are kept.
 - **Deletion**: the answer values of the field and their private attachments are deleted with it; the check warns how
-  many.
+  many. Its webhook field mapping is removed, so that a field later created with the same name does not inherit it.
 - **Ordering**: `RZ\Roadiz\CoreBundle\Model\PositionPlacement::first()`, `last()`, `before($field)` or
   `after($field)`. The reference must be another field of the same custom form; positions are renumbered from 1.
   A group name moves the field to that group, an empty one out of any group, and `null` (the default) keeps its group.
@@ -166,7 +169,9 @@ $customFormManager->moveField($actor, $field, PositionPlacement::first(), 'Conta
 - **Export**: `exportAnswers()` returns the column headers (`ip`, `submitted.date`, then one column per field, then
   `locale` once the custom form is translated) and the rows, latest answer first, read one by one while iterated. It
   logs the number of exported answers. A field column is its label, with a ` (field)` suffix when the label is
-  `ip`, `submitted.date` or `locale`, or is already used by a previous field: no value is overwritten.
+  `ip`, `submitted.date` or `locale`, or is already used by a previous field: no value is overwritten. A documents
+  field holds one back-office download URL per attachment, or its document identifier when the `documentsDownloadPage`
+  route is not installed (without RoadizRozierBundle).
 
 ```php
 [$headers, $rows] = $customFormManager->exportAnswers($actor, $customForm);

@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.28.0`**, which is read-only apart from personal token management,
+This page describes contract version **`0.29.0`**, which is read-only apart from personal token management,
 [preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states,
 [bulk actions](#bulk-actions), [batches](#batch), [node creation](#node-creation), [node settings](#node-settings)
 and stack types, [node moves](#node-move), [node duplication](#node-duplication), [node transtype](#node-transtype),
@@ -33,14 +33,15 @@ and stack types, [node moves](#node-move), [node duplication](#node-duplication)
   back-office account including single sign-on ones, and a **token creation page** (`/rz-admin/cli/tokens`)
 - **Back-office rights**: roles, voters and node chroot apply as in the back-office
 - **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, subtree
-  export, translation diff, relation field candidates, documents, folders and tags (with their trees and exports), content statistics
+  export, translation diff, relation field candidates, documents, folders and tags (with their trees and exports),
+  custom forms (with their fields, answers and answer exports), content statistics
 - **Usage**: where a document, node, tag or custom form is used, extensible to project entities
 - **Search**: text search across node-sources (every text field), documents, folders, tags, custom forms, node-types,
   settings and users, extensible to project entities
 - **Reports**: editorial worklists (missing translations, published nodes under an unpublished parent, missing
   required content, missing SEO metadata, broken references and Markdown links, documents without description or
   copyright), extensible by bundles and projects
-- **History and versions**: global history, logs of nodes, documents, folders, tags and translations, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
+- **History and versions**: global history, logs of nodes, documents, folders, tags, translations and custom forms (fields and answers included), and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
 - **Saved views**: filters of a listing saved as a personal or shared view, always evaluated with the rights of
   its reader
 - **Inbox**: entries raised for each user by inbox producers (extensible), marked as read, unread or archived
@@ -662,7 +663,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.28.0",
+    "apiVersion": "0.29.0",
     "extensions": [],
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
