@@ -122,3 +122,16 @@ phpunit-mysql:
               MYSQL_PASSWORD: db_password
     variables:
         DATABASE_URL: 'mysql://db_user:db_password@mysql:3306/db_name?serverVersion=8.4.7&charset=utf8mb4'
+
+# Upgrades a synthetic 2.7 database with bin/console, on the services of the PHPUnit jobs.
+upgrade-mariadb:
+    extends: phpunit-mariadb
+    parallel: null
+    script:
+        - tests/Upgrade/upgrade.sh
+
+upgrade-mysql:
+    extends: phpunit-mysql
+    parallel: null
+    script:
+        - tests/Upgrade/upgrade.sh

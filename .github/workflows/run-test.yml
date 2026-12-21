@@ -139,6 +139,18 @@ jobs:
                   DATABASE_URL: "mysql://db_user:db_password@127.0.0.1:3307/db_name?serverVersion=8.4.7&charset=utf8mb4"
               run: |
                   vendor/bin/phpunit -v
+            - name: Upgrade a 2.7 database (MariaDB)
+              if: matrix.php-version == '8.4'
+              env:
+                  XDEBUG_MODE: 'off'
+                  DATABASE_URL: "mysql://db_user:db_password@127.0.0.1:3306/db_name?serverVersion=mariadb-11.8.3&charset=utf8mb4"
+              run: tests/Upgrade/upgrade.sh
+            - name: Upgrade a 2.7 database (MySQL)
+              if: matrix.php-version == '8.4'
+              env:
+                  XDEBUG_MODE: 'off'
+                  DATABASE_URL: "mysql://db_user:db_password@127.0.0.1:3307/db_name?serverVersion=8.4.7&charset=utf8mb4"
+              run: tests/Upgrade/upgrade.sh
             - name: Run PHP Code Sniffer
               run: |
                   php -d "memory_limit=-1" vendor/bin/php-cs-fixer check --ansi -vvv

@@ -51,6 +51,12 @@ phpunit:
 	docker compose run --rm --no-deps --entrypoint= -e "DATABASE_URL=mysql://db_user:db_password@db-test/db_name?serverVersion=8.4.7&charset=utf8mb4" -e "APP_ENV=test" app bin/console -e test doctrine:database:drop --force
 	docker compose --profile=tests down mariadb-test db-test
 
+upgrade-test:
+	docker compose --profile=tests up -d mariadb-test redis varnish
+	sleep 10
+	docker compose run --rm --no-deps --entrypoint= -e "DATABASE_URL=mysql://db_user:db_password@mariadb-test/db_name?serverVersion=mariadb-11.8.3&charset=utf8mb4" app tests/Upgrade/upgrade.sh
+	docker compose --profile=tests down mariadb-test
+
 requirements:
 	docker compose run --no-deps --rm --entrypoint= app vendor/bin/requirements-checker
 	docker compose run --no-deps --rm --entrypoint= app vendor/bin/monorepo-builder validate
