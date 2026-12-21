@@ -102,6 +102,9 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   listings sort with `order[{field}]=asc|desc`, then by id; node field values are filtered with
   `fields.{field}[{operator}]=…`. See [Node filters](./api-bundle.md#node-filters) and
   [Document filters](./api-bundle.md#document-filters).
+- **Listing endpoints**: each listing of `/api/admin/listings` gives its `collectionPath`, its `bulkPath` and its
+  `bulkActions` (URI templates, `null` or empty without one), the listings and actions of installed bundles included:
+  build the list screens and their bulk menus from them. See [Listings](./api-bundle.md#listings).
 - **Facets**: `GET /api/admin/listings/{key}/facets?facets[]=…` counts the readable items of a listing by value, with
   the same filters as its collection (node listing: `status`, `visible`, `fields.{field}`). `{key}` is the listing
   key, the FQCN of the listed entity, URL-encoded (`RZ%5CRoadiz%5CCoreBundle%5CEntity%5CNode`), not a collection path

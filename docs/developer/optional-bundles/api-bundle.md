@@ -3303,7 +3303,11 @@ listings the user may read, sorted by resource class then operation:
     "description": "Nodes the user may read, all statuses but deleted by default, sorted by id.",
     "filters": [
         {"name": "status", "type": "enums", "description": "Statuses (all but deleted by default).", "required": false, "values": ["draft", "pending", "published", "archived", "deleted"]}
-    ]
+    ],
+    "facets": ["status", "visible", "fields.{field}"],
+    "collectionPath": "/api/admin/nodes",
+    "bulkPath": "/api/admin/nodes/bulk/{action}",
+    "bulkActions": ["publish", "reject", "review", "archive", "unarchive", "delete", "undelete", "show", "hide", "tag", "untag"]
 }
 ```
 
@@ -3314,6 +3318,12 @@ listings the user may read, sorted by resource class then operation:
   `values` listing the operators.
 - `/api/admin/nodes`, `/api/admin/documents`, `/api/admin/tags`, `/api/admin/folders` and `/api/admin/logs` are
   served by the `Node`, `Document`, `Tag`, `Folder` and `RZ\Roadiz\CoreBundle\Logger\Entity\Log` listings.
+- `collectionPath` is the collection served by the listing and `bulkPath` its [bulk actions](#bulk-actions), as URI
+  templates (`/api/admin/custom_forms/{id}/answers`, `/api/admin/custom_form_answers/bulk/{action}`): a client links a
+  listing to its endpoints from them, without a table of its own. Both are `null` when no operation declares the
+  listing (report variants have no collection), and `bulkActions` lists the action names `bulkPath` accepts, empty
+  without one. They are read from the operations declaring the listing and from the bulk action services, so the
+  listings and bulk actions of a bundle appear without any other declaration.
 - Reports whose rows each describe one entity are also listings, their key being the operation:
   `Node::missing_translations`, `Node::unpublished_parents` and `Document::documents_without_metadata` (filters from
   the report parameters, items as the report rows). A report becomes one by implementing `AdminListingInterface` too,
@@ -3367,8 +3377,8 @@ user (a scheduled task, a worker). As reports, it filters every item in the quer
 invalid filter throws a `BadRequestHttpException`, a filter on an entity the actor cannot read a
 `NotFoundHttpException`.
 
-A collection served by a listing declares it in `extraProperties`, and its provider reads it with
-`AdminListingRegistry::forOperation()`:
+A collection served by a listing declares it in `extraProperties` (which also fills `collectionPath` in the
+catalogue), and its provider reads it with `AdminListingRegistry::forOperation()`:
 
 ```yaml
 extraProperties:
@@ -3513,7 +3523,8 @@ A bulk action is a service implementing `AdminBulkActionInterface` (autoconfigur
 your project (check and apply for an `Actor`): `resolveParameters()` validates the parameters once,
 `findReadable()` loads the requested ids the actor may read (integers, or RFC 4122 strings for UUID identifiers), `isGranted()` votes one item, `check()` returns what
 `apply()` would change on the granted items, and `apply()` changes them in one transaction. As listings, it votes for
-the given `Actor` only. Then declare the operation on the listing path:
+the given `Actor` only. Then declare the operation on the listing path (it becomes the `bulkPath` of the listing in
+`/api/admin/listings`, and the action names its `bulkActions`):
 
 ```yaml
 # config/api_resources/event_bulk.yaml

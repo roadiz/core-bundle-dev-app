@@ -15,8 +15,9 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 final readonly class AdminListing implements AdminResourceInterface
 {
     /**
-     * @param list<array{name: string, type: string, description: string, required: bool, values: list<string>}> $filters see AdminListingFilter
+     * @param list<array{name: string, type: string, description: string, required: bool, values: list<string>}> $filters     see AdminListingFilter
      * @param list<string>                                                                                       $facets
+     * @param list<string>                                                                                       $bulkActions
      */
     public function __construct(
         private User $user,
@@ -33,6 +34,12 @@ final readonly class AdminListing implements AdminResourceInterface
         public array $filters,
         /** Facets counted by `/api/admin/listings/{key}/facets`, empty when the listing has none. */
         public array $facets = [],
+        /** Path of the collection served by the listing (URI template, e.g. `/api/admin/custom_forms/{id}/answers`), null without one. */
+        public ?string $collectionPath = null,
+        /** Path of the bulk actions on the listing items (URI template ending with `{action}`), null without one. */
+        public ?string $bulkPath = null,
+        /** Names of the bulk actions accepted by `bulkPath`, empty without one. */
+        public array $bulkActions = [],
     ) {
     }
 

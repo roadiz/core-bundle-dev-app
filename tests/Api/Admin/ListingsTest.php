@@ -8,8 +8,11 @@ use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
+use RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkActionInterface;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingInterface;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminListingProvider;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -51,6 +54,23 @@ final class ListingsTest extends ApiTestCase
         $filters = array_column($nodes['filters'], null, 'name');
         self::assertSame(['name' => 'status', 'type' => 'enums', 'description' => 'Statuses (all but deleted by default).', 'required' => false, 'values' => ['draft', 'pending', 'published', 'archived', 'deleted']], $filters['status']);
         self::assertSame(['id', 'nodeName', 'position', 'createdAt', 'updatedAt'], $filters['order']['values']);
+        // Paths and bulk actions come from the operations declaring the listing and the AdminBulkActionInterface services.
+        self::assertSame('/api/admin/nodes', $nodes['collectionPath']);
+        self::assertSame('/api/admin/nodes/bulk/{action}', $nodes['bulkPath']);
+        self::assertEqualsCanonicalizing(
+            ['publish', 'reject', 'review', 'archive', 'unarchive', 'delete', 'undelete', 'show', 'hide', 'tag', 'untag'],
+            $nodes['bulkActions'],
+        );
+        self::assertSame('/api/admin/documents', $listings[Document::class]['collectionPath']);
+        self::assertEqualsCanonicalizing(
+            ['link_folders', 'unlink_folders', 'delete', 'private', 'public'],
+            $listings[Document::class]['bulkActions'],
+        );
+        self::assertSame('/api/admin/folders', $listings[Folder::class]['collectionPath']);
+        self::assertNull($listings[Folder::class]['bulkPath']);
+        self::assertSame([], $listings[Folder::class]['bulkActions']);
+        // A report variant has no collection of its own.
+        self::assertNull($listings[Node::class.'::missing_translations']['collectionPath']);
 
         self::assertSame([
             Document::class,
@@ -70,6 +90,36 @@ final class ListingsTest extends ApiTestCase
         ]);
         self::assertResponseIsSuccessful();
         self::assertSame([], $response->toArray()['hydra:member']);
+    }
+
+    /**
+     * Every bulk action is reachable from the catalogue: its listing has a bulk path, which may differ from the
+     * collection path (nested collection).
+     */
+    public function testCatalogueLinksBulkActions(): void
+    {
+        $response = self::createClient()->request('GET', '/api/admin/listings?itemsPerPage=100', [
+            'auth_bearer' => self::personaApiToken(Persona::SUPERADMIN)['secret'],
+        ]);
+        self::assertResponseIsSuccessful();
+        $listings = array_column($response->toArray()['hydra:member'], null, 'key');
+
+        $answers = $listings[CustomFormAnswer::class];
+        self::assertSame('/api/admin/custom_forms/{id}/answers', $answers['collectionPath']);
+        self::assertSame('/api/admin/custom_form_answers/bulk/{action}', $answers['bulkPath']);
+        self::assertSame(['delete'], $answers['bulkActions']);
+
+        // Every AdminBulkActionInterface service, as the provider receives them.
+        $actions = (new \ReflectionProperty(AdminListingProvider::class, 'actions'))->getValue(self::getContainer()->get(AdminListingProvider::class));
+        self::assertIsIterable($actions);
+        self::assertNotEmpty($actions);
+        /** @var AdminBulkActionInterface $action */
+        foreach ($actions as $action) {
+            $key = AdminListingRegistry::key($action::getResourceClass(), $action::getOperation());
+            self::assertArrayHasKey($key, $listings);
+            self::assertNotNull($listings[$key]['bulkPath'], $key);
+            self::assertEmpty(array_diff($action::getNames(), $listings[$key]['bulkActions']), $key);
+        }
     }
 
     /**

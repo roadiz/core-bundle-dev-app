@@ -12,8 +12,10 @@ resources:
                 uriTemplate: /admin/listings
                 description: |
                     Listings the user may read (`resourceClass`, `operation`, `label`, `description`,
-                    `filters`), sorted by resource class then operation. `operation` is null for the main
-                    collection of the class.
+                    `filters`, `facets`), sorted by resource class then operation. `operation` is null for the main
+                    collection of the class. `collectionPath` and `bulkPath` are the URI templates of the
+                    collection and of the bulk actions declaring the listing (null without one), `bulkActions`
+                    the action names `bulkPath` accepts.
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\AdminListingProvider
                 extraProperties:

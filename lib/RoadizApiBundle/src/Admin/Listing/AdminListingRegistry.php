@@ -60,13 +60,23 @@ final readonly class AdminListingRegistry
      */
     public function forOperation(Operation $operation): AdminListingInterface
     {
+        [$class, $variant] = self::declared($operation)
+            ?? throw new \LogicException(\sprintf('Operation "%s" declares no extraProperties.%s.class.', $operation->getName(), self::EXTRA_PROPERTY));
+
+        return $this->get($class, $variant) ?? throw new \LogicException(\sprintf('No admin listing is registered for "%s".', self::key($class, $variant)));
+    }
+
+    /**
+     * (resource class, operation) of the listing an operation declares (see EXTRA_PROPERTY), null when it declares none.
+     *
+     * @return array{string, ?string}|null
+     */
+    public static function declared(Operation $operation): ?array
+    {
         $declared = $operation->getExtraProperties()[self::EXTRA_PROPERTY] ?? null;
         $class = \is_array($declared) ? $declared['class'] ?? null : null;
         $variant = \is_array($declared) ? $declared['operation'] ?? null : null;
-        if (!\is_string($class) || (null !== $variant && !\is_string($variant))) {
-            throw new \LogicException(\sprintf('Operation "%s" declares no extraProperties.%s.class.', $operation->getName(), self::EXTRA_PROPERTY));
-        }
 
-        return $this->get($class, $variant) ?? throw new \LogicException(\sprintf('No admin listing is registered for "%s".', self::key($class, $variant)));
+        return \is_string($class) && (null === $variant || \is_string($variant)) ? [$class, $variant] : null;
     }
 }
