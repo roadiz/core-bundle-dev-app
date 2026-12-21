@@ -104,6 +104,21 @@ final class RealmNodeRepository extends EntityRepository
     }
 
     /**
+     * @return list<int> ids of the nodes holding the realm, whatever their inheritance type
+     */
+    public function findNodeIdsByRealm(int|string $realmId): array
+    {
+        $rows = $this->createQueryBuilder('rn')
+            ->select('IDENTITY(rn.node) AS nodeId')
+            ->andWhere('rn.realm = :realmId')
+            ->setParameter('realmId', $realmId)
+            ->getQuery()
+            ->getScalarResult();
+
+        return array_values(array_map(fn (array $row) => (int) $row['nodeId'], $rows));
+    }
+
+    /**
      * @return list<int> ids of the nodes holding the realm with this inheritance type
      */
     public function findNodeIdsByRealmAndInheritanceType(int $realmId, string $inheritanceType): array

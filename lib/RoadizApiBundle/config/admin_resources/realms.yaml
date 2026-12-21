@@ -1,0 +1,88 @@
+# Realms: RealmManagementVoter (ROLE_ACCESS_REALMS, an administration role: never granted to a token without
+# administration). Written by RealmManager, as in the back-office. The password is write-only.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminRealm:
+        shortName: AdminRealm
+        description: A realm protecting nodes of the public API; its password is write-only.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_realms_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/realms
+                description: |
+                    Realms, sorted by id. Filters: `search` (names), `type`, `behaviour`;
+                    `order[id|name|type|behaviour]=asc|desc`. The password is never returned, see `hasPassword`.
+                security: "is_granted('ROLE_ACCESS_REALMS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\RealmProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Realm
+            admin_realms_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/realms/{id}
+                requirements: { id: '\d+' }
+                description: |
+                    A realm: `name`, `type`, `behaviour`, `hasPassword`, `role`, `serializationGroup` and `users`
+                    (ids).
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\RealmProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        # RealmManager logs the name of each write, never the password.
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_REALMS')"
+            admin_realms_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/realms
+                openapi:
+                    summary: Creates a realm.
+                description: |
+                    Creates a realm (RealmManagementVoter::CREATE): `name` (trimmed, unique, letters, digits, `_` and
+                    spaces), `type` (`plain_password` by default, `bearer_role` or `bearer_user`), `behaviour` (`none`
+                    by default, `deny` or `hide_blocks`), `plainPassword` (write-only, required by `plain_password`),
+                    `role` (a role the user holds, required by `bearer_role`), `serializationGroup` (superadmins only)
+                    and `users` (user ids, required by `bearer_user`; unknown: 404). Another value is a 422. 201 with
+                    the realm; `dryRun=1` checks only.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminRealmInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\RealmProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_realms_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/realms/{id}
+                requirements: { id: '\d+' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates a realm.
+                description: |
+                    Updates the realm (RealmManagementVoter::READ, else 404, then EDIT) in
+                    `application/merge-patch+json`: `name`, `type`, `behaviour`, `plainPassword` (`null` or empty:
+                    unchanged), `role`, `serializationGroup` and `users`; an absent property is unchanged, an unknown
+                    one ignored. Values are validated as on creation; a stored role the user does not hold, or a stored
+                    serialization group, is kept. 200 with the realm; `dryRun=1` checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\RealmProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\RealmProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_realms_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/realms/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes a realm.
+                description: |
+                    Deletes the realm (RealmManagementVoter::READ, else 404, then DELETE); its nodes leave it, as in
+                    the back-office. 204; `dryRun=1` checks only and warns about the nodes leaving it.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\RealmProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\RealmProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true

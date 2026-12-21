@@ -391,6 +391,10 @@
                 <source>This node type does not exist.</source>
                 <target />
             </trans-unit>
+            <trans-unit id="realm.serialization_group.superadmin_only" xml:space="preserve">
+                <source>realm.serialization_group.superadmin_only</source>
+                <target />
+            </trans-unit>
             <trans-unit id="node_type_decorator.path.invalid" xml:space="preserve">
                 <source>node_type_decorator.path.invalid</source>
                 <target />

@@ -30,6 +30,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
     ORM\Index(columns: ['type'], name: 'realms_type'),
     ORM\Index(columns: ['behaviour'], name: 'realms_behaviour'),
     UniqueEntity(fields: ['name']),
+    UniqueEntity(fields: ['serializationGroup']),
     ApiFilter(PropertyFilter::class),
     ApiFilter(BaseFilter\SearchFilter::class, properties: [
         'type' => 'exact',
@@ -185,6 +186,16 @@ class Realm implements RealmInterface
         } elseif (null === $plainPassword) {
             $this->plainPassword = null;
         }
+
+        return $this;
+    }
+
+    /**
+     * Keeps the hashed password of $realm, without reading it.
+     */
+    public function copyPasswordFrom(Realm $realm): Realm
+    {
+        $this->plainPassword = $realm->plainPassword;
 
         return $this;
     }

@@ -849,6 +849,22 @@
                 <source>customFormAnswer.locale</source>
                 <target state="final">Language</target>
             </trans-unit>
+            <trans-unit id="realm.%name%.created" xml:space="preserve" approved="yes">
+                <source>realm.%name%.created</source>
+                <target state="final">Realm %name% has been created.</target>
+            </trans-unit>
+            <trans-unit id="realm.%name%.updated" xml:space="preserve" approved="yes">
+                <source>realm.%name%.updated</source>
+                <target state="final">Realm %name% has been updated.</target>
+            </trans-unit>
+            <trans-unit id="realm.%name%.deleted" xml:space="preserve" approved="yes">
+                <source>realm.%name%.deleted</source>
+                <target state="final">Realm %name% has been deleted.</target>
+            </trans-unit>
+            <trans-unit id="realm.delete.nodes_left.%count%" xml:space="preserve" approved="yes">
+                <source>realm.delete.nodes_left.%count%</source>
+                <target state="final">%count% node(s) will leave this realm, and lose its protection.</target>
+            </trans-unit>
             <trans-unit id="nodeTypeDecorator.%item%.created" xml:space="preserve" approved="yes">
                 <source>nodeTypeDecorator.%item%.created</source>
                 <target state="final">Node-type decorator “%item%” has been created.</target>

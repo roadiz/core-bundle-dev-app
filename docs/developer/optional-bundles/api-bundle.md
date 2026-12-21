@@ -936,6 +936,8 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/settings`, `/api/admin/settings/{id}`, `/api/admin/setting_groups`, `/api/admin/setting_groups/{id}` | `SettingVoter::READ` (`ROLE_ACCESS_SETTINGS`) | Settings (`?search=`, `?group=`) with their typed value, never a secret one, and setting groups (`?search=`), see [Settings](#settings) |
 | POST, PATCH, DELETE | `/api/admin/settings[/{id}]`, `/api/admin/setting_groups[/{id}]`, `POST /api/admin/settings/import` | `SettingVoter` (`CREATE`, `EDIT`, `DELETE`) | Setting writes and import (`?dryRun=1` checks only), see [Settings](#settings) |
 | GET    | `/api/admin/settings/export`                             | `ROLE_ACCESS_SETTINGS`             | Settings of `?group=`, or all of them, in the back-office JSON format, without values, see [Settings](#settings) |
+| GET    | `/api/admin/realms`, `/api/admin/realms/{id}`            | `RealmManagementVoter::READ` (`ROLE_ACCESS_REALMS`) | Realms (`?search=`, `?type=`, `?behaviour=`), never their password, see [Realms](#realms) |
+| POST, PATCH, DELETE | `/api/admin/realms[/{id}]`                      | `RealmManagementVoter` (`CREATE`, `EDIT`, `DELETE`) | Realm writes (`?dryRun=1` checks only), see [Realms](#realms)                 |
 | GET    | `/api/admin/webhooks`, `/api/admin/webhooks/{id}`        | `WebhookVoter::READ` (`ROLE_ACCESS_WEBHOOKS`) | Webhooks (`?search=`), never their secret, see [Webhooks](#webhooks)                                     |
 | POST, PATCH, DELETE | `/api/admin/webhooks[/{id}]`, `POST /api/admin/webhooks/{id}/trigger` | `WebhookVoter` (`CREATE`, `EDIT`, `DELETE`, `TRIGGER`) | Webhook writes and manual trigger (`?dryRun=1` checks only), see [Webhooks](#webhooks) |
 | GET    | `/api/admin/users`, `/api/admin/users/{id}`              | `ROLE_ACCESS_USERS`, `UserVoter::VIEW` (else `404`) | Users the user may view, `?search=`, `?enabled=`; the item never holds a password, see [Users](#users) |
@@ -983,6 +985,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/node_type_decorators/{id}/logs`              | `ROLE_ACCESS_NODETYPES`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the decorator                                                         |
 | GET    | `/api/admin/redirections/{id}/logs`                      | `ROLE_ACCESS_REDIRECTIONS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of a redirection to a URI (those of a redirection to a node-source are logged on it) |
 | GET    | `/api/admin/settings/{id}/logs`, `/api/admin/setting_groups/{id}/logs` | `ROLE_ACCESS_SETTINGS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the setting or group: names, never values                              |
+| GET    | `/api/admin/realms/{id}/logs`                            | `ROLE_ACCESS_REALMS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the realm: names, never passwords                                      |
 | GET    | `/api/admin/users/{id}/logs`                             | `UserVoter::VIEW` (else `404`), `UserVoter::VIEW_HISTORY` (else `403`) | Changes of the account; the actions of the user are in `/api/admin/logs?user[]={id}` |
 | GET    | `/api/admin/webhooks/{id}/logs`                          | `ROLE_ACCESS_WEBHOOKS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the webhook: descriptions, never the secret                                  |
 | GET    | `/api/admin/nodes/{id}/versions[/{version}]`             | `NodeVoter::READ` (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the node settings, see [Versions](#versions)                     |
@@ -2255,6 +2258,52 @@ deletion), with its `ETag` (see [Concurrency](#concurrency)):
 curl -X PATCH 'https://example.com/api/admin/settings/12' -H "Authorization: Bearer $API_TOKEN" \
     -H 'Content-Type: application/merge-patch+json' -d '{"secret": true, "value": "sk_live_…"}'
 curl 'https://example.com/api/admin/settings/export?group=3' -H "Authorization: Bearer $API_TOKEN" -o settings.json
+```
+
+### Realms
+
+`/api/admin/realms` lists the realms, as the back-office: `ROLE_ACCESS_REALMS` reads every one of them. It is an
+administration role by default: a [token without administration](#tokens-without-administration) gets a `403` on the
+collection and the creation, and a `404` on the items. To make a node join or leave a realm, see
+[Node realms](#node-realms).
+
+- A realm exposes `name`, `type` (`plain_password`, `bearer_role` or `bearer_user`), `behaviour` (`none`, `deny` or
+  `hide_blocks`), `hasPassword`, `role`, `serializationGroup` and `users` (ids).
+- Filters: `search` (names), `type`, `behaviour` and `order[id|name|type|behaviour]`. Sorted by id by default.
+
+**Passwords.** The password of a realm is write-only: it is stored hashed, and no response, dry run, violation, log
+entry or ETag holds it; `hasPassword` tells whether one is stored. A dry run reports a given password as a change
+without values, whether it equals the stored one or not. A password realm only hides content from visitors who do not
+know it (sent as `?password=` and cacheable): protect private content with a role or user realm.
+
+Realms are written through `RealmManager`, as in the back-office; every write accepts `?dryRun=1` and answers the realm
+as `/api/admin/realms/{id}` (`204` for a deletion), with its `ETag` (see [Concurrency](#concurrency)):
+
+| Method and path         | Right                                                  | Effect                                                                    |
+|-------------------------|--------------------------------------------------------|---------------------------------------------------------------------------|
+| `POST /realms`          | `RealmManagementVoter::CREATE`                         | Creates a realm (`201`)                                                   |
+| `PATCH /realms/{id}`    | readable (else `404`), `RealmManagementVoter::EDIT`    | Merge-patch of `name`, `type`, `behaviour`, `plainPassword`, `role`, `serializationGroup`, `users` |
+| `DELETE /realms/{id}`   | readable (else `404`), `RealmManagementVoter::DELETE`  | Deletes the realm: its nodes leave it; its dry run warns about them       |
+
+- `name` is trimmed and unique, made of letters, digits, `_` and spaces. `type` and `behaviour` take the values above,
+  `plain_password` and `none` by default.
+- The credential of the type is required: `plainPassword` for `plain_password`, `role` for `bearer_role`, at least one
+  of `users` (user ids, an unknown one being a `404`) for `bearer_user`. A `null` or empty `plainPassword` keeps the
+  stored one.
+- `role` must be a role of the role hierarchy the user holds, as the back-office list; a stored role the user does not
+  hold is kept when unchanged.
+- `serializationGroup` widens the API normalization context of the users the realm grants: only a superadmin may
+  change it (`422` otherwise, a stored group is kept); it is stored as a lowercase slug, and must be unique. It is
+  never derived from the name.
+- Deleting a realm makes its nodes leave it, inherited ones included, and its attribute values lose it, as in the
+  back-office: they are no longer protected.
+- A read-only token may only dry run (`403` otherwise).
+
+```bash
+curl -X POST 'https://example.com/api/admin/realms' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/ld+json' -d '{"name": "Members", "type": "bearer_role", "role": "ROLE_ACCESS_NODES", "behaviour": "deny"}'
+curl -X PATCH 'https://example.com/api/admin/realms/3' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/merge-patch+json' -d '{"plainPassword": "a new password"}'
 ```
 
 ### Translations

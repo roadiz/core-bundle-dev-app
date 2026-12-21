@@ -82,6 +82,13 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
         foreach ($unitOfWork->getScheduledEntityDeletions() as $entity) {
             if ($entity instanceof User) {
                 $this->realmsChanged = true;
+            } elseif ($entity instanceof Realm && null !== $entity->getId()) {
+                // Its realm nodes are deleted by the database (ON DELETE CASCADE), unseen by Doctrine: read their
+                // nodes before the SQL runs, they leave the realm.
+                foreach ($this->realmNodeRepository->findNodeIdsByRealm($entity->getId()) as $nodeId) {
+                    $this->nodeIdsToPurge[$nodeId] = $nodeId;
+                    $this->bulkNodeIds[$nodeId] = $nodeId;
+                }
             }
         }
         foreach ($unitOfWork->getScheduledEntityUpdates() as $entity) {

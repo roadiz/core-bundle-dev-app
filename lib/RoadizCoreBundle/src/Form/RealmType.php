@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Form;
 
-use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
-use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
+use RZ\Roadiz\CoreBundle\Realm\RealmInput;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -34,7 +33,7 @@ final class RealmType extends AbstractType
     #[\Override]
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        // Serialization groups widen API normalization context: superadmin only.
+        // Serialization groups widen API normalization context: superadmin only (RealmManager refuses other changes).
         $canEditSerializationGroup = $this->security->isGranted('ROLE_SUPERADMIN');
 
         $builder->add('name', TextType::class, [
@@ -82,7 +81,7 @@ final class RealmType extends AbstractType
         // show it read-only instead (a disabled field keeps its model value and ignores submitted data).
         $builder->addEventListener(FormEvents::PRE_SET_DATA, function (FormEvent $event): void {
             $realm = $event->getData();
-            $role = $realm instanceof Realm ? $realm->getRole() : null;
+            $role = $realm instanceof RealmInput ? $realm->role : null;
             if (null === $role || '' === $role || $this->security->isGranted($role)) {
                 return;
             }
@@ -92,32 +91,12 @@ final class RealmType extends AbstractType
                 'disabled' => true,
             ]);
         });
-
-        if ($canEditSerializationGroup) {
-            return;
-        }
-
-        // Realm::setName() also derives a group from the name: keep the original one.
-        $originalGroup = null;
-        $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use (&$originalGroup): void {
-            $realm = $event->getForm()->getData();
-            $originalGroup = $realm instanceof Realm ? $realm->getSerializationGroup() : null;
-        });
-        $builder->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) use (&$originalGroup): void {
-            $realm = $event->getData();
-            if ($realm instanceof Realm) {
-                $realm->setSerializationGroup($originalGroup);
-            }
-        }, 1);
     }
 
     #[\Override]
     public function configureOptions(OptionsResolver $resolver): void
     {
-        $resolver->setDefault('data_class', Realm::class);
-        $resolver->setDefault('constraints', [
-            new UniqueEntity(['name']),
-            new UniqueEntity(['serializationGroup']),
-        ]);
+        // RealmManager validates the input, its uniqueness included.
+        $resolver->setDefault('data_class', RealmInput::class);
     }
 }

@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Form\RealmType;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
+use RZ\Roadiz\CoreBundle\Realm\RealmInput;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 /**
- * A realm serialization group widens API normalization context: only superadmins may set it.
+ * A realm serialization group widens API normalization context: only superadmins may set it (RealmManager refuses
+ * other changes, see RealmManagerTest).
  */
 final class RealmSerializationGroupFormTest extends KernelTestCase
 {
@@ -22,23 +23,23 @@ final class RealmSerializationGroupFormTest extends KernelTestCase
     {
         $this->login(['ROLE_BACKEND_USER', 'ROLE_ACCESS_REALMS']);
 
-        $realm = $this->submit(new Realm(), ['name' => 'Members '.uniqid(), 'serializationGroup' => 'user_security']);
-        self::assertNull($realm->getSerializationGroup());
+        $realm = $this->submit(new RealmInput(), ['name' => 'Members '.uniqid(), 'serializationGroup' => 'user_security']);
+        self::assertNull($realm->serializationGroup);
 
-        $realm = $this->submit(new Realm(), ['name' => 'User security']);
-        self::assertNull($realm->getSerializationGroup(), 'No group derived from the name');
+        $realm = $this->submit(new RealmInput(), ['name' => 'User security']);
+        self::assertNull($realm->serializationGroup, 'No group derived from the name');
 
-        $existing = (new Realm())->setName('Premium')->setSerializationGroup('premium');
+        $existing = new RealmInput('Premium', serializationGroup: 'premium');
         $realm = $this->submit($existing, ['name' => 'Premium', 'serializationGroup' => 'user_personal']);
-        self::assertSame('premium', $realm->getSerializationGroup());
+        self::assertSame('premium', $realm->serializationGroup);
     }
 
     public function testSuperadminCanSetSerializationGroup(): void
     {
         $this->login(['ROLE_SUPERADMIN']);
 
-        $realm = $this->submit(new Realm(), ['name' => 'Members '.uniqid(), 'serializationGroup' => 'members_only']);
-        self::assertSame('members_only', $realm->getSerializationGroup());
+        $realm = $this->submit(new RealmInput(), ['name' => 'Members '.uniqid(), 'serializationGroup' => 'members_only']);
+        self::assertSame('members_only', $realm->serializationGroup);
     }
 
     /**
@@ -56,7 +57,7 @@ final class RealmSerializationGroupFormTest extends KernelTestCase
     /**
      * @param array<string, mixed> $data
      */
-    private function submit(Realm $realm, array $data): Realm
+    private function submit(RealmInput $realm, array $data): RealmInput
     {
         $formFactory = self::getContainer()->get(FormFactoryInterface::class);
         self::assertInstanceOf(FormFactoryInterface::class, $formFactory);

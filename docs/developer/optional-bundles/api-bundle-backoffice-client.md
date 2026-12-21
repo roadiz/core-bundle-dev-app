@@ -126,7 +126,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   operations as N writes, refused requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
   writes per change: raise the limits in the project if needed. See [Security model](./api-bundle.md#security-model).
 - **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
-  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes, realms, version reverts, document edits (metadata, file, translations), folder, tag, attribute, custom form, setting, node-type decorator, language and webhook writes (triggers included), custom form answer processing and deletion accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
+  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes, realms, version reverts, document edits (metadata, file, translations), folder, tag, attribute, custom form, setting, realm, node-type decorator, language and webhook writes (triggers included), custom form answer processing and deletion accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
   preferences) ignore it and always write. With a dry run, nothing is written; the response is
   the error of the real request, or a `200` describing the planned `changes` and `warnings`. Use it to preview a
   change before the user confirms it.
@@ -146,6 +146,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
 | Node-type decorators     | `/node_type_decorators[/{id}]` (`?nodeType=`, `?property=`), with `ROLE_ACCESS_NODETYPES` ([Node-type decorators](./api-bundle.md#node-type-decorators)) |
 | Redirections             | `/redirections[/{id}]` ([Redirections](./api-bundle.md#redirections))                                                                                  |
 | Settings                 | `/settings[/{id}]` (`?search=`, `?group=`), `/setting_groups[/{id}]`; a secret setting has a `null` value, show `hasValue` instead ([Settings](./api-bundle.md#settings)) |
+| Realms                   | `/realms[/{id}]` (`?search=`, `?type=`, `?behaviour=`); the password is never returned, show `hasPassword` instead ([Realms](./api-bundle.md#realms)) |
 | Users                    | `/users[/{id}]` (`?search=`, `?enabled=`), `/users/{id}/logs`, `/roles` ([Users](./api-bundle.md#users))                                               |
 | Webhooks                 | `/webhooks[/{id}]` (`?search=`); the secret is never answered, show `hasSecret` instead ([Webhooks](./api-bundle.md#webhooks))                         |
 | Custom form answers      | `/custom_forms/{id}/answers` (`?locale=`, `?processed=`, `?submittedAt[after]=`), `/custom_form_answers/{id}`, `/custom_forms/{id}/answers/export` (CSV, allowed to read-only tokens) ([Custom form answers](./api-bundle.md#custom-form-answers)) |
@@ -161,7 +162,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, URL aliases, document creation, edits and deletion, folders, tag, attribute and custom form management, custom form answers, groups, node-type decorators, redirections, settings, languages, users and webhooks:
+Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, URL aliases, document creation, edits and deletion, folders, tag, attribute and custom form management, custom form answers, groups, realms, node-type decorators, redirections, settings, languages, users and webhooks:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -208,6 +209,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Redirections                    | `POST /redirections`, `PATCH` and `DELETE /redirections/{id}`, `POST /redirections/bulk/delete` ([Redirections](./api-bundle.md#redirections), [Bulk actions](./api-bundle.md#bulk-actions)) |
 | Settings                        | `POST /settings`, `PATCH` and `DELETE /settings/{id}`, `/setting_groups` alike, `GET /settings/export[?group=]`, `POST /settings/import` with `{"settings": <export>}`; a secret value is write-only: leave its field empty and send `value` only when the user types a new one ([Settings](./api-bundle.md#settings)) |
 | Languages                       | `POST /translations`, `PATCH` and `DELETE /translations/{id}`, `POST /translations/{id}/make_default`; dry run a deletion first to show the node-sources and translations it deletes ([Translations](./api-bundle.md#translations)) |
+| Realms                          | `POST /realms`, `PATCH` and `DELETE /realms/{id}`; the password is write-only: leave its field empty and send `plainPassword` only when the user types a new one; only superadmins change `serializationGroup` ([Realms](./api-bundle.md#realms)) |
 | Users                           | `POST /users`, `PATCH` and `DELETE /users/{id}`, `PATCH /users/{id}/security`; never send back a password field you did not change, and ask for `currentPassword` when the user changes its own email, username or password and `hasPassword` is `true` ([Users](./api-bundle.md#users)) |
 | Webhooks                        | `POST /webhooks`, `PATCH` and `DELETE /webhooks/{id}`, `POST /webhooks/{id}/trigger` (`422` while throttled); the secret is write-only: leave its field empty and send `secret` only when the user types a new one, `null` to remove it ([Webhooks](./api-bundle.md#webhooks)) |
 | Several writes, all or nothing  | `POST /batch` ([Batch](./api-bundle.md#batch))                                                                                                          |

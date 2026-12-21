@@ -94,6 +94,24 @@ final class RealmCacheAuthTest extends ApiTestCase
     }
 
     /**
+     * Node in a HIDE_BLOCKS realm, cached anonymously; realm deleted: its realm nodes go by ON DELETE CASCADE.
+     */
+    public function testRealmDeletionPurgesCachedPublicResponse(): void
+    {
+        [$article, $realm] = $this->createArticle(RealmInterface::TYPE_ROLE, RealmInterface::BEHAVIOUR_HIDE_BLOCKS);
+        $client = static::createClient();
+        $tags = $this->anonymousTags($client, '/api/articles/'.$article->getId());
+
+        $purged = $this->spyPurge(function (EntityManagerInterface $em) use ($realm): void {
+            $entity = $em->find(Realm::class, $realm->getId());
+            self::assertNotNull($entity);
+            $em->remove($entity);
+            $em->flush();
+        });
+        self::assertNotEmpty(array_intersect($tags, $purged), 'item response not purged');
+    }
+
+    /**
      * Node already in a NONE realm, cached anonymously; realm switched to DENY.
      */
     public function testRealmBehaviourChangePurgesCachedPublicResponse(): void

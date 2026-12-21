@@ -862,6 +862,22 @@
                 <source>customFormAnswer.locale</source>
                 <target />
             </trans-unit>
+            <trans-unit id="realm.%name%.created" xml:space="preserve">
+                <source>realm.%name%.created</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="realm.%name%.updated" xml:space="preserve">
+                <source>realm.%name%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="realm.%name%.deleted" xml:space="preserve">
+                <source>realm.%name%.deleted</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="realm.delete.nodes_left.%count%" xml:space="preserve">
+                <source>realm.delete.nodes_left.%count%</source>
+                <target />
+            </trans-unit>
             <trans-unit id="nodeTypeDecorator.%item%.created" xml:space="preserve">
                 <source>nodeTypeDecorator.%item%.created</source>
                 <target />

@@ -390,6 +390,10 @@
                 <source>This node type does not exist.</source>
                 <target state="final">This node type does not exist.</target>
             </trans-unit>
+            <trans-unit id="realm.serialization_group.superadmin_only" xml:space="preserve" approved="yes">
+                <source>realm.serialization_group.superadmin_only</source>
+                <target state="final">Only a superadmin can change the serialization group of a realm.</target>
+            </trans-unit>
             <trans-unit id="node_type_decorator.path.invalid" xml:space="preserve" approved="yes">
                 <source>node_type_decorator.path.invalid</source>
                 <target state="final">Use the name of a node-type, a dot, then the name of one of its fields, or nothing for a node-type property.</target>

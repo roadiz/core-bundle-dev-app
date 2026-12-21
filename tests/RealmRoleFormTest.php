@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Form\RealmType;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
+use RZ\Roadiz\CoreBundle\Realm\RealmInput;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
@@ -35,40 +35,40 @@ final class RealmRoleFormTest extends KernelTestCase
 
         self::assertTrue($form->get('role')->isDisabled());
         self::assertTrue($form->isValid(), (string) $form->getErrors(true));
-        self::assertSame('ROLE_SUPERADMIN', $realm->getRole());
+        self::assertSame('ROLE_SUPERADMIN', $realm->role);
     }
 
     public function testUnheldRoleCannotBeChanged(): void
     {
         $realm = $this->roleRealm('ROLE_SUPERADMIN');
-        $this->submit($realm, ['name' => $realm->getName(), 'role' => 'ROLE_ACCESS_REALMS']);
+        $this->submit($realm, ['name' => $realm->name, 'role' => 'ROLE_ACCESS_REALMS']);
 
-        self::assertSame('ROLE_SUPERADMIN', $realm->getRole());
+        self::assertSame('ROLE_SUPERADMIN', $realm->role);
     }
 
     public function testUnheldRoleCannotBeGranted(): void
     {
         $realm = $this->roleRealm('ROLE_ACCESS_REALMS');
-        $form = $this->submit($realm, ['name' => $realm->getName(), 'role' => 'ROLE_SUPERADMIN']);
+        $form = $this->submit($realm, ['name' => $realm->name, 'role' => 'ROLE_SUPERADMIN']);
         self::assertFalse($form->get('role')->isDisabled());
         self::assertFalse($form->isValid());
-        self::assertNotSame('ROLE_SUPERADMIN', $realm->getRole());
+        self::assertNotSame('ROLE_SUPERADMIN', $realm->role);
 
-        $realm = new Realm();
+        $realm = new RealmInput(type: RealmInterface::TYPE_ROLE);
         $form = $this->submit($realm, ['name' => 'Realm '.uniqid(), 'role' => 'ROLE_SUPERADMIN']);
         self::assertFalse($form->isValid());
-        self::assertNull($realm->getRole());
+        self::assertNull($realm->role);
     }
 
-    private function roleRealm(string $role): Realm
+    private function roleRealm(string $role): RealmInput
     {
-        return (new Realm())->setName('Realm '.uniqid())->setType(RealmInterface::TYPE_ROLE)->setRole($role);
+        return new RealmInput('Realm '.uniqid(), RealmInterface::TYPE_ROLE, role: $role);
     }
 
     /**
      * @param array<string, mixed> $data
      */
-    private function submit(Realm $realm, array $data): FormInterface
+    private function submit(RealmInput $realm, array $data): FormInterface
     {
         $formFactory = self::getContainer()->get(FormFactoryInterface::class);
         self::assertInstanceOf(FormFactoryInterface::class, $formFactory);
