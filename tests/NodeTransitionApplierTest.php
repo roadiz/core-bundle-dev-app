@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -31,6 +31,8 @@ use Symfony\Component\Workflow\Registry;
  */
 final class NodeTransitionApplierTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     private const array STATUS_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_STATUS'];
     private const array DELETE_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_DELETE'];
 
@@ -393,10 +395,5 @@ final class NodeTransitionApplierTest extends KernelTestCase
     private function registry(): Registry
     {
         return static::getContainer()->get('workflow.registry');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

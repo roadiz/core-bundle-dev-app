@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\ActorTrait;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
-use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
 use RZ\Roadiz\CoreBundle\Event\FilterSettingEvent;
@@ -22,7 +22,6 @@ use RZ\Roadiz\CoreBundle\Setting\SettingGroupInput;
 use RZ\Roadiz\CoreBundle\Setting\SettingInput;
 use RZ\Roadiz\CoreBundle\Setting\SettingManager;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
@@ -33,6 +32,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class SettingImportTest extends KernelTestCase
 {
+    use ActorTrait;
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_SETTINGS'];
@@ -391,29 +392,8 @@ final class SettingImportTest extends KernelTestCase
         return $this->em()->getRepository(SettingGroup::class)->findOneBy(['name' => $name]);
     }
 
-    /**
-     * @param list<string> $roles
-     */
-    private function actor(array $roles, bool $readOnly = false): Actor
-    {
-        $user = new User();
-        $user->setUsername($this->prefix.'-'.uniqid().'@test.test');
-        $user->setUserRoles($roles);
-        $token = new UsernamePasswordToken($user, 'main', $user->getRoles());
-        if ($readOnly) {
-            $token->setAttribute(Actor::READ_ONLY_ATTRIBUTE, true);
-        }
-
-        return Actor::fromToken($token);
-    }
-
     private function manager(): SettingManager
     {
         return static::getContainer()->get(SettingManager::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

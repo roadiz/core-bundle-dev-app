@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Attribute\AttributeManager;
 use RZ\Roadiz\CoreBundle\Console\AppInstallCommand;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
@@ -31,6 +31,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class AttributeImportTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_ATTRIBUTES'];
 
     private string $prefix;
@@ -279,10 +281,5 @@ final class AttributeImportTest extends KernelTestCase
     private function manager(): AttributeManager
     {
         return static::getContainer()->get(AttributeManager::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

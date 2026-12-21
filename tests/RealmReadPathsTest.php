@@ -6,7 +6,7 @@ namespace App\Tests;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\GeneratedEntity\NSPage;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use Doctrine\Persistence\ManagerRegistry;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use RZ\Roadiz\CoreBundle\Api\Breadcrumbs\NodesSourcesBreadcrumbsFactory;
@@ -44,6 +44,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  */
 final class RealmReadPathsTest extends ApiTestCase
 {
+    use DoctrineTrait;
+
     protected static ?bool $alwaysBootKernel = true;
 
     /** @var list<array{class-string, int}> */
@@ -442,10 +444,5 @@ final class RealmReadPathsTest extends ApiTestCase
         $this->em()->persist($entity);
         $this->em()->flush();
         $this->created[] = [$entity::class, (int) $entity->getId()];
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

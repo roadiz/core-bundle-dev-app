@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -28,6 +28,7 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
  */
 final class UserGroupMembershipTest extends WebTestCase
 {
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private const array USER_MANAGER_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_USERS'];
@@ -345,10 +346,5 @@ final class UserGroupMembershipTest extends WebTestCase
     private function manager(): UserGroupManager
     {
         return static::getContainer()->get(UserGroupManager::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

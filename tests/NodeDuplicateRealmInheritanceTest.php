@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use Psr\Log\NullLogger;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -33,6 +33,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  */
 final class NodeDuplicateRealmInheritanceTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     public function testDuplicateKeepsInheritedRealmBeforeWorkersRun(): void
     {
         $ancestor = $this->createNode();
@@ -190,10 +192,5 @@ final class NodeDuplicateRealmInheritanceTest extends KernelTestCase
         return $container->get(UniqueNodeGenerator::class)
             ->generate(nodeType: $nodeType, translation: $translation, parent: $parent)
             ->getNode();
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

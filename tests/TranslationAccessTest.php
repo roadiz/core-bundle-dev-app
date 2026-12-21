@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationUpdatedEvent;
@@ -22,6 +22,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  */
 final class TranslationAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const array ROLE_SETS = [
         'backend user only' => [],
         'translations' => ['ROLE_ACCESS_TRANSLATIONS'],
@@ -307,10 +309,5 @@ final class TranslationAccessTest extends WebTestCase
         self::assertInstanceOf(Translation::class, $translation);
 
         return $translation;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

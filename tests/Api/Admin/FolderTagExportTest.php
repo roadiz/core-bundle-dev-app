@@ -7,11 +7,10 @@ namespace App\Tests\Api\Admin;
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
 use App\Tests\Helper\CredentialPersona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
@@ -34,6 +33,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class FolderTagExportTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -462,15 +462,5 @@ final class FolderTagExportTest extends ApiTestCase
         self::assertInstanceOf(Translation::class, $translation);
 
         return $translation;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
-    }
-
-    private function connection(): Connection
-    {
-        return $this->em()->getConnection();
     }
 }

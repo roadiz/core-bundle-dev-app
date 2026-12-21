@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\ActorTrait;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemOperator;
 use Psr\Log\NullLogger;
@@ -34,7 +35,6 @@ use RZ\Roadiz\Documents\DocumentFolderGenerator;
 use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -46,6 +46,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class DocumentDeleterTest extends WebTestCase
 {
+    use ActorTrait;
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_DOCUMENTS', 'ROLE_ACCESS_DOCUMENTS_DELETE'];
@@ -367,22 +369,6 @@ final class DocumentDeleterTest extends WebTestCase
     /**
      * @param list<string> $roles
      */
-    private function actor(array $roles, bool $readOnly = false): Actor
-    {
-        $user = new User();
-        $user->setUsername($this->prefix.'-'.uniqid().'@test.test');
-        $user->setUserRoles($roles);
-        $token = new UsernamePasswordToken($user, 'main', $user->getRoles());
-        if ($readOnly) {
-            $token->setAttribute(Actor::READ_ONLY_ATTRIBUTE, true);
-        }
-
-        return Actor::fromToken($token);
-    }
-
-    /**
-     * @param list<string> $roles
-     */
     private function login(array $roles): void
     {
         $user = new User();
@@ -410,10 +396,5 @@ final class DocumentDeleterTest extends WebTestCase
     private function storage(): FilesystemOperator
     {
         return static::getContainer()->get('documents.storage');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

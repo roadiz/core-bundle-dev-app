@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Attribute\AttributeGroupInput;
 use RZ\Roadiz\CoreBundle\Attribute\AttributeGroupTranslationInput;
 use RZ\Roadiz\CoreBundle\Attribute\AttributeInput;
@@ -40,6 +40,8 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
  */
 final class AttributeManagerTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_ATTRIBUTES'];
     private const array DELETE_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_ATTRIBUTES', 'ROLE_ACCESS_ATTRIBUTES_DELETE'];
     private const array DOCUMENT_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_ATTRIBUTES', 'ROLE_ACCESS_DOCUMENTS'];
@@ -474,10 +476,5 @@ final class AttributeManagerTest extends WebTestCase
     private function manager(): AttributeManager
     {
         return static::getContainer()->get(AttributeManager::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

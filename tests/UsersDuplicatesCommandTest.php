@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Repository\UserRepository;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -16,6 +16,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  */
 final class UsersDuplicatesCommandTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     /** @var list<int> */
     private array $created = [];
 
@@ -66,10 +68,5 @@ final class UsersDuplicatesCommandTest extends KernelTestCase
         $this->created[] = (int) $user->getId();
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

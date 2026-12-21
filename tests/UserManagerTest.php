@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
@@ -34,6 +34,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class UserManagerTest extends WebTestCase
 {
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private const array MANAGER_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_USERS', 'ROLE_ACCESS_USERS_DELETE'];
@@ -467,10 +468,5 @@ final class UserManagerTest extends WebTestCase
     private function manager(): UserManager
     {
         return static::getContainer()->get(UserManager::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

@@ -6,9 +6,9 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -21,6 +21,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class DocumentUploadTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -265,10 +266,5 @@ final class DocumentUploadTest extends ApiTestCase
     private function documentCount(): int
     {
         return (int) $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM documents');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

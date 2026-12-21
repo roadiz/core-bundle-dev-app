@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
 use RZ\Roadiz\CoreBundle\Entity\Document;
@@ -22,6 +22,8 @@ use Symfony\Component\HttpFoundation\File\File;
  */
 final class DocumentRenameTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
 
     /** @var list<string> */
@@ -206,11 +208,6 @@ final class DocumentRenameTest extends WebTestCase
         self::assertInstanceOf(Document::class, $reloaded);
 
         return $reloaded;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 
     private function storage(): FilesystemOperator

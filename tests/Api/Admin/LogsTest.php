@@ -8,11 +8,10 @@ use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\GeneratedEntity\NSPage;
 use App\Story\Persona;
 use App\Story\PersonaStory;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
@@ -43,6 +42,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class LogsTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -350,15 +350,5 @@ final class LogsTest extends ApiTestCase
         self::assertResponseIsSuccessful();
 
         return $response->toArray();
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
-    }
-
-    private function connection(): Connection
-    {
-        return $this->em()->getConnection();
     }
 }

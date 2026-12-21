@@ -8,11 +8,10 @@ use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
 use App\Story\PersonaStory;
 use App\Tests\Helper\CredentialPersona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
@@ -29,6 +28,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class StatsTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -291,15 +291,5 @@ final class StatsTest extends ApiTestCase
     private function chrootId(): int
     {
         return (int) $this->connection()->fetchOne('SELECT id FROM nodes WHERE node_name = ?', [PersonaStory::CHROOT_NODE_NAME]);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
-    }
-
-    private function connection(): Connection
-    {
-        return $this->em()->getConnection();
     }
 }

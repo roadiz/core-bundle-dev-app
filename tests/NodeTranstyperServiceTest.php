@@ -7,8 +7,8 @@ namespace App\Tests;
 use App\GeneratedEntity\NSArticle;
 use App\GeneratedEntity\NSNeutral;
 use App\GeneratedEntity\NSPage;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -42,6 +42,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class NodeTranstyperServiceTest extends WebTestCase
 {
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private const array TRANSTYPE_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_SETTING'];
@@ -430,10 +431,5 @@ final class NodeTranstyperServiceTest extends WebTestCase
     private function service(): NodeTranstyperService
     {
         return static::getContainer()->get(NodeTranstyperService::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

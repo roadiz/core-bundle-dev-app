@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use Gedmo\Loggable\LoggableListener;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -25,6 +25,8 @@ use Symfony\Component\Security\Core\User\InMemoryUser;
  */
 final class LoggableActorTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
     private string $token;
 
@@ -148,10 +150,5 @@ final class LoggableActorTest extends WebTestCase
         $this->client->loginUser($user, 'main');
 
         return $user->getUserIdentifier();
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

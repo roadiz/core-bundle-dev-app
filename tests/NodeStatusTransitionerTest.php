@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\ActorTrait;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
-use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Entity\UserLogEntry;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeDeletedEvent;
@@ -19,7 +19,6 @@ use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
@@ -29,6 +28,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class NodeStatusTransitionerTest extends KernelTestCase
 {
+    use ActorTrait;
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private const array ADMIN_ROLES = ['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN'];
@@ -221,22 +222,6 @@ final class NodeStatusTransitionerTest extends KernelTestCase
         self::assertTrue($this->reload($node)->getStatus()->isPublished());
     }
 
-    /**
-     * @param list<string> $roles
-     */
-    private function actor(array $roles, bool $readOnly = false): Actor
-    {
-        $user = new User();
-        $user->setUsername($this->prefix.'-'.uniqid().'@test.test');
-        $user->setUserRoles($roles);
-        $token = new UsernamePasswordToken($user, 'main', $user->getRoles());
-        if ($readOnly) {
-            $token->setAttribute(Actor::READ_ONLY_ATTRIBUTE, true);
-        }
-
-        return Actor::fromToken($token);
-    }
-
     private function createNode(string $suffix, NodeStatus $status, ?Node $parent = null, bool $locked = false): Node
     {
         $container = static::getContainer();
@@ -276,10 +261,5 @@ final class NodeStatusTransitionerTest extends KernelTestCase
     private function transitioner(): NodeStatusTransitioner
     {
         return static::getContainer()->get(NodeStatusTransitioner::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

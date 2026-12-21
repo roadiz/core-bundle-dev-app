@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
@@ -23,6 +23,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class RealmAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const array ROLE_SETS = [
         'backend user only' => [],
         'realms' => ['ROLE_ACCESS_REALMS'],
@@ -331,10 +333,5 @@ final class RealmAccessTest extends WebTestCase
         $this->created[] = [User::class, (int) $user->getId()];
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

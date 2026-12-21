@@ -6,11 +6,10 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\FilesystemOperator;
 use Monolog\Handler\TestHandler;
 use Monolog\LogRecord;
@@ -25,6 +24,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class DocumentDownloadTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -285,15 +285,5 @@ final class DocumentDownloadTest extends ApiTestCase
     private function storage(): FilesystemOperator
     {
         return self::getContainer()->get('documents.storage');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
-    }
-
-    private function connection(): Connection
-    {
-        return $this->em()->getConnection();
     }
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -14,6 +14,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class CustomFormExportAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     public function testExportIsDeniedWithoutCustomFormsRole(): void
     {
         $client = self::createClient();
@@ -60,10 +62,5 @@ final class CustomFormExportAccessTest extends WebTestCase
         $this->em()->flush();
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

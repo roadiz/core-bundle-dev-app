@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\Core\AbstractEntities\LeafInterface;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
@@ -17,6 +17,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class TreeMoveCycleTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
     private string $token;
 
@@ -158,10 +160,5 @@ final class TreeMoveCycleTest extends WebTestCase
         $this->created[] = [User::class, (int) $user->getId()];
 
         $this->client->loginUser($user, 'main');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
 use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
@@ -33,6 +33,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class DocumentAttachAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const array NODES_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_DOCUMENTS'];
     private const array TAGS_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_TAGS', 'ROLE_ACCESS_DOCUMENTS'];
     private const array ATTRIBUTES_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_ATTRIBUTES', 'ROLE_ACCESS_DOCUMENTS'];
@@ -357,10 +359,5 @@ final class DocumentAttachAccessTest extends WebTestCase
         self::assertTrue($reloaded->isCustomFormAttachment());
 
         return $reloaded;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

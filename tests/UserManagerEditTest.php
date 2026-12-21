@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
@@ -37,6 +37,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class UserManagerEditTest extends WebTestCase
 {
+    use DoctrineTrait;
     use EffectsCollectorTrait;
     use MailerAssertionsTrait;
 
@@ -421,10 +422,5 @@ final class UserManagerEditTest extends WebTestCase
     private function manager(): UserManager
     {
         return static::getContainer()->get(UserManager::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

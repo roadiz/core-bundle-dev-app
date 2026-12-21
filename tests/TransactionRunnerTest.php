@@ -6,8 +6,8 @@ namespace App\Tests;
 
 use ApiPlatform\HttpCache\PurgerInterface;
 use ApiPlatform\Symfony\Doctrine\EventListener\PurgeHttpCacheListener;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\EntityManagerClosed;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
@@ -35,6 +35,7 @@ use Symfony\Contracts\Service\ResetInterface;
  */
 final class TransactionRunnerTest extends KernelTestCase
 {
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private Node $node;
@@ -361,10 +362,5 @@ final class TransactionRunnerTest extends KernelTestCase
         self::assertInstanceOf(InMemoryTransport::class, $transport);
 
         return $transport;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

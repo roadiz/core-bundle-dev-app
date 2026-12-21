@@ -6,8 +6,8 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
-use Doctrine\DBAL\Connection;
 use RZ\Roadiz\ApiBundle\Inbox\InboxManager;
 use RZ\Roadiz\ApiBundle\Inbox\InboxPriority;
 use RZ\Roadiz\ApiBundle\Tests\Inbox\Fixtures\GroupInboxProducer;
@@ -21,6 +21,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class MeInboxTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use Factories;
 
@@ -201,10 +202,5 @@ final class MeInboxTest extends ApiTestCase
     private function inboxManager(): InboxManager
     {
         return self::getContainer()->get(InboxManager::class);
-    }
-
-    private function connection(): Connection
-    {
-        return self::getContainer()->get('doctrine')->getConnection();
     }
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Entity\Webhook;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManager;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -15,6 +15,8 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class EntityListSecretFieldsTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     private string $token;
 
     /** @var list<Webhook> */
@@ -86,10 +88,5 @@ final class EntityListSecretFieldsTest extends KernelTestCase
         $this->em()->flush();
 
         return $webhook;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

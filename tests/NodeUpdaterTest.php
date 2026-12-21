@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\GeneratedEntity\NSPage;
+use App\Tests\Helper\ActorTrait;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Handler\TestHandler;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -23,7 +24,6 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
@@ -34,6 +34,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class NodeUpdaterTest extends WebTestCase
 {
+    use ActorTrait;
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_SETTING', 'ROLE_ACCESS_NODES_STATUS'];
@@ -385,25 +387,6 @@ final class NodeUpdaterTest extends WebTestCase
     /**
      * @param list<string> $roles
      */
-    private function actor(array $roles, bool $readOnly = false, ?Node $chroot = null): Actor
-    {
-        $user = new User();
-        $user->setUsername($this->prefix.'-'.uniqid().'@test.test');
-        $user->setUserRoles($roles);
-        if (null !== $chroot) {
-            $user->setChroot($chroot);
-        }
-        $token = new UsernamePasswordToken($user, 'main', $user->getRoles());
-        if ($readOnly) {
-            $token->setAttribute(Actor::READ_ONLY_ATTRIBUTE, true);
-        }
-
-        return Actor::fromToken($token);
-    }
-
-    /**
-     * @param list<string> $roles
-     */
     private function login(array $roles): void
     {
         $user = new User();
@@ -461,10 +444,5 @@ final class NodeUpdaterTest extends WebTestCase
     private function updater(): NodeUpdater
     {
         return static::getContainer()->get(NodeUpdater::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

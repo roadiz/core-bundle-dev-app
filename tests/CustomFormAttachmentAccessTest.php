@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Captcha\CaptchaServiceInterface;
@@ -50,6 +50,8 @@ use Symfony\Component\Process\Process;
  */
 final class CustomFormAttachmentAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const array DOCUMENTS_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_DOCUMENTS'];
 
     private KernelBrowser $client;
@@ -733,11 +735,6 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         $this->created[] = [User::class, (int) $user->getId()];
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 
     private function storage(): FilesystemOperator

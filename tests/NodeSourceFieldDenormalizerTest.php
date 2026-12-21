@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Document;
@@ -31,6 +31,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  */
 final class NodeSourceFieldDenormalizerTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     /** @var list<array{class-string, int}> */
     private array $created = [];
 
@@ -317,10 +319,5 @@ final class NodeSourceFieldDenormalizerTest extends KernelTestCase
         $this->created[] = [Folder::class, (int) $folder->getId()];
 
         return $folder;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

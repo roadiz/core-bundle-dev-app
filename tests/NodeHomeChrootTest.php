@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -18,6 +18,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class NodeHomeChrootTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     public function testUnchrootedUserSeesHomeField(): void
     {
         $client = self::createClient();
@@ -80,10 +82,5 @@ final class NodeHomeChrootTest extends WebTestCase
         $this->em()->flush();
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

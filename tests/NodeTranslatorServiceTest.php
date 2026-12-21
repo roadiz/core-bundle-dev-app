@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Handler\TestHandler;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -50,6 +50,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class NodeTranslatorServiceTest extends WebTestCase
 {
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private const array TRANSLATE_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES'];
@@ -500,10 +501,5 @@ final class NodeTranslatorServiceTest extends WebTestCase
     private function service(): NodeTranslatorService
     {
         return static::getContainer()->get(NodeTranslatorService::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

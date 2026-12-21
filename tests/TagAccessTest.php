@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
@@ -23,6 +23,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class TagAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const array ROLE_SETS = [
         'backend user only' => [],
         'tags' => ['ROLE_ACCESS_TAGS'],
@@ -353,10 +355,5 @@ final class TagAccessTest extends WebTestCase
         self::assertArrayHasKey(1, $matches, 'ajaxToken must be present in the rendered dashboard');
 
         return $matches[1];
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

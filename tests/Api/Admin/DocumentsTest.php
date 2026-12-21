@@ -7,11 +7,10 @@ namespace App\Tests\Api\Admin;
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
 use App\Tests\Helper\CredentialPersona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\ApiBundle\Controller\DocumentPreviewController;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
@@ -40,6 +39,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class DocumentsTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -772,11 +772,6 @@ final class DocumentsTest extends ApiTestCase
         return (int) $id;
     }
 
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
-    }
-
     /** A valid 1×1 PNG image. */
     private static function png(): string
     {
@@ -793,10 +788,5 @@ final class DocumentsTest extends ApiTestCase
     private function storage(): FilesystemOperator
     {
         return self::getContainer()->get('documents.storage');
-    }
-
-    private function connection(): Connection
-    {
-        return $this->em()->getConnection();
     }
 }

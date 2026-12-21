@@ -9,10 +9,10 @@ use App\GeneratedEntity\NSPage;
 use App\Story\Persona;
 use App\Story\PersonaStory;
 use App\Tests\Helper\CredentialPersona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
@@ -31,6 +31,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class AdminReadAccessTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -339,10 +340,5 @@ final class AdminReadAccessTest extends ApiTestCase
             'SELECT ns.id FROM nodes_sources ns INNER JOIN nodes n ON n.id = ns.node_id INNER JOIN translations t ON t.id = ns.translation_id WHERE n.node_name = ? AND t.locale = ?',
             [PersonaStory::CHROOT_NODE_NAME, 'en'],
         );
-    }
-
-    private function connection(): Connection
-    {
-        return self::getContainer()->get(EntityManagerInterface::class)->getConnection();
     }
 }

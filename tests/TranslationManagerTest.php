@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\ActorTrait;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -13,7 +14,6 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationUpdatedEvent;
@@ -28,7 +28,6 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
-use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
@@ -39,6 +38,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class TranslationManagerTest extends KernelTestCase
 {
+    use ActorTrait;
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_TRANSLATIONS'];
@@ -392,22 +393,6 @@ final class TranslationManagerTest extends KernelTestCase
         return $stored;
     }
 
-    /**
-     * @param list<string> $roles
-     */
-    private function actor(array $roles, bool $readOnly = false): Actor
-    {
-        $user = new User();
-        $user->setUsername($this->prefix.'-'.uniqid().'@test.test');
-        $user->setUserRoles($roles);
-        $token = new UsernamePasswordToken($user, 'main', $user->getRoles());
-        if ($readOnly) {
-            $token->setAttribute(Actor::READ_ONLY_ATTRIBUTE, true);
-        }
-
-        return Actor::fromToken($token);
-    }
-
     private function transport(): InMemoryTransport
     {
         $transport = static::getContainer()->get('messenger.transport.async');
@@ -424,10 +409,5 @@ final class TranslationManagerTest extends KernelTestCase
     private function manager(): TranslationManager
     {
         return static::getContainer()->get(TranslationManager::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

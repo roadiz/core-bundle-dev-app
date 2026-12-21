@@ -6,10 +6,10 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Tests\Helper\AdminReadTrait;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Handler\TestHandler;
 use RZ\Roadiz\CoreBundle\Entity\Webhook;
 use RZ\Roadiz\CoreBundle\Webhook\Message\GenericJsonPostMessageInterface;
@@ -22,6 +22,8 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class WebhooksTest extends ApiTestCase
 {
+    use AdminReadTrait;
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -279,22 +281,6 @@ final class WebhooksTest extends ApiTestCase
         return $response;
     }
 
-    private function get(string $uri): array
-    {
-        $response = self::createClient()->request('GET', $uri, ['auth_bearer' => self::personaApiToken(Persona::ADMIN)['secret']]);
-        self::assertResponseStatusCodeSame(200);
-
-        return $response->toArray();
-    }
-
-    private function etag(string $uri): string
-    {
-        $response = self::createClient()->request('GET', $uri, ['auth_bearer' => self::personaApiToken(Persona::ADMIN)['secret']]);
-        self::assertResponseStatusCodeSame(200);
-
-        return $response->getHeaders()['etag'][0] ?? '';
-    }
-
     private function stored(): int
     {
         return (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM webhooks WHERE description LIKE ?', [$this->token.'%']);
@@ -305,15 +291,5 @@ final class WebhooksTest extends ApiTestCase
         $secret = $this->connection()->fetchOne('SELECT secret FROM webhooks WHERE description LIKE ?', [$this->token.'%']);
 
         return false !== $secret ? $secret : null;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
-    }
-
-    private function connection(): Connection
-    {
-        return $this->em()->getConnection();
     }
 }

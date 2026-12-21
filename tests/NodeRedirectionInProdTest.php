@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Kernel\ProdRedirectionKernel;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
@@ -25,6 +25,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class NodeRedirectionInProdTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     /** @var list<int> */
     private array $created = [];
 
@@ -90,10 +92,5 @@ final class NodeRedirectionInProdTest extends KernelTestCase
         $this->created[] = (int) $node->getId();
 
         return $node;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

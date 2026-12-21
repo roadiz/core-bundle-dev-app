@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeDecorator;
@@ -20,6 +20,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class NodeTypeDecoratorAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const string BASE = '/rz-admin/node-types/decorators';
 
     private const array ROLE_SETS = [
@@ -285,10 +287,5 @@ final class NodeTypeDecoratorAccessTest extends WebTestCase
         $this->users[] = (int) $user->getId();
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

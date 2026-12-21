@@ -6,8 +6,8 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
-use Doctrine\DBAL\Connection;
 use Monolog\Handler\TestHandler;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use Zenstruck\Foundry\Test\Factories;
@@ -18,6 +18,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class MeTokensTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use Factories;
 
@@ -152,10 +153,5 @@ final class MeTokensTest extends ApiTestCase
         return [] !== array_filter($handler->getRecords(), fn ($record) => $record->message === $message
             && ($record->context['entity'] ?? null) instanceof User
             && $record->context['entity']->getId() === $user->getId());
-    }
-
-    private function connection(): Connection
-    {
-        return self::getContainer()->get('doctrine')->getConnection();
     }
 }

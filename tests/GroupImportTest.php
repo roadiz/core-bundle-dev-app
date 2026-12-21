@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Console\AppInstallCommand;
 use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -22,6 +22,8 @@ use Symfony\Component\Filesystem\Filesystem;
  */
 final class GroupImportTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     public function testImportIsRejectedWhenAnyRoleIsNotGranted(): void
     {
         $client = self::createClient();
@@ -171,10 +173,5 @@ final class GroupImportTest extends WebTestCase
         $this->em()->flush();
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

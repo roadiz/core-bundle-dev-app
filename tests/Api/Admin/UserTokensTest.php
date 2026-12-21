@@ -6,9 +6,9 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Handler\TestHandler;
 use OTPHP\TOTP;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
@@ -25,6 +25,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class UserTokensTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -263,11 +264,6 @@ final class UserTokensTest extends ApiTestCase
         return [] !== array_filter($handler->getRecords(), fn ($record) => $record->message === $message
             && ($record->context['entity'] ?? null) instanceof User
             && $record->context['entity']->getId() === $user->getId());
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 
     /**

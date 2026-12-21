@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -29,6 +29,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class NodesSourcesFormTest extends WebTestCase
 {
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES'];
@@ -385,10 +386,5 @@ final class NodesSourcesFormTest extends WebTestCase
         self::assertInstanceOf(NodesSources::class, $reloaded);
 
         return $reloaded;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

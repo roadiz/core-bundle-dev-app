@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\ActorTrait;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\DBAL\DriverManager;
-use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\EntityManagerClosed;
 use Monolog\Handler\TestHandler;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
@@ -35,7 +36,6 @@ use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -46,6 +46,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class NodesSourcesUpdaterTest extends KernelTestCase
 {
+    use ActorTrait;
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES'];
@@ -630,25 +632,6 @@ final class NodesSourcesUpdaterTest extends KernelTestCase
         return $paths;
     }
 
-    /**
-     * @param list<string> $roles
-     */
-    private function actor(array $roles, bool $readOnly = false, ?Node $chroot = null): Actor
-    {
-        $user = new User();
-        $user->setUsername($this->prefix.'-'.uniqid().'@test.test');
-        $user->setUserRoles($roles);
-        if (null !== $chroot) {
-            $user->setChroot($chroot);
-        }
-        $token = new UsernamePasswordToken($user, 'main', $user->getRoles());
-        if ($readOnly) {
-            $token->setAttribute(Actor::READ_ONLY_ATTRIBUTE, true);
-        }
-
-        return Actor::fromToken($token);
-    }
-
     private function field(string $nodeTypeName, string $name): NodeTypeField
     {
         $field = static::getContainer()->get(DecoratedNodeTypes::class)->get($nodeTypeName)?->getFieldByName($name);
@@ -753,10 +736,5 @@ final class NodesSourcesUpdaterTest extends KernelTestCase
     private function updater(): NodesSourcesUpdater
     {
         return static::getContainer()->get(NodesSourcesUpdater::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

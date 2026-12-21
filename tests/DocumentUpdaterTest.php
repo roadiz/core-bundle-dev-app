@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\ActorTrait;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\CoreBundle\Document\DocumentTranslationInput;
 use RZ\Roadiz\CoreBundle\Document\DocumentTranslationVersionReverter;
@@ -31,7 +32,6 @@ use RZ\Roadiz\Documents\Events\DocumentUpdatedEvent;
 use RZ\Roadiz\Utils\StringHandler;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
@@ -42,6 +42,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class DocumentUpdaterTest extends WebTestCase
 {
+    use ActorTrait;
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private const array DOCUMENTS = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_DOCUMENTS'];
@@ -410,22 +412,6 @@ final class DocumentUpdaterTest extends WebTestCase
     /**
      * @param list<string> $roles
      */
-    private function actor(array $roles, bool $readOnly = false): Actor
-    {
-        $user = new User();
-        $user->setUsername($this->prefix.'-'.uniqid().'@test.test');
-        $user->setUserRoles($roles);
-        $token = new UsernamePasswordToken($user, 'main', $user->getRoles());
-        if ($readOnly) {
-            $token->setAttribute(Actor::READ_ONLY_ATTRIBUTE, true);
-        }
-
-        return Actor::fromToken($token);
-    }
-
-    /**
-     * @param list<string> $roles
-     */
     private function login(array $roles): void
     {
         $user = new User();
@@ -475,10 +461,5 @@ final class DocumentUpdaterTest extends WebTestCase
     private function storage(): FilesystemOperator
     {
         return static::getContainer()->get('documents.storage');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

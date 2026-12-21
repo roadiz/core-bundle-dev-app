@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use Doctrine\ORM\Events;
 use Doctrine\ORM\Tools\SchemaTool;
 use League\Flysystem\FilesystemOperator;
@@ -59,6 +59,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  */
 final class CustomFormAnswerManagerTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_CUSTOMFORMS'];
     private const array DELETE_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_CUSTOMFORMS', 'ROLE_ACCESS_CUSTOMFORMS_DELETE'];
     private const string IP = '198.51.100.42';
@@ -701,10 +703,5 @@ final class CustomFormAnswerManagerTest extends WebTestCase
     private function manager(): CustomFormManager
     {
         return static::getContainer()->get(CustomFormManager::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

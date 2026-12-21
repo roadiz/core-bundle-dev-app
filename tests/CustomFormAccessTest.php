@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -18,6 +18,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class CustomFormAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const string CUSTOMFORMS = 'ROLE_ACCESS_CUSTOMFORMS';
     private const string DELETE = 'ROLE_ACCESS_CUSTOMFORMS_DELETE';
     private const string RETENTION = 'ROLE_ACCESS_CUSTOMFORMS_RETENTION';
@@ -504,10 +506,5 @@ final class CustomFormAccessTest extends WebTestCase
         $this->created[] = [User::class, (int) $user->getId()];
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

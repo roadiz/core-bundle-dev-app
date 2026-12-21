@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormFieldInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormFieldTranslationInput;
@@ -49,6 +49,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class CustomFormManagerTest extends WebTestCase
 {
+    use DoctrineTrait;
     use EffectsCollectorTrait;
 
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_CUSTOMFORMS'];
@@ -960,10 +961,5 @@ final class CustomFormManagerTest extends WebTestCase
     private function storage(): FilesystemOperator
     {
         return static::getContainer()->get('documents.storage');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

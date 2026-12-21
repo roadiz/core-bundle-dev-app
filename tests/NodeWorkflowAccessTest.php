@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -22,6 +22,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class NodeWorkflowAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const array ROLE_SETS = [
         'backend user only' => [],
         'nodes' => ['ROLE_ACCESS_NODES'],
@@ -361,10 +363,5 @@ final class NodeWorkflowAccessTest extends WebTestCase
         $this->created[] = [User::class, (int) $user->getId()];
 
         $this->client->loginUser($user, 'main');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

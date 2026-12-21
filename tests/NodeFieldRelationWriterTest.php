@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Document;
@@ -24,6 +24,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  */
 final class NodeFieldRelationWriterTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     /** @var list<array{class-string, int}> */
     private array $created = [];
 
@@ -201,10 +203,5 @@ final class NodeFieldRelationWriterTest extends KernelTestCase
     private function writer(): NodeFieldRelationWriter
     {
         return self::getContainer()->get(NodeFieldRelationWriter::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

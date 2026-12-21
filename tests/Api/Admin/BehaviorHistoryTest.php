@@ -6,8 +6,8 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\ApiBundle\Tests\Behavior\AdminBehaviorKernel;
@@ -21,6 +21,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class BehaviorHistoryTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use Factories;
 
@@ -115,10 +116,5 @@ final class BehaviorHistoryTest extends ApiTestCase
         // Without ROLE_ACCESS_VERSIONS.
         $client->request('POST', $uri, ['auth_bearer' => self::personaApiToken(Persona::BACKEND_MINIMAL)['secret']]);
         self::assertResponseStatusCodeSame(403);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

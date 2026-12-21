@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
@@ -24,6 +24,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  */
 final class AutomaticWebhookDispatcherTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     /** @var list<object> */
     private array $created = [];
 
@@ -120,10 +122,5 @@ final class AutomaticWebhookDispatcherTest extends KernelTestCase
         $this->created[] = $node;
 
         return $node;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

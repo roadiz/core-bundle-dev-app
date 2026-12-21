@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use League\Flysystem\FilesystemOperator;
 use League\Flysystem\UnableToDeleteFile;
 use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
@@ -23,6 +23,8 @@ use Symfony\Component\HttpFoundation\File\File;
  */
 final class DocumentStorageTransactionTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     /** @var list<string> */
     private array $folders = [];
     /** @var list<int> */
@@ -377,11 +379,6 @@ final class DocumentStorageTransactionTest extends KernelTestCase
     private function resetManager(): void
     {
         static::getContainer()->get('doctrine')->resetManager();
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 
     private function runner(): TransactionRunner

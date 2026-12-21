@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Cache\CacheItemPoolInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
@@ -28,6 +28,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  */
 final class TransactionAwareCacheTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     /** @var list<int> */
     private array $created = [];
 
@@ -127,10 +129,5 @@ final class TransactionAwareCacheTest extends KernelTestCase
     private function effects(): DeferredEffects
     {
         return self::getContainer()->get(DeferredEffects::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

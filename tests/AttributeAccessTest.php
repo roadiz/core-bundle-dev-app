@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
 use RZ\Roadiz\CoreBundle\Entity\AttributeGroup;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -18,6 +18,8 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
  */
 final class AttributeAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const string ATTRIBUTES = 'ROLE_ACCESS_ATTRIBUTES';
     private const string DELETE = 'ROLE_ACCESS_ATTRIBUTES_DELETE';
 
@@ -393,10 +395,5 @@ final class AttributeAccessTest extends WebTestCase
         $this->userIds[] = (int) $user->getId();
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

@@ -6,7 +6,7 @@ namespace App\Tests;
 
 use App\GeneratedEntity\NSArticle;
 use App\Story\PersonaStory;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
@@ -37,6 +37,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  */
 final class EntityReferencesTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     #[\Override]
     protected function setUp(): void
     {
@@ -183,10 +185,5 @@ final class EntityReferencesTest extends KernelTestCase
                 return $this->declaration;
             }
         };
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

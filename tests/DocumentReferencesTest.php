@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\ApiBundle\Repository\AdminDocumentRepository;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
@@ -37,6 +37,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  */
 final class DocumentReferencesTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     private const array UNUSED = ['orphan', 'private', 'in-folder'];
     private const array USED = ['node', 'tag', 'attribute', 'answer', 'setting', 'thumbnail'];
 
@@ -195,10 +197,5 @@ final class DocumentReferencesTest extends KernelTestCase
     private function registry(): ManagerRegistry
     {
         return self::getContainer()->get(ManagerRegistry::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

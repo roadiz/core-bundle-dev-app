@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeDecorator;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\NodeTypeDecoratorProperty as Property;
@@ -22,6 +22,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  */
 final class NodeTypeDecoratorManagerTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     private int $maxId = 0;
 
     #[\Override]
@@ -175,10 +177,5 @@ final class NodeTypeDecoratorManagerTest extends KernelTestCase
     private function manager(): NodeTypeDecoratorManager
     {
         return static::getContainer()->get(NodeTypeDecoratorManager::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

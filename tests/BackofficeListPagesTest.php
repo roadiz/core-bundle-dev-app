@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -16,6 +16,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class BackofficeListPagesTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
     private ?User $user = null;
 
@@ -165,10 +167,5 @@ final class BackofficeListPagesTest extends WebTestCase
         $this->em()->flush();
         $this->user = $user;
         $this->client->loginUser($user, 'main');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

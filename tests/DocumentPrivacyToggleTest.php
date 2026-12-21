@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use League\Flysystem\FilesystemOperator;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -19,6 +19,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class DocumentPrivacyToggleTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
     private TestHandler $logs;
 
@@ -186,11 +188,6 @@ final class DocumentPrivacyToggleTest extends WebTestCase
         self::assertInstanceOf(Document::class, $reloaded);
 
         return $reloaded;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 
     private function storage(): FilesystemOperator

@@ -6,10 +6,10 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Tests\Helper\AdminReadTrait;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Translation\TranslationManager;
@@ -22,6 +22,8 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class TranslationsTest extends ApiTestCase
 {
+    use AdminReadTrait;
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -202,22 +204,6 @@ final class TranslationsTest extends ApiTestCase
         return $response;
     }
 
-    private function get(string $uri): array
-    {
-        $response = self::createClient()->request('GET', $uri, ['auth_bearer' => self::personaApiToken(Persona::ADMIN)['secret']]);
-        self::assertResponseStatusCodeSame(200);
-
-        return $response->toArray();
-    }
-
-    private function etag(string $uri): string
-    {
-        $response = self::createClient()->request('GET', $uri, ['auth_bearer' => self::personaApiToken(Persona::ADMIN)['secret']]);
-        self::assertResponseStatusCodeSame(200);
-
-        return $response->getHeaders()['etag'][0] ?? '';
-    }
-
     private function unusedLocale(): string
     {
         $used = $this->connection()->fetchFirstColumn('SELECT locale FROM translations');
@@ -230,15 +216,5 @@ final class TranslationsTest extends ApiTestCase
     private function stored(): int
     {
         return (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM translations WHERE name LIKE ?', [$this->token.'%']);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
-    }
-
-    private function connection(): Connection
-    {
-        return $this->em()->getConnection();
     }
 }

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\DoctrineTrait;
 use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
@@ -26,6 +26,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class RealmManagerTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_REALMS'];
 
     private string $prefix;
@@ -298,10 +300,5 @@ final class RealmManagerTest extends KernelTestCase
     private function manager(): RealmManager
     {
         return static::getContainer()->get(RealmManager::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

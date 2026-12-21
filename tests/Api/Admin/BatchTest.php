@@ -7,11 +7,10 @@ namespace App\Tests\Api\Admin;
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
 use App\Story\PersonaStory;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
@@ -29,6 +28,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class BatchTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use EffectsCollectorTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
@@ -384,15 +384,5 @@ final class BatchTest extends ApiTestCase
         $this->tags[] = $id;
 
         return $id;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
-    }
-
-    private function connection(): Connection
-    {
-        return $this->em()->getConnection();
     }
 }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use Psr\Log\NullLogger;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Cache\ReverseProxyCache;
@@ -51,6 +51,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  */
 final class RealmInheritanceTest extends ApiTestCase
 {
+    use DoctrineTrait;
+
     protected static ?bool $alwaysBootKernel = true;
 
     /** @var list<array{class-string, int}> */
@@ -728,10 +730,5 @@ final class RealmInheritanceTest extends ApiTestCase
     private function dispatch(object $event): void
     {
         static::getContainer()->get(EventDispatcherInterface::class)->dispatch($event);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use App\Story\Persona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
-use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
@@ -35,6 +35,7 @@ use Symfony\Component\Uid\Uuid;
  */
 final class InboxManagerTest extends KernelTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
 
     #[\Override]
@@ -286,10 +287,5 @@ final class InboxManagerTest extends KernelTestCase
     private function entityManager(): EntityManagerInterface
     {
         return self::getContainer()->get('doctrine')->getManager();
-    }
-
-    private function connection(): Connection
-    {
-        return self::getContainer()->get('doctrine')->getConnection();
     }
 }

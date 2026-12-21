@@ -8,11 +8,10 @@ use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
 use App\Story\PersonaStory;
 use App\Tests\Helper\CredentialPersona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\ArrayParameterType;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
@@ -26,6 +25,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class UsageCountsTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -192,15 +192,5 @@ final class UsageCountsTest extends ApiTestCase
         self::assertInstanceOf(TagTranslation::class, $tagTranslation);
         $em->persist((new TagTranslationDocuments($tagTranslation, $em->getReference(Document::class, $document->getId())))->setPosition(99));
         $em->flush();
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
-    }
-
-    private function connection(): Connection
-    {
-        return $this->em()->getConnection();
     }
 }

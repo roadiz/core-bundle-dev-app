@@ -7,9 +7,9 @@ namespace App\Tests\Api\Admin;
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use ApiPlatform\Symfony\Bundle\Test\Client;
 use App\Story\Persona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
-use Doctrine\DBAL\Connection;
 use RZ\Roadiz\SolrBundle\Message\SolrFullReindexMessage;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Zenstruck\Foundry\Test\Factories;
@@ -21,6 +21,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class SolrReindexTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -107,10 +108,5 @@ final class SolrReindexTest extends ApiTestCase
         }
 
         return $messages;
-    }
-
-    private function connection(): Connection
-    {
-        return static::getContainer()->get(Connection::class);
     }
 }

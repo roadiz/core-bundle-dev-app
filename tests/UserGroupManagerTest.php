@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -26,6 +26,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class UserGroupManagerTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const array GROUP_MANAGER_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_GROUPS'];
 
     private KernelBrowser $client;
@@ -400,10 +402,5 @@ final class UserGroupManagerTest extends WebTestCase
     private function manager(): UserGroupManager
     {
         return static::getContainer()->get(UserGroupManager::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

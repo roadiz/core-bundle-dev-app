@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
@@ -19,6 +19,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 final class NodeDuplicatorServiceTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     public function testServiceDuplicatesLikeConstructedDuplicator(): void
     {
         $realm = $this->createRealm();
@@ -135,10 +137,5 @@ final class NodeDuplicatorServiceTest extends KernelTestCase
     private function duplicator(): NodeDuplicator
     {
         return self::getContainer()->get(NodeDuplicator::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

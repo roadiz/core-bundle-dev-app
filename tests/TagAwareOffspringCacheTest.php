@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Kernel\TagAwareCacheKernel;
-use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
@@ -24,6 +24,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  */
 final class TagAwareOffspringCacheTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     /** @var list<int> */
     private array $created = [];
 
@@ -84,10 +86,5 @@ final class TagAwareOffspringCacheTest extends KernelTestCase
         $this->created[] = (int) $node->getId();
 
         return $node;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

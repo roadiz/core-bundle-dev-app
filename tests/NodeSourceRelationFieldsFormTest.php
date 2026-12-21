@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -22,6 +22,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class NodeSourceRelationFieldsFormTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
 
     /** @var list<array{class-string, int}> */
@@ -151,10 +153,5 @@ final class NodeSourceRelationFieldsFormTest extends WebTestCase
         $this->created[] = [User::class, (int) $user->getId()];
 
         $this->client->loginUser($user, 'main');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

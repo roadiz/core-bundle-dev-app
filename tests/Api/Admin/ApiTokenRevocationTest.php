@@ -6,6 +6,7 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Entity\ApiToken;
@@ -29,6 +30,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class ApiTokenRevocationTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use Factories;
 
@@ -276,11 +278,6 @@ final class ApiTokenRevocationTest extends ApiTestCase
         self::createClient()->request('GET', self::URI, ['auth_bearer' => $secret]);
 
         self::assertResponseStatusCodeSame($status);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 
     private function createUser(): User

@@ -7,9 +7,9 @@ namespace App\Tests\Api\Admin;
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use ApiPlatform\Symfony\Bundle\Test\Client;
 use App\Story\Persona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use RZ\Roadiz\ApiBundle\Tests\Behavior\AdminBehaviorKernel;
 use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Entity\BehaviorGadget;
@@ -26,6 +26,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class BehaviorTranslationsTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -294,10 +295,5 @@ final class BehaviorTranslationsTest extends ApiTestCase
         $em->clear();
 
         return $em->find(BehaviorGadget::class, $id) ?? throw new \LogicException('Missing gadget.');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

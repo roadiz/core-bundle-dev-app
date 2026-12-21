@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
@@ -23,6 +23,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  */
 final class RealmFrontTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const string PASSWORD = 'front-realm-password';
     private const string ROLE = 'ROLE_FRONT_REALM_TEST';
 
@@ -182,10 +184,5 @@ final class RealmFrontTest extends WebTestCase
         return self::getContainer()->get(UrlGeneratorInterface::class)->generate(RouteObjectInterface::OBJECT_BASED_ROUTE_NAME, [
             RouteObjectInterface::ROUTE_OBJECT => $source,
         ]);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

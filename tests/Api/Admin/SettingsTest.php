@@ -6,10 +6,10 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Tests\Helper\AdminReadTrait;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Handler\TestHandler;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
@@ -22,6 +22,8 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class SettingsTest extends ApiTestCase
 {
+    use AdminReadTrait;
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -437,37 +439,8 @@ final class SettingsTest extends ApiTestCase
         return $response;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function get(string $uri): array
-    {
-        $response = self::createClient()->request('GET', $uri, ['auth_bearer' => self::personaApiToken(Persona::ADMIN)['secret']]);
-        self::assertResponseStatusCodeSame(200);
-
-        return $response->toArray();
-    }
-
-    private function etag(string $uri): string
-    {
-        $response = self::createClient()->request('GET', $uri, ['auth_bearer' => self::personaApiToken(Persona::ADMIN)['secret']]);
-        self::assertResponseStatusCodeSame(200);
-
-        return $response->getHeaders()['etag'][0] ?? '';
-    }
-
     private function storedSettings(): int
     {
         return (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM settings WHERE name LIKE ?', [$this->token.'%']);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
-    }
-
-    private function connection(): Connection
-    {
-        return $this->em()->getConnection();
     }
 }

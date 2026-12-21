@@ -6,10 +6,10 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Tests\Helper\AdminReadTrait;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
-use Doctrine\DBAL\Connection;
-use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 use Zenstruck\Foundry\Test\Factories;
 
@@ -20,6 +20,8 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class GroupsTest extends ApiTestCase
 {
+    use AdminReadTrait;
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -286,32 +288,8 @@ final class GroupsTest extends ApiTestCase
         return self::createClient()->request($method, $uri, $options);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function get(string $uri): array
-    {
-        $response = self::createClient()->request('GET', $uri, ['auth_bearer' => self::personaApiToken(Persona::ADMIN)['secret']]);
-        self::assertResponseStatusCodeSame(200);
-
-        return $response->toArray();
-    }
-
-    private function etag(string $uri): string
-    {
-        $response = self::createClient()->request('GET', $uri, ['auth_bearer' => self::personaApiToken(Persona::ADMIN)['secret']]);
-        self::assertResponseStatusCodeSame(200);
-
-        return $response->getHeaders()['etag'][0] ?? '';
-    }
-
     private function memberCount(int $group): int
     {
         return (int) $this->connection()->fetchOne('SELECT COUNT(*) FROM users_groups WHERE group_id = ?', [$group]);
-    }
-
-    private function connection(): Connection
-    {
-        return static::getContainer()->get(EntityManagerInterface::class)->getConnection();
     }
 }

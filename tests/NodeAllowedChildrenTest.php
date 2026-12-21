@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
@@ -37,6 +37,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class NodeAllowedChildrenTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
     private string $prefix;
 
@@ -343,10 +345,5 @@ final class NodeAllowedChildrenTest extends WebTestCase
     private function creator(): NodeCreator
     {
         return static::getContainer()->get(NodeCreator::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
-use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use OTPHP\TOTP;
@@ -34,6 +34,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class TwoFactorResetterTest extends WebTestCase
 {
+    use DoctrineTrait;
     use EffectsCollectorTrait;
     use MailerAssertionsTrait;
 
@@ -340,10 +341,5 @@ final class TwoFactorResetterTest extends WebTestCase
     private function resetter(): TwoFactorResetter
     {
         return static::getContainer()->get(TwoFactorResetter::class);
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

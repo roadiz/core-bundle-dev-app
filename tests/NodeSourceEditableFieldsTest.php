@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
@@ -23,6 +23,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  */
 final class NodeSourceEditableFieldsTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     /** @var list<array{class-string, int}> */
     private array $created = [];
 
@@ -114,10 +116,5 @@ final class NodeSourceEditableFieldsTest extends KernelTestCase
         $this->created[] = [Node::class, (int) $source->getNode()->getId()];
 
         return $source;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

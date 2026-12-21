@@ -8,9 +8,9 @@ use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\GeneratedEntity\NSPage;
 use App\Story\Persona;
 use App\Tests\Helper\CredentialPersona;
+use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
-use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
@@ -24,6 +24,7 @@ use Zenstruck\Foundry\Test\Factories;
  */
 final class NodeExportTest extends ApiTestCase
 {
+    use DoctrineTrait;
     use PersonaClientTrait;
     use ProblemJsonAssertionsTrait;
     use Factories;
@@ -322,10 +323,5 @@ final class NodeExportTest extends ApiTestCase
         self::assertNotFalse($id, $title.' node is missing: load fixtures first.');
 
         return (int) $id;
-    }
-
-    private function connection(): Connection
-    {
-        return self::getContainer()->get(EntityManagerInterface::class)->getConnection();
     }
 }
