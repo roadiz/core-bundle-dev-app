@@ -70,7 +70,8 @@ interface AdminBulkActionInterface
     public function isGranted(Actor $actor, object $item, array $parameters): bool;
 
     /**
-     * What apply() would change on these granted items. Never writes.
+     * What apply() would change on these granted items. Never writes. Violations refuse the whole run (422), dry run
+     * included: e.g. a rule on the selection as a whole, which isGranted() cannot see item by item.
      *
      * @param list<object>         $items
      * @param array<string, mixed> $parameters resolved parameters

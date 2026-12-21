@@ -98,6 +98,25 @@ resources:
                     roadiz_api.dry_run: true
                     roadiz_api.listing:
                         class: RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer
+            admin_users_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/users/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Enables or disables users (`enable`, `disable`, UserVoter::EDIT_SECURITY), or deletes them
+                    (`delete`, UserVoter::DELETE), selected by `ids` or by the `filters` of `/api/admin/users`, each
+                    one voted. A user the service refuses (e.g. deleting its own account, or the last active
+                    superadmin) is counted as refused; disabling or deleting a selection holding every active
+                    superadmin is a 422 that changes nothing, dry run included. `?dryRun=1` writes nothing.
+                security: "is_granted('ROLE_ACCESS_USERS')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\User
             admin_custom_forms_bulk:
                 class: ApiPlatform\Metadata\Post
                 uriTemplate: /admin/custom_forms/bulk/{action}

@@ -60,6 +60,7 @@ final readonly class UserListing implements AdminListingInterface
         return [
             new AdminListingFilter('search', 'string', 'Username, email, public, first or last name.'),
             new AdminListingFilter('enabled', 'boolean', 'Enabled or disabled accounts.'),
+            new AdminListingFilter('group', 'id', 'Members of this group.'),
             new AdminListingFilter('order', 'map', 'Sort, `asc` or `desc` (then by id).', values: AdminUserRepository::ORDER_FIELDS),
         ];
     }
@@ -101,6 +102,9 @@ final readonly class UserListing implements AdminListingInterface
         }
         if (null !== $enabled = AdminQueryFilters::boolean($query, 'enabled')) {
             $filters['enabled'] = $enabled;
+        }
+        if (null !== $group = AdminQueryFilters::string($query, 'group')) {
+            $filters['group'] = AdminQueryFilters::id($group);
         }
         $superAdmin = $actor->isSystem() || $this->authorizationChecker->isGranted($actor, 'ROLE_SUPERADMIN');
         // ponytail: the user chroot column stands for the chroot resolver of the subject (UserVoter), as the users

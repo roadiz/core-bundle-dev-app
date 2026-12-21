@@ -231,6 +231,5 @@ N writes. Later operations see the changes of former ones, a chrooted user inclu
 
 ### Not available yet
 
-Managing the roles, groups and chroot of users is not part of the administration API yet: they are planned for
-later contract versions. Until then, send users to the Rozier back-office for these actions, and check `apiVersion`
-before relying on a new endpoint.
+The administration API covers the writes of the Rozier back-office, except random Unsplash images and the automatic
+translation assistant: send users to the back-office for these. Check `apiVersion` before relying on a new endpoint.

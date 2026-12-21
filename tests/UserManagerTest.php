@@ -183,6 +183,32 @@ final class UserManagerTest extends WebTestCase
         self::assertNull($this->reload($target)?->getChroot());
     }
 
+    public function testChrootIsNeverWiderThanTheActorOwn(): void
+    {
+        $target = $this->createUser();
+        $chroot = $this->createNode();
+        $outside = $this->createNode();
+        $chrooted = $this->actor(self::SUPERADMIN_ROLES);
+        $actorUser = $chrooted->token?->getUser();
+        self::assertInstanceOf(User::class, $actorUser);
+        $actorUser->setChroot($chroot);
+
+        $this->manager()->updateChroot($chrooted, $target, $chroot);
+        $target = $this->reload($target);
+        self::assertNotNull($target);
+        self::assertSame($chroot->getId(), $target->getChroot()?->getId());
+
+        $check = $this->manager()->checkUpdateChroot($chrooted, $target, null);
+        self::assertSame(['user.chroot.wider_than_own'], array_map(fn ($violation) => $violation->getMessageTemplate(), iterator_to_array($check->violations)));
+        try {
+            $this->manager()->updateChroot($chrooted, $target, null);
+            self::fail('A chrooted actor removed a chroot.');
+        } catch (ValidationFailedException) {
+        }
+        $this->expectException(AccessDeniedException::class);
+        $this->manager()->checkUpdateChroot($chrooted, $target, $outside);
+    }
+
     public function testOwnAccountIsDeletedOnlyByTheSystem(): void
     {
         $manager = $this->createUser(self::MANAGER_ROLES);

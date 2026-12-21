@@ -537,6 +537,10 @@
                 <source>user.last_active_superadmin</source>
                 <target state="final">Cette modification ne laisserait aucun compte super-administrateur actif.</target>
             </trans-unit>
+            <trans-unit id="user.chroot.wider_than_own" xml:space="preserve" approved="yes">
+                <source>user.chroot.wider_than_own</source>
+                <target state="final">Un utilisateur ne peut pas recevoir un chroot plus large que le vôtre : choisissez votre chroot ou l’un de ses descendants.</target>
+            </trans-unit>
             <trans-unit id="user.cannot_delete_own_account" xml:space="preserve" approved="yes">
                 <source>user.cannot_delete_own_account</source>
                 <target state="final">Vous ne pouvez pas supprimer votre propre compte.</target>

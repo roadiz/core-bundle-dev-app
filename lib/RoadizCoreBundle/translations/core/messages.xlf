@@ -550,6 +550,10 @@
                 <source>user.last_active_superadmin</source>
                 <target />
             </trans-unit>
+            <trans-unit id="user.chroot.wider_than_own" xml:space="preserve">
+                <source>user.chroot.wider_than_own</source>
+                <target />
+            </trans-unit>
             <trans-unit id="user.cannot_delete_own_account" xml:space="preserve">
                 <source>user.cannot_delete_own_account</source>
                 <target />

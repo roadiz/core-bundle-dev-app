@@ -52,9 +52,9 @@ final class AdminUserRepository extends ServiceEntityRepository
      * pagination, chroots fetched (groups are lazy: a to-many fetch join would break the page limit). Sorted by
      * username by default, as the back-office list.
      *
-     * @param array{search?: string, enabled?: bool}            $filters
-     * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order
-     * @param list<int>|null                                    $chrootScope
+     * @param array{search?: string, enabled?: bool, group?: int} $filters
+     * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'>   $order
+     * @param list<int>|null                                      $chrootScope
      */
     public function createAdminListQueryBuilder(array $filters, array $order, bool $withSuperAdmins, ?array $chrootScope): QueryBuilder
     {
@@ -67,6 +67,9 @@ final class AdminUserRepository extends ServiceEntityRepository
         if (isset($filters['enabled'])) {
             $qb->andWhere('u.enabled = :enabled')->setParameter('enabled', $filters['enabled']);
         }
+        if (isset($filters['group'])) {
+            $qb->andWhere(':group MEMBER OF u.groups')->setParameter('group', $filters['group']);
+        }
 
         foreach ([] !== $order ? $order : ['username' => 'ASC'] as $field => $direction) {
             $qb->addOrderBy('u.'.$field, $direction);
@@ -76,6 +79,20 @@ final class AdminUserRepository extends ServiceEntityRepository
         }
 
         return $qb;
+    }
+
+    /**
+     * @param list<int|string> $ids
+     *
+     * @return list<User> the users of these ids, sorted by id
+     */
+    public function findByIds(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        return array_values($this->findBy(['id' => $ids], ['id' => 'ASC']));
     }
 
     /**

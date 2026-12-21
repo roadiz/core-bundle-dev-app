@@ -1,5 +1,5 @@
-# Users: UserVoter (VIEW, CREATE, EDIT, EDIT_DETAIL, EDIT_SECURITY, DELETE). Users are personal data: the
-# listing is filtered as UserVoter::VIEW, passwords are write-only.
+# Users: UserVoter (VIEW, CREATE, EDIT, EDIT_DETAIL, EDIT_SECURITY, EDIT_ROLES, EDIT_GROUPS, EDIT_CHROOT, DELETE).
+# Users are personal data: the listing is filtered as UserVoter::VIEW, passwords are write-only. Bulk actions: bulk.yaml.
 resources:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminUser:
         shortName: AdminUser
@@ -13,8 +13,8 @@ resources:
                 description: |
                     Users the user may view (ROLE_ACCESS_USERS; superadmins listed to superadmins only; a chrooted
                     user only lists the users chrooted inside its chroot), sorted by username. Filters: `search`
-                    (username, email, public, first and last names), `enabled` (`true` or `false`);
-                    `order[id|username|email|lastLogin|createdAt|updatedAt]=asc|desc`.
+                    (username, email, public, first and last names), `enabled` (`true` or `false`), `group` (group
+                    id); `order[id|username|email|lastLogin|createdAt|updatedAt]=asc|desc`.
                 security: "is_granted('ROLE_ACCESS_USERS')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\UserProvider
                 extraProperties:
@@ -102,6 +102,64 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\UserProcessor
                 deserialize: false
                 validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Roles and groups (UserGroupManager), chroot (UserManager): never more than the actor holds.
+            admin_user_roles_put:
+                class: ApiPlatform\Metadata\Put
+                uriTemplate: /admin/users/{id}/roles
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Replaces the roles of a user.
+                description: |
+                    Replaces the roles given to the user itself (UserVoter::VIEW, else 404, then EDIT_ROLES, refused
+                    on its own account unless superadmin) with `roles`, a list of role names (`[]` removes them all;
+                    the roles of its groups are kept). Only roles the user holds are given or taken away (superadmins
+                    hold them all), a role unknown to the role hierarchy is only kept, never given: else 422, as
+                    taking ROLE_SUPERADMIN away from the last active superadmin. Losing a role applies to the next
+                    request of the user, its tokens are kept. 200 with the user; `dryRun=1` checks only.
+                security: "is_granted('USER_EDIT_ROLES', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminUserRolesInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\UserProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\UserAccessProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_user_groups_put:
+                class: ApiPlatform\Metadata\Put
+                uriTemplate: /admin/users/{id}/groups
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Replaces the groups of a user.
+                description: |
+                    Replaces the groups of the user (UserVoter::VIEW, which needs ROLE_ACCESS_USERS for another
+                    account, else 404; then EDIT_GROUPS, refused on its own account unless superadmin; with
+                    ROLE_ACCESS_GROUPS only, use the group members operations) with `groups`, a list of
+                    group ids (`[]` removes them all). An unknown group is a 404; each added or removed group needs
+                    every role it reaches (GroupVoter::ASSIGN), else 403. Leaving no active superadmin is a 422.
+                    200 with the user; `dryRun=1` checks only.
+                security: "is_granted('USER_EDIT_GROUPS', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminUserGroupsInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\UserProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\UserAccessProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_user_chroot_put:
+                class: ApiPlatform\Metadata\Put
+                uriTemplate: /admin/users/{id}/chroot
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Changes the chroot of a user.
+                description: |
+                    Sets the node chroot of the user (UserVoter::VIEW, else 404, then EDIT_CHROOT: superadmins only)
+                    to `chroot`, a node id, or `null` for none: the key is required (400 without it). The node must be
+                    readable to the user (its own chroot or a descendant), else 404; a chrooted user may not remove a
+                    chroot (422). 200 with the user; `dryRun=1` checks only.
+                security: "is_granted('USER_EDIT_CHROOT', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminUserChrootInput
+                # A missing or misspelt `chroot` key must not clear the chroot (it opens the whole tree).
+                denormalizationContext: { require_all_properties: true }
+                provider: RZ\Roadiz\ApiBundle\Admin\State\UserProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\UserAccessProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
             admin_users_delete:

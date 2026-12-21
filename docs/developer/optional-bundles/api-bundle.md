@@ -2300,8 +2300,8 @@ only lists the users chrooted inside its own chroot. A user exposes its `usernam
 `roles` (its groups' roles excepted), `groups` (`{id, name}`) and `chroot` (`{id, nodeName}`). Passwords, confirmation
 tokens and two-factor secrets are never exposed.
 
-- Filters: `search` (username, email, public, first and last names), `enabled` (`true` or `false`, else `400`);
-  `order[id|username|email|lastLogin|createdAt|updatedAt]`. Sorted by username by default, as the back-office list.
+- Filters: `search` (username, email, public, first and last names), `enabled` (`true` or `false`, else `400`),
+  `group` (members of a group id); `order[id|username|email|lastLogin|createdAt|updatedAt]`. Sorted by username by default, as the back-office list.
 - `/api/admin/users/{id}` is readable as `UserVoter::VIEW`: its own account to anyone, other accounts as listed, else
   `404`. Its ETag leaves out `lastLogin` and `updatedAt`, changed by each login.
 - `/api/admin/users/{id}/logs` lists the changes of the account (`UserVoter::VIEW_HISTORY`: its own account, or
@@ -2310,7 +2310,7 @@ tokens and two-factor secrets are never exposed.
 - `/api/admin/roles` lists every role of the role hierarchy, sorted, with `assignable`: whether the token holds it, role
   hierarchy applied. A role or a group is only given by who holds every role it reaches.
 
-Users are written through `UserManager`, as in the back-office; every write accepts `?dryRun=1` and answers the user
+Users are written through `UserManager` and `UserGroupManager`, as in the back-office; every write accepts `?dryRun=1` and answers the user
 as `/api/admin/users/{id}` (`204` for a deletion), with its `ETag` (see [Concurrency](#concurrency)):
 
 | Method and path                 | Right (user viewable, else `404`)                               | Effect                                              |
@@ -2318,11 +2318,14 @@ as `/api/admin/users/{id}` (`204` for a deletion), with its `ETag` (see [Concurr
 | `POST /users`                   | `UserVoter::CREATE` (`ROLE_ACCESS_USERS`), `GroupVoter::ASSIGN` on each group | Creates a user (`201`)                  |
 | `PATCH /users/{id}`             | `UserVoter::EDIT`, and `EDIT_DETAIL` for the details            | Merge-patch of the identity and of the details      |
 | `PATCH /users/{id}/security`    | `UserVoter::EDIT_SECURITY`                                      | Merge-patch of `enabled`, `locked`, `expiresAt`, `credentialsExpiresAt` |
+| `PUT /users/{id}/roles`         | `UserVoter::EDIT_ROLES`                                         | Replaces the roles of the user itself with `roles`  |
+| `PUT /users/{id}/groups`        | `UserVoter::EDIT_GROUPS`, `GroupVoter::ASSIGN` on each added or removed group | Replaces its groups with `groups` (ids); with `ROLE_ACCESS_GROUPS` but not `ROLE_ACCESS_USERS`, use the [group members](#groups) instead |
+| `PUT /users/{id}/chroot`        | `UserVoter::EDIT_CHROOT` (superadmins only)                     | Sets its `chroot` (node id, or `null`)              |
 | `DELETE /users/{id}`            | `UserVoter::DELETE` (`ROLE_ACCESS_USERS_DELETE`)                | Deletes the user                                    |
 | `DELETE /users/{id}/two_factor` | `UserVoter::EDIT_SECURITY`                                      | Resets the two-factor authentication (RoadizTwoFactorBundle) |
 
 - Acting on another user requires holding every role it has and a chroot at least as wide as its own; only a
-  superadmin acts on a superadmin, or changes the account state of its own account (`403`).
+  superadmin acts on a superadmin, or changes the account state, roles or groups of its own account (`403`).
 - A creation takes `email`, `username`, `locale`, `plainPassword` and `groups` (ids; an unknown group is a `404`, a
   group reaching a role the user lacks a `403`). Without `plainPassword`, the new user is invited by email to choose
   its own, after the commit and never on a dry run. A user created by a chrooted user inherits its chroot.
@@ -2343,7 +2346,16 @@ as `/api/admin/users/{id}` (`204` for a deletion), with its `ETag` (see [Concurr
   create and change no other user (`403`, `404` for another account), and never change the account state of their
   own. Their own identity and details stay editable, as for any user, credentials with `currentPassword`. A read-only
   token may only dry run (`403` otherwise).
-- Changing the roles, groups or chroot of a user is not available yet.
+- Roles, groups and chroot never give more than the user holds. `PUT /users/{id}/roles` only gives or takes away
+  roles the user holds (superadmins hold them all), and gives no role unknown to the role hierarchy (`422`); the roles
+  of the groups are kept. `PUT /users/{id}/groups` refuses an added or removed group reaching a role the user lacks
+  (`403`), an unknown group is a `404`. `PUT /users/{id}/chroot` requires `chroot` (`400` without it, `null` for
+  none) and takes a node the user may read (its own chroot or a descendant, else `404`); a chrooted user may not
+  remove a chroot (`422`). Taking `ROLE_SUPERADMIN` away from the last active superadmin, directly or with its groups,
+  is a `422`.
+- Roles are reloaded at each request: a role taken away applies to the next request of the user, without revoking its
+  tokens.
+- The `users` listing has bulk actions `enable`, `disable` and `delete` (see [Bulk actions](#bulk-actions)).
 
 `DELETE /api/admin/users/{id}/two_factor`, declared by RoadizTwoFactorBundle, resets the two-factor authentication
 through `TwoFactorResetter`, as the back-office: the user logs in with their password alone and sets it up again. The
@@ -3514,6 +3526,7 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
 | `tags`      | `delete` (descendants included, `TagVoter::DELETE`: a locked tag or one with a locked descendant is refused; a warning counts the tagged nodes) | none |
 | `redirections` | `delete` (`RedirectionVoter::DELETE`)                                   | none                               |
 | `custom_form_answers` | `delete` (`CustomFormAnswerVoter::DELETE_ANSWERS` on the custom form, then `DELETE`; `filters.customForm` is required) | none |
+| `users`     | `enable`, `disable` (`UserVoter::EDIT_SECURITY`), `delete` (`UserVoter::DELETE`): deleting its own account, or the last active superadmin, is refused; disabling or deleting a selection holding every active superadmin is a `422`, dry run included | none |
 | `custom_forms` | `delete` (fields, answers and attachments included, `CustomFormVoter::DELETE`, and `CustomFormAnswerVoter::DELETE_ANSWERS` for a custom form with answers; warnings count them and the nodes losing it) | none |
 | `attributes` | `delete` (node values included, `AttributeVoter::DELETE`, i.e. `ROLE_ACCESS_ATTRIBUTES_DELETE`; a warning counts the values) | none |
 | `webhooks` | `delete` (`WebhookVoter::DELETE`; `ids` are UUIDs)                      | none                               |
@@ -3531,7 +3544,8 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
 - At most **200 items** per request (requested ids, or items matching the filters): beyond, a `422`. The limit
   counts selected items, not the items an action reaches: deleting a node also deletes its descendants, as in the
   back-office.
-- `?dryRun=1` writes nothing and returns what would change: a read-only token may only dry run (`403` otherwise).
+- `?dryRun=1` writes nothing and returns what would change: a read-only token may only dry run (`403` otherwise). A
+  selection the action refuses as a whole is a `422` with its violations, in a dry run as in a run, and changes nothing.
 - The listing must be granted to the user (`403`), an unknown action is a `404`, a body with both or none of `ids`
   and `filters` a `422`.
 

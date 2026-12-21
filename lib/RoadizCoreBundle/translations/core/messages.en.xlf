@@ -537,6 +537,10 @@
                 <source>user.last_active_superadmin</source>
                 <target state="final">This change would leave no active superadmin account.</target>
             </trans-unit>
+            <trans-unit id="user.chroot.wider_than_own" xml:space="preserve" approved="yes">
+                <source>user.chroot.wider_than_own</source>
+                <target state="final">A user may not be given a wider chroot than your own: choose your chroot or one of its descendants.</target>
+            </trans-unit>
             <trans-unit id="user.cannot_delete_own_account" xml:space="preserve" approved="yes">
                 <source>user.cannot_delete_own_account</source>
                 <target state="final">You cannot delete your own account.</target>

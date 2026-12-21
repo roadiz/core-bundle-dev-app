@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
+use ApiPlatform\Validator\Exception\ValidationException;
 use RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkActionInterface;
 use RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingFilters;
@@ -19,6 +20,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * `POST /api/admin/{listing}/bulk/{action}`: runs a bulk action (AdminBulkActionInterface) on items of the listing
@@ -27,8 +29,9 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  * The listing must be granted (403). Items are selected by `ids` (each one readable as its item endpoint, else
  * counted as refused without its id) or by `filters` (declared by the listing, every item it lists for the actor,
  * chroot included); more than MAX_ITEMS items is a 422. Each selected item is voted by the action: only granted
- * items are checked, then changed unless `?dryRun=1` (which a read-only token may send). The response never
- * discloses an item the actor cannot read.
+ * items are checked, then changed unless `?dryRun=1` (which a read-only token may send); a check with violations, or
+ * a run the services refuse as a whole, is a 422 that changes nothing. The response never discloses an item the actor
+ * cannot read.
  *
  * @implements ProcessorInterface<AdminBulkInput, AdminBulkResult>
  */
@@ -89,8 +92,17 @@ final readonly class AdminBulkProcessor implements ProcessorInterface
         }
 
         $check = $action->check($actor, $accepted, $parameters);
+        if (\count($check->violations) > 0) {
+            // Refused as a whole (e.g. a selection holding every active superadmin), dry run included.
+            throw new ValidationException($check->violations);
+        }
         if (!$dryRun && [] !== $accepted) {
-            $action->apply($actor, $accepted, $parameters);
+            try {
+                $action->apply($actor, $accepted, $parameters);
+            } catch (ValidationFailedException $exception) {
+                // Items valid one by one, not together (e.g. every active superadmin): nothing was changed.
+                throw new ValidationException($exception->getViolations());
+            }
         }
 
         return new AdminBulkResult(

@@ -37,9 +37,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * dates) and chroot, and deletes them, on behalf of an actor.
  *
  * Votes ROLE_ACCESS_USERS and GroupVoter::ASSIGN on each group given at creation, UserVoter (EDIT, EDIT_DETAIL,
- * EDIT_SECURITY, EDIT_CHROOT, DELETE) on the user, and NodeVoter::READ on a new chroot. A user created by a chrooted
- * manager inherits its chroot, and a chrooted manager never sets the password, email or username of another user: new
- * users without password are invited by email. Changing the email, username or password of its own account requires
+ * EDIT_SECURITY, EDIT_CHROOT, DELETE) on the user, and NodeVoter::READ on a new chroot, which a chrooted actor never
+ * removes. A user created by a chrooted manager inherits its chroot, and a chrooted manager never sets the password,
+ * email or username of another user: new users without password are invited by email. Changing the email, username or password of its own account requires
  * its current password, unless the account has none (SSO). An operation leaving no active superadmin account (enabled,
  * not locked, not expired) is refused, whoever the actor, and only the system deletes the account of the actor itself.
  *
@@ -277,6 +277,9 @@ final readonly class UserManager
     }
 
     /**
+     * The new chroot is at least as narrow as the actor's own: readable to it (NodeVoter::READ, its chroot or a
+     * descendant), and a chrooted actor never removes a chroot.
+     *
      * @throws AccessDeniedException when the actor may not change the chroot of the user or read the new chroot
      */
     public function checkUpdateChroot(Actor $actor, User $user, ?Node $chroot): CheckResult
@@ -286,21 +289,27 @@ final readonly class UserManager
         if ($from === $chroot?->getId()) {
             return new CheckResult();
         }
+        $violations = new ConstraintViolationList();
         if (null !== $chroot) {
             $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::READ, $chroot);
+        } elseif (!$actor->isSystem() && null !== $this->chrootResolver->getChroot($actor->token->getUser())) {
+            $violations->add($this->violation('user.chroot.wider_than_own', $user, 'chroot'));
         }
 
-        return new CheckResult(changes: [self::path($user).'chroot' => ['from' => $from, 'to' => $chroot?->getId()]]);
+        return new CheckResult($violations, [self::path($user).'chroot' => ['from' => $from, 'to' => $chroot?->getId()]]);
     }
 
     /**
-     * @throws ReadOnlyActorException when the actor is read-only
-     * @throws AccessDeniedException  when the actor may not change the chroot of the user or read the new chroot
+     * @throws ReadOnlyActorException    when the actor is read-only
+     * @throws AccessDeniedException     when the actor may not change the chroot of the user or read the new chroot
+     * @throws ValidationFailedException when the new chroot is wider than the actor's own
      */
     public function updateChroot(Actor $actor, User $user, ?Node $chroot): User
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
-        if ([] === $this->checkUpdateChroot($actor, $user, $chroot)->changes) {
+        $result = $this->checkUpdateChroot($actor, $user, $chroot);
+        $result->throwIfInvalid($user);
+        if ([] === $result->changes) {
             return $user;
         }
 
