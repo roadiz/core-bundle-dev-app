@@ -211,12 +211,7 @@ final readonly class WebhookManager
         }
 
         $from = null !== $webhook ? self::values($webhook) : [];
-        $changes = [];
-        foreach (self::values($copy) as $field => $to) {
-            if (($from[$field] ?? null) !== $to) {
-                $changes[self::path($webhook).$field] = ['from' => $from[$field] ?? null, 'to' => $to];
-            }
-        }
+        $changes = CheckResult::diff(self::path($webhook), $from, self::values($copy));
         // The secret is never part of a check result, nor whether one is stored: a given secret is always a change,
         // without values, so whether it equals the stored one is never told.
         if (null !== $input->secret || $copy->getSecret() !== $webhook?->getSecret()) {
@@ -280,11 +275,7 @@ final readonly class WebhookManager
 
     private function log(Actor $actor, string $message, Webhook $webhook): void
     {
-        $context = ['entity' => $webhook];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-        $this->logger->info($this->translator->trans($message, ['%item%' => $webhook->getDescription()]), $context);
+        $this->logger->info($this->translator->trans($message, ['%item%' => $webhook->getDescription()]), $actor->logContext($webhook));
     }
 
     private function violation(mixed $root, string $message, string $path, mixed $invalidValue): ConstraintViolation

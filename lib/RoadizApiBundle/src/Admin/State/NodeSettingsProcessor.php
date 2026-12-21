@@ -17,7 +17,6 @@ use RZ\Roadiz\CoreBundle\Node\NodeSettingsInput;
 use RZ\Roadiz\CoreBundle\Node\NodeUpdater;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * `PATCH /api/admin/nodes/{id}`: NodeUpdater, which votes each changed setting, and replaces the stack types in the
@@ -85,10 +84,7 @@ final readonly class NodeSettingsProcessor implements ProcessorInterface
             return $settings;
         }
         $stacks = $this->nodeUpdater->checkStackTypes($actor, $node, $stackTypes);
-        $violations = new ConstraintViolationList();
-        $violations->addAll($settings->violations);
-        $violations->addAll($stacks->violations);
 
-        return new CheckResult($violations, [...$settings->changes, ...$stacks->changes]);
+        return CheckResult::merge($settings, $stacks);
     }
 }

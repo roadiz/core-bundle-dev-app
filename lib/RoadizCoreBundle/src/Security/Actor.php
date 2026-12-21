@@ -49,4 +49,20 @@ final readonly class Actor
     {
         return null === $this->token;
     }
+
+    /**
+     * Context of a log written for this actor: the entity it is about, listed in its logs, and the "system" username.
+     * The username of an authenticated actor is added by the logger, from the security token.
+     *
+     * @return array{entity?: object, username?: 'system'}
+     */
+    public function logContext(?object $entity = null): array
+    {
+        $context = null !== $entity ? ['entity' => $entity] : [];
+        if ($this->isSystem()) {
+            $context['username'] = 'system';
+        }
+
+        return $context;
+    }
 }

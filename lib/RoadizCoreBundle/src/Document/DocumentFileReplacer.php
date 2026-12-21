@@ -161,11 +161,7 @@ final readonly class DocumentFileReplacer
 
     private function log(Actor $actor, Document $document): void
     {
-        $context = ['entity' => $document];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-        $this->logger->info($this->translator->trans('document.file.%name%.updated', ['%name%' => (string) $document]), $context);
+        $this->logger->info($this->translator->trans('document.file.%name%.updated', ['%name%' => (string) $document]), $actor->logContext($document));
     }
 
     private function manager(): ObjectManager

@@ -92,6 +92,16 @@ final class ActorTest extends TestCase
         $checker->denyUnlessWritable(Actor::fromToken($token));
     }
 
+    public function testLogContextNamesTheSystemOnly(): void
+    {
+        $entity = new \stdClass();
+
+        self::assertSame(['entity' => $entity, 'username' => 'system'], Actor::system()->logContext($entity));
+        self::assertSame(['username' => 'system'], Actor::system()->logContext());
+        self::assertSame(['entity' => $entity], Actor::fromToken(self::token())->logContext($entity));
+        self::assertSame([], Actor::fromToken(self::token())->logContext());
+    }
+
     private function checker(bool $granted): ActorAuthorizationChecker
     {
         return new ActorAuthorizationChecker(new class($granted, $this->decisions) implements AccessDecisionManagerInterface {

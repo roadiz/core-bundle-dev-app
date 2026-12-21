@@ -131,7 +131,6 @@ final readonly class CustomFormFieldProcessor implements ProcessorInterface
         $fieldResult = $this->customFormManager->checkUpdateField($actor, $field, $input);
         $webhookResult = $this->customFormManager->checkUpdateWebhook($actor, $field->getCustomForm(), $webhook);
         $violations = new ConstraintViolationList();
-        $violations->addAll($fieldResult->violations);
         $mappingPath = \sprintf('fieldMapping[%s]', $field->getName());
         foreach ($webhookResult->violations as $violation) {
             $violations->add($mappingPath !== $violation->getPropertyPath() ? $violation : new ConstraintViolation(
@@ -144,7 +143,7 @@ final readonly class CustomFormFieldProcessor implements ProcessorInterface
             ));
         }
 
-        return new CheckResult($violations, [...$fieldResult->changes, ...$webhookResult->changes], [...$fieldResult->warnings, ...$webhookResult->warnings]);
+        return CheckResult::merge($fieldResult, new CheckResult($violations, $webhookResult->changes, $webhookResult->warnings));
     }
 
     /**

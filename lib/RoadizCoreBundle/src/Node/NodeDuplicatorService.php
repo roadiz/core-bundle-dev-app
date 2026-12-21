@@ -106,11 +106,7 @@ final readonly class NodeDuplicatorService
             $this->eventDispatcher->dispatch(new NodeCreatedEvent($copy));
             $this->eventDispatcher->dispatch(new NodeDuplicatedEvent($copy, $cleanPositions));
 
-            $context = ['entity' => $copy->getNodeSources()->first() ?: $copy];
-            if ($actor->isSystem()) {
-                $context['username'] = 'system';
-            }
-            $this->logger->info($this->translator->trans('duplicated.node.%name%', ['%name%' => $sourceName]), $context);
+            $this->logger->info($this->translator->trans('duplicated.node.%name%', ['%name%' => $sourceName]), $actor->logContext($copy->getNodeSources()->first() ?: $copy));
 
             return $copy;
         });

@@ -16,7 +16,6 @@ use RZ\Roadiz\CoreBundle\User\UserManager;
 use RZ\Roadiz\CoreBundle\User\UserSecurityInput;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolation;
-use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -86,18 +85,15 @@ final readonly class UserBulkAction implements AdminBulkActionInterface
     #[\Override]
     public function check(Actor $actor, array $items, array $parameters): CheckResult
     {
-        $violations = new ConstraintViolationList();
-        $changes = [];
-        foreach (self::users($items) as $user) {
-            $check = $this->checkOne($actor, $user, $parameters);
-            $violations->addAll($check->violations);
-            $changes = [...$changes, ...$check->changes];
-        }
+        $result = CheckResult::merge(...array_map(
+            fn (User $user) => $this->checkOne($actor, $user, $parameters),
+            self::users($items),
+        ));
         if ('enable' !== $parameters['action'] && $this->leavesNoActiveSuperAdmin(self::users($items))) {
-            $violations->add(new ConstraintViolation($this->translator->trans('user.last_active_superadmin'), 'user.last_active_superadmin', [], null, 'ids', null));
+            $result->violations->add(new ConstraintViolation($this->translator->trans('user.last_active_superadmin'), 'user.last_active_superadmin', [], null, 'ids', null));
         }
 
-        return new CheckResult($violations, $changes);
+        return $result;
     }
 
     #[\Override]

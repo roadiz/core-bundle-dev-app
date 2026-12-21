@@ -167,12 +167,7 @@ final readonly class NodeTypeDecoratorManager
         }
 
         $from = null !== $decorator ? self::values($decorator) : [];
-        $changes = [];
-        foreach (self::values($copy) as $field => $to) {
-            if (($from[$field] ?? null) !== $to) {
-                $changes[self::path($decorator).$field] = ['from' => $from[$field] ?? null, 'to' => $to];
-            }
-        }
+        $changes = CheckResult::diff(self::path($decorator), $from, self::values($copy));
 
         return [new CheckResult($violations, $changes), $copy];
     }
@@ -256,12 +251,8 @@ final readonly class NodeTypeDecoratorManager
 
     private function log(Actor $actor, string $message, NodeTypeDecorator $decorator): void
     {
-        $context = ['entity' => $decorator];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
         $item = sprintf('%s (%s)', $decorator->getPath(), $decorator->getProperty()->value);
-        $this->logger->info($this->translator->trans($message, ['%item%' => $item]), $context);
+        $this->logger->info($this->translator->trans($message, ['%item%' => $item]), $actor->logContext($decorator));
     }
 
     private function violation(mixed $root, string $message, string $path, mixed $invalidValue): ConstraintViolation

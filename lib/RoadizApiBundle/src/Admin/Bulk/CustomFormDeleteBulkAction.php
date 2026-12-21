@@ -13,7 +13,6 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
-use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Deletes the custom forms of the `CustomForm` listing (`delete`) through CustomFormManager::delete(), as the
@@ -79,17 +78,10 @@ final readonly class CustomFormDeleteBulkAction implements AdminBulkActionInterf
     #[\Override]
     public function check(Actor $actor, array $items, array $parameters): CheckResult
     {
-        $violations = new ConstraintViolationList();
-        $changes = [];
-        $warnings = [];
-        foreach (self::customForms($items) as $customForm) {
-            $check = $this->customFormManager->checkDelete($actor, $customForm);
-            $violations->addAll($check->violations);
-            $changes = [...$changes, ...$check->changes];
-            $warnings = [...$warnings, ...$check->warnings];
-        }
-
-        return new CheckResult($violations, $changes, $warnings);
+        return CheckResult::merge(...array_map(
+            fn (CustomForm $customForm) => $this->customFormManager->checkDelete($actor, $customForm),
+            self::customForms($items),
+        ));
     }
 
     #[\Override]

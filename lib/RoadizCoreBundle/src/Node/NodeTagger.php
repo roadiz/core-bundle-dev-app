@@ -161,11 +161,7 @@ final readonly class NodeTagger
             foreach ($nodes as $node) {
                 $this->eventDispatcher->dispatch(new NodeTaggedEvent($node));
 
-                $context = ['entity' => $node->getNodeSources()->first() ?: $node];
-                if ($actor->isSystem()) {
-                    $context['username'] = 'system';
-                }
-                $this->logger->info($this->translator->trans('node.%node%.tags.updated', ['%node%' => $node->getNodeName()]), $context);
+                $this->logger->info($this->translator->trans('node.%node%.tags.updated', ['%node%' => $node->getNodeName()]), $actor->logContext($node->getNodeSources()->first() ?: $node));
             }
         });
     }

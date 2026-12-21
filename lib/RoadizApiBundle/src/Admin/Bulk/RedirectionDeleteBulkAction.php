@@ -79,12 +79,10 @@ final readonly class RedirectionDeleteBulkAction implements AdminBulkActionInter
     #[\Override]
     public function check(Actor $actor, array $items, array $parameters): CheckResult
     {
-        $changes = [];
-        foreach (self::redirections($items) as $redirection) {
-            $changes = [...$changes, ...$this->redirectionManager->checkRemoval($actor, $redirection)->changes];
-        }
-
-        return new CheckResult(changes: $changes);
+        return CheckResult::merge(...array_map(
+            fn (Redirection $redirection) => $this->redirectionManager->checkRemoval($actor, $redirection),
+            self::redirections($items),
+        ));
     }
 
     #[\Override]

@@ -229,7 +229,7 @@ final readonly class CustomFormManager
             $this->manager()->flush();
             $this->logger->info($this->translator->trans('duplicated.custom.form.%name%', [
                 '%name%' => $customForm->getDisplayName(),
-            ]), $this->context($actor, $copy));
+            ]), $actor->logContext($copy));
 
             return $copy;
         });
@@ -439,7 +439,7 @@ final readonly class CustomFormManager
             // The answer identifier only: its string value is its id.
             $this->logger->info(
                 $this->translator->trans('customFormAnswer.%id%.deleted', ['%id%' => $answer->getId()]),
-                $this->context($actor, $answer),
+                $actor->logContext($answer),
             );
             $this->manager()->remove($answer);
             $this->manager()->flush();
@@ -520,7 +520,7 @@ final readonly class CustomFormManager
                 $processed
                     ? $this->translator->trans('customFormAnswer.%id%.processed', $parameters)
                     : $this->translator->trans('customFormAnswer.%id%.unprocessed', $parameters),
-                $this->context($actor, $answer),
+                $actor->logContext($answer),
             );
 
             return $answer;
@@ -670,7 +670,7 @@ final readonly class CustomFormManager
         $this->logger->info($this->translator->trans('custom_form.%name%.answers_exported', [
             '%name%' => $customForm->getName(),
             '%count%' => $this->customFormAnswerRepository->countByCustomForm($customForm),
-        ]), $this->context($actor, $customForm));
+        ]), $actor->logContext($customForm));
 
         // The answer language is the last column, once the custom form is translated.
         $withLocale = $customForm->isTranslated();
@@ -918,12 +918,7 @@ final readonly class CustomFormManager
         }
 
         $from = null !== $field ? self::fieldValues($field) : [];
-        $changes = [];
-        foreach ([...self::fieldValues($copy), 'name' => $name] as $property => $to) {
-            if (($from[$property] ?? null) !== $to) {
-                $changes[self::fieldPath($field).$property] = ['from' => $from[$property] ?? null, 'to' => $to];
-            }
-        }
+        $changes = CheckResult::diff(self::fieldPath($field), $from, [...self::fieldValues($copy), 'name' => $name]);
         if (null !== $field) {
             // Checked when changed only: a value stored before its constraint existed (e.g. a type no longer offered
             // or a label shared by two fields) never blocks other edits.
@@ -1000,7 +995,7 @@ final readonly class CustomFormManager
 
     private function logField(Actor $actor, string $message, CustomFormField $field): void
     {
-        $this->logger->info($this->translator->trans($message, ['%name%' => $field->getName()]), $this->context($actor, $field));
+        $this->logger->info($this->translator->trans($message, ['%name%' => $field->getName()]), $actor->logContext($field));
     }
 
     private function plan(Actor $actor, ?CustomForm $customForm, CustomFormInput $input): CheckResult
@@ -1017,12 +1012,7 @@ final readonly class CustomFormManager
         }
 
         $from = null !== $customForm ? self::values($customForm) : [];
-        $changes = [];
-        foreach (self::values($copy) as $field => $to) {
-            if (($from[$field] ?? null) !== $to) {
-                $changes[self::path($customForm).$field] = ['from' => $from[$field] ?? null, 'to' => $to];
-            }
-        }
+        $changes = CheckResult::diff(self::path($customForm), $from, self::values($copy));
 
         $violations = new ConstraintViolationList();
         foreach ([
@@ -1089,20 +1079,7 @@ final readonly class CustomFormManager
         $this->logger->info($this->translator->trans($message, [
             '%item%' => $customForm->getName(),
             '%namespace%' => $this->translator->trans('custom-form'),
-        ]), $this->context($actor, $customForm));
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function context(Actor $actor, CustomForm|CustomFormField|CustomFormAnswer $entity): array
-    {
-        $context = ['entity' => $entity];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-
-        return $context;
+        ]), $actor->logContext($customForm));
     }
 
     private function manager(): ObjectManager

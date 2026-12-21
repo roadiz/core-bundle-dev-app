@@ -123,11 +123,7 @@ final readonly class NodeTranslatorService
             }
 
             if ([] !== $created) {
-                $context = ['entity' => $created[0]];
-                if ($actor->isSystem()) {
-                    $context['username'] = 'system';
-                }
-                $this->logger->info($this->translator->trans('node.%name%.translated', ['%name%' => $node->getNodeName()]), $context);
+                $this->logger->info($this->translator->trans('node.%name%.translated', ['%name%' => $node->getNodeName()]), $actor->logContext($created[0]));
             }
 
             return $created;

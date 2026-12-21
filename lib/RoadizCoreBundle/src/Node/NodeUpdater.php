@@ -328,11 +328,7 @@ final readonly class NodeUpdater
         }
         $this->eventDispatcher->dispatch(new NodeUpdatedEvent($node));
 
-        $context = ['entity' => $node->getNodeSources()->first() ?: $node];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-        $this->logger->info($this->translator->trans('node.%name%.updated', ['%name%' => $node->getNodeName()]), $context);
+        $this->logger->info($this->translator->trans('node.%name%.updated', ['%name%' => $node->getNodeName()]), $actor->logContext($node->getNodeSources()->first() ?: $node));
     }
 
     /**

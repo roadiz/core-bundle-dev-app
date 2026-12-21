@@ -118,14 +118,10 @@ final readonly class NodeTranstyperService
                 $this->eventDispatcher->dispatch(new NodesSourcesUpdatedEvent($source));
             }
 
-            $context = ['entity' => $node->getNodeSources()->first() ?: $node];
-            if ($actor->isSystem()) {
-                $context['username'] = 'system';
-            }
             $this->logger->info($this->translator->trans('%node%.transtyped_to.%type%', [
                 '%node%' => $node->getNodeName(),
                 '%type%' => $nodeType->getName(),
-            ]), $context);
+            ]), $actor->logContext($node->getNodeSources()->first() ?: $node));
 
             return $node;
         });

@@ -91,7 +91,7 @@ final readonly class TrashManager
             if ([] !== $roots) {
                 $this->logger->info(
                     $this->translator->trans('node.trash.emptied'),
-                    $actor->isSystem() ? ['username' => 'system'] : [],
+                    $actor->logContext(),
                 );
             }
 

@@ -220,11 +220,7 @@ final readonly class DocumentEmbedder
 
     private function log(Actor $actor, string $message, Document $document): void
     {
-        $context = ['entity' => $document];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-        $this->logger->info($this->translator->trans($message, ['%name%' => (string) $document]), $context);
+        $this->logger->info($this->translator->trans($message, ['%name%' => (string) $document]), $actor->logContext($document));
     }
 
     private function manager(): ObjectManager

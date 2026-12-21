@@ -118,14 +118,10 @@ final readonly class NodesSourcesUpdater
             $this->managerRegistry->getManagerForClass(NodesSources::class)?->flush();
             $this->eventDispatcher->dispatch(new NodesSourcesUpdatedEvent($source));
 
-            $context = ['entity' => $source];
-            if ($actor->isSystem()) {
-                $context['username'] = 'system';
-            }
             $this->logger->info($this->translator->trans('node_source.%node_source%.updated.%translation%', [
                 '%node_source%' => $source->getNode()->getNodeName(),
                 '%translation%' => $source->getTranslation()->getName(),
-            ]), $context);
+            ]), $actor->logContext($source));
 
             return $source;
         });
@@ -185,14 +181,10 @@ final readonly class NodesSourcesUpdater
             $manager->remove($source);
             $manager->flush();
 
-            $context = ['entity' => $node];
-            if ($actor->isSystem()) {
-                $context['username'] = 'system';
-            }
             $this->logger->info($this->translator->trans('node_source.%node_source%.deleted.%translation%', [
                 '%node_source%' => $node->getNodeName(),
                 '%translation%' => $translationName,
-            ]), $context);
+            ]), $actor->logContext($node));
         });
     }
 

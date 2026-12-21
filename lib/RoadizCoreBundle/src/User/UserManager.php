@@ -197,12 +197,7 @@ final readonly class UserManager
             $violations->addAll($this->validator->validateProperty($copy, $field));
         }
         $from = self::detailsValues(UserDetailsInput::fromUser($user));
-        $changes = [];
-        foreach (self::detailsValues($input) as $field => $to) {
-            if ($from[$field] !== $to) {
-                $changes[self::path($user).$field] = ['from' => $from[$field], 'to' => $to];
-            }
-        }
+        $changes = CheckResult::diff(self::path($user), $from, self::detailsValues($input));
 
         return new CheckResult($violations, $changes);
     }
@@ -241,12 +236,7 @@ final readonly class UserManager
             $violations->add($violation);
         }
         $from = self::securityValues(UserSecurityInput::fromUser($user));
-        $changes = [];
-        foreach (self::securityValues($input) as $field => $to) {
-            if ($from[$field] !== $to) {
-                $changes[self::path($user).$field] = ['from' => $from[$field], 'to' => $to];
-            }
-        }
+        $changes = CheckResult::diff(self::path($user), $from, self::securityValues($input));
 
         return new CheckResult($violations, $changes);
     }
@@ -457,12 +447,7 @@ final readonly class UserManager
     private static function identityChanges(?User $user, UserInput $input): array
     {
         $from = null !== $user ? ['email' => $user->getEmail(), 'username' => $user->getUsername(), 'locale' => $user->getLocale()] : [];
-        $changes = [];
-        foreach (['email' => $input->email, 'username' => $input->username, 'locale' => $input->locale] as $field => $to) {
-            if (($from[$field] ?? null) !== $to) {
-                $changes[self::path($user).$field] = ['from' => $from[$field] ?? null, 'to' => $to];
-            }
-        }
+        $changes = CheckResult::diff(self::path($user), $from, ['email' => $input->email, 'username' => $input->username, 'locale' => $input->locale]);
         if ($input->hasPlainPassword()) {
             $changes[self::path($user).'password'] = ['from' => null, 'to' => null];
         }
@@ -562,15 +547,11 @@ final readonly class UserManager
 
     private function log(Actor $actor, string $message, User $user): void
     {
-        $context = ['entity' => $user];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
         $this->logger->info($this->translator->trans($message, [
             '%name%' => $user->getUsername(),
             '%item%' => $user->getUsername(),
             '%namespace%' => $this->translator->trans('user'),
-        ]), $context);
+        ]), $actor->logContext($user));
     }
 
     private function manager(): ObjectManager

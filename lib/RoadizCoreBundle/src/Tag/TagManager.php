@@ -556,11 +556,7 @@ final readonly class TagManager
 
     private function log(Actor $actor, string $message, Tag $tag): void
     {
-        $context = ['entity' => $tag];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-        $this->logger->info($this->translator->trans($message, ['%name%' => $tag->getTagName()]), $context);
+        $this->logger->info($this->translator->trans($message, ['%name%' => $tag->getTagName()]), $actor->logContext($tag));
     }
 
     /**

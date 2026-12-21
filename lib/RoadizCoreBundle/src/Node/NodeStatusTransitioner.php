@@ -218,10 +218,6 @@ final readonly class NodeStatusTransitioner
                 '%status%' => $node->getStatus()->trans($this->translator),
             ]),
         };
-        $context = ['entity' => $node->getNodeSources()->first() ?: $node];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-        $this->logger->info($message, $context);
+        $this->logger->info($message, $actor->logContext($node->getNodeSources()->first() ?: $node));
     }
 }

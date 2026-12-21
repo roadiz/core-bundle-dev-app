@@ -13,7 +13,6 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\AttributeVoter;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
-use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Deletes the attributes of the `Attribute` listing (`delete`) through AttributeManager::delete(), as the back-office
@@ -78,17 +77,10 @@ final readonly class AttributeDeleteBulkAction implements AdminBulkActionInterfa
     #[\Override]
     public function check(Actor $actor, array $items, array $parameters): CheckResult
     {
-        $violations = new ConstraintViolationList();
-        $changes = [];
-        $warnings = [];
-        foreach (self::attributes($items) as $attribute) {
-            $check = $this->attributeManager->checkDelete($actor, $attribute);
-            $violations->addAll($check->violations);
-            $changes = [...$changes, ...$check->changes];
-            $warnings = [...$warnings, ...$check->warnings];
-        }
-
-        return new CheckResult($violations, $changes, $warnings);
+        return CheckResult::merge(...array_map(
+            fn (Attribute $attribute) => $this->attributeManager->checkDelete($actor, $attribute),
+            self::attributes($items),
+        ));
     }
 
     #[\Override]

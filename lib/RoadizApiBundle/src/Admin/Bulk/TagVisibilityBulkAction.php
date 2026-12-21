@@ -14,7 +14,6 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 use RZ\Roadiz\CoreBundle\Tag\TagInput;
 use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
-use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Shows (`show`) or hides (`hide`) the tags of the `Tag` listing, through TagManager::update(): each tag needs
@@ -80,15 +79,10 @@ final readonly class TagVisibilityBulkAction implements AdminBulkActionInterface
     #[\Override]
     public function check(Actor $actor, array $items, array $parameters): CheckResult
     {
-        $violations = new ConstraintViolationList();
-        $changes = [];
-        foreach (self::tags($items) as $tag) {
-            $check = $this->tagManager->checkUpdate($actor, $tag, self::input($tag, $parameters));
-            $violations->addAll($check->violations);
-            $changes = [...$changes, ...$check->changes];
-        }
-
-        return new CheckResult($violations, $changes);
+        return CheckResult::merge(...array_map(
+            fn (Tag $tag) => $this->tagManager->checkUpdate($actor, $tag, self::input($tag, $parameters)),
+            self::tags($items),
+        ));
     }
 
     #[\Override]

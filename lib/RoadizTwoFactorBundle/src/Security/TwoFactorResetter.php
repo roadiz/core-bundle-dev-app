@@ -148,12 +148,8 @@ final readonly class TwoFactorResetter
 
     private function log(Actor $actor, User $user, string $message): void
     {
-        $context = ['entity' => $user];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
         $this->logger->info($this->translator->trans($message, [
             '%name%' => $user->getUsername(),
-        ]), $context);
+        ]), $actor->logContext($user));
     }
 }

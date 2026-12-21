@@ -62,9 +62,9 @@ final readonly class CacheManager
         $event = $this->eventDispatcher->dispatch(new CachePurgeRequestEvent());
         $this->cacheClearer->clear('');
 
-        $this->logger->info($this->translator->trans('cache.deleted'), $this->context($actor));
+        $this->logger->info($this->translator->trans('cache.deleted'), $actor->logContext());
         foreach ($event->getErrors() as $error) {
-            $this->logger->error(sprintf('Could not clear cache: %s', $error['description'] ?? $error['message']), $this->context($actor));
+            $this->logger->error(sprintf('Could not clear cache: %s', $error['description'] ?? $error['message']), $actor->logContext());
         }
 
         return $event;
@@ -80,14 +80,6 @@ final readonly class CacheManager
         $this->check($actor);
 
         $this->eventDispatcher->dispatch(new CachePurgeAssetsRequestEvent());
-        $this->logger->info($this->translator->trans('cache.assets.deleted'), $this->context($actor));
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function context(Actor $actor): array
-    {
-        return $actor->isSystem() ? ['username' => 'system'] : [];
+        $this->logger->info($this->translator->trans('cache.assets.deleted'), $actor->logContext());
     }
 }

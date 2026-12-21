@@ -165,11 +165,7 @@ final readonly class NodeCreator
                 $this->eventDispatcher->dispatch(new NodesSourcesCreatedEvent($source));
             }
 
-            $context = ['entity' => $source];
-            if ($actor->isSystem()) {
-                $context['username'] = 'system';
-            }
-            $this->logger->info($this->translator->trans('node.%name%.created', ['%name%' => $node->getNodeName()]), $context);
+            $this->logger->info($this->translator->trans('node.%name%.created', ['%name%' => $node->getNodeName()]), $actor->logContext($source));
 
             return $source;
         });

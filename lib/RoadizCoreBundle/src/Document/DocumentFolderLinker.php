@@ -224,13 +224,9 @@ final readonly class DocumentFolderLinker
 
     private function log(Actor $actor, Document $document): void
     {
-        $context = ['entity' => $document];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
         $this->logger->info(
             $this->translator->trans('document.%name%.updated', ['%name%' => $document->getFilename()]),
-            $context,
+            $actor->logContext($document),
         );
     }
 }

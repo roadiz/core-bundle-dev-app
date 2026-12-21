@@ -13,7 +13,6 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\WebhookVoter;
 use RZ\Roadiz\CoreBundle\Webhook\WebhookManager;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
-use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Deletes the webhooks of the `Webhook` listing (`delete`) through WebhookManager::delete(), as the back-office bulk
@@ -78,17 +77,10 @@ final readonly class WebhookDeleteBulkAction implements AdminBulkActionInterface
     #[\Override]
     public function check(Actor $actor, array $items, array $parameters): CheckResult
     {
-        $violations = new ConstraintViolationList();
-        $changes = [];
-        $warnings = [];
-        foreach (self::webhooks($items) as $webhook) {
-            $check = $this->webhookManager->checkDelete($actor, $webhook);
-            $violations->addAll($check->violations);
-            $changes = [...$changes, ...$check->changes];
-            $warnings = [...$warnings, ...$check->warnings];
-        }
-
-        return new CheckResult($violations, $changes, $warnings);
+        return CheckResult::merge(...array_map(
+            fn (Webhook $webhook) => $this->webhookManager->checkDelete($actor, $webhook),
+            self::webhooks($items),
+        ));
     }
 
     #[\Override]

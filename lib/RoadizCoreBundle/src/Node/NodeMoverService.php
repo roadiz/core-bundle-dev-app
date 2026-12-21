@@ -140,11 +140,7 @@ final readonly class NodeMoverService
                 $this->eventDispatcher->dispatch(new NodesSourcesUpdatedEvent($nodeSource));
             }
 
-            $context = ['entity' => $node->getNodeSources()->first() ?: $node];
-            if ($actor->isSystem()) {
-                $context['username'] = 'system';
-            }
-            $this->logger->info($this->translator->trans('node.%name%.was_moved', ['%name%' => $node->getNodeName()]), $context);
+            $this->logger->info($this->translator->trans('node.%name%.was_moved', ['%name%' => $node->getNodeName()]), $actor->logContext($node->getNodeSources()->first() ?: $node));
 
             return new NodeMoveResult($node, $oldPaths);
         });

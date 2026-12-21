@@ -530,12 +530,8 @@ final readonly class AttributeManager
 
         $from = null !== $attribute ? self::values($attribute) : [];
         $to = self::values($copy);
-        $changes = [];
-        foreach (array_keys([...$from, ...$to]) as $field) {
-            if (($from[$field] ?? null) !== ($to[$field] ?? null)) {
-                $changes[self::path($attribute).$field] = ['from' => $from[$field] ?? null, 'to' => $to[$field] ?? null];
-            }
-        }
+        // A removed translation is a change to null.
+        $changes = CheckResult::diff(self::path($attribute), $from, [...array_fill_keys(array_keys($from), null), ...$to]);
         $warnings = [];
         if (null !== $attribute && $attribute->getType() !== $input->type) {
             $count = $this->attributeValueRepository->countByAttribute($attribute)['values'];
@@ -577,12 +573,8 @@ final readonly class AttributeManager
 
         $from = null !== $group ? self::groupValues($group) : [];
         $to = self::groupValues($copy);
-        $changes = [];
-        foreach (array_keys([...$from, ...$to]) as $field) {
-            if (($from[$field] ?? null) !== ($to[$field] ?? null)) {
-                $changes[self::groupPath($group).$field] = ['from' => $from[$field] ?? null, 'to' => $to[$field] ?? null];
-            }
-        }
+        // A removed translation is a change to null.
+        $changes = CheckResult::diff(self::groupPath($group), $from, [...array_fill_keys(array_keys($from), null), ...$to]);
 
         return new CheckResult($violations, $changes);
     }
@@ -754,14 +746,10 @@ final readonly class AttributeManager
 
     private function log(Actor $actor, string $message, string $namespace, string $item, Attribute|AttributeGroup $entity): void
     {
-        $context = ['entity' => $entity];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
         $this->logger->info($this->translator->trans($message, [
             '%item%' => $item,
             '%namespace%' => $this->translator->trans($namespace),
-        ]), $context);
+        ]), $actor->logContext($entity));
     }
 
     private function manager(): ObjectManager

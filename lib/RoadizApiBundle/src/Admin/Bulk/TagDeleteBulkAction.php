@@ -13,7 +13,6 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
-use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Deletes the tags of the `Tag` listing (`delete`) with their descendants, through TagManager::delete(), as the
@@ -79,17 +78,10 @@ final readonly class TagDeleteBulkAction implements AdminBulkActionInterface
     #[\Override]
     public function check(Actor $actor, array $items, array $parameters): CheckResult
     {
-        $violations = new ConstraintViolationList();
-        $changes = [];
-        $warnings = [];
-        foreach (self::roots($items) as $tag) {
-            $check = $this->tagManager->checkDelete($actor, $tag);
-            $violations->addAll($check->violations);
-            $changes = [...$changes, ...$check->changes];
-            $warnings = [...$warnings, ...$check->warnings];
-        }
-
-        return new CheckResult($violations, $changes, $warnings);
+        return CheckResult::merge(...array_map(
+            fn (Tag $tag) => $this->tagManager->checkDelete($actor, $tag),
+            self::roots($items),
+        ));
     }
 
     #[\Override]

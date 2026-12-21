@@ -406,11 +406,7 @@ final readonly class DocumentUpdater
 
     private function log(Actor $actor, string $message, Document $document, object $entity): void
     {
-        $context = ['entity' => $entity];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-        $this->logger->info($this->translator->trans($message, ['%name%' => (string) $document]), $context);
+        $this->logger->info($this->translator->trans($message, ['%name%' => (string) $document]), $actor->logContext($entity));
     }
 
     private function manager(): ObjectManager

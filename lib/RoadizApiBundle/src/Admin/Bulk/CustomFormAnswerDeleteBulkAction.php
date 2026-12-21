@@ -82,12 +82,10 @@ final readonly class CustomFormAnswerDeleteBulkAction implements AdminBulkAction
     #[\Override]
     public function check(Actor $actor, array $items, array $parameters): CheckResult
     {
-        $changes = [];
-        foreach (self::answers($items) as $answer) {
-            $changes = [...$changes, ...$this->customFormManager->checkDeleteAnswer($actor, $answer)->changes];
-        }
-
-        return new CheckResult(changes: $changes);
+        return CheckResult::merge(...array_map(
+            fn (CustomFormAnswer $answer) => $this->customFormManager->checkDeleteAnswer($actor, $answer),
+            self::answers($items),
+        ));
     }
 
     #[\Override]

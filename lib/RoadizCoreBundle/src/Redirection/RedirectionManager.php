@@ -155,12 +155,7 @@ final readonly class RedirectionManager
         $violations = UniqueViolations::withoutOwnDuplicates($this->validator->validate($copy), $redirection);
 
         $from = null !== $redirection ? self::values($redirection) : [];
-        $changes = [];
-        foreach (self::values($copy) as $field => $to) {
-            if (($from[$field] ?? null) !== $to) {
-                $changes[self::path($redirection).$field] = ['from' => $from[$field] ?? null, 'to' => $to];
-            }
-        }
+        $changes = CheckResult::diff(self::path($redirection), $from, self::values($copy));
 
         return [new CheckResult($violations, $changes), $copy];
     }
@@ -206,11 +201,7 @@ final readonly class RedirectionManager
 
     private function log(Actor $actor, string $message, Redirection $redirection): void
     {
-        $context = ['entity' => $redirection->getRedirectNodeSource() ?? $redirection];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-        $this->logger->info($this->translator->trans($message, ['%query%' => $redirection->getQuery()]), $context);
+        $this->logger->info($this->translator->trans($message, ['%query%' => $redirection->getQuery()]), $actor->logContext($redirection->getRedirectNodeSource() ?? $redirection));
     }
 
     private function manager(): ObjectManager

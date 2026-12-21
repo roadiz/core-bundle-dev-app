@@ -754,7 +754,7 @@ final readonly class UserGroupManager
             '%name%' => $group->getName(),
             '%item%' => $group->getName(),
             '%namespace%' => $this->translator->trans('group'),
-        ]), $this->context($actor, $group));
+        ]), $actor->logContext($group));
     }
 
     private function logRole(Actor $actor, string $message, Group $group, string $role): void
@@ -762,7 +762,7 @@ final readonly class UserGroupManager
         $this->logger->info($this->translator->trans($message, [
             '%role%' => $role,
             '%group%' => $group->getName(),
-        ]), $this->context($actor, $group));
+        ]), $actor->logContext($group));
     }
 
     /**
@@ -774,20 +774,7 @@ final readonly class UserGroupManager
             '%user%' => $user->getUsername(),
             '%name%' => $user->getUsername(),
             ...$parameters,
-        ]), $this->context($actor, $user));
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function context(Actor $actor, Group|User $entity): array
-    {
-        $context = ['entity' => $entity];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-
-        return $context;
+        ]), $actor->logContext($user));
     }
 
     private function manager(): ObjectManager

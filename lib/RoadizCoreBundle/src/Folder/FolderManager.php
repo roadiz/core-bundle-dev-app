@@ -447,11 +447,7 @@ final readonly class FolderManager
 
     private function log(Actor $actor, string $message, Folder $folder): void
     {
-        $context = ['entity' => $folder];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-        $this->logger->info($this->translator->trans($message, ['%name%' => $folder->getFolderName()]), $context);
+        $this->logger->info($this->translator->trans($message, ['%name%' => $folder->getFolderName()]), $actor->logContext($folder));
     }
 
     /**

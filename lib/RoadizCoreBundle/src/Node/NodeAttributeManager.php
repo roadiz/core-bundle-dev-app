@@ -348,14 +348,10 @@ final readonly class NodeAttributeManager
             ? $this->allStatusesNodesSourcesRepository->findOneByNodeAndTranslation($node, $translation)
             : null;
         $source ??= $node->getNodeSources()->first() ?: null;
-        $context = ['entity' => $source ?? $node];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
         $this->logger->info($this->translator->trans($message, [
             '%name%' => $attributeValue->getAttribute()?->getLabelOrCode($translation),
             '%nodeName%' => $source?->getTitle() ?? $node->getNodeName(),
-        ]), $context);
+        ]), $actor->logContext($source ?? $node));
     }
 
     private function manager(): ObjectManager

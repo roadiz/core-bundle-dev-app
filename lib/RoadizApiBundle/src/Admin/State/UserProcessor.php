@@ -109,7 +109,7 @@ final readonly class UserProcessor implements ProcessorInterface
     {
         $input = new UserInput(trim($data->email), trim($data->username), self::locale($data->locale), $data->plainPassword);
         $groups = array_map($this->group(...), array_values(array_unique($data->groups)));
-        $check = fn () => self::merge(
+        $check = fn () => CheckResult::merge(
             $this->userManager->checkCreate($actor, $input, $groups),
             self::localeCheck(null, $input->locale),
         );
@@ -144,7 +144,7 @@ final readonly class UserProcessor implements ProcessorInterface
             }
         }
 
-        $check = fn () => self::merge(
+        $check = fn () => CheckResult::merge(
             null !== $identity ? $this->userManager->checkUpdate($actor, $user, $identity) : new CheckResult(),
             null !== $identity ? self::localeCheck($user->getLocale(), $identity->locale) : new CheckResult(),
             null !== $details ? $this->userManager->checkUpdateDetails($actor, $user, $details) : new CheckResult(),
@@ -223,19 +223,5 @@ final readonly class UserProcessor implements ProcessorInterface
         $group = \is_int($id) ? $this->groupRepository->find($id) : null;
 
         return $group instanceof Group ? $group : throw new NotFoundHttpException(\sprintf('Group %s not found.', \is_scalar($id) ? (string) $id : ''));
-    }
-
-    private static function merge(CheckResult ...$results): CheckResult
-    {
-        $violations = new ConstraintViolationList();
-        $changes = [];
-        $warnings = [];
-        foreach ($results as $result) {
-            $violations->addAll($result->violations);
-            $changes += $result->changes;
-            $warnings = [...$warnings, ...$result->warnings];
-        }
-
-        return new CheckResult($violations, $changes, $warnings);
     }
 }

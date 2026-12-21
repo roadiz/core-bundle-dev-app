@@ -139,14 +139,10 @@ final readonly class NodeRealmManager
     private function log(Actor $actor, string $message, RealmNode $realmNode): void
     {
         $node = $realmNode->getNode();
-        $context = ['entity' => $node->getNodeSources()->first() ?: $node];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
         $this->logger->info($this->translator->trans($message, [
             '%node%' => $node->getNodeName(),
             '%realm%' => $realmNode->getRealm()->getName(),
-        ]), $context);
+        ]), $actor->logContext($node->getNodeSources()->first() ?: $node));
     }
 
     private function manager(): ObjectManager

@@ -257,12 +257,7 @@ final readonly class TranslationManager
             $violations->add($this->violation($translation, 'translation.%name%.default_cannot_be_disabled', 'available'));
         }
 
-        $changes = [];
-        foreach ($to as $field => $value) {
-            if (($from[$field] ?? null) !== $value) {
-                $changes[self::path($translation).$field] = ['from' => $from[$field] ?? null, 'to' => $value];
-            }
-        }
+        $changes = CheckResult::diff(self::path($translation), $from, $to);
 
         return [new CheckResult($violations, $changes), $copy];
     }
@@ -303,11 +298,7 @@ final readonly class TranslationManager
 
     private function log(Actor $actor, string $message, Translation $translation): void
     {
-        $context = ['entity' => $translation];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-        $this->logger->info($this->translator->trans($message, ['%name%' => $translation->getName()]), $context);
+        $this->logger->info($this->translator->trans($message, ['%name%' => $translation->getName()]), $actor->logContext($translation));
     }
 
     private function manager(): ObjectManager

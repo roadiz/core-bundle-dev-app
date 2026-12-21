@@ -487,9 +487,11 @@ final readonly class SettingManager
             }
         }
 
-        $changes = self::changes(self::path($setting), $from, $to);
+        // A secret value never goes through the generic diff.
+        $secret = $copy->isSecret() || $setting?->isSecret();
+        $changes = CheckResult::diff(self::path($setting), $from, $secret ? array_diff_key($to, ['value' => true]) : $to);
         // Whether a value given to a secret setting equals the stored one is never told.
-        if ($secretGiven || (isset($changes[$key = self::path($setting).'value']) && ($copy->isSecret() || $setting?->isSecret()))) {
+        if ($secretGiven || ($secret && $to['value'] !== ($from['value'] ?? null))) {
             $changes[self::path($setting).'value'] = ['from' => null, 'to' => null];
         }
 
@@ -511,7 +513,7 @@ final readonly class SettingManager
         $from = null !== $group ? self::groupValues($group) : [];
         $to = self::groupValues($copy);
 
-        return [new CheckResult($this->validate($copy, $group), self::changes(self::groupPath($group), $from, $to)), $copy];
+        return [new CheckResult($this->validate($copy, $group), CheckResult::diff(self::groupPath($group), $from, $to)), $copy];
     }
 
     private function validate(PersistableInterface $copy, ?PersistableInterface $stored): ConstraintViolationList
@@ -534,24 +536,6 @@ final readonly class SettingManager
             FieldType::ENUM_T => [new Assert\Choice(choices: array_map(trim(...), explode(',', $setting->getDefaultValues() ?? '')))],
             default => [],
         };
-    }
-
-    /**
-     * @param array<string, mixed> $from
-     * @param array<string, mixed> $to
-     *
-     * @return array<string, array{from: mixed, to: mixed}>
-     */
-    private static function changes(string $path, array $from, array $to): array
-    {
-        $changes = [];
-        foreach ($to as $field => $value) {
-            if (($from[$field] ?? null) !== $value) {
-                $changes[$path.$field] = ['from' => $from[$field] ?? null, 'to' => $value];
-            }
-        }
-
-        return $changes;
     }
 
     /**
@@ -636,11 +620,7 @@ final readonly class SettingManager
      */
     private function log(Actor $actor, string $message, Setting|SettingGroup $entity): void
     {
-        $context = ['entity' => $entity];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-        $this->logger->info($this->translator->trans($message, ['%name%' => $entity->getName()]), $context);
+        $this->logger->info($this->translator->trans($message, ['%name%' => $entity->getName()]), $actor->logContext($entity));
     }
 
     private function violation(mixed $root, string $message, string $path, mixed $invalidValue): ConstraintViolation

@@ -183,12 +183,7 @@ final readonly class RealmManager
         }
 
         $from = null !== $realm ? self::values($realm) : [];
-        $changes = [];
-        foreach (self::values($copy) as $field => $to) {
-            if (($from[$field] ?? null) !== $to) {
-                $changes[self::path($realm).$field] = ['from' => $from[$field] ?? null, 'to' => $to];
-            }
-        }
+        $changes = CheckResult::diff(self::path($realm), $from, self::values($copy));
         // The password is never part of a check result: a given one is a change, equal to the stored one or not.
         if ($newPassword) {
             $changes[self::path($realm).'plainPassword'] = ['from' => null, 'to' => null];
@@ -271,11 +266,7 @@ final readonly class RealmManager
 
     private function log(Actor $actor, string $message, Realm $realm): void
     {
-        $context = ['entity' => $realm];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-        $this->logger->info($this->translator->trans($message, ['%name%' => $realm->getName()]), $context);
+        $this->logger->info($this->translator->trans($message, ['%name%' => $realm->getName()]), $actor->logContext($realm));
     }
 
     private function violation(Realm $root, string $message, string $path, mixed $invalidValue): ConstraintViolation

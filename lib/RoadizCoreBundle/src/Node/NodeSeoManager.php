@@ -174,11 +174,7 @@ final readonly class NodeSeoManager
 
     private function log(Actor $actor, string $message, NodesSources $source): void
     {
-        $context = ['entity' => $source];
-        if ($actor->isSystem()) {
-            $context['username'] = 'system';
-        }
-        $this->logger->info($message, $context);
+        $this->logger->info($message, $actor->logContext($source));
     }
 
     private function manager(): ObjectManager

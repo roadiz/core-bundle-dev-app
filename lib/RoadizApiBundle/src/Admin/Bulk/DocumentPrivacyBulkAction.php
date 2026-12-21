@@ -14,7 +14,6 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
-use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Makes the documents of the `Document` listing private (`private`) or public (`public`), through DocumentUpdater, as
@@ -84,17 +83,12 @@ final readonly class DocumentPrivacyBulkAction implements AdminBulkActionInterfa
     #[\Override]
     public function check(Actor $actor, array $items, array $parameters): CheckResult
     {
-        $violations = new ConstraintViolationList();
-        $changes = [];
-        $warnings = [];
-        foreach (self::documents($items) as $document) {
-            $check = $this->updater->check($actor, $document, self::input($document, $parameters));
-            $violations->addAll($check->violations);
-            $changes = [...$changes, ...$check->changes];
-            $warnings = [...$warnings, ...$check->warnings];
-        }
+        $result = CheckResult::merge(...array_map(
+            fn (Document $document) => $this->updater->check($actor, $document, self::input($document, $parameters)),
+            self::documents($items),
+        ));
 
-        return new CheckResult($violations, $changes, array_values(array_unique($warnings)));
+        return new CheckResult($result->violations, $result->changes, array_values(array_unique($result->warnings)));
     }
 
     #[\Override]
