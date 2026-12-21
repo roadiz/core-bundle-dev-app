@@ -98,8 +98,8 @@ final class LogsTest extends ApiTestCase
         self::assertResponseIsSuccessful();
 
         // Listed in the catalogue with ROLE_ACCESS_LOGS only.
-        self::assertContains(Log::class, array_column($this->get('/api/admin/listings', Persona::ADMIN)['hydra:member'], 'key'));
-        self::assertNotContains(Log::class, array_column($this->get('/api/admin/listings', Persona::EDITOR)['hydra:member'], 'key'));
+        self::assertContains(Log::class, array_column($this->get('/api/admin/listings?itemsPerPage=100', Persona::ADMIN)['hydra:member'], 'key'));
+        self::assertNotContains(Log::class, array_column($this->get('/api/admin/listings?itemsPerPage=100', Persona::EDITOR)['hydra:member'], 'key'));
     }
 
     public function testEntriesAreFilteredNewestFirst(): void

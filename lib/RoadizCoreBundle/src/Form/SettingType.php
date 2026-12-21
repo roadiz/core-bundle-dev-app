@@ -126,10 +126,12 @@ final class SettingType extends AbstractType
             }
             if ($form->has('removeDocument') && true === $form->get('removeDocument')->getData()) {
                 $input->value = null;
+                $input->valueGiven = true;
             }
             $value = $form->get('value');
             if ($value->getConfig()->getType()->getInnerType() instanceof PasswordType && '' !== (string) $value->getData()) {
                 $input->value = $value->getData();
+                $input->valueGiven = true;
             }
         });
     }

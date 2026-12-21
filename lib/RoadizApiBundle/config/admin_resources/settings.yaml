@@ -1,0 +1,202 @@
+# Settings and setting groups: SettingVoter (ROLE_ACCESS_SETTINGS, an administration role: never granted to a token
+# without administration). Written by SettingManager, as in the back-office. A secret value is write-only.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminSetting:
+        shortName: AdminSetting
+        description: A setting with its typed value; the value of a secret setting is write-only.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_settings_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/settings
+                description: |
+                    Settings, hidden ones included, sorted by id. Filters: `search` (names and descriptions, never
+                    values), `group` (id); `order[id|name|type]=asc|desc`. The value of a secret setting is null, see
+                    `hasValue`.
+                security: "is_granted('ROLE_ACCESS_SETTINGS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SettingProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Setting
+            admin_settings_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/settings/{id}
+                # Digits only: `/admin/settings/export` exports them.
+                requirements: { id: '\d+' }
+                description: |
+                    A setting: `name`, `description`, `visible`, `secret`, `type`, `settingGroup` (id), `defaultValues`,
+                    the typed `value` (null when secret) and `hasValue`.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SettingProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        # SettingManager logs the name of each write, never the value.
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_SETTINGS')"
+            admin_settings_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/settings
+                openapi:
+                    summary: Creates a setting.
+                description: |
+                    Creates a setting (SettingVoter::CREATE): `name` (stored lowercase, any character other than an
+                    ASCII letter as `_`, unique), `description`, `visible` (default `true`), `secret` (default
+                    `false`), `type` (a setting type, default 0 string), `settingGroup` (id; unknown: 404),
+                    `defaultValues` and `value` (a scalar matching the type; a document id for a document setting). A
+                    blank or used name, another type or a value not matching the type is a 422. 201 with the setting;
+                    `dryRun=1` checks only.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminSettingInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SettingProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_settings_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/settings/{id}
+                requirements: { id: '\d+' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates a setting.
+                description: |
+                    Updates the setting (SettingVoter::READ, else 404, then EDIT) in `application/merge-patch+json`:
+                    `name`, `description`, `visible`, `secret`, `type`, `settingGroup`, `defaultValues` and `value`; an
+                    absent property is unchanged, an unknown one ignored. Values are validated as on creation; a stored
+                    value is only checked when it or the type changes, a stored secret value never: making a secret
+                    setting non-secret or changing its type clears its value, unless `value` is given. 200 with the
+                    setting; `dryRun=1` checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SettingProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SettingProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_settings_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/settings/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes a setting.
+                description: Deletes the setting (SettingVoter::READ, else 404, then DELETE). 204; `dryRun=1` checks only.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SettingProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SettingProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_settings_import:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/settings/import
+                status: 200
+                openapi:
+                    summary: Imports settings.
+                description: |
+                    Imports `settings`, the entries of `/api/admin/settings/export` (the back-office format): a setting
+                    is matched by its name and its `settingGroup` by name, created when new (SettingVoter::CREATE),
+                    else updated (EDIT). A value only initializes a new setting: a stored value is never overwritten.
+                    All or nothing: an invalid entry is a 422 whose violation paths start with the entry index
+                    (`[2][value]`), nothing saved. 200 with the imported `settings`, in the order of the entries;
+                    `dryRun=1` checks only and lists the changes.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminSettingImport
+                output: RZ\Roadiz\ApiBundle\Admin\Resource\AdminSettingImport
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SettingTransferProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_settings_export:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/settings/export
+                openapi:
+                    summary: Exports settings.
+                description: |
+                    The settings of a group (`group` id; unknown: 404), or every setting, as a JSON attachment in the
+                    back-office format, read by `POST /api/admin/settings/import` (`{"settings": …}`). Values are never
+                    exported, secret or not. 403 without ROLE_ACCESS_SETTINGS.
+                security: "is_granted('ROLE_ACCESS_SETTINGS')"
+                # No item: the processor answers the export.
+                read: false
+                write: true
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SettingTransferProcessor
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: >-
+                            export of settings without values, not an item: ROLE_ACCESS_SETTINGS, as SettingVoter::READ
+                            and the back-office export (tests/Api/Admin/SettingsTest.php)
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminSettingGroup:
+        shortName: AdminSettingGroup
+        description: A setting group.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_setting_groups_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/setting_groups
+                description: |
+                    Setting groups, sorted by id. Filters: `search` (names); `order[id|name]=asc|desc`. List the
+                    settings of a group with `/api/admin/settings?group={id}`.
+                security: "is_granted('ROLE_ACCESS_SETTINGS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SettingGroupProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\SettingGroup
+            admin_setting_groups_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/setting_groups/{id}
+                requirements: { id: '\d+' }
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SettingGroupProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_SETTINGS')"
+            admin_setting_groups_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/setting_groups
+                openapi:
+                    summary: Creates a setting group.
+                description: |
+                    Creates a setting group (SettingVoter::CREATE): `name` (trimmed, unique) and `inMenu` (default
+                    `false`). A blank or already used name is a 422. 201 with the group; `dryRun=1` checks only.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminSettingGroupInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SettingGroupProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_setting_groups_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/setting_groups/{id}
+                requirements: { id: '\d+' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates a setting group.
+                description: |
+                    Updates the group (SettingVoter::READ, else 404, then EDIT) in `application/merge-patch+json`:
+                    `name` and `inMenu`; an unknown property is ignored. `null`, a blank or already used name is a 422.
+                    200 with the group; `dryRun=1` checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SettingGroupProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SettingGroupProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_setting_groups_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/setting_groups/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes a setting group.
+                description: |
+                    Deletes the group (SettingVoter::READ, else 404, then DELETE); its settings are kept, without group.
+                    204; `dryRun=1` checks only and warns about the settings left without group.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SettingGroupProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SettingGroupProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true

@@ -37,7 +37,7 @@ final class ListingsTest extends ApiTestCase
         self::createClient()->request('GET', '/api/admin/listings');
         self::assertProblemJson(401);
 
-        $response = self::createClient()->request('GET', '/api/admin/listings', [
+        $response = self::createClient()->request('GET', '/api/admin/listings?itemsPerPage=100', [
             'auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret'],
         ]);
         self::assertResponseIsSuccessful();
@@ -65,7 +65,7 @@ final class ListingsTest extends ApiTestCase
         self::assertContains(['name' => 'nodeType', 'type' => 'strings', 'description' => 'Node-type names.', 'required' => false, 'values' => []], $listings[Node::class.'::missing_translations']['filters']);
 
         // Without ROLE_ACCESS_NODES, DOCUMENTS nor TAGS, every listing is left out.
-        $response = self::createClient()->request('GET', '/api/admin/listings', [
+        $response = self::createClient()->request('GET', '/api/admin/listings?itemsPerPage=100', [
             'auth_bearer' => self::personaApiToken(Persona::BACKEND_MINIMAL)['secret'],
         ]);
         self::assertResponseIsSuccessful();

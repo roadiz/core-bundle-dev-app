@@ -123,7 +123,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   operations as N writes, refused requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
   writes per change: raise the limits in the project if needed. See [Security model](./api-bundle.md#security-model).
 - **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
-  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes, realms, version reverts, document edits (metadata, file, translations), folder, tag, attribute and custom form writes, custom form answer processing and deletion accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
+  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes, realms, version reverts, document edits (metadata, file, translations), folder, tag, attribute, custom form and setting writes, custom form answer processing and deletion accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
   preferences) ignore it and always write. With a dry run, nothing is written; the response is
   the error of the real request, or a `200` describing the planned `changes` and `warnings`. Use it to preview a
   change before the user confirms it.
@@ -139,6 +139,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
 | Node editor (read only)  | `/nodes/{id}`, `/node_types/{name}/fields/{field}/candidates`, `/node_types/{name}/parents`, `/nodes/{id}/translation_diff`, `/nodes/{id}/export` ([Relation field candidates](./api-bundle.md#relation-field-candidates), [Creation places](./api-bundle.md#creation-places), [Translation diff](./api-bundle.md#translation-diff), [Node export](./api-bundle.md#node-export)) |
 | Documents, folders, tags | `/documents[/{id}]`, `/folders[/{id}]`, `/tags[/{id}]`; folders and tags also have `/tree`, `/{id}/tree` and `/{id}/export` ([Documents, folders and tags](./api-bundle.md#documents-folders-and-tags)) |
 | Redirections             | `/redirections[/{id}]` ([Redirections](./api-bundle.md#redirections))                                                                                  |
+| Settings                 | `/settings[/{id}]` (`?search=`, `?group=`), `/setting_groups[/{id}]`; a secret setting has a `null` value, show `hasValue` instead ([Settings](./api-bundle.md#settings)) |
 | Custom form answers      | `/custom_forms/{id}/answers` (`?locale=`, `?processed=`, `?submittedAt[after]=`), `/custom_form_answers/{id}`, `/custom_forms/{id}/answers/export` (CSV, allowed to read-only tokens) ([Custom form answers](./api-bundle.md#custom-form-answers)) |
 | Document files           | `/documents/{id}/download`, and `POST /documents/download` `{ids}` for a zip archive, allowed to read-only tokens ([Document download](./api-bundle.md#document-download)) |
 | Node-type exports        | `/node_types/export/documentation` (zip of Markdown pages), `/node_types/export/typescript` (`.d.ts` declarations), with `ROLE_ACCESS_NODETYPES` ([Endpoint reference](./api-bundle.md#endpoint-reference)) |
@@ -152,7 +153,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, URL aliases, document creation, edits and deletion, folders, tag, attribute and custom form management, custom form answers and redirections:
+Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, URL aliases, document creation, edits and deletion, folders, tag, attribute and custom form management, custom form answers, redirections and settings:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -193,6 +194,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Tags, in bulk                   | `POST /tags/bulk/{action}`: `show`, `hide`, `delete` ([Bulk actions](./api-bundle.md#bulk-actions))                                                    |
 | Custom form answers             | `POST /custom_form_answers/{id}/process` and `…/unprocess`, `DELETE /custom_form_answers/{id}`, `POST /custom_form_answers/bulk/delete` ([Custom form answers](./api-bundle.md#custom-form-answers)) |
 | Redirections                    | `POST /redirections`, `PATCH` and `DELETE /redirections/{id}`, `POST /redirections/bulk/delete` ([Redirections](./api-bundle.md#redirections), [Bulk actions](./api-bundle.md#bulk-actions)) |
+| Settings                        | `POST /settings`, `PATCH` and `DELETE /settings/{id}`, `/setting_groups` alike, `GET /settings/export[?group=]`, `POST /settings/import` with `{"settings": <export>}`; a secret value is write-only: leave its field empty and send `value` only when the user types a new one ([Settings](./api-bundle.md#settings)) |
 | Several writes, all or nothing  | `POST /batch` ([Batch](./api-bundle.md#batch))                                                                                                          |
 | Solr reindex                    | `POST /solr/reindex`, superadmins only, with RoadizSolrBundle: answers `202` once queued, show that search results stay incomplete until the worker ends ([Solr reindex](./api-bundle.md#solr-reindex)) |
 
@@ -213,6 +215,6 @@ N writes. Later operations see the changes of former ones, a chrooted user inclu
 
 ### Not available yet
 
-Managing users, groups, settings and languages are not part of the administration API yet: they are planned for
+Managing users, groups and languages are not part of the administration API yet: they are planned for
 later contract versions. Until then, send users to the Rozier back-office for these actions, and check `apiVersion`
 before relying on a new endpoint.

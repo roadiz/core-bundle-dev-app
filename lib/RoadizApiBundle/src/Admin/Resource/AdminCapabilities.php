@@ -45,8 +45,8 @@ final readonly class AdminCapabilities implements AdminResourceInterface
          * names of the node-types creatable at the root (visible ones, CREATE_AT_ROOT), or under
          * `node` (the ones proposed for its children and allowed by its node-type `allowedChildren`,
          * CREATE; empty when none), sorted by name. `entities`: keys of
-         * the entities created without a parent (`custom_forms`, `documents`, `folders`, `groups`,
-         * `settings`, `tags`, `users`, `webhooks`) whose creation role is granted, empty with
+         * the entities created without a parent (`attribute_groups`, `attributes`, `custom_forms`, `documents`, `folders`, `groups`,
+         * `setting_groups`, `settings`, `tags`, `users`, `webhooks`) whose creation role is granted, empty with
          * `node`.
          */
         public array $creatable,

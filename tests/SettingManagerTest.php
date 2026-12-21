@@ -347,6 +347,58 @@ final class SettingManagerTest extends KernelTestCase
         self::assertNull($this->reload($setting)->getRawValue());
     }
 
+    /**
+     * A check never tells anything about a stored secret value: it is never validated against a new type (cleared
+     * instead), and a given value is always validated and reported, equal to the stored one or not.
+     */
+    public function testStoredSecretValueIsNeverValidated(): void
+    {
+        $actor = $this->actor(self::ROLES);
+        $input = $this->input();
+        $input->secret = true;
+        $input->value = 's3cr3t';
+        $setting = $this->manager()->create($actor, $input);
+        $key = sprintf('settings/%s/value', $setting->getId());
+
+        $results = [];
+        foreach ([[FieldType::ENUM_T, 's3cr3t, x'], [FieldType::ENUM_T, 'x, y'], [FieldType::INTEGER_T, null], [FieldType::EMAIL_T, null], [FieldType::JSON_T, null], [FieldType::DOCUMENTS_T, null]] as [$type, $choices]) {
+            $input = SettingInput::fromSetting($setting);
+            $input->type = $type;
+            $input->defaultValues = $choices;
+            $result = $this->manager()->checkUpdate($actor, $setting, $input);
+            $results[] = [$result->violations->count(), $result->changes[$key] ?? null];
+        }
+        self::assertSame(array_fill(0, 6, [0, ['from' => null, 'to' => null]]), $results);
+
+        // A given value is validated whether it equals the stored one or not.
+        foreach (['s3cr3t', 'other'] as $value) {
+            $input = SettingInput::fromSetting($setting);
+            $input->type = FieldType::EMAIL_T;
+            $input->value = $value;
+            $input->valueGiven = true;
+            self::assertSame(['value'], array_map(fn ($violation) => $violation->getPropertyPath(), iterator_to_array($this->manager()->checkUpdate($actor, $setting, $input)->violations)));
+        }
+        $input = SettingInput::fromSetting($setting);
+        $input->valueGiven = true;
+        self::assertSame([$key => ['from' => null, 'to' => null]], $this->manager()->checkUpdate($actor, $setting, $input)->changes);
+
+        // Revealed with a given value, even the stored one: kept.
+        $input->secret = false;
+        $this->manager()->update($actor, $setting, $input);
+        self::assertSame('s3cr3t', $this->reload($setting)->getRawValue());
+
+        // Another type without a given value: cleared.
+        $setting = $this->reload($setting);
+        $input = SettingInput::fromSetting($setting);
+        $input->secret = true;
+        $this->manager()->update($actor, $setting, $input);
+        $setting = $this->reload($setting);
+        $input = SettingInput::fromSetting($setting);
+        $input->type = FieldType::INTEGER_T;
+        $this->manager()->update($actor, $setting, $input);
+        self::assertNull($this->reload($setting)->getRawValue());
+    }
+
     private function input(string $suffix = '', ?string $name = null): SettingInput
     {
         return new SettingInput(name: $name ?? $this->prefix.$suffix, value: 'value');

@@ -88,7 +88,7 @@ final class ListingFacetsTest extends ApiTestCase
 
     public function testCatalogueListsFacets(): void
     {
-        $response = self::createClient()->request('GET', '/api/admin/listings', [
+        $response = self::createClient()->request('GET', '/api/admin/listings?itemsPerPage=100', [
             'auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret'],
         ]);
         $listings = array_column($response->toArray()['hydra:member'], 'facets', 'key');

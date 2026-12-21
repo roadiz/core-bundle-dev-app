@@ -45,8 +45,10 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * validated on a detached copy (entity constraints, a type among Setting::$availableTypes, and a new value matching
  * its type: email, integer, decimal, date-time, JSON, YAML, one of the default values of an enumeration, an existing
  * document). Setting values are never logged, and the value of a secret setting (before or after the change) is
- * reported as a change without its values. Secret values are write-only: making a secret setting non-secret clears
- * its value, unless the same change sets a new one (update and import alike).
+ * reported as a change without its values. Secret values are write-only, and a check never tells anything about a
+ * stored one: it is never validated, a value given to a secret setting (SettingInput::$valueGiven, or a value other
+ * than the stored one) is always validated and reported as a change, and a secret setting made non-secret or given
+ * another type loses its value, unless the same change gives one (update and import alike).
  *
  * Changes are saved in one transaction. SettingCreatedEvent and SettingUpdatedEvent are dispatched after the flush;
  * SettingDeletedEvent before the removal is flushed, while the setting still has its id; all inside the transaction.
@@ -107,7 +109,7 @@ final readonly class SettingManager
      */
     public function checkUpdate(Actor $actor, Setting $setting, SettingInput $input): CheckResult
     {
-        return $this->plan($actor, $setting, self::revealing($setting, $input))[0];
+        return $this->plan($actor, $setting, self::secretInput($setting, $input))[0];
     }
 
     /**
@@ -118,7 +120,7 @@ final readonly class SettingManager
     public function update(Actor $actor, Setting $setting, SettingInput $input): Setting
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
-        $input = self::revealing($setting, $input);
+        $input = self::secretInput($setting, $input);
         [$result] = $this->plan($actor, $setting, $input);
         $result->throwIfInvalid($input);
         if ([] === $result->changes) {
@@ -394,7 +396,7 @@ final readonly class SettingManager
                 null === $stored ? $entry['value'] ?? null : $stored->getRawValue(),
                 $entry['secret'] ?? $stored?->isSecret() ?? false,
             );
-            $input = self::revealing($stored, $input);
+            $input = self::secretInput($stored, $input);
             [$result, $copy] = $this->plan($actor, $stored, $input);
             self::addImportResult($violations, $changes, $result, $i, '', null === $stored);
             $settings[] = $stored ?? $copy;
@@ -469,9 +471,11 @@ final readonly class SettingManager
         if (!\in_array($copy->getType(), Setting::$availableTypes, true)) {
             $violations->add($this->violation($copy, 'The value you selected is not a valid choice.', 'type', $copy->getType()->value));
         }
-        // Stored values may predate these rules: only a new value, or a value of a new type, is checked.
+        // Stored values may predate these rules: only a new value, or a value of a new type, is checked. A stored secret
+        // value is never checked (secretInput() clears it on a new type), a given one always.
         $value = $copy->getRawValue();
-        if (null !== $value && '' !== $value && ($value !== ($from['value'] ?? null) || $to['type'] !== ($from['type'] ?? null))) {
+        $secretGiven = null !== $setting && $setting->isSecret() && self::givesValue($setting, $input);
+        if (null !== $value && '' !== $value && ($secretGiven || $value !== ($from['value'] ?? null) || $to['type'] !== ($from['type'] ?? null))) {
             $violations->addAll($this->validator->startContext()->atPath('value')->validate($value, $this->valueConstraints($copy))->getViolations());
             if ($copy->isDocuments()) {
                 $document = $this->documentRepository->find((int) $value);
@@ -484,8 +488,9 @@ final readonly class SettingManager
         }
 
         $changes = self::changes(self::path($setting), $from, $to);
-        if (isset($changes[$key = self::path($setting).'value']) && ($copy->isSecret() || $setting?->isSecret())) {
-            $changes[$key] = ['from' => null, 'to' => null];
+        // Whether a value given to a secret setting equals the stored one is never told.
+        if ($secretGiven || (isset($changes[$key = self::path($setting).'value']) && ($copy->isSecret() || $setting?->isSecret()))) {
+            $changes[self::path($setting).'value'] = ['from' => null, 'to' => null];
         }
 
         return [new CheckResult($violations, $changes), $copy];
@@ -550,23 +555,27 @@ final readonly class SettingManager
     }
 
     /**
-     * Secret values are write-only: a stored secret setting made non-secret loses its value, unless the input sets a
-     * new one.
+     * Secret values are write-only: without a given value, a stored secret setting keeps its value, or loses it when
+     * made non-secret or given another type (the stored value is never validated against a new type).
      */
-    private static function revealing(?Setting $setting, SettingInput $input): SettingInput
+    private static function secretInput(?Setting $setting, SettingInput $input): SettingInput
     {
-        if (
-            null === $setting
-            || !$setting->isSecret()
-            || $input->secret
-            || (new Setting())->setValue($input->value)->getRawValue() !== $setting->getRawValue()
-        ) {
+        if (null === $setting || !$setting->isSecret() || self::givesValue($setting, $input)) {
             return $input;
         }
         $input = clone $input;
-        $input->value = null;
+        $input->value = $input->secret && $input->type === $setting->getType() ? $setting->getRawValue() : null;
 
         return $input;
+    }
+
+    /**
+     * Whether the input gives a value to the stored setting: SettingInput::$valueGiven, or a value other than the
+     * stored one.
+     */
+    private static function givesValue(Setting $setting, SettingInput $input): bool
+    {
+        return $input->valueGiven || (new Setting())->setValue($input->value)->getRawValue() !== $setting->getRawValue();
     }
 
     private static function apply(Setting $setting, SettingInput $input): Setting

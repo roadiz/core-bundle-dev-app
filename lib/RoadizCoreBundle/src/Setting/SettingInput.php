@@ -13,7 +13,8 @@ use RZ\Roadiz\CoreBundle\Enum\FieldType;
  *
  * The value is stored as a string, like Setting::setValue() does; a document setting value is a document id. A secret
  * setting value is write-only: callers must not show it back, and SettingManager clears it when the setting is made
- * non-secret without a new value.
+ * non-secret or given another type without a given value. Set $valueGiven when the user gives a value, even one equal
+ * to the stored value: it is then kept, validated and reported as a change.
  */
 final class SettingInput
 {
@@ -26,6 +27,8 @@ final class SettingInput
         public ?string $defaultValues = null,
         public mixed $value = null,
         public bool $secret = false,
+        /** Whether the value is given by the user, not copied from the stored setting (see SettingManager). */
+        public bool $valueGiven = false,
     ) {
     }
 
@@ -38,7 +41,8 @@ final class SettingInput
             $setting->getType(),
             $setting->getSettingGroup(),
             $setting->getDefaultValues(),
-            $setting->getValue(),
+            // A secret value is never rendered: its stored string keeps it unchanged.
+            $setting->isSecret() ? $setting->getRawValue() : $setting->getValue(),
             $setting->isSecret(),
         );
     }

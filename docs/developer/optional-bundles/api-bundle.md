@@ -926,6 +926,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
 | GET    | `/api/admin/redirections`, `/api/admin/redirections/{id}` | `ROLE_ACCESS_REDIRECTIONS`        | Redirections, `?search=`, `?node=`, `?type=`, see [Redirections](#redirections)                        |
 | POST, PATCH, DELETE | `/api/admin/redirections[/{id}]`                 | `RedirectionVoter` (`CREATE`, `EDIT`, `DELETE`), readable target node | Redirection writes (`?dryRun=1` checks only), see [Redirections](#redirections) |
+| GET    | `/api/admin/settings`, `/api/admin/settings/{id}`, `/api/admin/setting_groups`, `/api/admin/setting_groups/{id}` | `SettingVoter::READ` (`ROLE_ACCESS_SETTINGS`) | Settings (`?search=`, `?group=`) with their typed value, never a secret one, and setting groups (`?search=`), see [Settings](#settings) |
+| POST, PATCH, DELETE | `/api/admin/settings[/{id}]`, `/api/admin/setting_groups[/{id}]`, `POST /api/admin/settings/import` | `SettingVoter` (`CREATE`, `EDIT`, `DELETE`) | Setting writes and import (`?dryRun=1` checks only), see [Settings](#settings) |
+| GET    | `/api/admin/settings/export`                             | `ROLE_ACCESS_SETTINGS`             | Settings of `?group=`, or all of them, in the back-office JSON format, without values, see [Settings](#settings) |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
 | POST   | `/api/admin/cache/clear`, `/api/admin/cache/assets/clear` | `ROLE_ACCESS_DOCTRINE_CACHE_DELETE` | Clear the application caches or the document thumbnails, `?dryRun=1`, never in a batch, see [Caches](#caches) |
 | GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents, folders, tags, custom forms, node-types, settings and users containing a text, as far as readable, see [Search](#search) |
@@ -960,6 +963,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/documents/{id}/logs`, `/api/admin/folders/{id}/logs`, `/api/admin/tags/{id}/logs` | `ROLE_ACCESS_DOCUMENTS` or `ROLE_ACCESS_TAGS` (else `403`), readable entity (else `404`), `ROLE_ACCESS_LOGS` (else `403`) | Logs of the entity, see [History and versions](#history-and-versions) |
 | GET    | `/api/admin/translations/{id}/logs`                      | `ROLE_BACKEND_USER`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the translation                                                                 |
 | GET    | `/api/admin/redirections/{id}/logs`                      | `ROLE_ACCESS_REDIRECTIONS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of a redirection to a URI (those of a redirection to a node-source are logged on it) |
+| GET    | `/api/admin/settings/{id}/logs`, `/api/admin/setting_groups/{id}/logs` | `ROLE_ACCESS_SETTINGS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the setting or group: names, never values                              |
 | GET    | `/api/admin/nodes/{id}/versions[/{version}]`             | `NodeVoter::READ` (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the node settings, see [Versions](#versions)                     |
 | GET    | `/api/admin/node_sources/{id}/versions[/{version}]`      | `NodeVoter::READ` on its node (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of a node-source and its field values                   |
 | GET    | `/api/admin/document_translations/{id}/versions[/{version}]` | readable document (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the translated metadata of a document                        |
@@ -2062,6 +2066,64 @@ answers the redirection as `/api/admin/redirections/{id}` (`204` for a deletion)
 ```bash
 curl -X POST 'https://example.com/api/admin/redirections' -H "Authorization: Bearer $API_TOKEN" \
     -H 'Content-Type: application/ld+json' -d '{"query": "/old-page", "redirectNodeSource": 34, "type": 301}'
+```
+
+### Settings
+
+`/api/admin/settings` and `/api/admin/setting_groups` list the settings and their groups, as the back-office:
+`ROLE_ACCESS_SETTINGS` reads every one of them, hidden settings included. It is an administration role by default:
+a [token without administration](#tokens-without-administration) gets a `403` on the collections and the creations,
+and a `404` on the items.
+
+- A setting exposes `name`, `description`, `visible`, `secret`, `type`, `settingGroup` (id or `null`),
+  `defaultValues` (the comma-separated choices of an enumeration), `value` and `hasValue`. A group exposes `name` and
+  `inMenu`.
+- `type` is one of `0` (string), `1` (date-time), `2` (text), `4` (Markdown), `5` (boolean), `6` (integer), `7`
+  (decimal), `8` (email), `9` (document), `11` (colour), `15` (enumeration), `18` (multiple), `23` (JSON), `24` (CSS)
+  and `26` (YAML). `value` is a boolean for a boolean setting, a document id for a document setting, else the stored
+  string (a date-time as ISO 8601).
+- Filters: `search` (names and descriptions, never values), `group` (id) and `order[id|name|type]` for settings;
+  `search` and `order[id|name]` for groups. Sorted by id by default.
+
+**Secret settings.** The value of a secret setting is write-only: `value` is always `null`, and `hasValue` tells
+whether one is stored. No response, dry run, violation, log entry, export or ETag holds it: a dry run reports a value
+given to a secret setting as a change without values, whether it equals the stored one or not, and changing it leaves
+the ETag of the setting unchanged. A given value is always validated; the stored one never is: making a setting
+non-secret or changing its type clears its value, unless the same request gives one (even the stored one). An import
+does the same. Twig and `bag('settings')` still read it.
+
+Settings and groups are written through `SettingManager`, as in the back-office; every write accepts `?dryRun=1` and
+answers the setting as `/api/admin/settings/{id}` or the group as `/api/admin/setting_groups/{id}` (`204` for a
+deletion), with its `ETag` (see [Concurrency](#concurrency)):
+
+| Method and path                                  | Right                                               | Effect                                                     |
+|--------------------------------------------------|-----------------------------------------------------|------------------------------------------------------------|
+| `POST /settings`                                 | `SettingVoter::CREATE`                              | Creates a setting (`201`)                                  |
+| `PATCH /settings/{id}`                           | readable (else `404`), `SettingVoter::EDIT`         | Merge-patch of `name`, `description`, `visible`, `secret`, `type`, `settingGroup`, `defaultValues`, `value` |
+| `DELETE /settings/{id}`                          | readable (else `404`), `SettingVoter::DELETE`       | Deletes the setting                                        |
+| `POST /setting_groups`, `PATCH /setting_groups/{id}` | `SettingVoter::CREATE`, `EDIT`                  | Creates (`201`) or merge-patches `name` and `inMenu`       |
+| `DELETE /setting_groups/{id}`                    | readable (else `404`), `SettingVoter::DELETE`       | Deletes the group, its settings are kept without group; its dry run warns about them |
+| `POST /settings/import`, `GET /settings/export`  | `SettingVoter::CREATE` for each entry, `ROLE_ACCESS_SETTINGS` | Imports or exports settings with their group     |
+
+- The name of a setting is stored lowercase, any character other than an ASCII letter as `_`; a blank or used name is
+  a `422`, as is a blank or used group name. `settingGroup` is an id or `null`; an unknown group is a `404`. A blank
+  `description` or `defaultValues` is stored as `null`.
+- `value` is a scalar or `null`, validated against the type as in the back-office: an email, an integer, a decimal, an
+  ISO 8601 date-time, valid JSON or YAML, one of the `defaultValues` of an enumeration, or the id of an existing
+  document (`DocumentVoter::ATTACH`, else `403`). A stored value is only checked when it or the type changes. An
+  absent `value` keeps the stored one.
+- The export is the back-office JSON file, `?group={id}` for the settings of a group (unknown: `404`): a list of
+  settings with their `settingGroup` and `secret` flag, never a value. The import takes these entries as `settings`: a
+  setting is matched by its name and its group by name, created when new, else updated with the values of the entry.
+  A `value` only initializes a new setting, a stored value is never overwritten. It is all or nothing: any invalid
+  entry is a `422` whose violation paths start with its index (`[2][value]`), and nothing is saved. It answers the
+  imported `settings`, in the order of the entries.
+- A read-only token may only dry run (`403` otherwise).
+
+```bash
+curl -X PATCH 'https://example.com/api/admin/settings/12' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/merge-patch+json' -d '{"secret": true, "value": "sk_live_…"}'
+curl 'https://example.com/api/admin/settings/export?group=3' -H "Authorization: Bearer $API_TOKEN" -o settings.json
 ```
 
 ### Usage

@@ -369,7 +369,7 @@ final class ViewsTest extends ApiTestCase
         $editor = self::personaApiToken(Persona::EDITOR)['secret'];
 
         try {
-            $response = self::createClient()->request('GET', '/api/admin/listings', ['auth_bearer' => $userManager]);
+            $response = self::createClient()->request('GET', '/api/admin/listings?itemsPerPage=100', ['auth_bearer' => $userManager]);
             self::assertContains(PositionedPageUser::class, array_column($response->toArray()['hydra:member'], 'key'));
             $view = $this->create(Persona::USER_MANAGER, ['name' => 'Page users', 'resourceClass' => PositionedPageUser::class]);
             $total = (int) self::connection()->fetchOne('SELECT COUNT(*) FROM positioned_page_user');
@@ -379,7 +379,7 @@ final class ViewsTest extends ApiTestCase
             self::assertContains($pageUser->getId(), array_column($items['hydra:member'], 'id'));
 
             // Without ROLE_ACCESS_USERS: left out of the catalogue, refused.
-            $response = self::createClient()->request('GET', '/api/admin/listings', ['auth_bearer' => $editor]);
+            $response = self::createClient()->request('GET', '/api/admin/listings?itemsPerPage=100', ['auth_bearer' => $editor]);
             self::assertNotContains(PositionedPageUser::class, array_column($response->toArray()['hydra:member'], 'key'));
             self::createClient()->request('POST', '/api/admin/views', ['auth_bearer' => $editor, 'json' => ['name' => 'Page users', 'resourceClass' => PositionedPageUser::class]]);
             self::assertResponseStatusCodeSame(403);

@@ -312,6 +312,7 @@ final class SettingController extends AbstractController
         }
         $this->transactionRunner->run(function () use ($actor, $setting, $input, $file): void {
             $input->value = $this->documentUploader->upload($actor, $file)->getId();
+            $input->valueGiven = true;
             $this->settingManager->update($actor, $setting, $input);
         });
 

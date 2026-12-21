@@ -92,7 +92,7 @@ final class MeTest extends ApiTestCase
         $all = ['SEARCH' => true, 'READ_AT_ROOT' => true, 'CREATE_AT_ROOT' => true];
         $readOnly = array_merge($all, ['CREATE_AT_ROOT' => false]);
         $editor = ['documents', 'folders', 'tags'];
-        $entities = ['attribute_groups', 'attributes', 'custom_forms', 'documents', 'folders', 'groups', 'settings', 'tags', 'users', 'webhooks'];
+        $entities = ['attribute_groups', 'attributes', 'custom_forms', 'documents', 'folders', 'groups', 'setting_groups', 'settings', 'tags', 'users', 'webhooks'];
 
         yield 'backend_minimal' => [Persona::BACKEND_MINIMAL, false, $none, false, []];
         yield 'user_manager' => [Persona::USER_MANAGER, false, $none, false, ['groups', 'users']];
