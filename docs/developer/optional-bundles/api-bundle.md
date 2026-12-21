@@ -940,6 +940,8 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST, PATCH, DELETE | `/api/admin/webhooks[/{id}]`, `POST /api/admin/webhooks/{id}/trigger` | `WebhookVoter` (`CREATE`, `EDIT`, `DELETE`, `TRIGGER`) | Webhook writes and manual trigger (`?dryRun=1` checks only), see [Webhooks](#webhooks) |
 | GET    | `/api/admin/users`, `/api/admin/users/{id}`              | `ROLE_ACCESS_USERS`, `UserVoter::VIEW` (else `404`) | Users the user may view, `?search=`, `?enabled=`; the item never holds a password, see [Users](#users) |
 | POST, PATCH, DELETE | `/api/admin/users[/{id}[/security]]`            | `UserVoter` (`CREATE`, `EDIT`, `EDIT_DETAIL`, `EDIT_SECURITY`, `DELETE`), `GroupVoter::ASSIGN` | User writes (`?dryRun=1` checks only), see [Users](#users) |
+| GET, DELETE | `/api/admin/users/{id}/tokens[/{tokenId}]`          | `ROLE_SUPERADMIN` (`ApiTokenVoter::ADMINISTER`) | Active personal tokens of a user, never their secret; revoke one (`?dryRun=1` checks only), see [Users](#users) |
+| DELETE | `/api/admin/users/{id}/two_factor`                       | `UserVoter::EDIT_SECURITY`         | Reset the two-factor authentication of a user (`?dryRun=1` checks only), with RoadizTwoFactorBundle only, see [Users](#users) |
 | GET    | `/api/admin/roles`                                       | `ROLE_ACCESS_USERS` or `ROLE_ACCESS_GROUPS` | Roles of the role hierarchy, and whether the token may give each of them, see [Users](#users) |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
 | POST   | `/api/admin/cache/clear`, `/api/admin/cache/assets/clear` | `ROLE_ACCESS_DOCTRINE_CACHE_DELETE` | Clear the application caches or the document thumbnails, `?dryRun=1`, never in a batch, see [Caches](#caches) |
@@ -2317,6 +2319,7 @@ as `/api/admin/users/{id}` (`204` for a deletion), with its `ETag` (see [Concurr
 | `PATCH /users/{id}`             | `UserVoter::EDIT`, and `EDIT_DETAIL` for the details            | Merge-patch of the identity and of the details      |
 | `PATCH /users/{id}/security`    | `UserVoter::EDIT_SECURITY`                                      | Merge-patch of `enabled`, `locked`, `expiresAt`, `credentialsExpiresAt` |
 | `DELETE /users/{id}`            | `UserVoter::DELETE` (`ROLE_ACCESS_USERS_DELETE`)                | Deletes the user                                    |
+| `DELETE /users/{id}/two_factor` | `UserVoter::EDIT_SECURITY`                                      | Resets the two-factor authentication (RoadizTwoFactorBundle) |
 
 - Acting on another user requires holding every role it has and a chroot at least as wide as its own; only a
   superadmin acts on a superadmin, or changes the account state of its own account (`403`).
@@ -2341,6 +2344,26 @@ as `/api/admin/users/{id}` (`204` for a deletion), with its `ETag` (see [Concurr
   own. Their own identity and details stay editable, as for any user, credentials with `currentPassword`. A read-only
   token may only dry run (`403` otherwise).
 - Changing the roles, groups or chroot of a user is not available yet.
+
+`DELETE /api/admin/users/{id}/two_factor`, declared by RoadizTwoFactorBundle, resets the two-factor authentication
+through `TwoFactorResetter`, as the back-office: the user logs in with their password alone and sets it up again. The
+reset is logged, revokes every personal token of the user and notifies them by email after the commit. A user without
+two-factor authentication is a `422`. Its `If-Match` is the ETag of `/api/admin/users/{id}`.
+
+Superadmins administer the personal tokens of any user (`ApiTokenVoter::ADMINISTER`, so never with a token
+[without administration](#tokens-without-administration)):
+
+- `GET /api/admin/users/{id}/tokens` lists the active tokens of the user, newest first, with the fields of
+  [your tokens](#listing-and-revoking-your-tokens) but `current`. The secret and its hash are never exposed. Other
+  users get a `403`, before the user is read; an unknown user is a `404`.
+- `GET` and `DELETE /api/admin/users/{id}/tokens/{tokenId}` read and revoke one of them: `404` unless the user is
+  viewable and the token is theirs and active, then `403` unless superadmin. The revoked token gets a `401` on its next
+  request. The revocation is logged on the user, who is not notified, as when revoking your own tokens. `?dryRun=1`
+  checks only. The ETag leaves out `lastUsedAt`.
+
+```bash
+curl -X DELETE 'https://example.com/api/admin/users/12/tokens/42' -H "Authorization: Bearer $API_TOKEN"
+```
 
 ```bash
 curl -X POST 'https://example.com/api/admin/users' -H "Authorization: Bearer $API_TOKEN" \

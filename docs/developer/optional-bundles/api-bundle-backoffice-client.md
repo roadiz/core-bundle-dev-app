@@ -166,6 +166,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Log out, revoke own tokens      | `DELETE /me/tokens/{id}` ([Listing and revoking your tokens](./api-bundle.md#listing-and-revoking-your-tokens))                                         |
+| Tokens of a user, 2FA reset     | `GET /users/{id}/tokens`, `DELETE /users/{id}/tokens/{tokenId}` (superadmins), `DELETE /users/{id}/two_factor` ([Users](./api-bundle.md#users))         |
 | Preferences                     | `PUT /me/preferences` ([Preferences](./api-bundle.md#preferences))                                                                                      |
 | Saved views, personal or shared | `POST /views`, `PUT` and `DELETE /views/{id}`; their items with `GET /views/{id}/items` ([Saved views](./api-bundle.md#saved-views))                    |
 | Signals on a view               | `PUT` and `DELETE /views/{id}/signal`, `POST …/signal/subscribe`, `…/mute`, `…/evaluate` ([Signals](./api-bundle.md#signals))                           |

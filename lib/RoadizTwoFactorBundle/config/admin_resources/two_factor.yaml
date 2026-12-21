@@ -1,0 +1,26 @@
+# Mapped by RoadizTwoFactorExtension::prepend() only when RoadizApiBundle enables its administration surface. One more
+# operation of the API bundle users (UserProvider: 404 unless UserVoter::VIEW).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminUser:
+        shortName: AdminUser
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_user_two_factor_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/users/{id}/two_factor
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Resets the two-factor authentication of a user.
+                description: |
+                    Removes the two-factor authentication of the user (UserVoter::VIEW, else 404, then EDIT_SECURITY:
+                    ROLE_ACCESS_USERS, superadmins on superadmin accounts and their own), so that they log in with
+                    their password alone and set it up again. Logged; revokes the personal tokens of the user, who is
+                    notified by email. A user without two-factor authentication is a 422. 204; `dryRun=1` checks
+                    only.
+                security: "is_granted('USER_EDIT_SECURITY', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\UserProvider
+                processor: RZ\Roadiz\TwoFactorBundle\Admin\AdminTwoFactorResetProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true

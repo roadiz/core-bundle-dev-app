@@ -182,6 +182,10 @@
                 <source>api_token.cli.error.lifetime</source>
                 <target></target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.%name%.of.%user%.revoked">
+                <source>api_token.%name%.of.%user%.revoked</source>
+                <target></target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

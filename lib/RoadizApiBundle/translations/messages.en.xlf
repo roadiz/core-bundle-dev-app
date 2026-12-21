@@ -182,6 +182,10 @@
                 <source>api_token.cli.error.lifetime</source>
                 <target state="final">Invalid lifetime.</target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.%name%.of.%user%.revoked" approved="yes">
+                <source>api_token.%name%.of.%user%.revoked</source>
+                <target state="final">Personal API token “%name%” of user “%user%” was revoked.</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

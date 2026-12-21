@@ -1,0 +1,57 @@
+# Personal tokens of any user, for superadmins (ApiTokenVoter::ADMINISTER): a user manager may neither list nor revoke
+# them. Never a secret nor its hash. Own tokens: api_token.yaml (`/me/tokens`).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminUserApiToken:
+        shortName: AdminUserApiToken
+        description: An active personal token of a user, without its secret.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_user_tokens_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/users/{id}/tokens
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                description: |
+                    Active personal tokens of the user, newest first: `name`, `readOnly`, `administration`,
+                    `createdFrom`, `createdAt`, `expiresAt` and `lastUsedAt`, never the secret nor its hash. 403 unless
+                    superadmin (checked first), 404 for an unknown user.
+                security: "is_granted('ROLE_SUPERADMIN')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\UserApiTokenProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: 'active tokens of one user, newest first (tests/Api/Admin/UserTokensTest.php)'
+            admin_user_tokens_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/users/{id}/tokens/{tokenId}
+                # Read from the token (`user` for the user id) to generate its IRI.
+                uriVariables:
+                    id: { fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminUserApiToken, identifiers: [user] }
+                    tokenId: { fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminUserApiToken, identifiers: [id] }
+                requirements: { id: '\d+', tokenId: '\d+' }
+                description: |
+                    An active personal token of the user. 404 unless the user is viewable and the token is theirs and
+                    active, 403 unless superadmin (ApiTokenVoter::ADMINISTER).
+                security: "is_granted('ADMINISTER', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\UserApiTokenProvider
+                extraProperties:
+                    # Touched by each authentication of the token, without any write.
+                    roadiz_api.etag:
+                        ignore: [lastUsedAt]
+            admin_user_tokens_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/users/{id}/tokens/{tokenId}
+                uriVariables:
+                    id: { fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminUserApiToken, identifiers: [user] }
+                    tokenId: { fromClass: RZ\Roadiz\ApiBundle\Admin\Resource\AdminUserApiToken, identifiers: [id] }
+                requirements: { id: '\d+', tokenId: '\d+' }
+                openapi:
+                    summary: Revokes a personal token of a user.
+                description: |
+                    Revokes the token (404 as the item, then ApiTokenVoter::ADMINISTER: superadmins only): it no longer
+                    authenticates (401). Logged on the user. 204; `dryRun=1` checks only.
+                security: "is_granted('ADMINISTER', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\UserApiTokenProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\UserApiTokenRevokeProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true

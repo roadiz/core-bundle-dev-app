@@ -12,6 +12,8 @@ use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use Symfony\Component\Security\Core\Authentication\Token\NullToken;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
+use Symfony\Component\Security\Core\Authorization\AccessDecisionManager;
+use Symfony\Component\Security\Core\Authorization\Voter\RoleVoter;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 use Symfony\Component\Security\Http\Authenticator\Token\PostAuthenticationToken;
@@ -70,7 +72,15 @@ final class ApiTokenVoterTest extends TestCase
         yield 'read-only revokes sibling' => [ApiTokenVoter::REVOKE_OWN, self::securityToken($owner, true), $sibling, $denied];
         yield 'read-only revokes foreign current id' => [ApiTokenVoter::REVOKE_OWN, self::securityToken($other, true, 3), $current, $denied];
         yield 'session revokes sibling' => [ApiTokenVoter::REVOKE_OWN, self::securityToken($owner, null), $sibling, $granted];
+        $superAdmin = new PostAuthenticationToken($other, 'api_admin', ['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']);
+        yield 'superadmin administers foreign' => [ApiTokenVoter::ADMINISTER, $superAdmin, $current, $granted];
+        yield 'user administers own' => [ApiTokenVoter::ADMINISTER, self::securityToken($owner, false), $sibling, $denied];
         yield 'unsupported attribute' => ['EDIT', self::securityToken($owner, false), $sibling, VoterInterface::ACCESS_ABSTAIN];
+    }
+
+    private static function voter(): ApiTokenVoter
+    {
+        return new ApiTokenVoter(new AccessDecisionManager([new RoleVoter()]));
     }
 
     /**
@@ -78,14 +88,14 @@ final class ApiTokenVoterTest extends TestCase
      */
     public function testVote(string $attribute, TokenInterface $token, ApiToken $subject, int $expected): void
     {
-        self::assertSame($expected, (new ApiTokenVoter())->vote($token, $subject, [$attribute]));
+        self::assertSame($expected, self::voter()->vote($token, $subject, [$attribute]));
     }
 
     public function testAbstainsOnOtherSubjects(): void
     {
         self::assertSame(
             VoterInterface::ACCESS_ABSTAIN,
-            (new ApiTokenVoter())->vote(self::securityToken(self::user(1), false), new \stdClass(), [ApiTokenVoter::REVOKE_OWN])
+            self::voter()->vote(self::securityToken(self::user(1), false), new \stdClass(), [ApiTokenVoter::REVOKE_OWN])
         );
     }
 }

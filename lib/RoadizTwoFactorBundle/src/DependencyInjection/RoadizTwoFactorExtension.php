@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\TwoFactorBundle\DependencyInjection;
 
+use RZ\Roadiz\ApiBundle\DependencyInjection\RoadizApiExtension;
+use RZ\Roadiz\TwoFactorBundle\Admin\AdminTwoFactorResetProcessor;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Extension\Extension;
@@ -24,6 +26,9 @@ class RoadizTwoFactorExtension extends Extension implements PrependExtensionInte
      * own `two_factor_login` limiter or `cache.two_factor_login_limiter` pool takes precedence
      * over these defaults (Symfony merges config sources for the same key, and this is
      * prepended first).
+     *
+     * Admin resources (`DELETE /api/admin/users/{id}/two_factor`) only exist when RoadizApiBundle, an optional
+     * dependency, is registered and enables its administration surface.
      */
     #[\Override]
     public function prepend(ContainerBuilder $container): void
@@ -43,6 +48,12 @@ class RoadizTwoFactorExtension extends Extension implements PrependExtensionInte
                 ],
             ],
         ]);
+
+        if ($container->hasExtension('roadiz_api') && RoadizApiExtension::isAdminEnabled($container)) {
+            $container->prependExtensionConfig('api_platform', [
+                'mapping' => ['paths' => [\dirname(__DIR__, 2).'/config/admin_resources']],
+            ]);
+        }
     }
 
     /**
@@ -53,6 +64,10 @@ class RoadizTwoFactorExtension extends Extension implements PrependExtensionInte
     {
         $loader = new YamlFileLoader($container, new FileLocator(dirname(__DIR__).'/../config'));
         $loader->load('services.yaml');
+        $bundles = $container->hasParameter('kernel.bundles') ? $container->getParameter('kernel.bundles') : [];
+        if (\is_array($bundles) && isset($bundles['RoadizApiBundle'])) {
+            $container->autowire(AdminTwoFactorResetProcessor::class)->setAutoconfigured(true);
+        }
 
         $container->setParameter(
             'scheb_two_factor.roadiz_totp.template',
