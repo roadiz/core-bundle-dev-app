@@ -177,6 +177,40 @@ final class NodeTypeDecoratorAccessTest extends WebTestCase
         }
     }
 
+    /**
+     * The property select submits the form (NodeTypeDecoratorManager saves it): the value field follows the new
+     * property and drops the former text, only field properties are offered for a field, and a value the field refuses
+     * is shown as an error, nothing saved.
+     */
+    public function testPropertyChangeRebuildsTheValueField(): void
+    {
+        $decorator = $this->createDecorator();
+        $id = (int) $decorator->getId();
+        $url = self::BASE.'/edit/'.$id;
+        $this->client->loginUser($this->createUser(['ROLE_ACCESS_NODETYPES']), 'main');
+
+        try {
+            $crawler = $this->client->request('GET', $url);
+            $this->client->submit($crawler->filter('#edit-nodetypedecorator-form')->form([
+                'nodetypedecorator[property]' => NodeTypeDecoratorProperty::NODE_TYPE_FIELD_MAX_LENGTH->value,
+            ]));
+            self::assertResponseRedirects();
+            $this->em()->clear();
+            $stored = $this->em()->find(NodeTypeDecorator::class, $id);
+            self::assertSame([NodeTypeDecoratorProperty::NODE_TYPE_FIELD_MAX_LENGTH, null], [$stored?->getProperty(), $stored?->getValue()]);
+
+            $crawler = $this->client->request('GET', $url);
+            self::assertCount(1, $crawler->filter('input[type="number"][name="nodetypedecorator[value]"]'));
+            self::assertCount(0, $crawler->filter('select[name="nodetypedecorator[property]"] option[value="color"]'));
+            $this->client->submit($crawler->filter('#edit-nodetypedecorator-form')->form(['nodetypedecorator[value]' => 'abc']));
+            self::assertResponseIsSuccessful();
+            $this->em()->clear();
+            self::assertNull($this->em()->find(NodeTypeDecorator::class, $id)?->getValue());
+        } finally {
+            $this->em()->getConnection()->delete('node_type_decorators', ['id' => $id]);
+        }
+    }
+
     public function testDeleteIsGrantedFromNodeTypesRoleOnly(): void
     {
         foreach (self::ROLE_SETS as $label => $roles) {

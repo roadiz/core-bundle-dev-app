@@ -391,6 +391,22 @@
                 <source>This node type does not exist.</source>
                 <target />
             </trans-unit>
+            <trans-unit id="node_type_decorator.path.invalid" xml:space="preserve">
+                <source>node_type_decorator.path.invalid</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node_type_decorator.field.not_found" xml:space="preserve">
+                <source>node_type_decorator.field.not_found</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node_type_decorator.property.needs_field" xml:space="preserve">
+                <source>node_type_decorator.property.needs_field</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node_type_decorator.property.needs_node_type" xml:space="preserve">
+                <source>node_type_decorator.property.needs_node_type</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>

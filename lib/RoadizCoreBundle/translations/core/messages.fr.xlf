@@ -845,6 +845,18 @@
                 <source>customFormAnswer.locale</source>
                 <target state="final">Langue</target>
             </trans-unit>
+            <trans-unit id="nodeTypeDecorator.%item%.created" xml:space="preserve" approved="yes">
+                <source>nodeTypeDecorator.%item%.created</source>
+                <target state="final">Le décorateur de type de nœud « %item% » a été créé.</target>
+            </trans-unit>
+            <trans-unit id="nodeTypeDecorator.%item%.updated" xml:space="preserve" approved="yes">
+                <source>nodeTypeDecorator.%item%.updated</source>
+                <target state="final">Le décorateur de type de nœud « %item% » a été mis à jour.</target>
+            </trans-unit>
+            <trans-unit id="nodeTypeDecorator.%item%.deleted" xml:space="preserve" approved="yes">
+                <source>nodeTypeDecorator.%item%.deleted</source>
+                <target state="final">Le décorateur de type de nœud « %item% » a été supprimé.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

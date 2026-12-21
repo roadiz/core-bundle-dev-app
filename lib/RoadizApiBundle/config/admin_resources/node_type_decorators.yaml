@@ -1,0 +1,86 @@
+# Node-type decorators: NodeTypeDecoratorVoter (ROLE_ACCESS_NODETYPES, an administration role: never granted to a
+# token without administration). Written by NodeTypeDecoratorManager, as in the back-office.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTypeDecorator:
+        shortName: AdminNodeTypeDecorator
+        description: A node-type or field property overridden without changing the node-type files.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_node_type_decorators_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/node_type_decorators
+                description: |
+                    Node-type decorators, sorted by id. Filters: `nodeType` (name: the decorators of the node-type and
+                    of its fields), `property`; `order[id|path|property]=asc|desc`.
+                security: "is_granted('ROLE_ACCESS_NODETYPES')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeDecoratorProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\NodeTypeDecorator
+            admin_node_type_decorators_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/node_type_decorators/{id}
+                requirements: { id: '\d+' }
+                description: |
+                    A decorator: `path` (`NodeTypeName.fieldName`, or `NodeTypeName.` for a node-type property),
+                    `property` and its typed `value`.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeDecoratorProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_NODETYPES')"
+            admin_node_type_decorators_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/node_type_decorators
+                openapi:
+                    summary: Creates a node-type decorator.
+                description: |
+                    Creates a decorator (NodeTypeDecoratorVoter::CREATE): `path` (an existing node-type, a dot, then one
+                    of its fields for a field property or nothing for a node-type property), `property` (unique per
+                    path) and `value` (a string of at most 255 characters, a `#rrggbb` colour for `color`, an integer
+                    for `field_min_length` and `field_max_length`, a boolean for `highlighted`, `field_visible` and
+                    `field_universal`; a blank text is stored as null). An invalid path, a property not fitting the
+                    path, a used path and property or a value not matching the property is a 422. 201 with the
+                    decorator; `dryRun=1` checks only.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTypeDecoratorInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeDecoratorProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_type_decorators_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/node_type_decorators/{id}
+                requirements: { id: '\d+' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates a node-type decorator.
+                description: |
+                    Updates the decorator (NodeTypeDecoratorVoter::READ, else 404, then EDIT) in
+                    `application/merge-patch+json`: `path`, `property` and `value`; an absent property is unchanged, an
+                    unknown one ignored. Values are validated as on creation; a stored path is only checked when it
+                    changes, a stored value when it or the property changes. 200 with the decorator; `dryRun=1` checks
+                    only.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeDecoratorProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeDecoratorProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_type_decorators_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/node_type_decorators/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes a node-type decorator.
+                description: Deletes the decorator (NodeTypeDecoratorVoter::READ, else 404, then DELETE). 204; `dryRun=1` checks only.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeDecoratorProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeDecoratorProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true

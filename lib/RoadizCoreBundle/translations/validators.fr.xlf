@@ -390,6 +390,22 @@
                 <source>This node type does not exist.</source>
                 <target state="final">Ce type de nœud n’existe pas.</target>
             </trans-unit>
+            <trans-unit id="node_type_decorator.path.invalid" xml:space="preserve" approved="yes">
+                <source>node_type_decorator.path.invalid</source>
+                <target state="final">Utilisez le nom d’un type de nœud, un point, puis le nom d’un de ses champs, ou rien pour une propriété du type de nœud.</target>
+            </trans-unit>
+            <trans-unit id="node_type_decorator.field.not_found" xml:space="preserve" approved="yes">
+                <source>node_type_decorator.field.not_found</source>
+                <target state="final">Ce type de nœud n’a pas ce champ.</target>
+            </trans-unit>
+            <trans-unit id="node_type_decorator.property.needs_field" xml:space="preserve" approved="yes">
+                <source>node_type_decorator.property.needs_field</source>
+                <target state="final">Cette propriété s’applique à un champ de type de nœud : ajoutez un nom de champ au chemin.</target>
+            </trans-unit>
+            <trans-unit id="node_type_decorator.property.needs_node_type" xml:space="preserve" approved="yes">
+                <source>node_type_decorator.property.needs_node_type</source>
+                <target state="final">Cette propriété s’applique à un type de nœud : retirez le nom du champ du chemin.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

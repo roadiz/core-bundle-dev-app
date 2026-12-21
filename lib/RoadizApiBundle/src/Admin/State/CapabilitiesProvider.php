@@ -73,6 +73,7 @@ final readonly class CapabilitiesProvider implements ProviderInterface
         'documents' => 'ROLE_ACCESS_DOCUMENTS',
         'folders' => 'ROLE_ACCESS_DOCUMENTS',
         'groups' => 'ROLE_ACCESS_GROUPS',
+        'node_type_decorators' => 'ROLE_ACCESS_NODETYPES',
         'setting_groups' => 'ROLE_ACCESS_SETTINGS',
         'settings' => 'ROLE_ACCESS_SETTINGS',
         'tags' => 'ROLE_ACCESS_TAGS',

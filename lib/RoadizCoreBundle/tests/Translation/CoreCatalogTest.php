@@ -42,6 +42,7 @@ final class CoreCatalogTest extends TestCase
         'Node/NodeRealmManager.php' => ['log' => [1 => 'messages']],
         'Node/NodeTranstyperService.php' => ['violation' => [1 => 'validators']],
         'NodeSource/NodesSourcesUpdater.php' => ['violation' => [3 => 'validators']],
+        'NodeType/NodeTypeDecoratorManager.php' => ['log' => [1 => 'messages'], 'violation' => [1 => 'validators']],
         'Redirection/RedirectionManager.php' => ['log' => [1 => 'messages']],
         'Setting/SettingManager.php' => ['log' => [1 => 'messages'], 'violation' => [1 => 'validators']],
         'Tag/TagManager.php' => ['log' => [1 => 'messages'], 'violation' => [1 => 'validators']],

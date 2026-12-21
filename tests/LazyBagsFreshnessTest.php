@@ -8,9 +8,13 @@ use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Bag\Settings;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeDecorator;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Enum\NodeTypeDecoratorProperty;
+use RZ\Roadiz\CoreBundle\NodeType\NodeTypeDecoratorInput;
+use RZ\Roadiz\CoreBundle\NodeType\NodeTypeDecoratorManager;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -82,6 +86,39 @@ final class LazyBagsFreshnessTest extends KernelTestCase
         $overhead = $before - $first;
         self::assertSame('Decorated elsewhere', $decorated->get('Page')?->getDisplayName());
         self::assertSame(1, $this->selectCount() - $before - $overhead);
+    }
+
+    /**
+     * A decorator written by NodeTypeDecoratorManager is read by the rest of the same request, inside its transaction
+     * too (a batch), and no more once it is rolled back.
+     */
+    public function testNodeTypeDecoratorWrittenByTheManagerIsReadByTheSameRequest(): void
+    {
+        $container = static::getContainer();
+        $decorated = $container->get(DecoratedNodeTypes::class);
+        $manager = $container->get(NodeTypeDecoratorManager::class);
+        $original = $decorated->get('Page')?->getDisplayName();
+        $input = new NodeTypeDecoratorInput('Page.', NodeTypeDecoratorProperty::NODE_TYPE_DISPLAY_NAME, 'Decorated here');
+
+        try {
+            $container->get(TransactionRunner::class)->run(function () use ($manager, $input, $decorated): void {
+                $manager->create(Actor::system(), $input);
+                self::assertSame('Decorated here', $decorated->get('Page')?->getDisplayName(), 'Read inside the transaction.');
+
+                throw new \RuntimeException('Rolled back.');
+            });
+        } catch (\RuntimeException) {
+        }
+        static::getContainer()->get('doctrine')->resetManager();
+        self::assertSame($original, $decorated->get('Page')?->getDisplayName(), 'Forgotten once rolled back.');
+
+        $decorator = $manager->create(Actor::system(), $input);
+        $this->decoratorId = (int) $decorator->getId();
+        self::assertSame('Decorated here', $decorated->get('Page')?->getDisplayName());
+        $manager->update(Actor::system(), $decorator, new NodeTypeDecoratorInput('Page.', NodeTypeDecoratorProperty::NODE_TYPE_DISPLAY_NAME, 'Changed here'));
+        self::assertSame('Changed here', $decorated->get('Page')?->getDisplayName());
+        $manager->delete(Actor::system(), $decorator);
+        self::assertSame($original, $decorated->get('Page')?->getDisplayName());
     }
 
     private function selectCount(): int

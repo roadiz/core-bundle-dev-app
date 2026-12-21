@@ -65,6 +65,7 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
                 'admin_logs_not_exposed' => ['/admin/logs/{id}', null, [null, AdminLogProvider::EXTRA_PROPERTY], null],
                 'admin_node_logs_get_collection' => ['/admin/nodes/{id}/logs', "is_granted('SEARCH')", $logs, ['class' => Entity\Node::class, 'logs_security' => "is_granted('READ_LOGS', object)"]],
                 'admin_node_source_logs_get_collection' => ['/admin/node_sources/{id}/logs', self::BACKEND, $logs, [...$nodeSource, 'logs_security' => "is_granted('READ_LOGS', object.getNode())"]],
+                'admin_node_type_decorator_logs_get_collection' => ['/admin/node_type_decorators/{id}/logs', "is_granted('ROLE_ACCESS_NODETYPES')", $logs, ['class' => Entity\NodeTypeDecorator::class]],
                 'admin_redirection_logs_get_collection' => ['/admin/redirections/{id}/logs', "is_granted('ROLE_ACCESS_REDIRECTIONS')", $logs, ['class' => Entity\Redirection::class]],
                 'admin_setting_group_logs_get_collection' => ['/admin/setting_groups/{id}/logs', "is_granted('ROLE_ACCESS_SETTINGS')", $logs, ['class' => Entity\SettingGroup::class]],
                 'admin_setting_logs_get_collection' => ['/admin/settings/{id}/logs', "is_granted('ROLE_ACCESS_SETTINGS')", $logs, ['class' => Entity\Setting::class]],

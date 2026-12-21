@@ -19,7 +19,11 @@ class NodeTypeDecorator implements PersistableInterface, \Stringable
 {
     use SequentialIdTrait;
 
-    private function __construct(
+    /**
+     * The path is "nodeTypeName.fieldName", or "nodeTypeName." for a node-type property: NodeTypeDecoratorManager
+     * validates it, withNodeType() builds it.
+     */
+    public function __construct(
         #[ORM\Column(type: 'string', length: 255, nullable: false)]
         private string $path,
         #[ORM\Column(type: 'string', nullable: false, enumType: NodeTypeDecoratorProperty::class)]

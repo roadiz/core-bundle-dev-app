@@ -93,7 +93,7 @@ final class NoAdministrationTokenTest extends ApiTestCase
         $capabilities = self::get('/api/admin/capabilities', $secret);
         self::assertEqualsCanonicalizing($me['roles'], $capabilities['roles']);
         self::assertTrue($capabilities['attributes']['CREATE_AT_ROOT']);
-        self::assertSame([], array_values(array_intersect(['groups', 'setting_groups', 'settings', 'users', 'webhooks'], $capabilities['creatable']['entities'])));
+        self::assertSame([], array_values(array_intersect(['groups', 'node_type_decorators', 'setting_groups', 'settings', 'users', 'webhooks'], $capabilities['creatable']['entities'])));
 
         $tokens = self::get('/api/admin/me/tokens', $secret)['hydra:member'];
         $current = array_values(array_filter($tokens, fn (array $token) => true === $token['current']));

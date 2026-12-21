@@ -123,7 +123,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   operations as N writes, refused requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
   writes per change: raise the limits in the project if needed. See [Security model](./api-bundle.md#security-model).
 - **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
-  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes, realms, version reverts, document edits (metadata, file, translations), folder, tag, attribute, custom form, setting, language and webhook writes (triggers included), custom form answer processing and deletion accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
+  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes, realms, version reverts, document edits (metadata, file, translations), folder, tag, attribute, custom form, setting, node-type decorator, language and webhook writes (triggers included), custom form answer processing and deletion accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
   preferences) ignore it and always write. With a dry run, nothing is written; the response is
   the error of the real request, or a `200` describing the planned `changes` and `warnings`. Use it to preview a
   change before the user confirms it.
@@ -139,6 +139,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
 | Node editor (read only)  | `/nodes/{id}`, `/node_types/{name}/fields/{field}/candidates`, `/node_types/{name}/parents`, `/nodes/{id}/translation_diff`, `/nodes/{id}/export` ([Relation field candidates](./api-bundle.md#relation-field-candidates), [Creation places](./api-bundle.md#creation-places), [Translation diff](./api-bundle.md#translation-diff), [Node export](./api-bundle.md#node-export)) |
 | Documents, folders, tags | `/documents[/{id}]`, `/folders[/{id}]`, `/tags[/{id}]`; folders and tags also have `/tree`, `/{id}/tree` and `/{id}/export` ([Documents, folders and tags](./api-bundle.md#documents-folders-and-tags)) |
 | Groups                   | `/groups[/{id}]` (`?search=`), `/groups/{id}/users`, `/groups/{id}/logs`, `/groups/export` ([Groups](./api-bundle.md#groups))                         |
+| Node-type decorators     | `/node_type_decorators[/{id}]` (`?nodeType=`, `?property=`), with `ROLE_ACCESS_NODETYPES` ([Node-type decorators](./api-bundle.md#node-type-decorators)) |
 | Redirections             | `/redirections[/{id}]` ([Redirections](./api-bundle.md#redirections))                                                                                  |
 | Settings                 | `/settings[/{id}]` (`?search=`, `?group=`), `/setting_groups[/{id}]`; a secret setting has a `null` value, show `hasValue` instead ([Settings](./api-bundle.md#settings)) |
 | Users                    | `/users[/{id}]` (`?search=`, `?enabled=`), `/users/{id}/logs`, `/roles` ([Users](./api-bundle.md#users))                                               |
@@ -156,7 +157,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, URL aliases, document creation, edits and deletion, folders, tag, attribute and custom form management, custom form answers, groups, redirections, settings, languages, users and webhooks:
+Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, URL aliases, document creation, edits and deletion, folders, tag, attribute and custom form management, custom form answers, groups, node-type decorators, redirections, settings, languages, users and webhooks:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -197,6 +198,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Tags, in bulk                   | `POST /tags/bulk/{action}`: `show`, `hide`, `delete` ([Bulk actions](./api-bundle.md#bulk-actions))                                                    |
 | Custom form answers             | `POST /custom_form_answers/{id}/process` and `…/unprocess`, `DELETE /custom_form_answers/{id}`, `POST /custom_form_answers/bulk/delete` ([Custom form answers](./api-bundle.md#custom-form-answers)) |
 | Groups                          | `POST /groups`, `PATCH` and `DELETE /groups/{id}`, `PUT /groups/{id}/roles`, `POST` and `DELETE /groups/{id}/users/{userId}`, `POST /groups/import` with `{"groups": <export>}`; offer only the `assignable` roles of `GET /roles` ([Groups](./api-bundle.md#groups)) |
+| Node-type decorators            | `POST /node_type_decorators`, `PATCH` and `DELETE /node_type_decorators/{id}`; show the value field the property types (checkbox, number, colour or text) and send `value` with any new `property` ([Node-type decorators](./api-bundle.md#node-type-decorators)) |
 | Redirections                    | `POST /redirections`, `PATCH` and `DELETE /redirections/{id}`, `POST /redirections/bulk/delete` ([Redirections](./api-bundle.md#redirections), [Bulk actions](./api-bundle.md#bulk-actions)) |
 | Settings                        | `POST /settings`, `PATCH` and `DELETE /settings/{id}`, `/setting_groups` alike, `GET /settings/export[?group=]`, `POST /settings/import` with `{"settings": <export>}`; a secret value is write-only: leave its field empty and send `value` only when the user types a new one ([Settings](./api-bundle.md#settings)) |
 | Languages                       | `POST /translations`, `PATCH` and `DELETE /translations/{id}`, `POST /translations/{id}/make_default`; dry run a deletion first to show the node-sources and translations it deletes ([Translations](./api-bundle.md#translations)) |

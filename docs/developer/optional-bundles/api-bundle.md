@@ -708,7 +708,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
   missing from it can still be created (see [Node creation](#node-creation)).
 - `entities`: without parameter, the entities created without a parent whose creation role the user holds:
   `attribute_groups` and `attributes` (`ROLE_ACCESS_ATTRIBUTES`), `custom_forms` (`ROLE_ACCESS_CUSTOMFORMS`), `documents` and `folders` (`ROLE_ACCESS_DOCUMENTS`), `groups`
-  (`ROLE_ACCESS_GROUPS`), `settings` (`ROLE_ACCESS_SETTINGS`), `tags` (`ROLE_ACCESS_TAGS`), `users`
+  (`ROLE_ACCESS_GROUPS`), `node_type_decorators` (`ROLE_ACCESS_NODETYPES`), `setting_groups` and `settings` (`ROLE_ACCESS_SETTINGS`), `tags` (`ROLE_ACCESS_TAGS`), `users`
   (`ROLE_ACCESS_USERS`) and `webhooks` (`ROLE_ACCESS_WEBHOOKS`); empty with `?node={id}`.
 
 ```json
@@ -873,6 +873,8 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/node_types/{name}/parents`                   | `ROLE_ACCESS_NODES`                | Node-types proposing it as children, and whether the user may create at the root, see [Creation places](#creation-places) |
 | GET    | `/api/admin/node_types/{name}/fields/{field}/candidates` | `ROLE_ACCESS_NODES`                | Values a relation field accepts (`id`, `label`), `?search=`                                             |
 | GET    | `/api/admin/node_types/export/{type}`                    | `ROLE_ACCESS_NODETYPES`            | Every node-type as the back-office exports it, as an attachment: `documentation` (zip of Markdown pages) or `typescript` (`.d.ts` declarations); costly |
+| GET    | `/api/admin/node_type_decorators`, `/api/admin/node_type_decorators/{id}` | `NodeTypeDecoratorVoter::READ` (`ROLE_ACCESS_NODETYPES`) | Node-type decorators (`?nodeType=`, `?property=`), see [Node-type decorators](#node-type-decorators) |
+| POST, PATCH, DELETE | `/api/admin/node_type_decorators[/{id}]`            | `NodeTypeDecoratorVoter` (`CREATE`, `EDIT`, `DELETE`) | Decorator writes (`?dryRun=1` checks only), see [Node-type decorators](#node-type-decorators) |
 | GET    | `/api/admin/nodes`                                       | `NodeVoter::SEARCH`                | Readable nodes of any status but `deleted`, sorted by id, see [filters](#node-filters)                 |
 | GET    | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`)     | Node, node-sources and their field values                                                               |
 | PATCH  | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then a right per setting | Update the node settings (`?dryRun=1` checks only), see [Node settings](#node-settings) |
@@ -972,6 +974,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/documents/{id}/logs`, `/api/admin/folders/{id}/logs`, `/api/admin/tags/{id}/logs` | `ROLE_ACCESS_DOCUMENTS` or `ROLE_ACCESS_TAGS` (else `403`), readable entity (else `404`), `ROLE_ACCESS_LOGS` (else `403`) | Logs of the entity, see [History and versions](#history-and-versions) |
 | GET    | `/api/admin/groups/{id}/logs`                            | `ROLE_ACCESS_GROUPS` (else `403`), `ROLE_ACCESS_LOGS` (else `403`) | Changes of the group; membership changes are logged on each user          |
 | GET    | `/api/admin/translations/{id}/logs`                      | `ROLE_BACKEND_USER`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the translation                                                                 |
+| GET    | `/api/admin/node_type_decorators/{id}/logs`              | `ROLE_ACCESS_NODETYPES`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the decorator                                                         |
 | GET    | `/api/admin/redirections/{id}/logs`                      | `ROLE_ACCESS_REDIRECTIONS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of a redirection to a URI (those of a redirection to a node-source are logged on it) |
 | GET    | `/api/admin/settings/{id}/logs`, `/api/admin/setting_groups/{id}/logs` | `ROLE_ACCESS_SETTINGS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the setting or group: names, never values                              |
 | GET    | `/api/admin/users/{id}/logs`                             | `UserVoter::VIEW` (else `404`), `UserVoter::VIEW_HISTORY` (else `403`) | Changes of the account; the actions of the user are in `/api/admin/logs?user[]={id}` |
@@ -2080,6 +2083,44 @@ group as `/api/admin/groups/{id}` (`204` for a deletion or a removed member), wi
 curl -X PUT 'https://example.com/api/admin/groups/3/roles?dryRun=1' -H "Authorization: Bearer $API_TOKEN" \
     -H 'Content-Type: application/ld+json' -d '{"roles": ["ROLE_ACCESS_NODES", "ROLE_ACCESS_DOCUMENTS"]}'
 curl -X POST 'https://example.com/api/admin/groups/3/users/12' -H "Authorization: Bearer $API_TOKEN"
+```
+
+### Node-type decorators
+
+`/api/admin/node_type_decorators` lists the node-type decorators, as the back-office list: `ROLE_ACCESS_NODETYPES`
+reads every one of them (`NodeTypeDecoratorVoter::READ`). A decorator overrides a property of a node-type or of one of
+its fields without changing the node-type files; `/api/admin/node_types` and the back-office forms apply them. It
+exposes `path` (`Page.content` for a field property, `Page.` for a node-type property), `property` and its typed
+`value`. Filters: `nodeType` (a name: the decorators of the node-type and of its fields), `property` and
+`order[id|path|property]`. Sorted by id by default.
+
+Decorators are written through `NodeTypeDecoratorManager`, as in the back-office; every write accepts `?dryRun=1` and
+answers the decorator as `/api/admin/node_type_decorators/{id}` (`204` for a deletion), with its `ETag` (see
+[Concurrency](#concurrency)). A change applies to the next requests, and to the next operations of a
+[batch](#batch):
+
+| Method and path                    | Right                                                   | Effect                                     |
+|------------------------------------|---------------------------------------------------------|--------------------------------------------|
+| `POST /node_type_decorators`       | `NodeTypeDecoratorVoter::CREATE`                        | Creates a decorator (`201`)                |
+| `PATCH /node_type_decorators/{id}` | readable (else `404`), `NodeTypeDecoratorVoter::EDIT`   | Merge-patch of `path`, `property`, `value` |
+| `DELETE /node_type_decorators/{id}`| readable (else `404`), `NodeTypeDecoratorVoter::DELETE` | Deletes the decorator                      |
+
+- `property` is a node-type property (`display_name`, `description`, `color`, `highlighted`) with a path without
+  field, or a field property (`field_label`, `field_description`, `field_placeholder`, `field_visible`,
+  `field_universal`, `field_min_length`, `field_max_length`) with a field. The path must name an existing node-type
+  and field, and a path has one decorator per property: else a `422`.
+- `value` matches the property, as the back-office field: a boolean for `highlighted`, `field_visible` and
+  `field_universal`, an integer or `null` for `field_min_length` and `field_max_length`, a `#rrggbb` colour or `null`
+  for `color`, else a text of at most 255 characters or `null` (trimmed, blank stored as `null`). Changing the property
+  revalidates the value: send both. A stored path is only checked when it changes, a stored value when it or the
+  property changes.
+- Tokens [without administration](#tokens-without-administration) are never granted `ROLE_ACCESS_NODETYPES`: `403` on
+  the listing and the creation, `404` on a decorator.
+
+```bash
+curl -X POST 'https://example.com/api/admin/node_type_decorators' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/ld+json' -d '{"path": "Page.content", "property": "field_max_length", "value": 500}'
+curl 'https://example.com/api/admin/node_type_decorators?nodeType=Page' -H "Authorization: Bearer $API_TOKEN"
 ```
 
 ### Redirections

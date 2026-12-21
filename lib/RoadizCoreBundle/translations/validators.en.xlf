@@ -390,6 +390,22 @@
                 <source>This node type does not exist.</source>
                 <target state="final">This node type does not exist.</target>
             </trans-unit>
+            <trans-unit id="node_type_decorator.path.invalid" xml:space="preserve" approved="yes">
+                <source>node_type_decorator.path.invalid</source>
+                <target state="final">Use the name of a node-type, a dot, then the name of one of its fields, or nothing for a node-type property.</target>
+            </trans-unit>
+            <trans-unit id="node_type_decorator.field.not_found" xml:space="preserve" approved="yes">
+                <source>node_type_decorator.field.not_found</source>
+                <target state="final">This node-type has no such field.</target>
+            </trans-unit>
+            <trans-unit id="node_type_decorator.property.needs_field" xml:space="preserve" approved="yes">
+                <source>node_type_decorator.property.needs_field</source>
+                <target state="final">This property applies to a node-type field: add a field name to the path.</target>
+            </trans-unit>
+            <trans-unit id="node_type_decorator.property.needs_node_type" xml:space="preserve" approved="yes">
+                <source>node_type_decorator.property.needs_node_type</source>
+                <target state="final">This property applies to a node-type: remove the field name from the path.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

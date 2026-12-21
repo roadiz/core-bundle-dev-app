@@ -858,6 +858,18 @@
                 <source>customFormAnswer.locale</source>
                 <target />
             </trans-unit>
+            <trans-unit id="nodeTypeDecorator.%item%.created" xml:space="preserve">
+                <source>nodeTypeDecorator.%item%.created</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="nodeTypeDecorator.%item%.updated" xml:space="preserve">
+                <source>nodeTypeDecorator.%item%.updated</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="nodeTypeDecorator.%item%.deleted" xml:space="preserve">
+                <source>nodeTypeDecorator.%item%.deleted</source>
+                <target />
+            </trans-unit>
     </body>
     </file>
 </xliff>
