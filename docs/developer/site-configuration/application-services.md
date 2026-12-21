@@ -4,8 +4,8 @@ title: Site configuration services
 
 # Site configuration services
 
-Since Roadiz 2.8, Core services change settings, translations, webhooks and redirections, and clear caches, on behalf of an explicit
-actor, whatever the current security token. The back-office and the `translations:*` commands use them: use them in
+Since Roadiz 2.8, Core services change settings, translations, webhooks, redirections, realms and node-type
+decorators, and clear caches, on behalf of an explicit actor, whatever the current security token. The back-office and the `translations:*` commands use them: use them in
 your own controllers, commands and message handlers instead of flushing entities and dispatching events by hand.
 
 | Service | Namespace | Purpose |
@@ -14,6 +14,8 @@ your own controllers, commands and message handlers instead of flushing entities
 | [`TranslationManager`](#translations) | `RZ\Roadiz\CoreBundle\Translation` | Create, edit, make default and delete translations |
 | [`WebhookManager`](#webhooks) | `RZ\Roadiz\CoreBundle\Webhook` | Create, edit, delete and manually trigger webhooks |
 | [`RedirectionManager`](#redirections) | `RZ\Roadiz\CoreBundle\Redirection` | Create, edit and delete redirections |
+| [`RealmManager`](#realms) | `RZ\Roadiz\CoreBundle\Realm` | Create, edit and delete realms |
+| [`NodeTypeDecoratorManager`](#node-type-decorators) | `RZ\Roadiz\CoreBundle\NodeType` | Create, edit and delete node-type decorators |
 | [`CacheManager`](#caches) | `RZ\Roadiz\CoreBundle\Cache` | Clear the application caches and the document thumbnails |
 
 ## Common contract {#contract}
@@ -31,7 +33,7 @@ These services follow the same contract as the
   (`Symfony\Component\Validator\Exception\ValidationFailedException` on violations), then writes in one
   `TransactionRunner::run()`. It dispatches the events inside the transaction and writes a history entry.
 - **Inputs**: each service reads the new values from an input object (`SettingInput`, `TranslationInput`,
-  `WebhookInput`, `RedirectionInput`), validated on a detached copy of the entity. `…Input::from…()` builds the
+  `WebhookInput`, `RedirectionInput`, `RealmInput`, `NodeTypeDecoratorInput`), validated on a detached copy of the entity. `…Input::from…()` builds the
   current values. An update without any change writes nothing and dispatches nothing.
 - **Uniqueness**: a uniqueness violation found only on the edited entity itself is ignored, so that a change of case
   or accents accepted by the database collation is not refused.
@@ -53,16 +55,19 @@ These services follow the same contract as the
 
 ### Setting values {#setting-values}
 
-`SettingInput` holds the name, description, visibility, type, group, default values and raw value of a setting.
+`SettingInput` holds the name, description, visibility, type, group, default values, raw value and `secret` flag of a
+setting.
 
 - **Name**: normalized as `Setting::setName()` does (lowercase ASCII, other characters replaced by `_`), and unique.
 - **Type**: one of `Setting::$availableTypes`.
 - **Value**: a new value, or the value of a setting whose type changes, must match the type: email, integer, decimal,
   date-time (ATOM), JSON, YAML, one of the default values of an enumeration, or the id of an existing document.
   Stored values that predate these rules are kept as long as they are not changed.
-- **Reading values**: values are readable by every user granted `ROLE_ACCESS_SETTINGS`, and never written to the history.
-- **Caches**: once the change is committed, `SettingSubscriber` reloads the settings bag, clears the Doctrine result
-  cache and dispatches a `CachePurgeRequestEvent`, for every setting event, yours included.
+- **Reading values**: values are readable by every user granted `ROLE_ACCESS_SETTINGS`, except [secret](#secret-settings)
+  ones, and never written to the history.
+- **Caches**: for every setting event, yours included, `SettingSubscriber` resets the settings bag right away, so that
+  the rest of the request reads the new values (and again on rollback). Once the change is committed, it clears the
+  Doctrine result cache and dispatches a `CachePurgeRequestEvent`.
 
 ```php
 use RZ\Roadiz\CoreBundle\Setting\SettingInput;
@@ -72,6 +77,25 @@ $input->value = 'contact@example.com';
 if ($settingManager->checkUpdate($actor, $setting, $input)->isValid()) {
     $settingManager->update($actor, $setting, $input);
 }
+```
+
+### Secret settings {#secret-settings}
+
+The value of a secret setting (`Setting::isSecret()`) is write-only: the back-office shows an empty password field, and
+no check result, violation, history entry or export holds it. Twig and the settings bag still read it.
+
+- **A value is given** when `SettingInput::$valueGiven` is `true`, or when the value differs from the stored one. It is
+  always validated, and reported as a `{from: null, to: null}` change, equal to the stored one or not. Set
+  `$valueGiven` whenever the value comes from the user.
+- **Without a given value**, the stored one is kept, and never validated. It is cleared when the setting is made
+  non-secret or changes type. An import follows the same rule.
+
+```php
+$input = SettingInput::fromSetting($setting);
+$input->secret = false;
+$input->value = $submittedValue; // without it, the value is cleared
+$input->valueGiven = true;
+$settingManager->update($actor, $setting, $input);
 ```
 
 ### Document settings {#document-settings}
@@ -110,6 +134,7 @@ the same format, a list of entries:
         "visible": true,
         "type": 8,
         "defaultValues": null,
+        "secret": false,
         "settingGroup": { "name": "Contact", "inMenu": true },
         "value": "contact@example.com"
     }
@@ -187,7 +212,8 @@ dispatches no event: it writes a history entry.
 
 The secret signs outbound payloads. It is never read back:
 
-- `WebhookInput::fromWebhook()` leaves `secret` to `null`; a check result only tells whether a secret is set.
+- `WebhookInput::fromWebhook()` leaves `secret` to `null`; a check result reports a given secret as a
+  `{from: null, to: null}` change, equal to the stored one or not.
 - On update, a `null` secret keeps the current one, an empty string removes it, any other value replaces it.
 - `RZ\Roadiz\CoreBundle\Form\WebhookType` shows it as a password field, empty, and keeps the current secret when left
   empty. With the `allow_secret_removal` option, a `removeSecret` checkbox removes it.
@@ -263,6 +289,43 @@ if ($redirectionManager->checkCreate($actor, $input)->isValid()) {
 
 Both the redirections page and the node SEO page use `RedirectionManager`.
 
+## Realms {#realms}
+
+| Methods | Input | Votes | Events |
+| --- | --- | --- | --- |
+| `checkCreate()`, `create()` | `RealmInput` | `RealmManagementVoter::CREATE` | None |
+| `checkUpdate()`, `update()` | `Realm`, `RealmInput` | `EDIT` before and after the change | None |
+| `checkDelete()`, `delete()` | `Realm` | `DELETE` | None |
+
+`RealmInput` holds the name, type, behaviour, password, role, serialization group and users of a
+[realm](../security/realms.md). On update, only the changed values are validated, and the credential of a changed type.
+
+- **Password**: write-only. `RealmInput::fromRealm()` leaves it to `null`; `null` or an empty string keeps the stored
+  one, any other value replaces it, hashed. A check result reports a given one as a `{from: null, to: null}` change.
+- **Role**: a new role must be in the role hierarchy and held by the actor; a stored one is kept. The system actor sets
+  any role.
+- **Serialization group**: only superadmins change it, and it is unique (`Realm` entity constraint). It is never derived
+  from the name: without a given group, a new realm has none.
+- **Deletion**: the nodes leave the realm, inherited ones included. `checkDelete()` warns how many.
+- **Caches**: realm decisions and the HTTP cache of the nodes holding the realm are purged after the commit.
+
+## Node-type decorators {#node-type-decorators}
+
+| Methods | Input | Votes | Events |
+| --- | --- | --- | --- |
+| `checkCreate()`, `create()` | `NodeTypeDecoratorInput` | `NodeTypeDecoratorVoter::CREATE` | None |
+| `checkUpdate()`, `update()` | `NodeTypeDecorator`, `NodeTypeDecoratorInput` | `EDIT` before and after the change | None |
+| `checkDelete()`, `delete()` | `NodeTypeDecorator` | `DELETE` | None |
+
+`NodeTypeDecoratorInput` holds the path, property and value of a
+[node-type decorator](../nodes-system/node_type_decorators.md).
+
+- **Path**: a new path must name an existing node-type and, for a field property, one of its fields. A path has one
+  decorator per property.
+- **Value**: typed by the property (boolean, integer, `#rrggbb` colour, or text of at most 255 characters), and only
+  checked when it or the property changes. A boolean property needs a value.
+- **Node-types**: `DecoratedNodeTypes` is reset after each change: the rest of the request reads it.
+
 ## Caches {#caches}
 
 | Methods | Votes | Events |
@@ -276,6 +339,30 @@ There is no input nor transaction: a cache clear cannot be rolled back. `clear()
 URLs, reverse proxies, Cloudflare, your own) reported. Both writing methods refuse a read-only actor and write a
 history entry. The back-office cache pages and `POST /api/admin/cache/clear` use `CacheManager`.
 
+### Shared caches in a transaction {#transaction-caches}
+
+Inside `TransactionRunner::run()`, once changes are flushed, a shared cache may hold values older than what the
+connection reads, and must not store values that could be rolled back.
+`RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool` wraps a pool for this: until the run ends
+(`DeferredEffects::hasUncommittedWrites()`), every item is a miss and saving does nothing; deletions still reach the
+pool. Node offspring, node-source URLs and paths, redirections and the Doctrine result cache go through it, and realm
+decisions follow the same rule.
+
+The service of this name wraps `cache.app`. Inject it in your services caching data that voters or application services
+read:
+
+```yaml
+# config/services.yaml
+services:
+    App\Calendar\CachedVenueResolver:
+        arguments:
+            $cache: '@RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool'
+```
+
+Clear your own caches with `DeferredEffects::afterCommit()`. The HTTP cache purges of API Platform
+(`CompactTagPurger`) also leave after the commit, never on rollback; a purge that fails is logged and does not fail the
+request.
+
 ## Back-office forms {#back-office-forms}
 
 The back-office binds these forms to the input objects, through their `data_class` option:
@@ -287,10 +374,12 @@ The back-office binds these forms to the input objects, through their `data_clas
 | `RZ\Roadiz\RozierBundle\Form\TranslationType` | `TranslationInput` | `Translation` (unchanged) |
 | `RZ\Roadiz\RozierBundle\Form\RedirectionType` | `RedirectionInput` | `Redirection` (unchanged) |
 | `RZ\Roadiz\CoreBundle\Form\WebhookType` | `WebhookInput` | **`WebhookInput`** (was the `Webhook` entity) |
+| `RZ\Roadiz\CoreBundle\Form\RealmType` | `RealmInput` | **`RealmInput`** (was the `Realm` entity) |
+| `RZ\Roadiz\RozierBundle\Form\NodeTypeDecoratorType` | `NodeTypeDecoratorInput` | **`NodeTypeDecoratorInput`** (was the `NodeTypeDecorator` entity) |
 
 Form extensions mapping entity properties that the input does not have are no longer saved by the back-office. With a
 `SettingInput`, the `value` field of a document setting is an unmapped file field, plus an unmapped `removeDocument`
-checkbox when a document is set.
+checkbox when a document is set. `RealmType` no longer holds uniqueness constraints: `RealmManager` checks them.
 
 ```php
 $input = WebhookInput::fromWebhook($webhook);
@@ -315,6 +404,9 @@ The back-office controllers now delegate to these services. For projects that re
   `EventDispatcherInterface` nor `LogTrail`;
 - `WebhookController` takes `WebhookManager` instead of `WebhookDispatcher`;
 - `RedirectionController` takes `RedirectionManager` as its first argument;
+- `RealmController` takes `RealmManager` as its first argument; it is now final, and extends `AbstractAdminController`
+  instead of `AbstractAdminWithBulkController` (no `FormFactoryInterface`);
+- `NodeTypeDecoratorController` takes `NodeTypeDecoratorManager` as its second argument;
 - `TranslationsCreationCommand`, `TranslationsEnableCommand`, `TranslationsDisableCommand` and
   `TranslationsDeleteCommand` take `TranslationManager` as their second argument;
 - `SettingsImporter` takes `SettingManager` only.
@@ -323,7 +415,7 @@ The add and edit pages of redirections, setting groups and webhooks always use t
 default no longer replaces it.
 
 Template overrides: `translations/delete.html.twig` gets a `warnings` variable (contents deleted with the translation),
-and `translations/list.html.twig` only shows the *make default* button on available translations.
+`realms/delete.html.twig` too (nodes leaving the realm), and `translations/list.html.twig` only shows the *make default* button on available translations.
 
 `AbstractAdminWithBulkController` has a new `publishBulkConfirmMessage()` hook: override it to only show the
 confirmation of each bulk-altered item when a service already logs the change.

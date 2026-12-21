@@ -68,7 +68,8 @@ the operations to perform. Why, diffs and edge cases: [Upgrading to 2.8: details
     `bin/console cache:pool:clear --all`, `bin/console messenger:stop-workers`.
 11. **Coming from 2.7.66 or older**: run `bin/console realms:inheritance:rebuild` and `bin/console documents:size`
     ([2.7 notes](#search-and-realms-since-2764)).
-12. **With the Solr bundle**: run `bin/console solr:reindex` ([details][u28-deploy]).
+12. **With the Solr bundle**: run `bin/console solr:reindex`, even from the latest 2.7: the indexed text of pages
+    changes ([details][u28-deploy]).
 13. **Run `bin/console users:duplicates`**, and rename one account of each pair it lists ([details][u28-deploy]).
 
 ## Breaking changes to check in your code
@@ -80,7 +81,7 @@ Each link says who is concerned and what to do.
 - ⚠ **Forms are bound to input objects** and saved by services: a reused or extended form bound to an entity silently
   saves nothing. Node [settings][u28-node-form], [node-source and SEO][u28-ns-form], [documents][u28-documents],
   [tags][u28-tags], [site configuration][u28-config], [users and groups][u28-users], [custom forms and
-  attributes][u28-cfa].
+  attributes][u28-cfa], [realms and node-type decorators][u28-api-30].
 - **Controllers and services**: [voters, voting strategy, read-only tokens, constructors][u28-services];
   [node-type admin controllers][u28-single-nt]; [copied node controllers, `NodeBulkActionTrait`, templates][u28-copied];
   [list sorting and secret fields][u28-sorting].
@@ -117,6 +118,12 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
 - **Clients and bundles written against contract `0.28.0`**: `0.29.0` adds custom form, field and answer management
   (writes, CRM webhook with a write-only configuration, translations, answer processing, deletion and CSV export);
   custom form `/usage` answers `404` instead of `403` without the role ([details][u28-api-29]).
+- **Clients and bundles written against contract `0.29.0`**: `0.30.0` adds user, group, setting, language, webhook, realm
+  and node-type decorator management, the node CSV export, user, custom form, attribute and webhook bulk actions, the
+  paths of each listing, and tokens without administration (`--no-admin`, `roadiz_api.admin.administration_roles`):
+  check that your voters read the token roles, not the `User` entity. `findReadable()` of a bulk action may receive UUID
+  strings, `?dryRun=1` on the revocation of your own token no longer revokes it, and the dry run of a custom form
+  webhook no longer tells whether a configuration key is set ([details][u28-api-30]).
 
 [u28-php]: https://docs.roadiz.io/developer/upgrade/2.8.html#php-8-4-minimum
 [u28-orm]: https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-orm-3
@@ -158,6 +165,7 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
 [u28-api]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-27-0
 [u28-api-28]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-28-0
 [u28-api-29]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-29-0
+[u28-api-30]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-30-0
 
 # Upgrade to 2.7
 

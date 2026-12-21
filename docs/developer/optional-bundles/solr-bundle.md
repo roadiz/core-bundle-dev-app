@@ -280,6 +280,13 @@ per-request timestamp) so that consecutive requests share the same filter query
 string and benefit from Solr's filter cache.
 :::
 
+#### Aggregated text {#aggregated-text}
+
+The document of a reachable node-source (a page) also holds, in `collection_txt`, the shown titles and the texts of its blocks,
+nested ones included, and of its reachable children. It stops there: the blocks of a child page are only aggregated in
+the document of that child page. Creating, editing, moving or deleting a block or a child page reindexes the page
+aggregating it (the former one too after a move), once the change is committed.
+
 #### Realms
 
 Every node-source document holds the ids of its node's realms (inherited ones included) in

@@ -107,13 +107,20 @@ bin/console realms:inheritance:rebuild --prune
 
 1. Navigate to **Realms** in the back-office sidebar.
 2. Click **Add a realm** and fill in the form:
-   - **Name** — unique human-readable identifier (auto-generates a serialization group slug)
+   - **Name** — unique human-readable identifier
    - **Type** — choose `plain_password`, `bearer_role` or `bearer_user`
    - **Behaviour** — choose `none`, `deny` or `hide_blocks`
    - **Password** — (plain_password type only) the shared secret that clients must send
    - **Role** — (bearer_role type only) the Symfony role string, e.g. `ROLE_PREMIUM`
    - **Users** — (bearer_user type only) one or more Roadiz users
-   - **Serialization group** — optional; when set, extra API fields gated behind this group name are exposed only to granted visitors
+   - **Serialization group** — optional and unique, editable by superadmins only; when set, extra API fields gated behind this group name are exposed only to granted visitors
+
+Deleting a realm makes its nodes leave it, inherited ones included: they are no longer protected. The confirmation page
+tells how many.
+
+In your own code, create and edit realms with
+[`RealmManager`](../site-configuration/application-services.md#realms), as the back-office and the
+[administration API](../optional-bundles/api-bundle.md#realms) do.
 
 ### Attaching a node to a realm
 
@@ -249,8 +256,9 @@ This method:
 
 ## Serialization groups
 
-A realm can carry an optional **serialization group** name (auto-derived from the realm name
-unless set manually). When a visitor is **granted** access to such a realm, that group name is
+A realm can carry an optional **serialization group** name, unique among realms and stored as a lowercase
+slug. The back-office, `RealmManager` and the administration API never derive it from the realm name; only
+`Realm::setName()`, called directly on a realm without group, still does. When a visitor is **granted** access to such a realm, that group name is
 added to the API normalization context by `RealmSerializationGroupNormalizer`.
 
 This lets you gate additional API fields behind realm access:

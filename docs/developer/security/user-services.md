@@ -30,7 +30,8 @@ These services follow the same contract as the
   entry. An operation without any change writes nothing.
 - **Inputs**: `UserInput`, `UserDetailsInput`, `UserSecurityInput` and `GroupInput` hold the new values, validated on
   a detached copy of the entity. `…Input::fromUser()` / `fromGroup()` build the current values. Passwords are
-  write-only: they are never read back, nor part of a check result or a violation.
+  write-only: they are never read back, nor part of a violation; a check result reports a given one as a
+  `{from: null, to: null}` change.
 
 ## The last active superadmin {#last-superadmin}
 
@@ -67,6 +68,8 @@ nothing: every item is processed in the same transaction.
 - **Invitations**: a user created without password is invited by email to set its own (a warning says so).
 - **Chrooted managers**: a user created by a chrooted manager (not a superadmin) inherits its chroot, and a chrooted
   manager never sets the password, email or username of another user: it can only invite.
+- **Chroot**: never wider than the actor's own: the new chroot must be readable to the actor (its chroot or a
+  descendant), and an actor with a chroot may not remove one (violation on `chroot`).
 - **Deletion**: nobody deletes their own account; only the system actor can. Inside a bulk deletion, run each
   `delete()` in the same outer `TransactionRunner::run()`, so that users already deleted are no longer counted as
   active superadmins.

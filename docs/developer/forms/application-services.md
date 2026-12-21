@@ -109,7 +109,8 @@ field name) and the `extraConfig` of the provider, which may hold credentials (a
 - A mapping of a field the custom form does not have is a violation, unless it is already stored: the mapping of a
   removed or renamed field is dropped on save. Provider field names hold letters, digits, dots, hyphens and
   underscores, at most 255 characters.
-- The check result only tells whether each changed configuration key is set, never its value.
+- `givenKeys` lists the `extraConfig` keys the user gives, rather than those read from the stored configuration: the
+  check result always reports them as `{from: null, to: null}` changes, equal to the stored value or not.
 
 The webhook message itself is sent when an answer is submitted: see [Answers](#answers) and
 [custom forms webhooks](../../extensions/webhook-system.md).

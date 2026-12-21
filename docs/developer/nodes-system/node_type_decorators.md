@@ -39,9 +39,10 @@ This property is used to define the *node type property* or *node type field pro
 It consists of a ``Enum`` which depends on the path containing a field or not.
 
 **List of the property for node type :**
-1.  displayName
+1.  display_name
 2.  description
 3.  color
+4.  highlighted
 
 **List of the property for node type field :**
 1.  field_label
@@ -60,10 +61,12 @@ Exemple of `property` for the content field of a Page :
 
 ::: warning
 You can't attribute a `node type` property to a `path` with field
-(exemple: path = `Page.` and property = `field_label`)
+(exemple: path = `Page.content` and property = `display_name`)
 
 You can't attribute a `node type field` property to a `path` without
-field (exemple: path = `Page.content` and property = `displayName`)
+field (exemple: path = `Page.` and property = `field_label`)
+
+The back-office form refuses such a decorator, and a path naming an unknown node-type or field.
 :::
 
 ## `value` property
@@ -74,9 +77,10 @@ It consists of a `string` linked to its property type.
 
 | Property          | Type              |
 |-------------------|-------------------|
-| displayName       | text              |
+| display_name      | text              |
 | description       | text              |
 | color             | hexadecimal color |
+| highlighted       | boolean           |
 | field_label       | text              |
 | field_universal   | boolean           |
 | field_description | text              |
@@ -94,3 +98,9 @@ Exemple of `value` on the `color` property : `'#FF1185'`
 
 Exemple of `value` on the `field_max_length` property : `'15'`
 :::
+
+## In your own code
+
+Create, edit and delete decorators with
+[`NodeTypeDecoratorManager`](../site-configuration/application-services.md#node-type-decorators), as the back-office and
+the [administration API](../optional-bundles/api-bundle.md#node-type-decorators) do.

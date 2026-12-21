@@ -5,7 +5,7 @@ from its own origin) on the [API Bundle](./api-bundle.md) administration surface
 client must handle; every endpoint, field and status code is detailed in the
 [endpoint reference](./api-bundle.md#endpoint-reference).
 
-It describes contract version **`0.29.0`**. Sites may run different versions: read `apiVersion` from
+It describes contract version **`0.30.0`**. Sites may run different versions: read `apiVersion` from
 `GET /api/admin/me` or `GET /api/admin/capabilities` for each site the client connects to.
 
 Sites may also install bundles extending the administration API. Read `extensions` from the same endpoints to
@@ -65,8 +65,9 @@ A **read-only** token gets a `403` on every `POST`, `PUT`, `PATCH` and `DELETE`,
 on the operations that support a dry run (see [Read-only tokens](./api-bundle.md#read-only-tokens)).
 
 A token **without administration** (`token.administration: false` in `GET /api/admin/me`) never holds the
-administration roles (users, groups, settings, webhooks, realms, translations, node-types, global history), even for a
-superadmin: `roles` and capabilities already reflect it, so hide these sections from `roles` as usual. Offer the
+administration roles (users, groups, settings, webhooks, realms, translations, node-types, global history, document
+privacy…), even for a superadmin: `roles` and capabilities already reflect it, so hide these sections from `roles` as
+usual. Offer the
 option when the client requests a token (`administration=0` on the authorization URL) for agents and scripts that
 only edit content (see [Tokens without administration](./api-bundle.md#tokens-without-administration)).
 
@@ -125,11 +126,15 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
 - **Rate limits**, per user: 600 reads and 60 writes per minute (a `dryRun=1` request counts as a write, a batch of N
   operations as N writes, refused requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
   writes per change: raise the limits in the project if needed. See [Security model](./api-bundle.md#security-model).
-- **Dry run**: creating, replacing and deleting views, replacing and deleting a signal (`PUT`/`DELETE
-  /views/{id}/signal`), bulk actions, batches, node creation, settings, node-sources, moves, duplication, transtype, translation, status transitions, trash (emptying included), tags, node attributes, realms, version reverts, document edits (metadata, file, translations), folder, tag, attribute, custom form, setting, realm, node-type decorator, language and webhook writes (triggers included), custom form answer processing and deletion, and revoking your own tokens accept `?dryRun=1`. Other writes (subscribe, mute, evaluate, inbox,
-  preferences) ignore it and always write. With a dry run, nothing is written; the response is
-  the error of the real request, or a `200` describing the planned `changes` and `warnings`. Use it to preview a
-  change before the user confirms it.
+- **Dry run**: every write accepts `?dryRun=1`, bulk actions, batches, imports and webhook triggers included, except:
+  - the preferences (`PUT /me/preferences`);
+  - the inbox states (`/me/inbox/…`);
+  - the subscribe, mute and evaluate actions of a signal.
+
+  These ignore it and always write. With a dry run, nothing is written; the response is the error of the real request,
+  or a `200` describing the planned `changes` and `warnings`. Use it to preview a change before the user confirms it.
+  A given password, webhook secret, secret setting value or CRM `extraConfig` key is always reported as
+  `{"from": null, "to": null}`, equal to the stored one or not.
 
 ## What the client can do today
 
@@ -147,7 +152,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
 | Redirections             | `/redirections[/{id}]` ([Redirections](./api-bundle.md#redirections))                                                                                  |
 | Settings                 | `/settings[/{id}]` (`?search=`, `?group=`), `/setting_groups[/{id}]`; a secret setting has a `null` value, show `hasValue` instead ([Settings](./api-bundle.md#settings)) |
 | Realms                   | `/realms[/{id}]` (`?search=`, `?type=`, `?behaviour=`); the password is never returned, show `hasPassword` instead ([Realms](./api-bundle.md#realms)) |
-| Users                    | `/users[/{id}]` (`?search=`, `?enabled=`), `/users/{id}/logs`, `/roles` ([Users](./api-bundle.md#users))                                               |
+| Users                    | `/users[/{id}]` (`?search=`, `?enabled=`, `?group=`), `/users/{id}/logs`, `/roles` ([Users](./api-bundle.md#users))                                    |
 | Webhooks                 | `/webhooks[/{id}]` (`?search=`); the secret is never answered, show `hasSecret` instead ([Webhooks](./api-bundle.md#webhooks))                         |
 | Custom form answers      | `/custom_forms/{id}/answers` (`?locale=`, `?processed=`, `?submittedAt[after]=`), `/custom_form_answers/{id}`, `/custom_forms/{id}/answers/export` (CSV, allowed to read-only tokens) ([Custom form answers](./api-bundle.md#custom-form-answers)) |
 | Document files           | `/documents/{id}/download`, and `POST /documents/download` `{ids}` for a zip archive, allowed to read-only tokens ([Document download](./api-bundle.md#document-download)) |
@@ -162,7 +167,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, URL aliases, document creation, edits and deletion, folders, tag, attribute and custom form management, custom form answers, groups, realms, node-type decorators, redirections, settings, languages, users and webhooks:
+Every write is voted with the rights of the user, as in the back-office:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -211,6 +216,8 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Languages                       | `POST /translations`, `PATCH` and `DELETE /translations/{id}`, `POST /translations/{id}/make_default`; dry run a deletion first to show the node-sources and translations it deletes ([Translations](./api-bundle.md#translations)) |
 | Realms                          | `POST /realms`, `PATCH` and `DELETE /realms/{id}`; the password is write-only: leave its field empty and send `plainPassword` only when the user types a new one; only superadmins change `serializationGroup` ([Realms](./api-bundle.md#realms)) |
 | Users                           | `POST /users`, `PATCH` and `DELETE /users/{id}`, `PATCH /users/{id}/security`; never send back a password field you did not change, and ask for `currentPassword` when the user changes its own email, username or password and `hasPassword` is `true` ([Users](./api-bundle.md#users)) |
+| User roles, groups and chroot   | `PUT /users/{id}/roles`, `…/groups` and `…/chroot`: offer only the `assignable` roles of `GET /roles`; `chroot` is required, `null` removing it (superadmins) ([Users](./api-bundle.md#users)) |
+| Users, in bulk                  | `POST /users/bulk/{action}`: `enable`, `disable`, `delete` ([Bulk actions](./api-bundle.md#bulk-actions))                                              |
 | Webhooks                        | `POST /webhooks`, `PATCH` and `DELETE /webhooks/{id}`, `POST /webhooks/{id}/trigger` (`422` while throttled); the secret is write-only: leave its field empty and send `secret` only when the user types a new one, `null` to remove it ([Webhooks](./api-bundle.md#webhooks)) |
 | Several writes, all or nothing  | `POST /batch` ([Batch](./api-bundle.md#batch))                                                                                                          |
 | Solr reindex                    | `POST /solr/reindex`, superadmins only, with RoadizSolrBundle: answers `202` once queued, show that search results stay incomplete until the worker ends ([Solr reindex](./api-bundle.md#solr-reindex)) |
@@ -233,5 +240,10 @@ N writes. Later operations see the changes of former ones, a chrooted user inclu
 
 ### Not available yet
 
-The administration API covers the writes of the Rozier back-office, except random Unsplash images and the automatic
-translation assistant: send users to the back-office for these. Check `apiVersion` before relying on a new endpoint.
+The administration API covers the writes of the Rozier back-office, except:
+
+- random Unsplash images;
+- the automatic translation assistant;
+- the two-factor authentication of the user's own account (activation, backup codes).
+
+Send users to the back-office for these. Check `apiVersion` before relying on a new endpoint.

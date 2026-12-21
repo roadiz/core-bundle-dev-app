@@ -10,38 +10,43 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.29.0`**, which is read-only apart from personal token management,
-[preferences](#preferences), saved views and their [signals](#signals), [inbox](#inbox) read states,
-[bulk actions](#bulk-actions), [batches](#batch), [node creation](#node-creation), [node settings](#node-settings)
-and stack types, [node moves](#node-move), [node duplication](#node-duplication), [node transtype](#node-transtype),
-[node translation](#node-translation), [node statuses and trash](#node-status-and-trash),
-[node tags](#node-tags), [node attributes](#node-attributes), [node realms](#node-realms),
-[node-sources](#node-sources), [URL aliases](#url-aliases), [version reverts](#reverting-a-version),
-[document creation](#document-creation), [edits](#document-edits) and [deletion](#document-deletion),
-[folders](#folder-writes), [tags](#tag-writes), [attributes](#attribute-writes), [custom forms](#custom-form-writes),
-[custom form answers](#custom-form-answers),
-[groups](#groups), [redirections](#redirections),
-[caches](#caches), [Solr reindex](#solr-reindex) and [preview URLs](#preview-url).
+This page describes contract version **`0.30.0`**, which covers the reads and writes of the back-office:
+
+- personal tokens, [preferences](#preferences), [saved views](#saved-views), [signals](#signals) and [inbox](#inbox);
+- nodes: [creation](#node-creation), [settings](#node-settings) and stack types, [moves](#node-move),
+  [duplication](#node-duplication), [transtype](#node-transtype), [translation](#node-translation),
+  [statuses and trash](#node-status-and-trash), [tags](#node-tags), [attributes](#node-attributes),
+  [realms](#node-realms), [node-sources](#node-sources), [URL aliases](#url-aliases),
+  [version reverts](#reverting-a-version) and [preview URLs](#preview-url);
+- documents: [creation](#document-creation), [edits](#document-edits), [deletion](#document-deletion) and
+  [folders](#folder-writes);
+- [tags](#tag-writes), [attributes](#attribute-writes), [custom forms](#custom-form-writes) and their
+  [answers](#custom-form-answers), [redirections](#redirections);
+- administration: [users](#users), [groups](#groups), [settings](#settings), [translations](#translations),
+  [webhooks](#webhooks), [realms](#realms), [node-type decorators](#node-type-decorators), [caches](#caches) and
+  [Solr reindex](#solr-reindex);
+- [bulk actions](#bulk-actions) and [batches](#batch).
 :::
 
 ## Features
 
-- **Personal API tokens** (`rzp_…`): issued from the console or by a password login, optionally read-only, always
-  expiring, revocable, and revoked automatically when the user's credentials change
+- **Personal API tokens** (`rzp_…`): issued from the console or by a password login, optionally read-only or
+  [without administration](#tokens-without-administration), always expiring, revocable, and revoked automatically when the user's credentials change
 - **Password login for command-line clients** (`POST /api/cli/token`), with two-factor authentication support
 - **Browser login for command-line clients** (authorization code with PKCE, `/rz-admin/cli/authorize`), for every
   back-office account including single sign-on ones, and a **token creation page** (`/rz-admin/cli/tokens`)
 - **Back-office rights**: roles, voters and node chroot apply as in the back-office
 - **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, subtree
-  export, translation diff, relation field candidates, documents, folders and tags (with their trees and exports),
-  custom forms (with their fields, answers and answer exports), content statistics
+  and CSV exports, translation diff, relation field candidates, documents, folders and tags (with their trees and
+  exports), attributes, custom forms (with their fields, answers and answer exports), redirections, users, groups,
+  settings, webhooks, realms, node-type decorators, content statistics
 - **Usage**: where a document, node, tag or custom form is used, extensible to project entities
 - **Search**: text search across node-sources (every text field), documents, folders, tags, custom forms, node-types,
   settings and users, extensible to project entities
 - **Reports**: editorial worklists (missing translations, published nodes under an unpublished parent, missing
   required content, missing SEO metadata, broken references and Markdown links, documents without description or
   copyright), extensible by bundles and projects
-- **History and versions**: global history, logs of nodes, documents, folders, tags, translations and custom forms (fields and answers included), and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
+- **History and versions**: global history, logs of each entity, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
 - **Saved views**: filters of a listing saved as a personal or shared view, always evaluated with the rights of
   its reader
 - **Inbox**: entries raised for each user by inbox producers (extensible), marked as read, unread or archived
@@ -539,8 +544,7 @@ are looked up and checked on every request; the startup guard enforces it.
   `roadiz_api_admin_costly` limiter instead of the read one, a sliding window of 30 requests per minute: usage and
   usage counts (`…/usage`, `…/usage_counts`), reports (`/api/admin/reports` and `/api/admin/reports/{key}`),
   exports (`…/export`) and [document downloads](#document-download) (the zip archive `POST` included), any operation
-  declaring `roadiz_api.costly: true` (see
-  [Costly operations](#costly-operations)). An on-demand [signal evaluation](#signals) also consumes the
+  declaring `roadiz_api.costly: true` (see [Costly operations](#costly-operations)). An on-demand [signal evaluation](#signals) also consumes the
   `roadiz_api_signal_evaluate` limiter, a sliding window of 10 evaluations per minute.
 
 The limiters use the `cache.rate_limiter` pool (`cache.app` by default): share it between servers and workers.
@@ -715,13 +719,15 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
   node. Sorted by name; empty when none is creatable. Like the proposed types, this list is a hint: an allowed type
   missing from it can still be created (see [Node creation](#node-creation)).
 - `entities`: without parameter, the entities created without a parent whose creation role the user holds:
-  `attribute_groups` and `attributes` (`ROLE_ACCESS_ATTRIBUTES`), `custom_forms` (`ROLE_ACCESS_CUSTOMFORMS`), `documents` and `folders` (`ROLE_ACCESS_DOCUMENTS`), `groups`
-  (`ROLE_ACCESS_GROUPS`), `node_type_decorators` (`ROLE_ACCESS_NODETYPES`), `setting_groups` and `settings` (`ROLE_ACCESS_SETTINGS`), `tags` (`ROLE_ACCESS_TAGS`), `users`
+  `attribute_groups` and `attributes` (`ROLE_ACCESS_ATTRIBUTES`), `custom_forms` (`ROLE_ACCESS_CUSTOMFORMS`),
+  `documents` and `folders` (`ROLE_ACCESS_DOCUMENTS`), `groups` (`ROLE_ACCESS_GROUPS`), `node_type_decorators`
+  (`ROLE_ACCESS_NODETYPES`), `realms` (`ROLE_ACCESS_REALMS`), `setting_groups` and `settings`
+  (`ROLE_ACCESS_SETTINGS`), `tags` (`ROLE_ACCESS_TAGS`), `translations` (`ROLE_ACCESS_TRANSLATIONS`), `users`
   (`ROLE_ACCESS_USERS`) and `webhooks` (`ROLE_ACCESS_WEBHOOKS`); empty with `?node={id}`.
 
 ```json
 {
-    "apiVersion": "0.29.0",
+    "apiVersion": "0.30.0",
     "extensions": [],
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
@@ -948,8 +954,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST, PATCH, DELETE | `/api/admin/realms[/{id}]`                      | `RealmManagementVoter` (`CREATE`, `EDIT`, `DELETE`) | Realm writes (`?dryRun=1` checks only), see [Realms](#realms)                 |
 | GET    | `/api/admin/webhooks`, `/api/admin/webhooks/{id}`        | `WebhookVoter::READ` (`ROLE_ACCESS_WEBHOOKS`) | Webhooks (`?search=`), never their secret, see [Webhooks](#webhooks)                                     |
 | POST, PATCH, DELETE | `/api/admin/webhooks[/{id}]`, `POST /api/admin/webhooks/{id}/trigger` | `WebhookVoter` (`CREATE`, `EDIT`, `DELETE`, `TRIGGER`) | Webhook writes and manual trigger (`?dryRun=1` checks only), see [Webhooks](#webhooks) |
-| GET    | `/api/admin/users`, `/api/admin/users/{id}`              | `ROLE_ACCESS_USERS`, `UserVoter::VIEW` (else `404`) | Users the user may view, `?search=`, `?enabled=`; the item never holds a password, see [Users](#users) |
+| GET    | `/api/admin/users`, `/api/admin/users/{id}`              | `ROLE_ACCESS_USERS`, `UserVoter::VIEW` (else `404`) | Users the user may view, `?search=`, `?enabled=`, `?group=`; the item never holds a password, see [Users](#users) |
 | POST, PATCH, DELETE | `/api/admin/users[/{id}[/security]]`            | `UserVoter` (`CREATE`, `EDIT`, `EDIT_DETAIL`, `EDIT_SECURITY`, `DELETE`), `GroupVoter::ASSIGN` | User writes (`?dryRun=1` checks only), see [Users](#users) |
+| PUT    | `/api/admin/users/{id}/roles`, `/api/admin/users/{id}/groups`, `/api/admin/users/{id}/chroot` | `UserVoter` (`EDIT_ROLES`, `EDIT_GROUPS`, `EDIT_CHROOT`), `GroupVoter::ASSIGN` | Replace the roles, groups or chroot of a user, never beyond the user's own (`?dryRun=1` checks only), see [Users](#users) |
 | GET, DELETE | `/api/admin/users/{id}/tokens[/{tokenId}]`          | `ROLE_SUPERADMIN` (`ApiTokenVoter::ADMINISTER`) | Active personal tokens of a user, never their secret; revoke one (`?dryRun=1` checks only), see [Users](#users) |
 | DELETE | `/api/admin/users/{id}/two_factor`                       | `UserVoter::EDIT_SECURITY`         | Reset the two-factor authentication of a user (`?dryRun=1` checks only), with RoadizTwoFactorBundle only, see [Users](#users) |
 | GET    | `/api/admin/roles`                                       | `ROLE_ACCESS_USERS` or `ROLE_ACCESS_GROUPS` | Roles of the role hierarchy, and whether the token may give each of them, see [Users](#users) |
@@ -969,6 +976,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/tags/bulk/{action}`                          | `ROLE_ACCESS_TAGS`, each tag voted | Show, hide or delete selected tags, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/redirections/bulk/{action}`                  | `ROLE_ACCESS_REDIRECTIONS`, each redirection voted | Delete redirections, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/custom_form_answers/bulk/{action}`           | `ROLE_ACCESS_CUSTOMFORMS`, each answer voted | Delete custom form answers, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/users/bulk/{action}`                         | `ROLE_ACCESS_USERS`, each user voted | Enable, disable or delete selected users, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/custom_forms/bulk/{action}`                  | `ROLE_ACCESS_CUSTOMFORMS`, each custom form voted | Delete custom forms, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/attributes/bulk/{action}`                    | `ROLE_ACCESS_ATTRIBUTES`, each attribute voted | Delete attributes, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/webhooks/bulk/{action}`                      | `ROLE_ACCESS_WEBHOOKS`, each webhook voted | Delete webhooks, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
@@ -2863,7 +2871,8 @@ final readonly class EventsSearchContributor implements AdminSearchContributorIn
 Read what changed on an entity before overwriting it.
 
 `/api/admin/{resource}/{id}/logs` lists the logs of an entity, newest first (`id` as tiebreaker), paginated. Every
-administration item of an entity has one (checked by the bundle's tests):
+administration item of an entity has one (checked by the bundle's tests). Rights of the main ones, the others being
+listed in the [endpoint reference](#endpoint-reference):
 
 | Logs                                 | Rights                                                                                                   |
 |--------------------------------------|----------------------------------------------------------------------------------------------------------|
@@ -4150,7 +4159,7 @@ $this->logger->info('Event published', ['entity' => $event]);
 The Doctrine log handler of the project (the `custom` handler of a Roadiz skeleton, on the `app` channel) stores the
 entity class and id, and the result of `getTitle()`, `getName()` or `__toString()` as its title. The entity must
 implement `RZ\Roadiz\Core\AbstractEntities\PersistableInterface`: other values of `entity` are ignored. These logs are
-then listed by the `logs` behaviour, and by `/api/admin/logs`.
+then listed by the `logs` behaviour, and by `/api/admin/logs`. The entity identifier is an integer or a UUID.
 
 #### Making an entity versioned {#versioned-entities}
 
