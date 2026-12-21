@@ -61,7 +61,7 @@ final class AdminRedirectionRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param list<int> $ids
+     * @param list<int|string> $ids
      *
      * @return list<Redirection> the redirections of these ids, sorted by id
      */

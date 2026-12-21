@@ -105,6 +105,15 @@ final class GroupsTest extends ApiTestCase
         self::assertResponseStatusCodeSame(200);
         self::assertStringContainsString('attachment', $response->getHeaders()['content-disposition'][0] ?? '');
         self::assertContains(['name' => $this->token.' Writers', 'roles' => []], $response->toArray());
+        // Export of one group, in the same format; 404 when the group is not readable.
+        $response = self::createClient()->request('GET', $uri.'/export', ['auth_bearer' => self::personaApiToken(Persona::ADMIN)['secret']]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertStringContainsString('attachment; filename=group_'.$group['id'].'_', $response->getHeaders()['content-disposition'][0] ?? '');
+        self::assertSame([['name' => $this->token.' Writers', 'roles' => []]], $response->toArray());
+        self::createClient()->request('GET', $uri.'/export', ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret']]);
+        self::assertProblemJson(404);
+        self::createClient()->request('GET', '/api/admin/groups/'.\PHP_INT_MAX.'/export', ['auth_bearer' => self::personaApiToken(Persona::ADMIN)['secret']]);
+        self::assertProblemJson(404);
 
         // Delete: dry run, then the group is gone.
         $result = $this->send('DELETE', $uri.'?dryRun=1', Persona::ADMIN)->toArray();
@@ -236,6 +245,8 @@ final class GroupsTest extends ApiTestCase
         self::assertProblemJson(403);
         $client->request('GET', '/api/admin/groups/export', ['auth_bearer' => $secret]);
         self::assertProblemJson(403);
+        $client->request('GET', '/api/admin/groups/'.$group['id'].'/export', ['auth_bearer' => $secret]);
+        self::assertProblemJson(404);
         $client->request('POST', '/api/admin/groups', ['auth_bearer' => $secret, 'json' => ['name' => $this->token.' Denied']]);
         self::assertProblemJson(403);
         $client->request('PUT', '/api/admin/groups/'.$group['id'].'/roles', ['auth_bearer' => $secret, 'json' => ['roles' => []]]);

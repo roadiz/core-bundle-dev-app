@@ -66,7 +66,7 @@ final class AdminCustomFormAnswerRepository extends ServiceEntityRepository
     }
 
     /**
-     * @param list<int> $ids
+     * @param list<int|string> $ids
      *
      * @return list<CustomFormAnswer> the answers of these ids, sorted by id
      */

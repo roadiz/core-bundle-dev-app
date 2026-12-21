@@ -47,7 +47,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
     /**
      * Nodes with these ids, whatever their status, sorted by id.
      *
-     * @param list<int> $ids
+     * @param list<int|string> $ids
      *
      * @return list<Node>
      */
@@ -393,6 +393,35 @@ final class AdminNodeRepository extends ServiceEntityRepository
             ->innerJoin('ns.translation', 't');
 
         return $this->countGroupedBy($qb, 't.locale', 'ns.id');
+    }
+
+    /**
+     * Node-sources of the given nodes, in `locale` when given, sorted by node id then translation id.
+     *
+     * @param list<int> $nodeIds
+     *
+     * @return list<NodesSources>
+     */
+    public function findSourcesOfNodes(array $nodeIds, ?string $locale): array
+    {
+        if ([] === $nodeIds) {
+            return [];
+        }
+        $qb = $this->getEntityManager()->createQueryBuilder()
+            ->select('ns', 'n', 't')
+            ->from(NodesSources::class, 'ns')
+            ->innerJoin('ns.node', 'n')
+            ->innerJoin('ns.translation', 't')
+            ->andWhere('n.id IN (:nodes)')
+            ->setParameter('nodes', $nodeIds)
+            ->addOrderBy('n.id', 'ASC')
+            ->addOrderBy('t.id', 'ASC');
+        if (null !== $locale) {
+            $qb->andWhere('t.locale = :locale')->setParameter('locale', $locale);
+        }
+
+        /* @var list<NodesSources> */
+        return $qb->getQuery()->getResult();
     }
 
     /**

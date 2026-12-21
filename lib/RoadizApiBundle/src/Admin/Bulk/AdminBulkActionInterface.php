@@ -55,7 +55,8 @@ interface AdminBulkActionInterface
     /**
      * Items of the listing with these ids that the actor may read (as the item endpoint), whatever the listing filters.
      *
-     * @param non-empty-list<int> $ids
+     * @param non-empty-list<int|string> $ids typed after the Doctrine identifier of the items: integers, or RFC 4122
+     *                                        strings for a UUID
      *
      * @return list<object>
      */

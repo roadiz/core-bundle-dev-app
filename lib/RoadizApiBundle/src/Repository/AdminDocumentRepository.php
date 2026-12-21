@@ -36,7 +36,7 @@ final class AdminDocumentRepository extends ServiceEntityRepository
     /**
      * Documents with these ids that are not raw copies, sorted by id.
      *
-     * @param list<int> $ids
+     * @param list<int|string> $ids
      *
      * @return list<Document>
      */

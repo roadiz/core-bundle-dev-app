@@ -21,6 +21,7 @@ use RZ\Roadiz\CoreBundle\Form\NodeTypesType;
 use RZ\Roadiz\CoreBundle\Form\SeparatorType;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Node\NodesSourcesCsvExporter;
 use RZ\Roadiz\CoreBundle\Node\NodeTagger;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
@@ -49,7 +50,6 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Component\Validator\Constraints\GreaterThan;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -62,7 +62,7 @@ final class SearchController extends AbstractController
         private readonly NodeTypes $nodeTypesBag,
         private readonly ManagerRegistry $managerRegistry,
         private readonly FormFactoryInterface $formFactory,
-        private readonly SerializerInterface $serializer,
+        private readonly NodesSourcesCsvExporter $csvExporter,
         private readonly TranslatorInterface $translator,
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
         private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
@@ -484,15 +484,7 @@ final class SearchController extends AbstractController
         if ($button instanceof ClickableInterface && $button->isClicked()) {
             $filename = 'search-'.$nodeType->getName().'-'.date('YmdHis').'.csv';
             $response = new StreamedResponse(function () use ($entities) {
-                echo $this->serializer->serialize($entities, 'csv', [
-                    ...$this->csvEncoderOptions,
-                    'groups' => [
-                        'nodes_sources',
-                        'urls',
-                        'tag_base',
-                        'document_display',
-                    ],
-                ]);
+                echo $this->csvExporter->export($entities, $this->csvEncoderOptions);
             });
             $response->headers->set('Content-Type', 'text/csv');
             $response->headers->set(

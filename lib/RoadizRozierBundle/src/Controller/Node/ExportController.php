@@ -6,6 +6,7 @@ namespace RZ\Roadiz\RozierBundle\Controller\Node;
 
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
+use RZ\Roadiz\CoreBundle\Node\NodesSourcesCsvExporter;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
@@ -15,13 +16,12 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Serializer\SerializerInterface;
 
 #[AsController]
 final class ExportController extends AbstractController
 {
     public function __construct(
-        private readonly SerializerInterface $serializer,
+        private readonly NodesSourcesCsvExporter $csvExporter,
         private readonly AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
         private readonly array $csvEncoderOptions,
     ) {
@@ -76,15 +76,7 @@ final class ExportController extends AbstractController
         $sources = $this->allStatusesNodesSourcesRepository->findBy($criteria, $order);
 
         $response = new StreamedResponse(function () use ($sources) {
-            echo $this->serializer->serialize($sources, 'csv', [
-                ...$this->csvEncoderOptions,
-                'groups' => [
-                    'nodes_sources',
-                    'urls',
-                    'tag_base',
-                    'document_display',
-                ],
-            ]);
+            echo $this->csvExporter->export($sources, $this->csvEncoderOptions);
         });
         $response->headers->set('Content-Type', 'text/csv');
         $response->headers->set(

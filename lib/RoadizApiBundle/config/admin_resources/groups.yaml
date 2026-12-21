@@ -178,6 +178,21 @@ resources:
                         subjectless: >-
                             export of every group, not an item: ROLE_ACCESS_GROUPS, as GroupVoter::READ and the
                             back-office export (tests/Api/Admin/GroupsTest.php)
+            admin_group_export:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/groups/{id}/export
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Exports a group.
+                description: |
+                    The group with its name and roles, as a JSON attachment in the back-office format (a list of one
+                    group, as `/api/admin/groups/export`), read by `POST /api/admin/groups/import`. 404 unless
+                    GroupVoter::READ (ROLE_ACCESS_GROUPS).
+                security: "is_granted('GROUP_READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\GroupProvider
+                # The processor answers the export.
+                write: true
+                processor: RZ\Roadiz\ApiBundle\Admin\State\GroupTransferProcessor
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminGroupMember:
         shortName: AdminGroupMember
         description: A member of a user group, by username.

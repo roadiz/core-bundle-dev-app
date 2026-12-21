@@ -31,6 +31,20 @@ final class AdminAttributeRepository extends ServiceEntityRepository
     }
 
     /**
+     * @param list<int|string> $ids
+     *
+     * @return list<Attribute> the attributes of these ids, sorted by id
+     */
+    public function findByIds(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        return array_values($this->findBy(['id' => $ids], ['id' => 'ASC']));
+    }
+
+    /**
      * Sorted attribute list, with a unique tiebreaker (id) for a stable pagination.
      *
      * @param array{search?: string, group?: int}               $filters

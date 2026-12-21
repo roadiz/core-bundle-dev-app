@@ -901,6 +901,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/nodes/{id}/tree`                             | `NodeVoter::READ` (else `404`)     | Node and children down to `?depth=` (default 1, 0 for none)                                            |
 | GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
 | GET    | `/api/admin/nodes/{id}/export`                           | `NodeVoter::READ` (else `404`)     | Node and descendants down to `?depth=` (default 1) as node items, `?locale[]=`, see [Node export](#node-export) |
+| GET    | `/api/admin/nodes/export/csv`                            | `NodeVoter::SEARCH`                | Node-sources of the listed nodes as CSV (same filters as `/api/admin/nodes`, chroot included), formulas escaped; costly, see [CSV export](#node-csv-export) |
 | GET    | `/api/admin/nodes/{id}/translation_diff`                 | `NodeVoter::READ` (else `404`)     | State of each field between the node-sources of `?from=` and `?to=`, see [Translation diff](#translation-diff) |
 | GET    | `/api/admin/node_sources/{id}/preview-url`               | `NodeVoter::READ` on its node (else `404`), `EDIT_CONTENT` (else `403`) | Preview URL with a preview JWT; refused to read-only tokens and chrooted users, see [Preview URL](#preview-url) |
 | GET    | `/api/admin/documents`                                   | `ROLE_ACCESS_DOCUMENTS`            | Readable documents, private ones included, sorted by id, see [filters](#document-filters)               |
@@ -926,7 +927,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/custom_forms/{id}/answers/export`            | `CustomFormAnswerVoter::EXPORT_ANSWERS` | Every answer of the custom form as CSV, formulas escaped, see [Custom form answers](#custom-form-answers) |
 | GET    | `/api/admin/groups`, `/api/admin/groups/{id}`            | `GroupVoter::READ` (`ROLE_ACCESS_GROUPS`) | Groups with their roles and member count, `?search=`, see [Groups](#groups)              |
 | GET    | `/api/admin/groups/{id}/users`                           | `GroupVoter::READ` (else `404`), `GroupVoter::EDIT_USERS` (else `403`) | Members of the group, by username, see [Groups](#groups)          |
-| POST, PATCH, PUT, DELETE | `/api/admin/groups[/{id}[/roles\|/users/{userId}]]`, `POST /api/admin/groups/import`, `GET /api/admin/groups/export` | `GroupVoter` (`CREATE`, `EDIT`, `EDIT_ROLES`, `EDIT_USERS`, `DELETE`), `UserVoter::EDIT_GROUPS` | Group writes, roles, members, import and export (`?dryRun=1` checks only), see [Groups](#groups) |
+| POST, PATCH, PUT, DELETE | `/api/admin/groups[/{id}[/roles\|/users/{userId}]]`, `POST /api/admin/groups/import`, `GET /api/admin/groups[/{id}]/export` | `GroupVoter` (`CREATE`, `EDIT`, `EDIT_ROLES`, `EDIT_USERS`, `DELETE`), `UserVoter::EDIT_GROUPS` | Group writes, roles, members, import and export (`?dryRun=1` checks only), see [Groups](#groups) |
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
@@ -956,6 +957,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/tags/bulk/{action}`                          | `ROLE_ACCESS_TAGS`, each tag voted | Show, hide or delete selected tags, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/redirections/bulk/{action}`                  | `ROLE_ACCESS_REDIRECTIONS`, each redirection voted | Delete redirections, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/custom_form_answers/bulk/{action}`           | `ROLE_ACCESS_CUSTOMFORMS`, each answer voted | Delete custom form answers, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/custom_forms/bulk/{action}`                  | `ROLE_ACCESS_CUSTOMFORMS`, each custom form voted | Delete custom forms, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/attributes/bulk/{action}`                    | `ROLE_ACCESS_ATTRIBUTES`, each attribute voted | Delete attributes, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/webhooks/bulk/{action}`                      | `ROLE_ACCESS_WEBHOOKS`, each webhook voted | Delete webhooks, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/batch`                                       | `ROLE_BACKEND_USER`, each operation as if sent alone | Admin writes run in order, all or nothing, `?dryRun=1`, see [Batch](#batch) |
 | POST   | `/api/admin/solr/reindex`                                | `ROLE_SUPERADMIN`                  | Queue a full Solr reindex (`202`, `?dryRun=1` checks only), with RoadizSolrBundle only, see [Solr reindex](#solr-reindex) |
 | GET    | `/api/admin/listings/{key}/facets?facets[]=`             | role of the listing (else `403`)   | Readable items of a listing counted by value, see [Facets](#facets)                                     |
@@ -1521,6 +1525,28 @@ curl 'https://example.com/api/admin/nodes/12/export?depth=2&locale[]=fr&locale[]
 }
 ```
 
+#### CSV export {#node-csv-export}
+
+`/api/admin/nodes/export/csv` is the CSV export of the back-office (node export and search export): the node-sources
+of the nodes `/api/admin/nodes` lists for the user, with the same [filters](#node-filters) (`NodeVoter::SEARCH`, else
+`403`; chroot included, all statuses but `deleted` by default), as a streamed `text/csv` attachment, in the listing
+order. Each row is a node-source with its fields, URLs, tags and documents, as the back-office file, serialized by
+`NodesSourcesCsvExporter` (Core).
+
+- `parent={id}` exports the children of a node (`404` out of the chroot), `nodeType` and `fields.{field}[operator]` a
+  search; without any filter, every readable node.
+- `locale` keeps the node-sources of one language (it also applies to `fields` filters), every language without it.
+  An unknown locale is a `400`.
+- Fields the user may not view (`NodeTypeFieldVoter::VIEW`, e.g. custom forms without `ROLE_ACCESS_CUSTOMFORMS`) are
+  left out. Cells starting with `=`, `+`, `-` or `@` are prefixed with `'`, so that spreadsheets do not run them as
+  formulas. The delimiter is a comma, whatever the back-office `csv_encoder_options`.
+- A costly read (see [Costly operations](#costly-operations)): every node-source is loaded before the file is written,
+  as in the back-office; narrow the filters on large sites.
+
+```bash
+curl 'https://example.com/api/admin/nodes/export/csv?parent=12&locale=fr' -H "Authorization: Bearer $API_TOKEN" -o nodes.csv
+```
+
 ### Translation diff
 
 `/api/admin/nodes/{id}/translation_diff?from=fr&to=en` compares two node-sources of a node, to find what is left to
@@ -2061,6 +2087,7 @@ group as `/api/admin/groups/{id}` (`204` for a deletion or a removed member), wi
 | `POST`, `DELETE /groups/{id}/users/{userId}` | `GroupVoter::EDIT_USERS`, then `UserVoter::EDIT_GROUPS` on the user     | Adds (`200`) or removes (`204`) a member |
 | `DELETE /groups/{id}`                   | `GroupVoter::DELETE`: as `EDIT_ROLES`                                        | Deletes the group; its dry run warns about its members |
 | `POST /groups/import`, `GET /groups/export` | `GroupVoter::CREATE`, `EDIT_ROLES` on each existing group gaining roles | Imports or exports groups with their roles |
+| `GET /groups/{id}/export`               | `GroupVoter::READ`                                                           | Exports the group with its roles         |
 
 - A role is only given or taken away by who holds it (superadmins hold them all): `PUT /groups/{id}/roles` lists the
   others in a `422` on `roles`. A new role must be in the role hierarchy (`422`). The same list again changes nothing.
@@ -2071,13 +2098,14 @@ group as `/api/admin/groups/{id}` (`204` for a deletion or a removed member), wi
   is a `422`.
 - The members of a group get its roles at their next request: their personal tokens stay valid and carry the roles of
   the user as stored, never a copy (see [Automatic revocation](#automatic-revocation) for what revokes them).
-- The export is the back-office JSON file: a list of groups with their `name` and `roles`. The import takes these
+- The export is the back-office JSON file: a list of groups with their `name` and `roles` (a list of one group for
+  `/groups/{id}/export`). The import takes these
   entries as `groups`: a group is matched by `name`, created with its roles when new, else given the roles it lacks;
   no role is taken away. Every imported role must be held by the user. It is all or nothing: an invalid entry is a
   `422` whose violation paths start with its index (`[2][name]`), and nothing is saved. It answers the imported
   `groups`, in the order of the entries.
 - Tokens [without administration](#tokens-without-administration) are never granted `ROLE_ACCESS_GROUPS`: `403` on
-  the listing, the export and the creation, `404` on a group.
+  the listing, the export and the creation, `404` on a group and its export.
 
 ```bash
 curl -X PUT 'https://example.com/api/admin/groups/3/roles?dryRun=1' -H "Authorization: Bearer $API_TOKEN" \
@@ -3453,6 +3481,9 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
 | `tags`      | `delete` (descendants included, `TagVoter::DELETE`: a locked tag or one with a locked descendant is refused; a warning counts the tagged nodes) | none |
 | `redirections` | `delete` (`RedirectionVoter::DELETE`)                                   | none                               |
 | `custom_form_answers` | `delete` (`CustomFormAnswerVoter::DELETE_ANSWERS` on the custom form, then `DELETE`; `filters.customForm` is required) | none |
+| `custom_forms` | `delete` (fields, answers and attachments included, `CustomFormVoter::DELETE`, and `CustomFormAnswerVoter::DELETE_ANSWERS` for a custom form with answers; warnings count them and the nodes losing it) | none |
+| `attributes` | `delete` (node values included, `AttributeVoter::DELETE`, i.e. `ROLE_ACCESS_ATTRIBUTES_DELETE`; a warning counts the values) | none |
+| `webhooks` | `delete` (`WebhookVoter::DELETE`; `ids` are UUIDs)                      | none                               |
 
 - **Each item is voted** with the rights of the user (the voters of the back-office bulk actions): granted items are
   changed, refused ones are left unchanged and counted in `refused`. An item where the action changes nothing (a node
@@ -3460,6 +3491,8 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
   change.
 - **Nothing is disclosed**: a requested id that does not exist or that the user may not read (node outside the
   chroot, form attachment) is counted in `refused`, without its id. `refusedIds` only lists readable items.
+- `ids` are typed as the identifiers of the listing items: integers, or UUID strings (webhooks); another value is a
+  `422`.
 - `filters` are those of the listing (see [Listings](#listings)), as JSON values: an unknown filter or a value of the
   wrong shape is a `422`, an invalid value a `400`, a filter on an item the user cannot read a `404`.
 - At most **200 items** per request (requested ids, or items matching the filters): beyond, a `422`. The limit
@@ -3478,7 +3511,7 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
 A bulk action is a service implementing `AdminBulkActionInterface` (autoconfigured), tied to a listing by its static
 `getResourceClass()` and `getOperation()`, with the action names of `getNames()`. It wraps an application service of
 your project (check and apply for an `Actor`): `resolveParameters()` validates the parameters once,
-`findReadable()` loads the requested ids the actor may read, `isGranted()` votes one item, `check()` returns what
+`findReadable()` loads the requested ids the actor may read (integers, or RFC 4122 strings for UUID identifiers), `isGranted()` votes one item, `check()` returns what
 `apply()` would change on the granted items, and `apply()` changes them in one transaction. As listings, it votes for
 the given `Actor` only. Then declare the operation on the listing path:
 

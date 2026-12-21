@@ -19,10 +19,11 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * Group import and export, in the JSON format of the back-office (UserGroupManager):
  *
  * - `GET /api/admin/groups/export`: every group with its name and roles, as an attachment;
+ * - `GET /api/admin/groups/{id}/export`: the group (read by GroupProvider), in the same format;
  * - `POST /api/admin/groups/import` `{groups}`: creates the new groups and gives the existing ones the roles they lack,
  *   all or none (an invalid entry is a 422, nothing saved), 200 with the imported groups. See AdminDryRun.
  *
- * @implements ProcessorInterface<AdminGroupImport|null, AdminGroupImport|JsonResponse>
+ * @implements ProcessorInterface<AdminGroupImport|AdminGroup|null, AdminGroupImport|JsonResponse>
  */
 final readonly class GroupTransferProcessor implements ProcessorInterface
 {
@@ -38,8 +39,12 @@ final readonly class GroupTransferProcessor implements ProcessorInterface
     {
         $actor = $this->adminAuthentication->getActor();
         if (!$data instanceof AdminGroupImport) {
-            return new JsonResponse($this->groupManager->export($actor), 200, [
-                'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, \sprintf('groups_%s.json', date('YmdHi'))),
+            $group = $data instanceof AdminGroup ? $data->getEntity() : null;
+
+            return new JsonResponse($this->groupManager->export($actor, $group), 200, [
+                'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, null !== $group
+                    ? \sprintf('group_%d_%s.json', $group->getId(), date('YmdHi'))
+                    : \sprintf('groups_%s.json', date('YmdHi'))),
             ], true);
         }
         $json = json_encode($data->groups, \JSON_THROW_ON_ERROR);

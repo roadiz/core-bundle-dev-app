@@ -26,6 +26,20 @@ final class AdminCustomFormRepository extends ServiceEntityRepository
     }
 
     /**
+     * @param list<int|string> $ids
+     *
+     * @return list<CustomForm> the custom forms of these ids, sorted by id
+     */
+    public function findByIds(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        return array_values($this->findBy(['id' => $ids], ['id' => 'ASC']));
+    }
+
+    /**
      * Custom forms whose name or display name contains `$search`, most recently updated first.
      * CustomFormVoter::READ of Core only needs ROLE_ACCESS_CUSTOMFORMS: no restriction here.
      *

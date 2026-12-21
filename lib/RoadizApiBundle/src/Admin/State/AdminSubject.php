@@ -108,6 +108,30 @@ final readonly class AdminSubject
     }
 
     /**
+     * Ids typed after the Doctrine identifier of the entity class: integers, or RFC 4122 strings for a UUID.
+     *
+     * @param class-string $class
+     * @param list<mixed>  $ids
+     *
+     * @return list<int|string>|null null when one of them is malformed
+     */
+    public function parseIds(string $class, array $ids): ?array
+    {
+        $metadata = ($this->managerRegistry->getManagerForClass($class) ?? throw new \LogicException(\sprintf('%s is not a Doctrine entity.', $class)))->getClassMetadata($class);
+        $type = $metadata->getTypeOfField($metadata->getIdentifierFieldNames()[0] ?? '');
+        $parsed = [];
+        foreach ($ids as $id) {
+            $id = self::parseId($type, $id);
+            if (null === $id) {
+                return null;
+            }
+            $parsed[] = $id instanceof Uuid ? $id->toRfc4122() : $id;
+        }
+
+        return $parsed;
+    }
+
+    /**
      * Manager, class and identifier type of the subject.
      *
      * @return array{ObjectManager, class-string, string|null}

@@ -441,6 +441,31 @@ resources:
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeExportProvider
                 extraProperties:
                     roadiz_api.costly: true
+            # CSV export of the back-office (node and search exports): the nodes of the node listing, chroot included.
+            admin_nodes_export_csv:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/nodes/export/csv
+                openapi:
+                    summary: Exports node-sources as CSV.
+                description: |
+                    The node-sources of the nodes `/api/admin/nodes` lists with the same filters (chroot included,
+                    all statuses but `deleted` by default), in `locale` or in every language, as a `text/csv`
+                    attachment, streamed, in the listing order: one row per node-source with its fields, URLs, tags
+                    and documents, as the back-office node and search exports (`parent` exports the children of a
+                    node, `nodeType` and `fields.{field}` a search). Fields the user may not view are left out. Cells
+                    starting with `=`, `+`, `-` or `@` are prefixed with `'` so that spreadsheets do not run them as
+                    formulas. 403 without NodeVoter::SEARCH, 404 for a `parent` out of the chroot, 400 for an
+                    invalid filter.
+                # `Accept: text/csv` is accepted; errors stay problem+json.
+                outputFormats:
+                    csv: ['text/csv']
+                    jsonld: ['application/ld+json']
+                    json: ['application/json']
+                security: "is_granted('SEARCH')"
+                # The provider answers the file.
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeCsvExportProvider
+                extraProperties:
+                    roadiz_api.costly: true
     # Translation diff: same filtering as the node item.
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTranslationDiff:
         shortName: AdminNodeTranslationDiff

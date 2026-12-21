@@ -131,8 +131,8 @@ final readonly class AdminBulkProcessor implements ProcessorInterface
         }
 
         if (null !== $input->ids) {
-            $ids = \is_array($input->ids) && array_is_list($input->ids) ? array_map(AdminQueryFilters::itemId(...), $input->ids) : [null];
-            if ([] === $ids || \in_array(null, $ids, true)) {
+            $ids = \is_array($input->ids) && array_is_list($input->ids) ? $this->subject->parseIds($listing::getResourceClass(), $input->ids) : null;
+            if (null === $ids || [] === $ids) {
                 throw new UnprocessableEntityHttpException('"ids" must be a non-empty list of ids.');
             }
             $ids = array_values(array_unique($ids));
