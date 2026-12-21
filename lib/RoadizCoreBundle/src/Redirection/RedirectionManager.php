@@ -112,7 +112,7 @@ final readonly class RedirectionManager
     /**
      * @throws AccessDeniedException when the actor may not remove the redirection
      */
-    public function checkRemoval(Actor $actor, Redirection $redirection): CheckResult
+    public function checkDelete(Actor $actor, Redirection $redirection): CheckResult
     {
         $this->authorize($actor, $redirection, RedirectionVoter::DELETE);
 
@@ -125,10 +125,10 @@ final readonly class RedirectionManager
      * @throws ReadOnlyActorException when the actor is read-only
      * @throws AccessDeniedException  when the actor may not remove the redirection
      */
-    public function remove(Actor $actor, Redirection $redirection): void
+    public function delete(Actor $actor, Redirection $redirection): void
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
-        $this->checkRemoval($actor, $redirection);
+        $this->checkDelete($actor, $redirection);
 
         $this->transactionRunner->run(function () use ($actor, $redirection): void {
             $manager = $this->manager();

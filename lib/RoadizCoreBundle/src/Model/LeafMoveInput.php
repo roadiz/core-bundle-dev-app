@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Model;
 
 use RZ\Roadiz\Core\AbstractEntities\LeafInterface;
+use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * Where to move a tree item (tag, folder, node): under $parent (null for the root), just before $before or just after
@@ -88,5 +90,29 @@ final readonly class LeafMoveInput
         }
 
         return $invalid;
+    }
+
+    /**
+     * New parent and position of $leaf once moved, by property path ("folders/12/parent"), as CheckResult lists them.
+     *
+     * @param string $resource first segment of the property paths, e.g. "folders"
+     * @param T      $leaf
+     *
+     * @return array<string, array{from: mixed, to: mixed}>
+     */
+    public function changes(string $resource, LeafInterface $leaf): array
+    {
+        $id = static fn (?LeafInterface $item): Uuid|int|string|null => $item instanceof PersistableInterface ? $item->getId() : null;
+        $changes = [];
+        // Parents are compared as objects, not by id: a parent not saved yet, or of another class, is a change too.
+        if ($leaf->getParent() !== $this->parent) {
+            $changes[sprintf('%s/%s/parent', $resource, $id($leaf))] = ['from' => $id($leaf->getParent()), 'to' => $id($this->parent)];
+        }
+        $position = $this->resolvePosition($leaf->getPosition());
+        if ($position !== $leaf->getPosition()) {
+            $changes[sprintf('%s/%s/position', $resource, $id($leaf))] = ['from' => $leaf->getPosition(), 'to' => $position];
+        }
+
+        return $changes;
     }
 }

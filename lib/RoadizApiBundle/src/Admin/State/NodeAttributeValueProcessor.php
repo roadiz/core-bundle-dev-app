@@ -103,9 +103,9 @@ final readonly class NodeAttributeValueProcessor implements ProcessorInterface
         if ($operation instanceof DeleteOperationInterface) {
             return AdminDryRun::run(
                 $context,
-                fn () => $this->attributeManager->checkRemoval($actor, $attributeValue),
+                fn () => $this->attributeManager->checkDelete($actor, $attributeValue),
                 function () use ($actor, $attributeValue): null {
-                    $this->attributeManager->remove($actor, $attributeValue);
+                    $this->attributeManager->delete($actor, $attributeValue);
 
                     return null;
                 },

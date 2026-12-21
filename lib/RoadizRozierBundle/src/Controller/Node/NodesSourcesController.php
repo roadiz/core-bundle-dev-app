@@ -271,7 +271,7 @@ final class NodesSourcesController extends AbstractController
         Actor $actor,
     ): Response {
         $node = $ns->getNode();
-        $check = $nodesSourcesUpdater->checkRemoval($actor, $ns);
+        $check = $nodesSourcesUpdater->checkDelete($actor, $ns);
         if (!$check->isValid()) {
             throw new BadRequestHttpException((string) $check->violations->get(0)->getMessage());
         }
@@ -290,7 +290,7 @@ final class NodesSourcesController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             $translationName = $ns->getTranslation()->getName();
-            $nodesSourcesUpdater->remove($actor, $ns);
+            $nodesSourcesUpdater->delete($actor, $ns);
 
             $ns = $node->getNodeSources()->first() ?: null;
             if (null === $ns) {

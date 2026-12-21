@@ -104,13 +104,13 @@ final class NodeAttributeManagerTest extends WebTestCase
         );
         self::assertTrue($this->manager()->checkAdd($actor, $source->getNode(), $attribute)->isValid());
         self::assertTrue($this->manager()->checkReset($actor, $value, $translation)->isValid());
-        self::assertTrue($this->manager()->checkRemoval($actor, $value)->isValid());
+        self::assertTrue($this->manager()->checkDelete($actor, $value)->isValid());
         self::assertTrue($this->manager()->checkMove($actor, $other, PositionPlacement::before($value))->isValid());
         foreach ([
             fn () => $this->manager()->add($actor, $source->getNode(), $attribute),
             fn () => $this->manager()->setValue($actor, $value, $translation, $input),
             fn () => $this->manager()->reset($actor, $value, $translation),
-            fn () => $this->manager()->remove($actor, $value),
+            fn () => $this->manager()->delete($actor, $value),
             fn () => $this->manager()->move($actor, $other, PositionPlacement::first()),
         ] as $write) {
             try {
@@ -250,7 +250,7 @@ final class NodeAttributeManagerTest extends WebTestCase
         $this->manager()->setValue(Actor::system(), $first, $translation, new AttributeValueInput('edited'));
         $this->manager()->move(Actor::system(), $second, PositionPlacement::first());
         $this->manager()->reset(Actor::system(), $first, $translation);
-        $this->manager()->remove(Actor::system(), $second);
+        $this->manager()->delete(Actor::system(), $second);
 
         self::assertSame([[true, true, 'edited']], $seen);
         self::assertSame([null], $this->storedValues($source->getNode(), $translation));

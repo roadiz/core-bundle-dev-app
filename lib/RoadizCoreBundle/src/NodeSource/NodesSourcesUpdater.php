@@ -57,7 +57,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * Changes are saved in one transaction: NodesSourcesPreUpdatedEvent is dispatched before the flush and
  * NodesSourcesUpdatedEvent after it, both inside the transaction; external effects are sent after the commit.
- * checkRemoval() and remove() remove one translation of a node.
+ * checkDelete() and delete() delete one translation of a node.
  */
 final readonly class NodesSourcesUpdater
 {
@@ -133,7 +133,7 @@ final readonly class NodesSourcesUpdater
      *
      * @throws AccessDeniedException when the actor may not remove the node-source
      */
-    public function checkRemoval(Actor $actor, NodesSources $source): CheckResult
+    public function checkDelete(Actor $actor, NodesSources $source): CheckResult
     {
         $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::DELETE, $source);
         $violations = $this->removalViolations($source, $this->allStatusesNodesSourcesRepository->countByNode($source->getNode()));
@@ -156,10 +156,10 @@ final readonly class NodesSourcesUpdater
      * @throws AccessDeniedException     when the actor may not remove the node-source
      * @throws ValidationFailedException when it is the last node-source of its node
      */
-    public function remove(Actor $actor, NodesSources $source): void
+    public function delete(Actor $actor, NodesSources $source): void
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
-        $this->checkRemoval($actor, $source)->throwIfInvalid($source);
+        $this->checkDelete($actor, $source)->throwIfInvalid($source);
 
         $this->transactionRunner->run(function () use ($actor, $source): void {
             $node = $source->getNode();

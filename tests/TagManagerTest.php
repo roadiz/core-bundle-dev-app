@@ -302,6 +302,19 @@ final class TagManagerTest extends WebTestCase
         self::assertSame(['parent', 'after'], (new LeafMoveInput(new Folder(), after: new Node()))->foreignLeaves(Tag::class));
     }
 
+    public function testCheckMoveListsParentAndPositionChanges(): void
+    {
+        $target = $this->createTag('target');
+        $tag = $this->createTag('moved');
+        $actor = $this->actor(self::ROLES);
+
+        self::assertSame([
+            sprintf('tags/%s/parent', $tag->getId()) => ['from' => null, 'to' => $target->getId()],
+            sprintf('tags/%s/position', $tag->getId()) => ['from' => $tag->getPosition(), 'to' => 42.0],
+        ], $this->manager()->checkMove($actor, $tag, new LeafMoveInput($target, 42.0))->changes);
+        self::assertSame([], $this->manager()->checkMove($actor, $tag, new LeafMoveInput())->changes);
+    }
+
     public function testMoveRefusesCyclesAndRenumbersPositions(): void
     {
         $top = $this->createTag('top');

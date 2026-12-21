@@ -111,16 +111,16 @@ final class NodeSeoManagerTest extends WebTestCase
             [sprintf('url_aliases/%s/alias', $alias->getId()) => ['from' => $this->prefix.'-alias', 'to' => $this->prefix.'-renamed']],
             $this->seo()->checkUpdateAlias($actor, $alias, $this->prefix.'-renamed')->changes
         );
-        self::assertTrue($this->seo()->checkAliasRemoval($actor, $alias)->isValid());
+        self::assertTrue($this->seo()->checkRemoveAlias($actor, $alias)->isValid());
         self::assertTrue($this->redirections()->checkCreate($actor, $input)->isValid());
-        self::assertTrue($this->redirections()->checkRemoval($actor, $redirection)->isValid());
+        self::assertTrue($this->redirections()->checkDelete($actor, $redirection)->isValid());
         foreach ([
             fn () => $this->seo()->addAlias($actor, $source, $this->prefix.'-other'),
             fn () => $this->seo()->updateAlias($actor, $alias, $this->prefix.'-renamed'),
             fn () => $this->seo()->removeAlias($actor, $alias),
             fn () => $this->redirections()->create($actor, $input),
             fn () => $this->redirections()->update($actor, $redirection, $input),
-            fn () => $this->redirections()->remove($actor, $redirection),
+            fn () => $this->redirections()->delete($actor, $redirection),
         ] as $write) {
             try {
                 $write();
@@ -175,14 +175,14 @@ final class NodeSeoManagerTest extends WebTestCase
         $reader = $this->actor([...self::ROLES, 'ROLE_ACCESS_REDIRECTIONS'], chroot: $chroot->getNode());
         self::assertTrue($this->redirections()->checkCreate($reader, $input)->isValid());
         self::assertTrue($this->redirections()->checkUpdate($reader, $redirection, RedirectionInput::fromRedirection($redirection))->isValid());
-        self::assertTrue($this->redirections()->checkRemoval($reader, $redirection)->isValid());
+        self::assertTrue($this->redirections()->checkDelete($reader, $redirection)->isValid());
 
         // A source outside its chroot is not readable.
         $outsider = $this->actor([...self::ROLES, 'ROLE_ACCESS_REDIRECTIONS'], chroot: $inside->getNode());
         foreach ([
             fn () => $this->redirections()->checkCreate($outsider, $input),
             fn () => $this->redirections()->checkUpdate($outsider, $redirection, RedirectionInput::fromRedirection($redirection)),
-            fn () => $this->redirections()->checkRemoval($outsider, $redirection),
+            fn () => $this->redirections()->checkDelete($outsider, $redirection),
         ] as $i => $check) {
             try {
                 $check();
@@ -283,7 +283,7 @@ final class NodeSeoManagerTest extends WebTestCase
         self::assertCount(1, $updated);
         self::assertSame(302, $redirection->getType());
 
-        $this->redirections()->remove($actor, $redirection);
+        $this->redirections()->delete($actor, $redirection);
         self::assertCount(1, $deleted);
         self::assertCount(1, $created);
         $this->em()->clear();

@@ -298,7 +298,7 @@ final class NodeAttributeController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $nodeAttributeManager->remove($actor, $attributeValue);
+            $nodeAttributeManager->delete($actor, $attributeValue);
             $this->addFlash('confirm', $this->translator->trans(
                 'attribute.%name%.deleted_from_node.%nodeName%',
                 [

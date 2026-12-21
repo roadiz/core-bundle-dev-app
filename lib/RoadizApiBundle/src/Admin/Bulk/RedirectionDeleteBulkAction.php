@@ -15,7 +15,7 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\RedirectionVoter;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
- * Deletes the redirections of the `Redirection` listing (`delete`) through RedirectionManager::remove(), as the
+ * Deletes the redirections of the `Redirection` listing (`delete`) through RedirectionManager::delete(), as the
  * back-office bulk deletion.
  *
  * @experimental the contract may still change
@@ -68,7 +68,7 @@ final readonly class RedirectionDeleteBulkAction implements AdminBulkActionInter
     {
         \assert($item instanceof Redirection);
         try {
-            $this->redirectionManager->checkRemoval($actor, $item);
+            $this->redirectionManager->checkDelete($actor, $item);
         } catch (AccessDeniedException) {
             return false;
         }
@@ -80,7 +80,7 @@ final readonly class RedirectionDeleteBulkAction implements AdminBulkActionInter
     public function check(Actor $actor, array $items, array $parameters): CheckResult
     {
         return CheckResult::merge(...array_map(
-            fn (Redirection $redirection) => $this->redirectionManager->checkRemoval($actor, $redirection),
+            fn (Redirection $redirection) => $this->redirectionManager->checkDelete($actor, $redirection),
             self::redirections($items),
         ));
     }
@@ -90,7 +90,7 @@ final readonly class RedirectionDeleteBulkAction implements AdminBulkActionInter
     {
         $this->transactionRunner->run(function () use ($actor, $items): void {
             foreach (self::redirections($items) as $redirection) {
-                $this->redirectionManager->remove($actor, $redirection);
+                $this->redirectionManager->delete($actor, $redirection);
             }
         });
     }

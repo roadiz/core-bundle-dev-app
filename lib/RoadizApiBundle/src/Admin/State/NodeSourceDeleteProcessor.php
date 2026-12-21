@@ -12,7 +12,7 @@ use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesUpdater;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
 /**
- * `DELETE /api/admin/nodes/{id}/sources/{locale}`: NodesSourcesUpdater::remove() (NodeVoter::DELETE, the last
+ * `DELETE /api/admin/nodes/{id}/sources/{locale}`: NodesSourcesUpdater::delete() (NodeVoter::DELETE, the last
  * node-source of a node is a 422), 204. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNodeSource, JsonResponse|null>
@@ -36,9 +36,9 @@ final readonly class NodeSourceDeleteProcessor implements ProcessorInterface
 
         return AdminDryRun::run(
             $context,
-            fn () => $this->nodesSourcesUpdater->checkRemoval($actor, $source),
+            fn () => $this->nodesSourcesUpdater->checkDelete($actor, $source),
             function () use ($actor, $source): null {
-                $this->nodesSourcesUpdater->remove($actor, $source);
+                $this->nodesSourcesUpdater->delete($actor, $source);
 
                 return null;
             },

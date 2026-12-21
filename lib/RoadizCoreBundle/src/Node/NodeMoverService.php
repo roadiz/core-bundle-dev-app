@@ -81,17 +81,7 @@ final readonly class NodeMoverService
             $violations->add($violation);
         }
 
-        $changes = [];
-        $id = $node->getId();
-        if ($node->getParent() !== $input->parent) {
-            $changes[sprintf('nodes/%s/parent', $id)] = ['from' => $node->getParent()?->getId(), 'to' => $input->parent?->getId()];
-        }
-        $position = $input->resolvePosition($node->getPosition());
-        if ($position !== $node->getPosition()) {
-            $changes[sprintf('nodes/%s/position', $id)] = ['from' => $node->getPosition(), 'to' => $position];
-        }
-
-        return new CheckResult($violations, $changes);
+        return new CheckResult($violations, $input->changes('nodes', $node));
     }
 
     /**

@@ -502,7 +502,7 @@ final class NodesSourcesUpdaterTest extends KernelTestCase
                 // The first read takes the snapshot of this transaction.
                 self::assertSame(2, (int) $connection->fetchOne('SELECT COUNT(*) FROM nodes_sources WHERE node_id = ?', [$node->getId()]));
                 $concurrent->executeStatement('DELETE FROM nodes_sources WHERE id = ?', [$sibling->getId()]);
-                $this->updater()->remove(Actor::system(), $translated);
+                $this->updater()->delete(Actor::system(), $translated);
             });
             self::fail('The last node-source must not be removed.');
         } catch (ValidationFailedException) {
@@ -518,10 +518,10 @@ final class NodesSourcesUpdaterTest extends KernelTestCase
     {
         $source = $this->createSource('Article');
 
-        $check = $this->updater()->checkRemoval(Actor::system(), $source);
+        $check = $this->updater()->checkDelete(Actor::system(), $source);
         self::assertCount(1, $check->violations);
         try {
-            $this->updater()->remove(Actor::system(), $source);
+            $this->updater()->delete(Actor::system(), $source);
             self::fail('The last node-source must not be removed.');
         } catch (ValidationFailedException) {
         }
@@ -534,18 +534,18 @@ final class NodesSourcesUpdaterTest extends KernelTestCase
         $messages = \count(self::sentMessages());
 
         try {
-            $this->updater()->checkRemoval($this->actor(self::ROLES), $translated);
+            $this->updater()->checkDelete($this->actor(self::ROLES), $translated);
             self::fail('NodeVoter::DELETE is required.');
         } catch (AccessDeniedException) {
         }
         $readOnly = $this->actor([...self::ROLES, 'ROLE_ACCESS_NODES_DELETE'], readOnly: true);
-        $check = $this->updater()->checkRemoval($readOnly, $translated);
+        $check = $this->updater()->checkDelete($readOnly, $translated);
         self::assertTrue($check->isValid());
         self::assertSame([
             sprintf('nodes/%s/sources/%s', $translated->getNode()->getId(), $translated->getTranslation()->getLocale()) => ['from' => $translated->getId(), 'to' => null],
         ], $check->changes);
         try {
-            $this->updater()->remove($readOnly, $translated);
+            $this->updater()->delete($readOnly, $translated);
             self::fail('A read-only actor must not remove a node-source.');
         } catch (ReadOnlyActorException) {
         }
@@ -575,7 +575,7 @@ final class NodesSourcesUpdaterTest extends KernelTestCase
             },
         );
 
-        $this->updater()->remove($this->actor([...self::ROLES, 'ROLE_ACCESS_NODES_DELETE']), $translated);
+        $this->updater()->delete($this->actor([...self::ROLES, 'ROLE_ACCESS_NODES_DELETE']), $translated);
 
         self::assertSame([[$id, true, 1]], $seen);
         self::assertCount(1, $node->getNodeSources(), 'The node no longer holds the removed node-source.');
@@ -596,7 +596,7 @@ final class NodesSourcesUpdaterTest extends KernelTestCase
         );
 
         try {
-            $this->updater()->remove(Actor::system(), $translated);
+            $this->updater()->delete(Actor::system(), $translated);
             self::fail('The listener failure must be thrown.');
         } catch (\RuntimeException $exception) {
             self::assertSame('Listener failure.', $exception->getMessage());

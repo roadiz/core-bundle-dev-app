@@ -110,7 +110,7 @@ final class RedirectionController extends AbstractAdminWithBulkController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $this->redirectionManager->remove($this->getActor(), $redirection);
+            $this->redirectionManager->delete($this->getActor(), $redirection);
             $this->addConfirmFlash('%namespace%.%item%.was_deleted', $redirection);
 
             return $this->getPostDeleteResponse($redirection);
@@ -132,7 +132,7 @@ final class RedirectionController extends AbstractAdminWithBulkController
         if (!$item instanceof Redirection) {
             throw new \InvalidArgumentException('Item should be instance of '.Redirection::class);
         }
-        $this->redirectionManager->remove($this->getActor(), $item);
+        $this->redirectionManager->delete($this->getActor(), $item);
     }
 
     /**
@@ -231,7 +231,7 @@ final class RedirectionController extends AbstractAdminWithBulkController
         }
         $route = $this->container->get('request_stack')->getCurrentRequest()?->attributes->get('_route');
         if (\in_array($route, ['redirectionsDeletePage', $this->getBulkDeleteRouteName()], true)) {
-            $this->redirectionManager->checkRemoval($this->getActor(), $item);
+            $this->redirectionManager->checkDelete($this->getActor(), $item);
 
             return;
         }

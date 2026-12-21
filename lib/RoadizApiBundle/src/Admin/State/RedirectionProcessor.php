@@ -67,9 +67,9 @@ final readonly class RedirectionProcessor implements ProcessorInterface
         if ($operation instanceof DeleteOperationInterface) {
             return AdminDryRun::run(
                 $context,
-                fn () => $this->redirectionManager->checkRemoval($actor, $redirection),
+                fn () => $this->redirectionManager->checkDelete($actor, $redirection),
                 function () use ($actor, $redirection): null {
-                    $this->redirectionManager->remove($actor, $redirection);
+                    $this->redirectionManager->delete($actor, $redirection);
 
                     return null;
                 },

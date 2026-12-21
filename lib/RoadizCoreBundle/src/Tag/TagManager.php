@@ -302,17 +302,7 @@ final readonly class TagManager
             $violations->add($this->violation($tag, 'The "{{ field }}" tag must be another child of the new parent.', $field, ['{{ field }}' => $field]));
         }
 
-        $changes = [];
-        $id = $tag->getId();
-        if ($tag->getParent() !== $input->parent) {
-            $changes[sprintf('tags/%s/parent', $id)] = ['from' => $tag->getParent()?->getId(), 'to' => $input->parent?->getId()];
-        }
-        $position = $input->resolvePosition($tag->getPosition());
-        if ($position !== $tag->getPosition()) {
-            $changes[sprintf('tags/%s/position', $id)] = ['from' => $tag->getPosition(), 'to' => $position];
-        }
-
-        return new CheckResult($violations, $changes);
+        return new CheckResult($violations, $input->changes('tags', $tag));
     }
 
     /**

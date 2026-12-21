@@ -117,7 +117,7 @@ final readonly class NodeSeoManager
     /**
      * @throws AccessDeniedException when the actor may not change the node-source base content
      */
-    public function checkAliasRemoval(Actor $actor, UrlAlias $urlAlias): CheckResult
+    public function checkRemoveAlias(Actor $actor, UrlAlias $urlAlias): CheckResult
     {
         $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::EDIT_BASE_CONTENT, $urlAlias->getNodeSource());
 
@@ -133,7 +133,7 @@ final readonly class NodeSeoManager
     public function removeAlias(Actor $actor, UrlAlias $urlAlias): void
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
-        $this->checkAliasRemoval($actor, $urlAlias);
+        $this->checkRemoveAlias($actor, $urlAlias);
 
         $this->transactionRunner->run(function () use ($actor, $urlAlias): void {
             $source = $urlAlias->getNodeSource();

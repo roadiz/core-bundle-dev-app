@@ -225,17 +225,7 @@ final readonly class FolderManager
             $violations->add($this->violation($folder, 'The "{{ field }}" folder must be another child of the new parent.', $field, ['{{ field }}' => $field]));
         }
 
-        $changes = [];
-        $id = $folder->getId();
-        if ($folder->getParent() !== $input->parent) {
-            $changes[sprintf('folders/%s/parent', $id)] = ['from' => $folder->getParent()?->getId(), 'to' => $input->parent?->getId()];
-        }
-        $position = $input->resolvePosition($folder->getPosition());
-        if ($position !== $folder->getPosition()) {
-            $changes[sprintf('folders/%s/position', $id)] = ['from' => $folder->getPosition(), 'to' => $position];
-        }
-
-        return new CheckResult($violations, $changes);
+        return new CheckResult($violations, $input->changes('folders', $folder));
     }
 
     /**

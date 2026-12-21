@@ -220,7 +220,7 @@ final readonly class NodeAttributeManager
     /**
      * @throws AccessDeniedException when the actor may not edit the node attributes
      */
-    public function checkRemoval(Actor $actor, AttributeValue $attributeValue): CheckResult
+    public function checkDelete(Actor $actor, AttributeValue $attributeValue): CheckResult
     {
         $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::EDIT_ATTRIBUTE, $attributeValue->getAttributable());
 
@@ -238,10 +238,10 @@ final readonly class NodeAttributeManager
      * @throws ReadOnlyActorException when the actor is read-only
      * @throws AccessDeniedException  when the actor may not edit the node attributes
      */
-    public function remove(Actor $actor, AttributeValue $attributeValue): void
+    public function delete(Actor $actor, AttributeValue $attributeValue): void
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
-        $this->checkRemoval($actor, $attributeValue);
+        $this->checkDelete($actor, $attributeValue);
 
         $this->transactionRunner->run(function () use ($actor, $attributeValue): void {
             $this->log($actor, 'attribute.%name%.deleted_from_node.%nodeName%', $attributeValue, null);

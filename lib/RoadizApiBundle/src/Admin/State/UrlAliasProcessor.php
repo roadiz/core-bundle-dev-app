@@ -66,7 +66,7 @@ final readonly class UrlAliasProcessor implements ProcessorInterface
         if ($operation instanceof DeleteOperationInterface) {
             return AdminDryRun::run(
                 $context,
-                fn () => $this->nodeSeoManager->checkAliasRemoval($actor, $urlAlias),
+                fn () => $this->nodeSeoManager->checkRemoveAlias($actor, $urlAlias),
                 function () use ($actor, $urlAlias): null {
                     $this->nodeSeoManager->removeAlias($actor, $urlAlias);
 

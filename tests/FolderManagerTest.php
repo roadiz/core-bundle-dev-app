@@ -167,6 +167,19 @@ final class FolderManagerTest extends WebTestCase
         self::assertCount(1, $updated);
     }
 
+    public function testCheckMoveListsParentAndPositionChanges(): void
+    {
+        $target = $this->createFolder('target');
+        $folder = $this->createFolder('moved');
+        $actor = $this->actor(self::ROLES);
+
+        self::assertSame([
+            sprintf('folders/%s/parent', $folder->getId()) => ['from' => null, 'to' => $target->getId()],
+            sprintf('folders/%s/position', $folder->getId()) => ['from' => $folder->getPosition(), 'to' => 42.0],
+        ], $this->manager()->checkMove($actor, $folder, new LeafMoveInput($target, 42.0))->changes);
+        self::assertSame([], $this->manager()->checkMove($actor, $folder, new LeafMoveInput())->changes);
+    }
+
     public function testMoveRefusesCyclesAndRenumbersPositions(): void
     {
         $top = $this->createFolder('top');

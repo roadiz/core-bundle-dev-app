@@ -353,7 +353,7 @@ final class SeoController extends AbstractController
 
         $deleteForm->handleRequest($request);
         if ($deleteForm->isSubmitted() && $deleteForm->isValid()) {
-            $redirectionManager->remove($actor, $redirection);
+            $redirectionManager->delete($actor, $redirection);
 
             return $back();
         }

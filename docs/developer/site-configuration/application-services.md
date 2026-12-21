@@ -268,7 +268,7 @@ current transaction is committed.
 | --- | --- | --- | --- |
 | `checkCreate()`, `create()` | `RedirectionInput` | `RedirectionVoter::CREATE` | `PostCreatedRedirectionEvent` after the flush |
 | `checkUpdate()`, `update()` | `Redirection`, `RedirectionInput` | `EDIT` before and after the change | `PostUpdatedRedirectionEvent` after the flush |
-| `checkRemoval()`, `remove()` | `Redirection` | `DELETE` | `PostDeletedRedirectionEvent` after the flush |
+| `checkDelete()`, `delete()` | `Redirection` | `DELETE` | `PostDeletedRedirectionEvent` after the flush |
 
 `RedirectionInput` holds the query, the target (`redirectUri` or `redirectNodeSource`) and the type, `301` or `302`.
 The query is unique.
