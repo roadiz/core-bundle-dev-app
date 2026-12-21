@@ -11,14 +11,12 @@ use RZ\Roadiz\CoreBundle\CustomForm\CustomFormTranslationInput;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormWebhookInput;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminWithBulkController;
-use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
+use RZ\Roadiz\RozierBundle\Controller\ManagedCrudTrait;
 use RZ\Roadiz\RozierBundle\Form\CustomFormTranslationType;
 use RZ\Roadiz\RozierBundle\Form\CustomFormType;
 use RZ\Roadiz\RozierBundle\Form\CustomFormWebhookType;
-use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -31,7 +29,7 @@ use Symfony\Component\Routing\Attribute\Route;
  */
 class CustomFormController extends AbstractAdminWithBulkController
 {
-    use FormViolationsTrait;
+    use ManagedCrudTrait;
 
     #[\Override]
     public static function getSubscribedServices(): array
@@ -49,29 +47,20 @@ class CustomFormController extends AbstractAdminWithBulkController
         $this->additionalAssignation($request);
 
         $input = new CustomFormInput();
-        $form = $this->createForm(CustomFormType::class, $input);
-        $form->handleRequest($request);
-        if (
-            $form->isSubmitted()
-            && $form->isValid()
-            && $this->addViolations($form, $this->customFormManager()->checkCreate($this->getActor(), $input))
-        ) {
-            $customForm = $this->customFormManager()->create($this->getActor(), $input);
-            $this->addConfirmFlash('%namespace%.%item%.was_created', $customForm);
 
-            return $this->getPostSubmitResponse($customForm, true, $request);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = new CustomForm();
-
-        return $this->render($this->getTemplateFolder().'/add.html.twig', $this->assignation);
+        return $this->handleCreation(
+            $request,
+            $this->createForm(CustomFormType::class, $input),
+            new CustomForm(),
+            fn () => $this->customFormManager()->checkCreate($this->getActor(), $input),
+            fn () => $this->customFormManager()->create($this->getActor(), $input),
+        );
     }
 
     #[\Override]
     public function editAction(Request $request, int|string $id): Response
     {
-        $customForm = $this->findCustomForm($id);
+        $customForm = $this->findItem(CustomForm::class, $id);
         $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $customForm);
         $this->additionalAssignation($request);
         $this->denyAccessUnlessItemGranted($customForm);
@@ -102,7 +91,7 @@ class CustomFormController extends AbstractAdminWithBulkController
      */
     public function editTranslationAction(Request $request, int|string $id, int|string $translationId): Response
     {
-        $customForm = $this->findCustomForm($id);
+        $customForm = $this->findItem(CustomForm::class, $id);
         $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $customForm);
         $this->additionalAssignation($request);
         $this->denyAccessUnlessGranted(CustomFormVoter::EDIT, $customForm);
@@ -142,25 +131,16 @@ class CustomFormController extends AbstractAdminWithBulkController
     #[\Override]
     public function deleteAction(Request $request, int|string $id): Response
     {
-        $customForm = $this->findCustomForm($id);
+        $customForm = $this->findItem(CustomForm::class, $id);
         $this->denyAccessUnlessGranted($this->getRequiredDeletionRole(), $customForm);
         $this->additionalAssignation($request);
-        $check = $this->customFormManager()->checkDelete($this->getActor(), $customForm);
+        $this->assignation['warnings'] = $this->customFormManager()->checkDelete($this->getActor(), $customForm)->warnings;
 
-        $form = $this->createForm(FormType::class);
-        $form->handleRequest($request);
-        if ($form->isSubmitted() && $form->isValid()) {
-            $this->customFormManager()->delete($this->getActor(), $customForm);
-            $this->addConfirmFlash('%namespace%.%item%.was_deleted', $customForm);
-
-            return $this->getPostDeleteResponse($customForm);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $customForm;
-        $this->assignation['warnings'] = $check->warnings;
-
-        return $this->render($this->getTemplateFolder().'/delete.html.twig', $this->assignation);
+        return $this->handleDeletion(
+            $request,
+            $customForm,
+            fn () => $this->customFormManager()->delete($this->getActor(), $customForm),
+        );
     }
 
     /**
@@ -318,35 +298,8 @@ class CustomFormController extends AbstractAdminWithBulkController
         );
     }
 
-    private function findCustomForm(int|string $id): CustomForm
-    {
-        $customForm = $this->getRepository()->find($id);
-        if (!$customForm instanceof CustomForm) {
-            throw $this->createNotFoundException();
-        }
-
-        return $customForm;
-    }
-
-    private function addConfirmFlash(string $message, CustomForm $customForm): void
-    {
-        // CustomFormManager logs the change: the message is only shown.
-        $this->addFlash('confirm', $this->translator->trans($message, [
-            '%item%' => $customForm->getName(),
-            '%namespace%' => $this->translator->trans($this->getNamespace()),
-        ]));
-    }
-
     private function customFormManager(): CustomFormManager
     {
         return $this->container->get(CustomFormManager::class);
-    }
-
-    private function getActor(): Actor
-    {
-        $token = $this->container->get('security.token_storage')->getToken()
-            ?? throw $this->createAccessDeniedException('An authenticated user is required.');
-
-        return Actor::fromToken($token);
     }
 }

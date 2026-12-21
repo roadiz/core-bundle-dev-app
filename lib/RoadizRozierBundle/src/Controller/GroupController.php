@@ -9,7 +9,6 @@ use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Form\RolesType;
 use RZ\Roadiz\CoreBundle\Form\UsersType;
-use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\GroupVoter;
 use RZ\Roadiz\CoreBundle\User\GroupInput;
 use RZ\Roadiz\CoreBundle\User\UserGroupManager;
@@ -29,7 +28,7 @@ use Twig\Error\RuntimeError;
  */
 final class GroupController extends AbstractAdminController
 {
-    use FormViolationsTrait;
+    use ManagedCrudTrait;
 
     #[\Override]
     public static function getSubscribedServices(): array
@@ -47,57 +46,39 @@ final class GroupController extends AbstractAdminController
         $this->additionalAssignation($request);
 
         $input = new GroupInput();
-        $form = $this->createForm(GroupType::class, $input);
-        $form->handleRequest($request);
-        if (
-            $form->isSubmitted()
-            && $form->isValid()
-            && $this->addViolations($form, $this->groupManager()->checkCreateGroup($this->getActor(), $input))
-        ) {
-            $group = $this->groupManager()->createGroup($this->getActor(), $input);
-            $this->addConfirmFlash('%namespace%.%item%.was_created', $group);
 
-            return $this->getPostSubmitResponse($group, true, $request);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = new Group();
-
-        return $this->render($this->getTemplateFolder().'/add.html.twig', $this->assignation);
+        return $this->handleCreation(
+            $request,
+            $this->createForm(GroupType::class, $input),
+            new Group(),
+            fn () => $this->groupManager()->checkCreateGroup($this->getActor(), $input),
+            fn () => $this->groupManager()->createGroup($this->getActor(), $input),
+        );
     }
 
     #[\Override]
     public function editAction(Request $request, int|string $id): Response
     {
-        $group = $this->findGroup($id);
+        $group = $this->findItem(Group::class, $id);
         $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $group);
         $this->additionalAssignation($request);
         $this->denyAccessUnlessItemGranted($group);
 
         $input = GroupInput::fromGroup($group);
-        $form = $this->createForm(GroupType::class, $input);
-        $form->handleRequest($request);
-        if (
-            $form->isSubmitted()
-            && $form->isValid()
-            && $this->addViolations($form, $this->groupManager()->checkUpdateGroup($this->getActor(), $group, $input))
-        ) {
-            $this->groupManager()->updateGroup($this->getActor(), $group, $input);
-            $this->addConfirmFlash('%namespace%.%item%.was_updated', $group);
 
-            return $this->getPostSubmitResponse($group, false, $request);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $group;
-
-        return $this->render($this->getTemplateFolder().'/edit.html.twig', $this->assignation);
+        return $this->handleEdition(
+            $request,
+            $this->createForm(GroupType::class, $input),
+            $group,
+            fn () => $this->groupManager()->checkUpdateGroup($this->getActor(), $group, $input),
+            fn () => $this->groupManager()->updateGroup($this->getActor(), $group, $input),
+        );
     }
 
     #[\Override]
     public function deleteAction(Request $request, int|string $id): Response
     {
-        $group = $this->findGroup($id);
+        $group = $this->findItem(Group::class, $id);
         $this->denyAccessUnlessGranted($this->getRequiredDeletionRole(), $group);
         $this->additionalAssignation($request);
         $this->denyAccessUnlessItemGranted($group);
@@ -375,36 +356,9 @@ final class GroupController extends AbstractAdminController
         return true;
     }
 
-    private function findGroup(int|string $id): Group
-    {
-        $group = $this->getRepository()->find($id);
-        if (!$group instanceof Group) {
-            throw $this->createNotFoundException();
-        }
-
-        return $group;
-    }
-
-    private function addConfirmFlash(string $message, Group $group): void
-    {
-        // UserGroupManager logs the change: the message is only shown.
-        $this->addFlash('confirm', $this->translator->trans($message, [
-            '%item%' => $group->getName(),
-            '%namespace%' => $this->translator->trans($this->getNamespace()),
-        ]));
-    }
-
     private function groupManager(): UserGroupManager
     {
         return $this->container->get(UserGroupManager::class);
-    }
-
-    private function getActor(): Actor
-    {
-        $token = $this->container->get('security.token_storage')->getToken()
-            ?? throw $this->createAccessDeniedException('An authenticated user is required.');
-
-        return Actor::fromToken($token);
     }
 
     private function buildEditRolesForm(Group $group): FormInterface

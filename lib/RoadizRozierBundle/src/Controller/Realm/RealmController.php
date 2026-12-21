@@ -11,11 +11,9 @@ use RZ\Roadiz\CoreBundle\Form\RealmType;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Realm\RealmInput;
 use RZ\Roadiz\CoreBundle\Realm\RealmManager;
-use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminController;
-use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
-use Symfony\Component\Form\Extension\Core\Type\FormType;
+use RZ\Roadiz\RozierBundle\Controller\ManagedCrudTrait;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -29,7 +27,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class RealmController extends AbstractAdminController
 {
-    use FormViolationsTrait;
+    use ManagedCrudTrait;
 
     public function __construct(
         private readonly RealmManager $realmManager,
@@ -50,78 +48,48 @@ final class RealmController extends AbstractAdminController
         $this->additionalAssignation($request);
 
         $input = new RealmInput();
-        $form = $this->createForm(RealmType::class, $input);
-        $form->handleRequest($request);
 
-        if (
-            $form->isSubmitted()
-            && $form->isValid()
-            && $this->addViolations($form, $this->realmManager->checkCreate($this->getActor(), $input))
-        ) {
-            $realm = $this->realmManager->create($this->getActor(), $input);
-            $this->addConfirmFlash('%namespace%.%item%.was_created', $realm);
-
-            return $this->getPostSubmitResponse($realm, true, $request);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $this->createEmptyItem($request);
-
-        return $this->render($this->getTemplateFolder().'/add.html.twig', $this->assignation);
+        return $this->handleCreation(
+            $request,
+            $this->createForm(RealmType::class, $input),
+            $this->createEmptyItem($request),
+            fn () => $this->realmManager->checkCreate($this->getActor(), $input),
+            fn () => $this->realmManager->create($this->getActor(), $input),
+        );
     }
 
     #[\Override]
     public function editAction(Request $request, int|string $id): Response
     {
-        $realm = $this->findRealm($id);
+        $realm = $this->findItem(Realm::class, $id);
         $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $realm);
         $this->additionalAssignation($request);
         $this->denyAccessUnlessItemGranted($realm);
 
         $input = RealmInput::fromRealm($realm);
-        $form = $this->createForm(RealmType::class, $input);
-        $form->handleRequest($request);
 
-        if (
-            $form->isSubmitted()
-            && $form->isValid()
-            && $this->addViolations($form, $this->realmManager->checkUpdate($this->getActor(), $realm, $input))
-        ) {
-            $this->realmManager->update($this->getActor(), $realm, $input);
-            $this->addConfirmFlash('%namespace%.%item%.was_updated', $realm);
-
-            return $this->getPostSubmitResponse($realm, false, $request);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $realm;
-
-        return $this->render($this->getTemplateFolder().'/edit.html.twig', $this->assignation);
+        return $this->handleEdition(
+            $request,
+            $this->createForm(RealmType::class, $input),
+            $realm,
+            fn () => $this->realmManager->checkUpdate($this->getActor(), $realm, $input),
+            fn () => $this->realmManager->update($this->getActor(), $realm, $input),
+        );
     }
 
     #[\Override]
     public function deleteAction(Request $request, int|string $id): Response
     {
-        $realm = $this->findRealm($id);
+        $realm = $this->findItem(Realm::class, $id);
         $this->denyAccessUnlessGranted($this->getRequiredDeletionRole(), $realm);
         $this->additionalAssignation($request);
-        $check = $this->realmManager->checkDelete($this->getActor(), $realm);
+        $this->assignation['warnings'] = $this->realmManager->checkDelete($this->getActor(), $realm)->warnings;
 
-        $form = $this->createForm(FormType::class);
-        $form->handleRequest($request);
-
-        if ($form->isSubmitted() && $form->isValid()) {
-            $this->realmManager->delete($this->getActor(), $realm);
-            $this->addConfirmFlash('%namespace%.%item%.was_deleted', $realm);
-
-            return $this->getPostDeleteResponse($realm);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $realm;
-        $this->assignation['warnings'] = $check->warnings;
-
-        return $this->render($this->getTemplateFolder().'/delete.html.twig', $this->assignation);
+        return $this->handleDeletion(
+            $request,
+            $realm,
+            fn () => $this->realmManager->delete($this->getActor(), $realm),
+        );
     }
 
     #[\Override]
@@ -194,31 +162,5 @@ final class RealmController extends AbstractAdminController
             throw new \InvalidArgumentException('Item should be instance of '.Realm::class);
         }
         $this->realmManager->checkUpdate($this->getActor(), $item, RealmInput::fromRealm($item));
-    }
-
-    private function findRealm(int|string $id): Realm
-    {
-        $realm = $this->getRepository()->find($id);
-        if (!$realm instanceof Realm) {
-            throw $this->createNotFoundException();
-        }
-
-        return $realm;
-    }
-
-    private function addConfirmFlash(string $message, Realm $realm): void
-    {
-        $this->addFlash('confirm', $this->translator->trans($message, [
-            '%item%' => $this->getEntityName($realm),
-            '%namespace%' => $this->translator->trans($this->getNamespace()),
-        ]));
-    }
-
-    private function getActor(): Actor
-    {
-        $token = $this->container->get('security.token_storage')->getToken()
-            ?? throw $this->createAccessDeniedException('An authenticated user is required.');
-
-        return Actor::fromToken($token);
     }
 }

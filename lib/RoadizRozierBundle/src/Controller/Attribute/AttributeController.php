@@ -12,13 +12,11 @@ use RZ\Roadiz\CoreBundle\Entity\Attribute;
 use RZ\Roadiz\CoreBundle\Form\AttributeImportType;
 use RZ\Roadiz\CoreBundle\Form\AttributeType;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
-use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\AttributeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminWithBulkController;
-use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
+use RZ\Roadiz\RozierBundle\Controller\ManagedCrudTrait;
 use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -35,7 +33,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class AttributeController extends AbstractAdminWithBulkController
 {
-    use FormViolationsTrait;
+    use ManagedCrudTrait;
 
     public function __construct(
         private readonly AttributeManager $attributeManager,
@@ -57,75 +55,48 @@ final class AttributeController extends AbstractAdminWithBulkController
         $this->additionalAssignation($request);
 
         $input = new AttributeInput();
-        $form = $this->createForm(AttributeType::class, $input);
-        $form->handleRequest($request);
-        if (
-            $form->isSubmitted()
-            && $form->isValid()
-            && $this->addViolations($form, $this->attributeManager->checkCreate($this->getActor(), $input))
-        ) {
-            $attribute = $this->attributeManager->create($this->getActor(), $input);
-            $this->addConfirmFlash('%namespace%.%item%.was_created', $attribute);
 
-            return $this->getPostSubmitResponse($attribute, true, $request);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $this->createEmptyItem($request);
-
-        return $this->render($this->getTemplateFolder().'/add.html.twig', $this->assignation);
+        return $this->handleCreation(
+            $request,
+            $this->createForm(AttributeType::class, $input),
+            $this->createEmptyItem($request),
+            fn () => $this->attributeManager->checkCreate($this->getActor(), $input),
+            fn () => $this->attributeManager->create($this->getActor(), $input),
+        );
     }
 
     #[\Override]
     public function editAction(Request $request, int|string $id): Response
     {
-        $attribute = $this->findAttribute($id);
+        $attribute = $this->findItem(Attribute::class, $id);
         $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $attribute);
         $this->additionalAssignation($request);
         $this->denyAccessUnlessItemGranted($attribute);
 
         $input = AttributeInput::fromAttribute($attribute);
-        $form = $this->createForm(AttributeType::class, $input);
-        $form->handleRequest($request);
-        if (
-            $form->isSubmitted()
-            && $form->isValid()
-            && $this->addViolations($form, $this->attributeManager->checkUpdate($this->getActor(), $attribute, $input))
-        ) {
-            $this->attributeManager->update($this->getActor(), $attribute, $input);
-            $this->addConfirmFlash('%namespace%.%item%.was_updated', $attribute);
 
-            return $this->getPostSubmitResponse($attribute, false, $request);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $attribute;
-
-        return $this->render($this->getTemplateFolder().'/edit.html.twig', $this->assignation);
+        return $this->handleEdition(
+            $request,
+            $this->createForm(AttributeType::class, $input),
+            $attribute,
+            fn () => $this->attributeManager->checkUpdate($this->getActor(), $attribute, $input),
+            fn () => $this->attributeManager->update($this->getActor(), $attribute, $input),
+        );
     }
 
     #[\Override]
     public function deleteAction(Request $request, int|string $id): Response
     {
-        $attribute = $this->findAttribute($id);
+        $attribute = $this->findItem(Attribute::class, $id);
         $this->denyAccessUnlessGranted($this->getRequiredDeletionRole(), $attribute);
         $this->additionalAssignation($request);
-        $check = $this->attributeManager->checkDelete($this->getActor(), $attribute);
+        $this->assignation['warnings'] = $this->attributeManager->checkDelete($this->getActor(), $attribute)->warnings;
 
-        $form = $this->createForm(FormType::class);
-        $form->handleRequest($request);
-        if ($form->isSubmitted() && $form->isValid()) {
-            $this->attributeManager->delete($this->getActor(), $attribute);
-            $this->addConfirmFlash('%namespace%.%item%.was_deleted', $attribute);
-
-            return $this->getPostDeleteResponse($attribute);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $attribute;
-        $this->assignation['warnings'] = $check->warnings;
-
-        return $this->render($this->getTemplateFolder().'/delete.html.twig', $this->assignation);
+        return $this->handleDeletion(
+            $request,
+            $attribute,
+            fn () => $this->attributeManager->delete($this->getActor(), $attribute),
+        );
     }
 
     /**
@@ -245,33 +216,6 @@ final class AttributeController extends AbstractAdminWithBulkController
             return $item->getCode();
         }
         throw new \InvalidArgumentException('Item should be instance of '.$this->getEntityClass());
-    }
-
-    private function findAttribute(int|string $id): Attribute
-    {
-        $attribute = $this->getRepository()->find($id);
-        if (!$attribute instanceof Attribute) {
-            throw $this->createNotFoundException();
-        }
-
-        return $attribute;
-    }
-
-    private function addConfirmFlash(string $message, Attribute $attribute): void
-    {
-        // AttributeManager logs the change: the message is only shown.
-        $this->addFlash('confirm', $this->translator->trans($message, [
-            '%item%' => $attribute->getCode(),
-            '%namespace%' => $this->translator->trans($this->getNamespace()),
-        ]));
-    }
-
-    private function getActor(): Actor
-    {
-        $token = $this->container->get('security.token_storage')->getToken()
-            ?? throw $this->createAccessDeniedException('An authenticated user is required.');
-
-        return Actor::fromToken($token);
     }
 
     public function importAction(Request $request): Response

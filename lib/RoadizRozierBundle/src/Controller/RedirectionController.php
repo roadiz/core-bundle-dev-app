@@ -10,10 +10,8 @@ use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Redirection\RedirectionInput;
 use RZ\Roadiz\CoreBundle\Redirection\RedirectionManager;
-use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Form\RedirectionType;
-use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -27,7 +25,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class RedirectionController extends AbstractAdminWithBulkController
 {
-    use FormViolationsTrait;
+    use ManagedCrudTrait;
 
     public function __construct(
         private readonly RedirectionManager $redirectionManager,
@@ -49,77 +47,48 @@ final class RedirectionController extends AbstractAdminWithBulkController
         $this->additionalAssignation($request);
 
         $input = new RedirectionInput();
-        $form = $this->createForm(RedirectionType::class, $input, ['data_class' => RedirectionInput::class]);
-        $form->handleRequest($request);
 
-        if (
-            $form->isSubmitted()
-            && $form->isValid()
-            && $this->addViolations($form, $this->redirectionManager->checkCreate($this->getActor(), $input))
-        ) {
-            $redirection = $this->redirectionManager->create($this->getActor(), $input);
-            $this->addConfirmFlash('%namespace%.%item%.was_created', $redirection);
-
-            return $this->getPostSubmitResponse($redirection, true, $request);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $this->createEmptyItem($request);
-
-        return $this->render($this->getTemplateFolder().'/add.html.twig', $this->assignation);
+        return $this->handleCreation(
+            $request,
+            $this->createForm(RedirectionType::class, $input, ['data_class' => RedirectionInput::class]),
+            $this->createEmptyItem($request),
+            fn () => $this->redirectionManager->checkCreate($this->getActor(), $input),
+            fn () => $this->redirectionManager->create($this->getActor(), $input),
+        );
     }
 
     #[\Override]
     public function editAction(Request $request, int|string $id): Response
     {
-        $redirection = $this->findRedirection($id);
+        $redirection = $this->findItem(Redirection::class, $id);
         $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $redirection);
         $this->additionalAssignation($request);
         $this->denyAccessUnlessItemGranted($redirection);
 
         $input = RedirectionInput::fromRedirection($redirection);
-        $form = $this->createForm(RedirectionType::class, $input, ['data_class' => RedirectionInput::class]);
-        $form->handleRequest($request);
 
-        if (
-            $form->isSubmitted()
-            && $form->isValid()
-            && $this->addViolations($form, $this->redirectionManager->checkUpdate($this->getActor(), $redirection, $input))
-        ) {
-            $this->redirectionManager->update($this->getActor(), $redirection, $input);
-            $this->addConfirmFlash('%namespace%.%item%.was_updated', $redirection);
-
-            return $this->getPostSubmitResponse($redirection, false, $request);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $redirection;
-
-        return $this->render($this->getTemplateFolder().'/edit.html.twig', $this->assignation);
+        return $this->handleEdition(
+            $request,
+            $this->createForm(RedirectionType::class, $input, ['data_class' => RedirectionInput::class]),
+            $redirection,
+            fn () => $this->redirectionManager->checkUpdate($this->getActor(), $redirection, $input),
+            fn () => $this->redirectionManager->update($this->getActor(), $redirection, $input),
+        );
     }
 
     #[\Override]
     public function deleteAction(Request $request, int|string $id): Response
     {
-        $redirection = $this->findRedirection($id);
+        $redirection = $this->findItem(Redirection::class, $id);
         $this->denyAccessUnlessGranted($this->getRequiredDeletionRole(), $redirection);
         $this->additionalAssignation($request);
         $this->denyAccessUnlessItemGranted($redirection);
 
-        $form = $this->createForm(FormType::class);
-        $form->handleRequest($request);
-
-        if ($form->isSubmitted() && $form->isValid()) {
-            $this->redirectionManager->delete($this->getActor(), $redirection);
-            $this->addConfirmFlash('%namespace%.%item%.was_deleted', $redirection);
-
-            return $this->getPostDeleteResponse($redirection);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $redirection;
-
-        return $this->render($this->getTemplateFolder().'/delete.html.twig', $this->assignation);
+        return $this->handleDeletion(
+            $request,
+            $redirection,
+            fn () => $this->redirectionManager->delete($this->getActor(), $redirection),
+        );
     }
 
     /**
@@ -236,32 +205,5 @@ final class RedirectionController extends AbstractAdminWithBulkController
             return;
         }
         $this->redirectionManager->checkUpdate($this->getActor(), $item, RedirectionInput::fromRedirection($item));
-    }
-
-    private function findRedirection(int|string $id): Redirection
-    {
-        $redirection = $this->getRepository()->find($id);
-        if (!$redirection instanceof Redirection) {
-            throw $this->createNotFoundException();
-        }
-
-        return $redirection;
-    }
-
-    private function addConfirmFlash(string $message, Redirection $redirection): void
-    {
-        // RedirectionManager logs the change: the message is only shown.
-        $this->addFlash('confirm', $this->translator->trans($message, [
-            '%item%' => $this->getEntityName($redirection),
-            '%namespace%' => $this->translator->trans($this->getNamespace()),
-        ]));
-    }
-
-    private function getActor(): Actor
-    {
-        $token = $this->container->get('security.token_storage')->getToken()
-            ?? throw $this->createAccessDeniedException('An authenticated user is required.');
-
-        return Actor::fromToken($token);
     }
 }

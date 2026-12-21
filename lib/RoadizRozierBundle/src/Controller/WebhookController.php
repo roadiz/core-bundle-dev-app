@@ -10,7 +10,6 @@ use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Webhook;
 use RZ\Roadiz\CoreBundle\Form\WebhookType;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
-use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\CoreBundle\Webhook\WebhookInput;
 use RZ\Roadiz\CoreBundle\Webhook\WebhookManager;
@@ -29,7 +28,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class WebhookController extends AbstractAdminWithBulkController
 {
-    use FormViolationsTrait;
+    use ManagedCrudTrait;
 
     public function __construct(
         private readonly WebhookManager $webhookManager,
@@ -51,83 +50,54 @@ final class WebhookController extends AbstractAdminWithBulkController
         $this->additionalAssignation($request);
 
         $input = new WebhookInput();
-        $form = $this->createForm(WebhookType::class, $input);
-        $form->handleRequest($request);
 
-        if (
-            $form->isSubmitted()
-            && $form->isValid()
-            && $this->addViolations($form, $this->webhookManager->checkCreate($this->getActor(), $input))
-        ) {
-            $webhook = $this->webhookManager->create($this->getActor(), $input);
-            $this->addConfirmFlash('%namespace%.%item%.was_created', $webhook);
-
-            return $this->getPostSubmitResponse($webhook, true, $request);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $this->createEmptyItem($request);
-
-        return $this->render($this->getTemplateFolder().'/add.html.twig', $this->assignation);
+        return $this->handleCreation(
+            $request,
+            $this->createForm(WebhookType::class, $input),
+            $this->createEmptyItem($request),
+            fn () => $this->webhookManager->checkCreate($this->getActor(), $input),
+            fn () => $this->webhookManager->create($this->getActor(), $input),
+        );
     }
 
     #[\Override]
     public function editAction(Request $request, int|string $id): Response
     {
-        $webhook = $this->findWebhook($id);
+        $webhook = $this->findItem(Webhook::class, $id);
         $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $webhook);
         $this->additionalAssignation($request);
         $this->denyAccessUnlessItemGranted($webhook);
 
         $input = WebhookInput::fromWebhook($webhook);
-        $form = $this->createForm(WebhookType::class, $input, ['allow_secret_removal' => null !== $webhook->getSecret()]);
-        $form->handleRequest($request);
 
-        if (
-            $form->isSubmitted()
-            && $form->isValid()
-            && $this->addViolations($form, $this->webhookManager->checkUpdate($this->getActor(), $webhook, $input))
-        ) {
-            $this->webhookManager->update($this->getActor(), $webhook, $input);
-            $this->addConfirmFlash('%namespace%.%item%.was_updated', $webhook);
-
-            return $this->getPostSubmitResponse($webhook, false, $request);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $webhook;
-
-        return $this->render($this->getTemplateFolder().'/edit.html.twig', $this->assignation);
+        return $this->handleEdition(
+            $request,
+            $this->createForm(WebhookType::class, $input, ['allow_secret_removal' => null !== $webhook->getSecret()]),
+            $webhook,
+            fn () => $this->webhookManager->checkUpdate($this->getActor(), $webhook, $input),
+            fn () => $this->webhookManager->update($this->getActor(), $webhook, $input),
+        );
     }
 
     #[\Override]
     public function deleteAction(Request $request, int|string $id): Response
     {
-        $webhook = $this->findWebhook($id);
+        $webhook = $this->findItem(Webhook::class, $id);
         $this->denyAccessUnlessGranted($this->getRequiredDeletionRole(), $webhook);
         $this->additionalAssignation($request);
         $this->denyAccessUnlessItemGranted($webhook);
 
-        $form = $this->createForm(FormType::class);
-        $form->handleRequest($request);
-
-        if ($form->isSubmitted() && $form->isValid()) {
-            $this->webhookManager->delete($this->getActor(), $webhook);
-            $this->addConfirmFlash('%namespace%.%item%.was_deleted', $webhook);
-
-            return $this->getPostDeleteResponse($webhook);
-        }
-
-        $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $webhook;
-
-        return $this->render($this->getTemplateFolder().'/delete.html.twig', $this->assignation);
+        return $this->handleDeletion(
+            $request,
+            $webhook,
+            fn () => $this->webhookManager->delete($this->getActor(), $webhook),
+        );
     }
 
     public function triggerAction(Request $request, string $id): Response
     {
         $this->denyAccessUnlessGranted($this->getRequiredRole());
-        $webhook = $this->findWebhook($id);
+        $webhook = $this->findItem(Webhook::class, $id);
         $this->webhookManager->checkTrigger($this->getActor(), $webhook);
 
         $form = $this->createForm(FormType::class);
@@ -275,32 +245,5 @@ final class WebhookController extends AbstractAdminWithBulkController
             return;
         }
         $this->webhookManager->checkUpdate($this->getActor(), $item, WebhookInput::fromWebhook($item));
-    }
-
-    private function findWebhook(int|string $id): Webhook
-    {
-        $webhook = $this->getRepository()->find($id);
-        if (!$webhook instanceof Webhook) {
-            throw $this->createNotFoundException();
-        }
-
-        return $webhook;
-    }
-
-    private function addConfirmFlash(string $message, Webhook $webhook): void
-    {
-        // WebhookManager logs the change: the message is only shown.
-        $this->addFlash('confirm', $this->translator->trans($message, [
-            '%item%' => $this->getEntityName($webhook),
-            '%namespace%' => $this->translator->trans($this->getNamespace()),
-        ]));
-    }
-
-    private function getActor(): Actor
-    {
-        $token = $this->container->get('security.token_storage')->getToken()
-            ?? throw $this->createAccessDeniedException('An authenticated user is required.');
-
-        return Actor::fromToken($token);
     }
 }
