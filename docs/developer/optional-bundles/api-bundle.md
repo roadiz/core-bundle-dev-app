@@ -1952,7 +1952,7 @@ right needs `ROLE_ACCESS_CUSTOMFORMS`:
   left without any value is deleted, and the default locale is a `422` (its values are the custom form own values).
   Violations are reported on the property, e.g. `groupLabels[contact]`.
 - The webhook `extraConfig` may hold provider credentials: it is **write-only**. The item only lists
-  `webhook.configuredKeys`, a dry run only whether each changed key is set, and no log holds a value. It is merged key
+  `webhook.configuredKeys`, a dry run only which keys change (a given one always does), and no log holds a value. It is merged key
   by key (`null` removes a key, `"extraConfig": null` clears it), starting from an empty configuration when `provider`
   changes, so that no credential of a previous provider is kept. A key must be a configuration field of the provider,
   with a value of its type (a string, an integer, or one of its choices); a missing required one is a `422` once

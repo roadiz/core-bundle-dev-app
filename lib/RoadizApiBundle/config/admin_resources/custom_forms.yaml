@@ -149,8 +149,8 @@ resources:
                     (`null` removes a key, `null` as a whole clears it), starting from an empty configuration when the
                     provider changes. A key must be a configuration field of the provider, with a value of its type
                     (string, integer or one of its choices); a missing required one is a 422 when enabled. Values are
-                    never answered nor logged: the custom form lists the `configuredKeys`, a dry run whether each changed
-                    key is set. 200 with the custom form; `dryRun=1` checks only.
+                    never answered nor logged: the custom form lists the `configuredKeys`, a dry run which keys
+                    change (`{from: null, to: null}`, a given one always does). 200 with the custom form; `dryRun=1` checks only.
                 security: "is_granted('EDIT_WEBHOOK', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProcessor

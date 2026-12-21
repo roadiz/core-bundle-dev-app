@@ -281,15 +281,13 @@ final readonly class CustomFormManager
                 $changes[self::path($customForm).$field] = ['from' => $from, 'to' => $to];
             }
         }
-        // The configuration may hold provider credentials: only whether each changed key is set is reported.
+        // The configuration may hold provider credentials: only the changed keys are reported, a given one always being
+        // a change.
         $fromConfig = $customForm->getWebhookExtraConfig() ?? [];
         $toConfig = $input->extraConfig ?? [];
         foreach (array_keys([...$fromConfig, ...$toConfig]) as $key) {
-            if (($fromConfig[$key] ?? null) !== ($toConfig[$key] ?? null)) {
-                $changes[self::path($customForm).'webhookExtraConfig/'.$key] = [
-                    'from' => !\in_array($fromConfig[$key] ?? null, [null, ''], true),
-                    'to' => !\in_array($toConfig[$key] ?? null, [null, ''], true),
-                ];
+            if (\in_array((string) $key, $input->givenKeys, true) || ($fromConfig[$key] ?? null) !== ($toConfig[$key] ?? null)) {
+                $changes[self::path($customForm).'webhookExtraConfig/'.$key] = ['from' => null, 'to' => null];
             }
         }
 
@@ -315,6 +313,10 @@ final readonly class CustomFormManager
                 ->setWebhookProvider($input->provider)
                 ->setWebhookFieldMapping(self::currentFieldMapping($customForm, $input))
                 ->setWebhookExtraConfig($input->extraConfig);
+            if ([] !== $input->givenKeys) {
+                // Doctrine would leave the date unchanged when a given credential equals the stored one, which tells it.
+                $customForm->setUpdatedAt(new \DateTime());
+            }
             $this->log($actor, '%namespace%.%item%.was_updated', $customForm);
 
             return $customForm;

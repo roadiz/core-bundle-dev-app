@@ -148,6 +148,7 @@ final readonly class CustomFormProcessor implements ProcessorInterface
             throw new ValidationException($violations);
         }
         $input->extraConfig = $config;
+        $input->givenKeys = array_map(strval(...), array_keys(array_filter($changes, static fn (mixed $value) => null !== $value)));
 
         return $input;
     }

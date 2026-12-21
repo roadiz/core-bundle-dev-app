@@ -474,7 +474,7 @@ final class CustomFormManagerTest extends WebTestCase
         ]);
         $check = $this->manager()->checkUpdateWebhook($actor, $customForm, $input);
         self::assertTrue($check->isValid());
-        self::assertSame(['from' => false, 'to' => true], $check->changes['custom_forms/'.$customForm->getId().'/webhookExtraConfig/auth_header']);
+        self::assertSame(['from' => null, 'to' => null], $check->changes['custom_forms/'.$customForm->getId().'/webhookExtraConfig/auth_header']);
         $serialized = (string) json_encode($check);
         self::assertStringNotContainsString('secret-token', $serialized);
         self::assertStringNotContainsString('crm.test', $serialized);
@@ -519,8 +519,8 @@ final class CustomFormManagerTest extends WebTestCase
         self::assertTrue($check->isValid());
         $path = 'custom_forms/'.$customForm->getId().'/';
         self::assertSame(['from' => 'generic_http', 'to' => 'brevo'], $check->changes[$path.'webhookProvider']);
-        self::assertSame(['from' => true, 'to' => false], $check->changes[$path.'webhookExtraConfig/auth_header']);
-        self::assertSame(['from' => false, 'to' => true], $check->changes[$path.'webhookExtraConfig/list_id']);
+        self::assertSame(['from' => null, 'to' => null], $check->changes[$path.'webhookExtraConfig/auth_header']);
+        self::assertSame(['from' => null, 'to' => null], $check->changes[$path.'webhookExtraConfig/list_id']);
         self::assertStringNotContainsString('secret-token', (string) json_encode($check));
 
         $this->manager()->updateWebhook($actor, $this->reload($customForm), $input);

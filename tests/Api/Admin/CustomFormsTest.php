@@ -151,10 +151,16 @@ final class CustomFormsTest extends ApiTestCase
         $this->send('PATCH', $uri.'/webhook', Persona::ADMIN, ['enabled' => false], ['If-Match' => $etag]);
         self::assertProblemJson(412);
 
-        // Changing a key: the dry run only tells whether it is set; a read-only token only dry runs.
-        $result = $this->send('PATCH', $uri.'/webhook?dryRun=1', Persona::ADMIN, ['extraConfig' => ['auth_header' => 'Bearer n3w-'.$this->token]], readOnly: true);
-        self::assertSame(['custom_forms/'.$customForm['id'].'/webhookExtraConfig/auth_header' => ['from' => true, 'to' => true]], $result->toArray()['changes']);
-        self::assertStringNotContainsString('n3w', $result->getContent());
+        // Giving a key: the dry run answers the same for the stored value and another one; a read-only token only dry runs.
+        foreach (['Bearer n3w-'.$this->token, $secret] as $given) {
+            $result = $this->send('PATCH', $uri.'/webhook?dryRun=1', Persona::ADMIN, ['extraConfig' => ['auth_header' => $given]], readOnly: true);
+            self::assertSame(['custom_forms/'.$customForm['id'].'/webhookExtraConfig/auth_header' => ['from' => null, 'to' => null]], $result->toArray()['changes']);
+            self::assertStringNotContainsString($given, $result->getContent());
+        }
+        // Nor does saving the stored value again tell it: the modification date changes anyway.
+        $this->connection()->executeStatement("UPDATE custom_forms SET updated_at = '2020-01-01 00:00:00' WHERE id = ?", [$customForm['id']]);
+        $this->send('PATCH', $uri.'/webhook', Persona::ADMIN, ['extraConfig' => ['auth_header' => $secret]]);
+        self::assertStringStartsNotWith('2020', (string) $this->get($uri)['updatedAt']);
         $this->send('PATCH', $uri.'/webhook', Persona::ADMIN, ['enabled' => false], readOnly: true);
         self::assertProblemJson(403);
 

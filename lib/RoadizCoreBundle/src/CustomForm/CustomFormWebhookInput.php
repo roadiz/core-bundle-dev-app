@@ -15,12 +15,16 @@ final class CustomFormWebhookInput
     /**
      * @param array<string, string|null> $fieldMapping
      * @param array<string, mixed>       $extraConfig
+     * @param list<string>               $givenKeys    `extraConfig` keys given by the request rather than read from the
+     *                                                 stored configuration: always a change, equal to the stored value
+     *                                                 or not, so that a credential cannot be guessed
      */
     public function __construct(
         public bool $enabled = false,
         public ?string $provider = null,
         public ?array $fieldMapping = [],
         #[\SensitiveParameter] public ?array $extraConfig = [],
+        public array $givenKeys = [],
     ) {
     }
 

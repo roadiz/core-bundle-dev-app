@@ -121,6 +121,7 @@ resources:
                 write: true
                 processor: RZ\Roadiz\ApiBundle\Admin\State\SettingTransferProcessor
                 extraProperties:
+                    roadiz_api.costly: true
                     roadiz_api.audit:
                         subjectless: >-
                             export of settings without values, not an item: ROLE_ACCESS_SETTINGS, as SettingVoter::READ

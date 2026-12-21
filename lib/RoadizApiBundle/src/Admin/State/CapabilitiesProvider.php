@@ -78,6 +78,7 @@ final readonly class CapabilitiesProvider implements ProviderInterface
         'setting_groups' => 'ROLE_ACCESS_SETTINGS',
         'settings' => 'ROLE_ACCESS_SETTINGS',
         'tags' => 'ROLE_ACCESS_TAGS',
+        'translations' => 'ROLE_ACCESS_TRANSLATIONS',
         'users' => 'ROLE_ACCESS_USERS',
         'webhooks' => 'ROLE_ACCESS_WEBHOOKS',
     ];
