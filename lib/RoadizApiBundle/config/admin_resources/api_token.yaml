@@ -1,5 +1,5 @@
 # Personal tokens of the current user. A client logging out revokes the token serving the request,
-# which a read-only token may do (roadiz_api.safe, voted REVOKE_OWN).
+# which a read-only token may do (roadiz_api.safe, voted REVOKE_OWN). A revocation is logged on the user.
 resources:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminApiToken:
         shortName: AdminApiToken
@@ -22,7 +22,8 @@ resources:
                 extraProperties:
                     roadiz_api.audit:
                         logs_coverage: >-
-                            personal tokens of the current user: never logged (their issue is notified by email)
+                            personal tokens of the current user: no logs of their own (their issue is notified by
+                            email, their revocation is logged on the user)
             admin_me_tokens_delete:
                 class: ApiPlatform\Metadata\Delete
                 uriTemplate: /admin/me/tokens/{id}
@@ -33,3 +34,4 @@ resources:
                     # `lastUsedAt` (touched on each authentication) and `current` change without any write: no ETag.
                     roadiz_api.etag: false
                     roadiz_api.safe: true
+                    roadiz_api.dry_run: true

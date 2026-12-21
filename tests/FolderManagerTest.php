@@ -187,7 +187,9 @@ final class FolderManagerTest extends WebTestCase
             }
         }
 
+        $updated = self::collectEvents(FolderUpdatedEvent::class);
         $this->manager()->move($actor, $first, new LeafMoveInput($top, before: $child));
+        self::assertCount(1, $updated);
         $children = $this->reload($top)->getChildren()->toArray();
         self::assertSame([$first->getId(), $child->getId()], array_map(fn (Folder $f) => $f->getId(), $children));
         self::assertSame([1.0, 2.0], array_map(fn (Folder $f) => $f->getPosition(), $children));

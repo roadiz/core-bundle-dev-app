@@ -7,11 +7,14 @@ namespace App\Tests\Api\Admin;
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
 use App\Tests\Helper\PersonaClientTrait;
+use Doctrine\DBAL\Connection;
+use Monolog\Handler\TestHandler;
+use RZ\Roadiz\CoreBundle\Entity\User;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
  * `GET|DELETE /api/admin/me/tokens/{id}`: own tokens only (404 otherwise), REVOKE_OWN, and a
- * read-only token may only revoke itself.
+ * read-only token may only revoke itself. A revocation is logged on the user, `dryRun=1` revokes nothing.
  */
 final class MeTokensTest extends ApiTestCase
 {
@@ -19,6 +22,22 @@ final class MeTokensTest extends ApiTestCase
     use Factories;
 
     protected static ?bool $alwaysBootKernel = true;
+
+    private int $maxLogId = 0;
+
+    #[\Override]
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->maxLogId = (int) $this->connection()->fetchOne('SELECT COALESCE(MAX(id), 0) FROM log');
+    }
+
+    #[\Override]
+    protected function tearDown(): void
+    {
+        $this->connection()->executeStatement('DELETE FROM log WHERE id > ?', [$this->maxLogId]);
+        parent::tearDown();
+    }
 
     /**
      * Owner of the request token × target token ⇒ expected status.
@@ -95,5 +114,48 @@ final class MeTokensTest extends ApiTestCase
 
         $client->request('DELETE', '/api/admin/me/tokens/'.$own->getId(), ['auth_bearer' => $secret, 'headers' => ['If-Match' => '"stale"']]);
         self::assertResponseStatusCodeSame(204);
+    }
+
+    public function testRevocationDryRunAndLog(): void
+    {
+        // A read-only token may dry run and revoke itself.
+        ['token' => $current, 'secret' => $secret] = self::personaApiToken(Persona::EDITOR, true);
+        $user = self::persona(Persona::EDITOR);
+        $uri = '/api/admin/me/tokens/'.$current->getId();
+        $message = 'Personal API token “'.$current->getName().'” was revoked.';
+        $client = self::createClient();
+        $client->disableReboot();
+
+        $response = $client->request('DELETE', $uri.'?dryRun=1', ['auth_bearer' => $secret]);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([
+            'changes' => [\sprintf('users/%d/tokens/%d', $user->getId(), $current->getId()) => ['from' => $current->getName(), 'to' => null]],
+            'warnings' => [],
+        ], $response->toArray());
+        self::assertNull($this->connection()->fetchOne('SELECT revoked_at FROM api_tokens WHERE id = ?', [$current->getId()]));
+        self::assertFalse($this->logged($message, $user));
+
+        $client->request('DELETE', $uri, ['auth_bearer' => $secret]);
+        self::assertResponseStatusCodeSame(204);
+        self::assertNotNull($this->connection()->fetchOne('SELECT revoked_at FROM api_tokens WHERE id = ?', [$current->getId()]));
+        self::assertTrue($this->logged($message, $user));
+    }
+
+    /**
+     * Whether the kernel logged this message on the user.
+     */
+    private function logged(string $message, User $user): bool
+    {
+        $handler = self::getContainer()->get('monolog.handler.test');
+        self::assertInstanceOf(TestHandler::class, $handler);
+
+        return [] !== array_filter($handler->getRecords(), fn ($record) => $record->message === $message
+            && ($record->context['entity'] ?? null) instanceof User
+            && $record->context['entity']->getId() === $user->getId());
+    }
+
+    private function connection(): Connection
+    {
+        return self::getContainer()->get('doctrine')->getConnection();
     }
 }

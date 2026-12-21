@@ -132,7 +132,7 @@ final class WebhookManagerTest extends WebTestCase
         $input->secret = 'top-secret-'.$this->prefix;
 
         $check = $this->manager()->checkCreate($actor, $input);
-        self::assertSame(['from' => false, 'to' => true], $check->changes['webhooks/new/secret']);
+        self::assertSame(['from' => null, 'to' => null], $check->changes['webhooks/new/secret']);
         self::assertStringNotContainsString('top-secret', json_encode($check->changes, JSON_THROW_ON_ERROR));
         $webhook = $this->manager()->create($actor, $input);
         $this->created[] = [Webhook::class, (string) $webhook->getId()];
@@ -149,15 +149,15 @@ final class WebhookManagerTest extends WebTestCase
 
         $edit = WebhookInput::fromWebhook($webhook);
         $edit->secret = 'replaced-'.$this->prefix;
-        self::assertSame(['from' => true, 'to' => true], $this->manager()->checkUpdate($actor, $webhook, $edit)->changes[sprintf('webhooks/%s/secret', $webhook->getId())], 'replaced');
+        self::assertSame(['from' => null, 'to' => null], $this->manager()->checkUpdate($actor, $webhook, $edit)->changes[sprintf('webhooks/%s/secret', $webhook->getId())], 'replaced');
         $this->manager()->update($actor, $webhook, $edit);
         self::assertSame('replaced-'.$this->prefix, $webhook->getSecret());
         // The same secret again is still a change: a check never tells whether a given secret equals the stored one.
-        self::assertSame(['from' => true, 'to' => true], $this->manager()->checkUpdate($actor, $webhook, $edit)->changes[sprintf('webhooks/%s/secret', $webhook->getId())], 'not an oracle');
+        self::assertSame(['from' => null, 'to' => null], $this->manager()->checkUpdate($actor, $webhook, $edit)->changes[sprintf('webhooks/%s/secret', $webhook->getId())], 'not an oracle');
 
         $edit = WebhookInput::fromWebhook($webhook);
         $edit->secret = '';
-        self::assertSame(['from' => true, 'to' => false], $this->manager()->checkUpdate($actor, $webhook, $edit)->changes[sprintf('webhooks/%s/secret', $webhook->getId())]);
+        self::assertSame(['from' => null, 'to' => null], $this->manager()->checkUpdate($actor, $webhook, $edit)->changes[sprintf('webhooks/%s/secret', $webhook->getId())]);
         $this->manager()->update($actor, $webhook, $edit);
         self::assertNull($this->reload($webhook)->getSecret());
     }

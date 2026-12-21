@@ -14,6 +14,8 @@ use Symfony\Component\HttpFoundation\Request;
  * Perform basic filtering and search over entity listings.
  *
  * @extends EntityListManager<Tag>
+ *
+ * @deprecated since 2.8, will be removed in 3.0, unused: use EntityListManagerFactoryInterface instead
  */
 #[Exclude]
 class TagListManager extends EntityListManager
@@ -24,6 +26,7 @@ class TagListManager extends EntityListManager
         array $preFilters = [],
         array $preOrdering = [],
     ) {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Class "%s" is deprecated, use "%s" instead.', self::class, EntityListManagerFactoryInterface::class);
         parent::__construct($request, $entityManager, Tag::class, $preFilters, $preOrdering);
     }
 

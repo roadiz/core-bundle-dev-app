@@ -182,6 +182,10 @@
                 <source>api_token.cli.error.lifetime</source>
                 <target state="final">Durée de validité incorrecte.</target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.%name%.revoked" approved="yes">
+                <source>api_token.%name%.revoked</source>
+                <target state="final">Le jeton d’API personnel « %name% » a été révoqué.</target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.%name%.of.%user%.revoked" approved="yes">
                 <source>api_token.%name%.of.%user%.revoked</source>
                 <target state="final">Le jeton d’API personnel « %name% » de l’utilisateur « %user% » a été révoqué.</target>

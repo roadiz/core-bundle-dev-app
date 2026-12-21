@@ -264,7 +264,7 @@ DocumentFolderLinker::setFolders(Actor $actor, Document $document, array $folder
 | `checkCreate()`, `create()` | `FolderInput`, `?Folder $parent` | `FolderVoter::CREATE` on the parent (`ROLE_ACCESS_DOCUMENTS` at the root) | `FolderCreatedEvent` after the flush |
 | `checkUpdate()`, `update()` | `Folder`, `FolderInput` | `EDIT` | `FolderUpdatedEvent` after the flush |
 | `checkTranslation()`, `updateTranslation()` | `Folder`, `TranslationInterface`, `FolderTranslationInput` | `EDIT` | `FolderUpdatedEvent` after the flush |
-| `checkMove()`, `move()` | `Folder`, `LeafMoveInput` | `MOVE` on the folder, `CREATE` on the new parent (`ROLE_ACCESS_DOCUMENTS` at the root) | None |
+| `checkMove()`, `move()` | `Folder`, `LeafMoveInput` | `MOVE` on the folder, `CREATE` on the new parent (`ROLE_ACCESS_DOCUMENTS` at the root) | `FolderUpdatedEvent` after the flush |
 | `checkDelete()`, `delete()` | `Folder` | `DELETE` on the folder and on each descendant | `FolderDeletedEvent` before the flush |
 | `checkFindOrCreateByPath()`, `findOrCreateByPath()` | `string $path` (`parent/child`) | As `create()`, for each missing folder | As `create()` |
 

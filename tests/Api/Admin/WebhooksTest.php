@@ -143,11 +143,11 @@ final class WebhooksTest extends ApiTestCase
         foreach ([$secret, $other] as $value) {
             $response = $this->send('PATCH', $uri.'?dryRun=1', Persona::ADMIN, ['secret' => $value], readOnly: true);
             $this->assertNoLeak($response, $secret);
-            self::assertSame(['webhooks/'.$webhook['id'].'/secret' => ['from' => true, 'to' => true]], $response->toArray()['changes']);
+            self::assertSame(['webhooks/'.$webhook['id'].'/secret' => ['from' => null, 'to' => null]], $response->toArray()['changes']);
         }
         $response = $this->send('POST', '/api/admin/webhooks?dryRun=1', Persona::ADMIN, [...$this->body(), 'secret' => $secret]);
         $this->assertNoLeak($response, $secret);
-        self::assertSame(['from' => false, 'to' => true], $response->toArray()['changes']['webhooks/new/secret']);
+        self::assertSame(['from' => null, 'to' => null], $response->toArray()['changes']['webhooks/new/secret']);
 
         // A violation of a secret does not hold it.
         $long = $secret.str_repeat('x', 256);

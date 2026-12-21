@@ -468,6 +468,9 @@ curl -X DELETE https://example.com/api/admin/me/tokens/42 -H "Authorization: Bea
 Each token exposes `id`, `name`, `readOnly`, `administration`, `createdFrom` (`password`, `browser`, `web`, `backoffice`, `console`), `createdAt`, `expiresAt`,
 `lastUsedAt` and `current` (whether it authenticates the request). Revoked and expired tokens are not listed, and
 tokens of other users answer `404`. Revoking the current token logs the client out: its next request gets a `401`.
+A revocation is logged on the user (`/api/admin/users/{id}/logs` for those who may read them); `?dryRun=1` only
+answers the planned change (`{"changes": {"users/{userId}/tokens/{id}": {"from": "<name>", "to": null}}}`) and
+revokes nothing.
 
 ### Preferences
 
@@ -864,7 +867,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, `extensions`, current `token` (id, name, readOnly, administration, expiresAt), `inbox` (unread) |
 | GET    | `/api/admin/me/tokens`                                   | `ROLE_BACKEND_USER`                | Active tokens of the current user                                                                       |
 | GET    | `/api/admin/me/tokens/{id}`                              | owner                              | `404` for another user's, revoked or expired token                                                     |
-| DELETE | `/api/admin/me/tokens/{id}`                              | owner                              | `204`; a read-only token may only revoke itself                                                         |
+| DELETE | `/api/admin/me/tokens/{id}`                              | owner                              | `204`, logged (`?dryRun=1` checks only); a read-only token may only revoke itself                        |
 | GET    | `/api/admin/capabilities`                                | `ROLE_BACKEND_USER`                | `?node={id}` for node attributes; `creatable` node-types and entities; `extensions`                    |
 | GET    | `/api/admin/me/inbox`, `/api/admin/me/inbox/{id}`        | owner (else `404`)                 | Inbox entries of the current user, see [Inbox](#inbox)                                                  |
 | GET    | `/api/admin/me/inbox/summary`                            | any token                          | `unread` count of the current user, also in `/api/admin/me` (`inbox.unread`)                            |
@@ -2393,8 +2396,8 @@ as `/api/admin/users/{id}` (`204` for a deletion), with its `ETag` (see [Concurr
 - `locale` is `en`, `fr` or `null` (the site default), as in the back-office form, and only checked when it changes.
   An invalid or already used email or username, a weak password, deleting its own account, or disabling, locking,
   expiring or deleting the last active superadmin is a `422`.
-- Passwords are write-only: never answered, in a dry run (only whether one is set, `{"from": true, "to": true}`), in
-  a violation nor in a log. Changing the password or the email, disabling or locking the account revokes every
+- Passwords are write-only: never answered, in a dry run (a given password is always a change, without values:
+  `{"from": null, "to": null}`), in a violation nor in a log. Changing the password or the email, disabling or locking the account revokes every
   personal token of the user (see [Automatic revocation](#automatic-revocation)).
 - Tokens [without administration](#tokens-without-administration) are never granted `ROLE_ACCESS_USERS`: they list,
   create and change no other user (`403`, `404` for another account), and never change the account state of their
@@ -2452,7 +2455,7 @@ gets a `403` on the collection and the creation, and a `404` on the items.
 
 **Secret.** The secret signs the messages of the webhook: it is write-only. `hasSecret` tells whether one is stored. No
 response, dry run, violation, log entry or ETag holds it: a dry run reports a given secret as a change
-(`{"from": true, "to": true}`), whether it equals the stored one or not, and replacing it leaves the ETag unchanged
+without values (`{"from": null, "to": null}`), whether it equals the stored one or not, and replacing it leaves the ETag unchanged
 (a webhook exposes no `updatedAt` for this reason). In a `PATCH`, an absent `secret` is kept, `null` or an empty
 string removes it, a string replaces it.
 

@@ -168,7 +168,7 @@ final class UserWritesTest extends ApiTestCase
         foreach ([self::PASSWORD, self::NEW_PASSWORD, $weak, '123456789012345'] as $secret) {
             self::assertStringNotContainsString($secret, $all);
         }
-        self::assertStringContainsString('"users\/'.$id.'\/password":{"from":true,"to":true}', $bodies[2]);
+        self::assertStringContainsString('"users\/'.$id.'\/password":{"from":null,"to":null}', $bodies[2]);
 
         $handler = self::getContainer()->get('monolog.handler.test');
         self::assertInstanceOf(TestHandler::class, $handler);

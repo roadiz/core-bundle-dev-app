@@ -449,7 +449,8 @@ final readonly class UserManager
     }
 
     /**
-     * The password itself is never part of a check result: only whether one is set, before and after.
+     * The password is never part of a check result, nor whether one is set: a given password is always a change,
+     * without values.
      *
      * @return array<string, array{from: mixed, to: mixed}>
      */
@@ -463,7 +464,7 @@ final readonly class UserManager
             }
         }
         if ($input->hasPlainPassword()) {
-            $changes[self::path($user).'password'] = ['from' => null !== $user && '' !== $user->getPassword(), 'to' => true];
+            $changes[self::path($user).'password'] = ['from' => null, 'to' => null];
         }
 
         return $changes;

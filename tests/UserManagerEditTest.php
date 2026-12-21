@@ -233,7 +233,7 @@ final class UserManagerEditTest extends WebTestCase
         $input = UserInput::fromUser($target);
         $input->plainPassword = self::NEW_PASSWORD;
         $check = $this->manager()->checkUpdate($actor, $target, $input);
-        self::assertSame(['from' => true, 'to' => true], $check->changes['users/'.$target->getId().'/password']);
+        self::assertSame(['from' => null, 'to' => null], $check->changes['users/'.$target->getId().'/password']);
         $this->manager()->update($actor, $target, $input);
 
         self::assertEmailCount(1);

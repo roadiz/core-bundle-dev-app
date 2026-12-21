@@ -257,6 +257,8 @@ final readonly class FolderManager
             // Positions are renumbered once the move is applied.
             $manager->flush();
             (new FolderHandler($manager))->setFolder($folder)->cleanPositions();
+            $manager->flush();
+            $this->eventDispatcher->dispatch(new FolderUpdatedEvent($folder));
             $this->log($actor, 'folder.%name%.updated', $folder);
 
             return $folder;

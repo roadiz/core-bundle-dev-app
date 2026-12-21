@@ -217,10 +217,10 @@ final readonly class WebhookManager
                 $changes[self::path($webhook).$field] = ['from' => $from[$field] ?? null, 'to' => $to];
             }
         }
-        // The secret itself is never part of a check result: only whether one is set, before and after. A given secret
-        // is always a change: whether it equals the stored one is never told.
+        // The secret is never part of a check result, nor whether one is stored: a given secret is always a change,
+        // without values, so whether it equals the stored one is never told.
         if (null !== $input->secret || $copy->getSecret() !== $webhook?->getSecret()) {
-            $changes[self::path($webhook).'secret'] = ['from' => null !== $webhook?->getSecret(), 'to' => null !== $copy->getSecret()];
+            $changes[self::path($webhook).'secret'] = ['from' => null, 'to' => null];
         }
 
         return [new CheckResult($violations, $changes), $copy];
