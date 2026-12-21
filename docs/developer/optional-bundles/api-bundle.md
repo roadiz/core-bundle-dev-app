@@ -31,7 +31,8 @@ This page describes contract version **`0.30.0`**, which covers the reads and wr
 ## Features
 
 - **Personal API tokens** (`rzp_…`): issued from the console or by a password login, optionally read-only or
-  [without administration](#tokens-without-administration), always expiring, revocable, and revoked automatically when the user's credentials change
+  [without administration](#tokens-without-administration), always expiring, revocable, and revoked automatically when
+  the user's credentials change
 - **Password login for command-line clients** (`POST /api/cli/token`), with two-factor authentication support
 - **Browser login for command-line clients** (authorization code with PKCE, `/rz-admin/cli/authorize`), for every
   back-office account including single sign-on ones, and a **token creation page** (`/rz-admin/cli/tokens`)
@@ -46,13 +47,15 @@ This page describes contract version **`0.30.0`**, which covers the reads and wr
 - **Reports**: editorial worklists (missing translations, published nodes under an unpublished parent, missing
   required content, missing SEO metadata, broken references and Markdown links, documents without description or
   copyright), extensible by bundles and projects
-- **History and versions**: global history, logs of each entity, and recorded versions of nodes, node-sources, document and tag translations (both extensible to project entities), to read before overwriting them
+- **History and versions**: global history, logs of each entity, and recorded versions of nodes, node-sources, document
+  and tag translations (both extensible to project entities), to read before overwriting them
 - **Saved views**: filters of a listing saved as a personal or shared view, always evaluated with the rights of
   its reader
 - **Inbox**: entries raised for each user by inbox producers (extensible), marked as read, unread or archived
 - **Signals**: a saved view that should stay empty, evaluated on schedule for each recipient with their own rights,
   which raises their inbox entry and dispatches a Messenger message for project notifiers
-- **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read and write rate limits
+- **Conventions**: `application/problem+json` errors, pagination, field selection, `Cache-Control: no-store`, read and
+  write rate limits
 - **Startup guard**: the container does not compile if the firewalls protecting the surface are unsafe
 
 ## Installation
@@ -181,12 +184,14 @@ The browser login pages (`/rz-admin/cli/*`) are served by your back-office firew
 When the surface is enabled, the bundle checks these firewalls while the container compiles and refuses to compile
 (`roadiz_api.admin.enabled is true but the "…" firewall is not safe: …`) when:
 
-- `/api/admin/` is not served by `api_admin`, or `/api/cli/token` by `api_cli` (missing firewall, or declared after `api`);
+- `/api/admin/` is not served by `api_admin`, or `/api/cli/token` by `api_cli` (missing firewall, or declared after
+  `api`);
 - a firewall is not `stateless: true`, does not use Core's `UserChecker`, or its provider does not reload the
   `User` entity (`roadiz_user_provider`);
 - `api_admin` uses anything else than the `access_token` authenticator (JWT, session, `remember_me`, `switch_user`…),
   another token handler than `ApiTokenHandler`, or reads tokens from somewhere else than the `Authorization` header;
-- `api_cli` uses anything else than a throttled `json_login`, or other success and failure handlers than the bundle ones.
+- `api_cli` uses anything else than a throttled `json_login`, or other success and failure handlers than the bundle
+  ones.
 
 ### Step 3: Run a Messenger worker
 
@@ -316,12 +321,12 @@ authorization code flow for native applications (RFC 8252) with PKCE `S256` (RFC
 
 2. The user approves the request on the page, which shows the site host, the client name, the token access and
    lifetime. Unless the client asked `administration=0`, the page offers a "Without administration" checkbox: the
-   user may restrict the token, never grant back what the client refused. The page requires a back-office session that is not impersonated and whose login (password or single
-   sign-on, two-factor authentication included) is less than 15 minutes old; a remembered (`remember_me`) or older
-   session is offered to log out and log in again. Approving requires the current password again, like the
-   [token creation page](#token-creation-page) (`roadiz_api_sudo` limiter); an account without password (single
-   sign-on) must have logged in less than 5 minutes ago instead. Denying requires nothing. An invalid request is
-   never redirected.
+   user may restrict the token, never grant back what the client refused. The page requires a back-office session that
+   is not impersonated and whose login (password or single sign-on, two-factor authentication included) is less than 15
+   minutes old; a remembered (`remember_me`) or older session is offered to log out and log in again. Approving requires
+   the current password again, like the [token creation page](#token-creation-page) (`roadiz_api_sudo` limiter); an
+   account without password (single sign-on) must have logged in less than 5 minutes ago instead. Denying requires
+   nothing. An invalid request is never redirected.
 3. The browser is redirected to `redirect_uri?code=…&state=…` (or `?error=access_denied&state=…` when denied). The
    code is valid once, for 60 seconds.
 4. The client exchanges the code, its `code_verifier` and the same `redirect_uri` (JSON or form body):
@@ -375,9 +380,9 @@ roadiz_api:
 `/rz-admin/cli/tokens` issues a token from the back-office, for a client or an agent that cannot open a browser on
 the user's computer: it applies the same rules as the authorization page, including the current password typed again
 (`roadiz_api_sudo` limiter, shared by both pages: 5 failed attempts per 15 minutes per user by default). An account
-without password (single sign-on) must have logged in less than 5 minutes ago instead. The secret is shown once, the form cannot be submitted twice, and
-the token is recorded with `"createdFrom": "backoffice"`. The form offers the read-only and "Without administration"
-options.
+without password (single sign-on) must have logged in less than 5 minutes ago instead. The secret is shown once, the
+form cannot be submitted twice, and the token is recorded with `"createdFrom": "backoffice"`. The form offers the
+read-only and "Without administration" options.
 
 ### Creating a token from the console
 
@@ -403,9 +408,9 @@ The secret is printed once, on its own line after the success message: copy it i
 ### Read-only tokens
 
 A read-only token is refused (`403 This API token is read-only.`) on every unsafe request (`POST`, `PUT`, `PATCH`,
-`DELETE`), with two exceptions: it may revoke itself (`DELETE /api/admin/me/tokens/{id}` on its own id), and it may
-run the check of an operation that accepts `dryRun=1` (see [Saved views](#saved-views)), which writes nothing.
-`/api/admin/capabilities` reports write attributes as `false` for a read-only token.
+`DELETE`), with three exceptions: it may [dry run](#writes) a write, revoke itself (`DELETE /api/admin/me/tokens/{id}`
+on its own id) and download a documents archive (`POST /api/admin/documents/download`). `/api/admin/capabilities`
+reports write attributes as `false` for a read-only token.
 
 ### Tokens without administration {#tokens-without-administration}
 
@@ -470,12 +475,11 @@ curl https://example.com/api/admin/me/tokens -H "Authorization: Bearer $API_TOKE
 curl -X DELETE https://example.com/api/admin/me/tokens/42 -H "Authorization: Bearer $API_TOKEN"
 ```
 
-Each token exposes `id`, `name`, `readOnly`, `administration`, `createdFrom` (`password`, `browser`, `web`, `backoffice`, `console`), `createdAt`, `expiresAt`,
-`lastUsedAt` and `current` (whether it authenticates the request). Revoked and expired tokens are not listed, and
-tokens of other users answer `404`. Revoking the current token logs the client out: its next request gets a `401`.
-A revocation is logged on the user (`/api/admin/users/{id}/logs` for those who may read them); `?dryRun=1` only
-answers the planned change (`{"changes": {"users/{userId}/tokens/{id}": {"from": "<name>", "to": null}}}`) and
-revokes nothing.
+Each token exposes `id`, `name`, `readOnly`, `administration`, `createdFrom` (`password`, `browser`, `web`,
+`backoffice`, `console`), `createdAt`, `expiresAt`, `lastUsedAt` and `current` (whether it authenticates the request).
+Revoked and expired tokens are not listed, and tokens of other users answer `404`. Revoking the current token logs the
+client out: its next request gets a `401`. A revocation is logged on the user (`/api/admin/users/{id}/logs` for those
+who may read them). The dry run change is keyed `users/{userId}/tokens/{id}`, from the token name to `null`.
 
 ### Preferences
 
@@ -526,11 +530,11 @@ are looked up and checked on every request; the startup guard enforces it.
   `FolderVoter`, `TagVoter`…) decide what each request may read, and the user's node chroot restricts nodes to the
   chroot and its descendants. Realms do not restrict these endpoints, as in the back-office. A node or a document the
   user may not read answers `404`, not `403`, and is left out of collections and their totals.
-- **Lists are filtered in SQL**: collections, trees, statistics, usage and search groups, and reports apply the default rules of the
-  voters (roles, node chroot, document privacy and form attachments) in the query, without calling the voter for each
-  item. If your project overrides a voter with per-item rules (for example `NodeVoter::canRead()` by node type), those
-  rules apply to item endpoints (`/nodes/{id}`, `/documents/{id}`, `…/usage` subjects) but not to lists: items your
-  voter refuses can still be listed and counted.
+- **Lists are filtered in SQL**: collections, trees, statistics, usage and search groups, and reports apply the default
+  rules of the voters (roles, node chroot, document privacy and form attachments) in the query, without calling the
+  voter for each item. If your project overrides a voter with per-item rules (for example `NodeVoter::canRead()` by node
+  type), those rules apply to item endpoints (`/nodes/{id}`, `/documents/{id}`, `…/usage` subjects) but not to lists:
+  items your voter refuses can still be listed and counted.
 - **Tokens without administration**: a token may be issued without the administration roles, whatever its user's
   roles, see [Tokens without administration](#tokens-without-administration).
 - **Stateless**: no session, no cookie. Each request carries its token.
@@ -544,8 +548,9 @@ are looked up and checked on every request; the startup guard enforces it.
   `roadiz_api_admin_costly` limiter instead of the read one, a sliding window of 30 requests per minute: usage and
   usage counts (`…/usage`, `…/usage_counts`), reports (`/api/admin/reports` and `/api/admin/reports/{key}`),
   exports (`…/export`) and [document downloads](#document-download) (the zip archive `POST` included), any operation
-  declaring `roadiz_api.costly: true` (see [Costly operations](#costly-operations)). An on-demand [signal evaluation](#signals) also consumes the
-  `roadiz_api_signal_evaluate` limiter, a sliding window of 10 evaluations per minute.
+  declaring `roadiz_api.costly: true` (see [Costly operations](#costly-operations)). An on-demand
+  [signal evaluation](#signals) also consumes the `roadiz_api_signal_evaluate` limiter, a sliding window of 10
+  evaluations per minute.
 
 The limiters use the `cache.rate_limiter` pool (`cache.app` by default): share it between servers and workers.
 Raise them in your own configuration if needed, e.g. for a client that dry runs every change before saving it:
@@ -625,14 +630,45 @@ framework:
 
 The mapping applies to the whole application, not only to `/api/admin/`.
 
+### Writes {#writes}
+
+These rules apply to every write (`POST`, `PUT`, `PATCH`, `DELETE`) of the [endpoint reference](#endpoint-reference),
+whose sections only give what differs.
+
+- **`404`, then `403`**: an item the user may not read (e.g. a node outside the chroot) is a `404`, as an unknown one. A
+  readable item the user may not change is a `403`. Invalid values are a `422`, with violations by property.
+- **Answer**: `200` with the item as its `GET` returns it, and its `ETag` when it has one (see
+  [Concurrency](#concurrency)); `204` for a deletion, `201` for a creation. A created item comes without `ETag`: read it
+  with its `GET`. A part of an item (a translation, a URL alias, an attribute value or a realm of a node) is answered as
+  the whole item, with its `ETag`.
+- **Dry run**: with `?dryRun=1`, a write runs its checks, `If-Match` included, and writes nothing. It answers the error
+  of the real request, or `200` with the planned `changes`, `{"from", "to"}` by property path, and `warnings`, which do
+  not block the write:
+
+  ```json
+  {"changes": {"nodes/12/visible": {"from": true, "to": false}}, "warnings": []}
+  ```
+
+  These writes have no dry run, they ignore the parameter and write: `PUT /api/admin/me/preferences`, the
+  [inbox](#inbox) marks and the `subscribe`, `mute` and `evaluate` of a [signal](#signals). Neither has
+  `POST /api/admin/documents/download`, which writes nothing.
+- **Read-only tokens** may only dry run (`403` otherwise), so a write without dry run is refused to them. See
+  [Read-only tokens](#read-only-tokens) for the exceptions.
+- **[Tokens without administration](#tokens-without-administration)**: where reading needs an administration role
+  (groups, settings, realms, webhooks, node-type decorators…), collections, creations, imports and exports are a `403`,
+  items (and the export of a group) a `404`. Dry runs are refused too.
+- **Secrets are write-only**: no response, dry run, violation, log entry or ETag holds the value of a password, a
+  webhook secret, a secret setting or a custom form webhook configuration. A dry run always reports a given one as
+  `{"from": null, "to": null}`, whether it equals the stored one or not.
+
 ### Concurrency {#concurrency}
 
 An item that can be written (`/api/admin/nodes/{id}`, `/api/admin/me/preferences`…) is sent with a strong `ETag`:
 `GET` answers it, and so does a write answering the item (`200` or `201`). The ETag of a write is that of the item
 read again after it, as the next `GET` with the same query parameters answers it, even when the response body
 differs (e.g. node ancestors labelled in the default locale). A dry run, a `204`, another document (the `node` and
-`redirections` of a move) or another item (the node created by `POST /nodes/{id}/children`, read with its own `GET`)
-carries none. Send the last ETag back in `If-Match` with the next write on the item, its sub-resources included
+`redirections` of a move) or a created item (`POST /tags`, `POST /nodes/{id}/children`, a duplicate…, read with its own
+`GET`) carries none. Send the last ETag back in `If-Match` with the next write on the item, its sub-resources included
 (`PATCH`, `PUT`, `DELETE`, `POST …/{id}/{verb}`, `…/{id}/translations/{locale}`):
 
 ```bash
@@ -708,8 +744,8 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
   `READ_AT_ROOT` and `CREATE_AT_ROOT`;
 - with `?node={id}`: the node voter attributes on that node (`READ`, `READ_LOGS`, `CREATE`, `DUPLICATE`,
   `EDIT_CONTENT`, `EDIT_SETTING`, `EDIT_STATUS`, `EDIT_TAGS`, `EDIT_REALMS`, `EDIT_ATTRIBUTE`, `DELETE`, and since
-  `0.14.0` `EDIT_BASE_CONTENT`, `PUBLISH`, `UNPUBLISH`, `ARCHIVE`, `UNDELETE`, `MOVE`, `EDIT_HOME`, `TRANSTYPE`, `TRANSLATE`), or a `404`
-  when the node is not readable. Moving a node also needs `CREATE` on its destination.
+  `0.14.0` `EDIT_BASE_CONTENT`, `PUBLISH`, `UNPUBLISH`, `ARCHIVE`, `UNDELETE`, `MOVE`, `EDIT_HOME`, `TRANSTYPE`,
+  `TRANSLATE`), or a `404` when the node is not readable. Moving a node also needs `CREATE` on its destination.
 
 `creatable` lists what the token may create, to offer "Create…" actions (both lists are empty for a read-only token):
 
@@ -810,7 +846,8 @@ The translations of an entity are written one locale at a time, under its item p
 
 - `PATCH` takes `application/merge-patch+json`: an absent property is unchanged, so a field added later is never
   erased. There is no `PUT`. Both answers return the parent item, as its `GET`.
-- `{locale}` is a locale Roadiz offers (`fr`, `fr_CA`, `zh_Hant_TW`, `es_419`). A locale unknown to the site is a `404`; a disabled one is a `422` on `PATCH`, its translation stays deletable.
+- `{locale}` is a locale Roadiz offers (`fr`, `fr_CA`, `zh_Hant_TW`, `es_419`). A locale unknown to the site is a `404`;
+  a disabled one is a `422` on `PATCH`, its translation stays deletable.
 - `DELETE` on the default locale is a `422`; a missing translation is a `404`.
 - Writes accept `?dryRun=1` (`roadiz_api.dry_run: true`) and report their changes as `translations/{locale}/{field}`,
   or as the application service checking them reports them (e.g. `documents/{id}/translations/{locale}/{field}`).
@@ -846,7 +883,8 @@ There is no job resource to poll. The handler reports the outcome through the ex
 
 A read that aggregates many rows or sends files (usage counts, reports, exports, downloads) declares
 `roadiz_api.costly: true` in its `extraProperties`: it then consumes the `roadiz_api_admin_costly` limiter instead of
-the read or write one, whatever its method (see [Security model](#security-model)). Operations generated by the `usage` behaviour are costly already.
+the read or write one, whatever its method (see [Security model](#security-model)). Operations generated by the `usage`
+behaviour are costly already.
 
 ```yaml
 extraProperties:
@@ -865,7 +903,8 @@ change, call `AutomaticWebhookDispatcher` from a listener of your events (see
 To map the screens of a back-office application to these endpoints, see
 [Building a back-office client](./api-bundle-backoffice-client.md).
 
-All endpoints are `GET` unless stated otherwise and require a personal token, except `POST /api/cli/token`.
+All endpoints are `GET` unless stated otherwise and require a personal token, except `POST /api/cli/token`, which has no
+dry run. The other writes follow the [same rules](#writes), `?dryRun=1` included: the table only gives what differs.
 
 | Method | Path                                                     | Required right                     | Notes                                                                                                   |
 |--------|----------------------------------------------------------|------------------------------------|---------------------------------------------------------------------------------------------------------|
@@ -873,7 +912,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, `extensions`, current `token` (id, name, readOnly, administration, expiresAt), `inbox` (unread) |
 | GET    | `/api/admin/me/tokens`                                   | `ROLE_BACKEND_USER`                | Active tokens of the current user                                                                       |
 | GET    | `/api/admin/me/tokens/{id}`                              | owner                              | `404` for another user's, revoked or expired token                                                     |
-| DELETE | `/api/admin/me/tokens/{id}`                              | owner                              | `204`, logged (`?dryRun=1` checks only); a read-only token may only revoke itself                        |
+| DELETE | `/api/admin/me/tokens/{id}`                              | owner                              | `204`, logged; a read-only token may only revoke itself                                                  |
 | GET    | `/api/admin/capabilities`                                | `ROLE_BACKEND_USER`                | `?node={id}` for node attributes; `creatable` node-types and entities; `extensions`                    |
 | GET    | `/api/admin/me/inbox`, `/api/admin/me/inbox/{id}`        | owner (else `404`)                 | Inbox entries of the current user, see [Inbox](#inbox)                                                  |
 | GET    | `/api/admin/me/inbox/summary`                            | any token                          | `unread` count of the current user, also in `/api/admin/me` (`inbox.unread`)                            |
@@ -882,35 +921,35 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/me/preferences`                              | any token                          | Back-office preferences of the current user, see [Preferences](#preferences)                            |
 | PUT    | `/api/admin/me/preferences`                              | writable token                     | Replaces them; `422` beyond `roadiz_api.admin.preferences_max_size`                                     |
 | GET    | `/api/admin/translations`, `/api/admin/translations/{id}` | `ROLE_BACKEND_USER`               | Available or not, default translation first                                                             |
-| POST, PATCH, DELETE | `/api/admin/translations[/{id}]`, `POST /api/admin/translations/{id}/make_default` | `TranslationVoter` (`CREATE`, `EDIT`, `DELETE`, `MAKE_DEFAULT`: `ROLE_ACCESS_TRANSLATIONS`) | Translation writes (`?dryRun=1` checks only), see [Translations](#translations) |
+| POST, PATCH, DELETE | `/api/admin/translations[/{id}]`, `POST /api/admin/translations/{id}/make_default` | `TranslationVoter` (`CREATE`, `EDIT`, `DELETE`, `MAKE_DEFAULT`: `ROLE_ACCESS_TRANSLATIONS`) | Translation writes, see [Translations](#translations) |
 | GET    | `/api/admin/node_types`, `/api/admin/node_types/{name}`  | `ROLE_ACCESS_NODES`                | Node-type schemas, decorators applied, fields filtered by `NodeTypeFieldVoter::VIEW`                    |
 | GET    | `/api/admin/node_types/{name}/parents`                   | `ROLE_ACCESS_NODES`                | Node-types proposing it as children, and whether the user may create at the root, see [Creation places](#creation-places) |
 | GET    | `/api/admin/node_types/{name}/fields/{field}/candidates` | `ROLE_ACCESS_NODES`                | Values a relation field accepts (`id`, `label`), `?search=`                                             |
 | GET    | `/api/admin/node_types/export/{type}`                    | `ROLE_ACCESS_NODETYPES`            | Every node-type as the back-office exports it, as an attachment: `documentation` (zip of Markdown pages) or `typescript` (`.d.ts` declarations); costly |
 | GET    | `/api/admin/node_type_decorators`, `/api/admin/node_type_decorators/{id}` | `NodeTypeDecoratorVoter::READ` (`ROLE_ACCESS_NODETYPES`) | Node-type decorators (`?nodeType=`, `?property=`), see [Node-type decorators](#node-type-decorators) |
-| POST, PATCH, DELETE | `/api/admin/node_type_decorators[/{id}]`            | `NodeTypeDecoratorVoter` (`CREATE`, `EDIT`, `DELETE`) | Decorator writes (`?dryRun=1` checks only), see [Node-type decorators](#node-type-decorators) |
+| POST, PATCH, DELETE | `/api/admin/node_type_decorators[/{id}]`            | `NodeTypeDecoratorVoter` (`CREATE`, `EDIT`, `DELETE`) | Decorator writes, see [Node-type decorators](#node-type-decorators) |
 | GET    | `/api/admin/nodes`                                       | `NodeVoter::SEARCH`                | Readable nodes of any status but `deleted`, sorted by id, see [filters](#node-filters)                 |
 | GET    | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`)     | Node, node-sources and their field values                                                               |
-| PATCH  | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then a right per setting | Update the node settings (`?dryRun=1` checks only), see [Node settings](#node-settings) |
-| DELETE | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`), `NodeVoter::DELETE` on each node | Move the node and its descendants to the trash (`?dryRun=1` checks only), see [Node status and trash](#node-status-and-trash) |
+| PATCH  | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then a right per setting | Update the node settings, see [Node settings](#node-settings) |
+| DELETE | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`), `NodeVoter::DELETE` on each node | Move the node and its descendants to the trash, see [Node status and trash](#node-status-and-trash) |
 | POST   | `/api/admin/nodes/trash/empty`                           | `NodeVoter::EMPTY_TRASH`           | Remove the deleted nodes for good, `?limit=` (`?dryRun=1` warns about kept chroots), see [Node status and trash](#node-status-and-trash) |
-| POST   | `/api/admin/nodes`                                       | `NodeVoter::CREATE_AT_ROOT`        | Create a node at the root (`?dryRun=1` checks only), see [Node creation](#node-creation)                |
-| POST   | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`), `NodeVoter::CREATE` | Create a node under the node (`?dryRun=1` checks only), see [Node creation](#node-creation) |
-| POST   | `/api/admin/nodes/{id}/move`                             | `NodeVoter::READ` (else `404`), `NodeVoter::MOVE`, `NodeVoter::CREATE` on the parent | Move the node (`?dryRun=1` checks only), see [Node move](#node-move) |
-| POST   | `/api/admin/nodes/{id}/duplicate`                        | `NodeVoter::READ` (else `404`), `NodeVoter::DUPLICATE`, `NodeVoter::CREATE` on the parent | Duplicate the node and its children (`?dryRun=1` checks only), see [Node duplication](#node-duplication) |
+| POST   | `/api/admin/nodes`                                       | `NodeVoter::CREATE_AT_ROOT`        | Create a node at the root, see [Node creation](#node-creation)                                          |
+| POST   | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`), `NodeVoter::CREATE` | Create a node under the node, see [Node creation](#node-creation) |
+| POST   | `/api/admin/nodes/{id}/move`                             | `NodeVoter::READ` (else `404`), `NodeVoter::MOVE`, `NodeVoter::CREATE` on the parent | Move the node, see [Node move](#node-move) |
+| POST   | `/api/admin/nodes/{id}/duplicate`                        | `NodeVoter::READ` (else `404`), `NodeVoter::DUPLICATE`, `NodeVoter::CREATE` on the parent | Duplicate the node and its children, see [Node duplication](#node-duplication) |
 | POST   | `/api/admin/nodes/{id}/transtype`                        | `NodeVoter::READ` (else `404`), `NodeVoter::TRANSTYPE` | Change the node-type of the node (`?dryRun=1` lists the warnings), see [Node transtype](#node-transtype) |
 | POST   | `/api/admin/nodes/{id}/translate`                        | `NodeVoter::READ` (else `404`), `NodeVoter::TRANSLATE` on each node | Translate the node, and its descendants with `offspring` (`?dryRun=1` lists the warnings), see [Node translation](#node-translation) |
-| PUT    | `/api/admin/nodes/{id}/tags`                             | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_TAGS` | Replace the node tags (`?dryRun=1` checks only), see [Node tags](#node-tags) |
-| POST   | `/api/admin/nodes/{id}/attribute_values`                 | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_ATTRIBUTE` | Add an attribute to the node (`?dryRun=1` checks only), see [Node attributes](#node-attributes) |
-| PATCH, DELETE | `/api/admin/nodes/{id}/attribute_values/{attributeValue}` | as above, value of the node (else `404`) | Set or reset its value by locale and its realm, or remove it (`?dryRun=1` checks only) |
-| POST   | `/api/admin/nodes/{id}/attribute_values/{attributeValue}/move` | as above                     | Move it among the attribute values of the node (`?dryRun=1` checks only)                               |
-| POST   | `/api/admin/nodes/{id}/realms`                           | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_REALMS` | Make the node join a realm (`?dryRun=1` checks only), see [Node realms](#node-realms) |
-| DELETE | `/api/admin/nodes/{id}/realms/{realmNode}`               | as above, realm node of the node (else `404`) | Make the node leave a realm (`?dryRun=1` checks only)                                    |
-| POST   | `/api/admin/nodes/{id}/{transition}`                     | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then the transition rights | `publish`, `reject`, `review`, `archive`, `unarchive` or `undelete` (`?recursive=1`, `?dryRun=1`), see [Node status and trash](#node-status-and-trash) |
+| PUT    | `/api/admin/nodes/{id}/tags`                             | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_TAGS` | Replace the node tags, see [Node tags](#node-tags) |
+| POST   | `/api/admin/nodes/{id}/attribute_values`                 | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_ATTRIBUTE` | Add an attribute to the node, see [Node attributes](#node-attributes) |
+| PATCH, DELETE | `/api/admin/nodes/{id}/attribute_values/{attributeValue}` | as above, value of the node (else `404`) | Set or reset its value by locale and its realm, or remove it |
+| POST   | `/api/admin/nodes/{id}/attribute_values/{attributeValue}/move` | as above                     | Move it among the attribute values of the node                                                         |
+| POST   | `/api/admin/nodes/{id}/realms`                           | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_REALMS` | Make the node join a realm, see [Node realms](#node-realms) |
+| DELETE | `/api/admin/nodes/{id}/realms/{realmNode}`               | as above, realm node of the node (else `404`) | Make the node leave a realm                                                              |
+| POST   | `/api/admin/nodes/{id}/{transition}`                     | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then the transition rights | `publish`, `reject`, `review`, `archive`, `unarchive` or `undelete` (`?recursive=1`), see [Node status and trash](#node-status-and-trash) |
 | GET    | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`)     | Node-source in one translation, its fields and URL aliases, see [Node-sources](#node-sources)          |
-| PATCH  | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then a right per change | Update the node-source fields (`?dryRun=1` checks only), see [Node-sources](#node-sources) |
-| DELETE | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`), `NodeVoter::DELETE` | Delete one translation of the node, never the last one (`?dryRun=1` checks only), see [Node-sources](#node-sources) |
-| POST, PATCH, DELETE | `/api/admin/nodes/{id}/sources/{locale}/url_aliases[/{aliasId}]` | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then `EDIT_BASE_CONTENT` | Add, change or remove a URL alias of the node-source (`?dryRun=1` checks only), see [URL aliases](#url-aliases) |
+| PATCH  | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then a right per change | Update the node-source fields, see [Node-sources](#node-sources) |
+| DELETE | `/api/admin/nodes/{id}/sources/{locale}`                 | `NodeVoter::READ` (else `404`), `NodeVoter::DELETE` | Delete one translation of the node, never the last one, see [Node-sources](#node-sources) |
+| POST, PATCH, DELETE | `/api/admin/nodes/{id}/sources/{locale}/url_aliases[/{aliasId}]` | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then `EDIT_BASE_CONTENT` | Add, change or remove a URL alias of the node-source, see [URL aliases](#url-aliases) |
 | GET    | `/api/admin/tree`                                        | `NodeVoter::READ_AT_ROOT`          | Root nodes and children down to `?depth=` (default 1); refused to chrooted users                        |
 | GET    | `/api/admin/nodes/{id}/tree`                             | `NodeVoter::READ` (else `404`)     | Node and children down to `?depth=` (default 1, 0 for none)                                            |
 | GET    | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`)     | Paginated children as tree nodes, by position; `?depth=` (default 0), also lists stack children         |
@@ -926,66 +965,66 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/documents/download`                          | each document as above             | Zip archive of the files of `ids`, all or nothing, see [Document download](#document-download)         |
 | DELETE | `/api/admin/documents/{id}`                              | `DocumentVoter::DELETE`            | Delete a document and its raw copy (`?dryRun=1` checks only, with a warning when still used), see [Document deletion](#document-deletion) |
 | GET    | `/api/admin/folders`, `/api/admin/folders/{id}`          | `FolderVoter::READ`                | Document folders, `?search=`, `?parent=`                                                                |
-| POST, PATCH, DELETE | `/api/admin/folders[/{id}[/children\|/move\|/translations/{locale}]]`, `PUT /api/admin/documents/{id}/folders` | `FolderVoter` (`CREATE`, `EDIT`, `DELETE`, `MOVE`), `DocumentVoter::EDIT` | Folder writes (`?dryRun=1` checks only), see [Folder writes](#folder-writes) |
+| POST, PATCH, DELETE | `/api/admin/folders[/{id}[/children\|/move\|/translations/{locale}]]`, `PUT /api/admin/documents/{id}/folders` | `FolderVoter` (`CREATE`, `EDIT`, `DELETE`, `MOVE`), `DocumentVoter::EDIT` | Folder writes, see [Folder writes](#folder-writes) |
 | GET    | `/api/admin/tags`, `/api/admin/tags/{id}`                | `TagVoter::READ`                   | Tags, `?search=`, `?parent=`; the item holds the documents of its translations                          |
-| POST, PATCH, DELETE | `/api/admin/tags[/{id}[/children\|/move\|/translations/{locale}]]` | `TagVoter` (`CREATE`, `EDIT`, `DELETE`) | Tag writes (`?dryRun=1` checks only), see [Tag writes](#tag-writes) |
+| POST, PATCH, DELETE | `/api/admin/tags[/{id}[/children\|/move\|/translations/{locale}]]` | `TagVoter` (`CREATE`, `EDIT`, `DELETE`) | Tag writes, see [Tag writes](#tag-writes) |
 | GET    | `/api/admin/attributes`, `/api/admin/attributes/{id}`, `/api/admin/attribute_groups`, `/api/admin/attribute_groups/{id}` | `AttributeVoter::READ` (`ROLE_ACCESS_ATTRIBUTES`) | Attributes (`?search=`, `?group=`) and attribute groups (`?search=`); the attribute item holds its documents |
-| POST, PATCH, DELETE | `/api/admin/attributes[/{id}[/translations/{locale}]]`, `/api/admin/attribute_groups[/{id}[/translations/{locale}]]`, `POST /api/admin/attributes/import` | `AttributeVoter` (`CREATE`, `EDIT`, `DELETE`) | Attribute writes and import (`?dryRun=1` checks only), see [Attribute writes](#attribute-writes) |
+| POST, PATCH, DELETE | `/api/admin/attributes[/{id}[/translations/{locale}]]`, `/api/admin/attribute_groups[/{id}[/translations/{locale}]]`, `POST /api/admin/attributes/import` | `AttributeVoter` (`CREATE`, `EDIT`, `DELETE`) | Attribute writes and import, see [Attribute writes](#attribute-writes) |
 | GET    | `/api/admin/attributes/export`                           | `ROLE_ACCESS_ATTRIBUTES`           | Every attribute in the back-office JSON format, see [Attribute writes](#attribute-writes)               |
 | GET    | `/api/admin/custom_forms`, `/api/admin/custom_forms/{id}` | `CustomFormVoter::READ` (`ROLE_ACCESS_CUSTOMFORMS`) | Custom forms (`?search=`) with their translations and webhook, configuration values never exposed; the item lists its fields |
-| POST, PATCH, DELETE | `/api/admin/custom_forms[/{id}[/duplicate\|/webhook\|/translations/{locale}]]` | `CustomFormVoter` (`CREATE`, `EDIT`, `EDIT_RETENTION`, `DELETE`, `DUPLICATE`, `EDIT_WEBHOOK`) | Custom form writes (`?dryRun=1` checks only), see [Custom form writes](#custom-form-writes) |
+| POST, PATCH, DELETE | `/api/admin/custom_forms[/{id}[/duplicate\|/webhook\|/translations/{locale}]]` | `CustomFormVoter` (`CREATE`, `EDIT`, `EDIT_RETENTION`, `DELETE`, `DUPLICATE`, `EDIT_WEBHOOK`) | Custom form writes, see [Custom form writes](#custom-form-writes) |
 | GET    | `/api/admin/custom_form_fields/{id}`                     | `CustomFormVoter::READ` on its custom form (else `404`) | A custom form field with its translations and `crmMapping`                          |
-| POST, PATCH, DELETE | `POST /api/admin/custom_forms/{id}/fields`, `/api/admin/custom_form_fields/{id}[/move\|/translations/{locale}]` | `CustomFormVoter` (`EDIT`, `CREATE`, `DELETE`, `EDIT_WEBHOOK` for `crmMapping`) | Custom form field writes (`?dryRun=1` checks only), see [Custom form writes](#custom-form-writes) |
+| POST, PATCH, DELETE | `POST /api/admin/custom_forms/{id}/fields`, `/api/admin/custom_form_fields/{id}[/move\|/translations/{locale}]` | `CustomFormVoter` (`EDIT`, `CREATE`, `DELETE`, `EDIT_WEBHOOK` for `crmMapping`) | Custom form field writes, see [Custom form writes](#custom-form-writes) |
 | GET    | `/api/admin/custom_forms/{id}/answers`, `/api/admin/custom_form_answers/{id}` | `CustomFormVoter::READ` on the custom form (else `404`), `CustomFormAnswerVoter::READ` (`ROLE_ACCESS_CUSTOMFORMS`) | Answers (`?locale=`, `?processed=`, `?submittedAt[after\|before]=`), the item with its values, see [Custom form answers](#custom-form-answers) |
-| POST, DELETE | `/api/admin/custom_form_answers/{id}[/process\|/unprocess]` | `CustomFormAnswerVoter` (`PROCESS`, `DELETE`) | Mark an answer as processed or not, delete it (`?dryRun=1` checks only), see [Custom form answers](#custom-form-answers) |
+| POST, DELETE | `/api/admin/custom_form_answers/{id}[/process\|/unprocess]` | `CustomFormAnswerVoter` (`PROCESS`, `DELETE`) | Mark an answer as processed or not, delete it, see [Custom form answers](#custom-form-answers) |
 | GET    | `/api/admin/custom_forms/{id}/answers/export`            | `CustomFormAnswerVoter::EXPORT_ANSWERS` | Every answer of the custom form as CSV, formulas escaped, see [Custom form answers](#custom-form-answers) |
 | GET    | `/api/admin/groups`, `/api/admin/groups/{id}`            | `GroupVoter::READ` (`ROLE_ACCESS_GROUPS`) | Groups with their roles and member count, `?search=`, see [Groups](#groups)              |
 | GET    | `/api/admin/groups/{id}/users`                           | `GroupVoter::READ` (else `404`), `GroupVoter::EDIT_USERS` (else `403`) | Members of the group, by username, see [Groups](#groups)          |
-| POST, PATCH, PUT, DELETE | `/api/admin/groups[/{id}[/roles\|/users/{userId}]]`, `POST /api/admin/groups/import`, `GET /api/admin/groups[/{id}]/export` | `GroupVoter` (`CREATE`, `EDIT`, `EDIT_ROLES`, `EDIT_USERS`, `DELETE`), `UserVoter::EDIT_GROUPS` | Group writes, roles, members, import and export (`?dryRun=1` checks only), see [Groups](#groups) |
+| POST, PATCH, PUT, DELETE | `/api/admin/groups[/{id}[/roles\|/users/{userId}]]`, `POST /api/admin/groups/import`, `GET /api/admin/groups[/{id}]/export` | `GroupVoter` (`CREATE`, `EDIT`, `EDIT_ROLES`, `EDIT_USERS`, `DELETE`), `UserVoter::EDIT_GROUPS` | Group writes, roles, members, import and export, see [Groups](#groups) |
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
 | GET    | `/api/admin/redirections`, `/api/admin/redirections/{id}` | `ROLE_ACCESS_REDIRECTIONS`        | Redirections, `?search=`, `?node=`, `?type=`, see [Redirections](#redirections)                        |
-| POST, PATCH, DELETE | `/api/admin/redirections[/{id}]`                 | `RedirectionVoter` (`CREATE`, `EDIT`, `DELETE`), readable target node | Redirection writes (`?dryRun=1` checks only), see [Redirections](#redirections) |
+| POST, PATCH, DELETE | `/api/admin/redirections[/{id}]`                 | `RedirectionVoter` (`CREATE`, `EDIT`, `DELETE`), readable target node | Redirection writes, see [Redirections](#redirections) |
 | GET    | `/api/admin/settings`, `/api/admin/settings/{id}`, `/api/admin/setting_groups`, `/api/admin/setting_groups/{id}` | `SettingVoter::READ` (`ROLE_ACCESS_SETTINGS`) | Settings (`?search=`, `?group=`) with their typed value, never a secret one, and setting groups (`?search=`), see [Settings](#settings) |
-| POST, PATCH, DELETE | `/api/admin/settings[/{id}]`, `/api/admin/setting_groups[/{id}]`, `POST /api/admin/settings/import` | `SettingVoter` (`CREATE`, `EDIT`, `DELETE`) | Setting writes and import (`?dryRun=1` checks only), see [Settings](#settings) |
+| POST, PATCH, DELETE | `/api/admin/settings[/{id}]`, `/api/admin/setting_groups[/{id}]`, `POST /api/admin/settings/import` | `SettingVoter` (`CREATE`, `EDIT`, `DELETE`) | Setting writes and import, see [Settings](#settings) |
 | GET    | `/api/admin/settings/export`                             | `ROLE_ACCESS_SETTINGS`             | Settings of `?group=`, or all of them, in the back-office JSON format, without values, see [Settings](#settings) |
 | GET    | `/api/admin/realms`, `/api/admin/realms/{id}`            | `RealmManagementVoter::READ` (`ROLE_ACCESS_REALMS`) | Realms (`?search=`, `?type=`, `?behaviour=`), never their password, see [Realms](#realms) |
-| POST, PATCH, DELETE | `/api/admin/realms[/{id}]`                      | `RealmManagementVoter` (`CREATE`, `EDIT`, `DELETE`) | Realm writes (`?dryRun=1` checks only), see [Realms](#realms)                 |
+| POST, PATCH, DELETE | `/api/admin/realms[/{id}]`                      | `RealmManagementVoter` (`CREATE`, `EDIT`, `DELETE`) | Realm writes, see [Realms](#realms)                                           |
 | GET    | `/api/admin/webhooks`, `/api/admin/webhooks/{id}`        | `WebhookVoter::READ` (`ROLE_ACCESS_WEBHOOKS`) | Webhooks (`?search=`), never their secret, see [Webhooks](#webhooks)                                     |
-| POST, PATCH, DELETE | `/api/admin/webhooks[/{id}]`, `POST /api/admin/webhooks/{id}/trigger` | `WebhookVoter` (`CREATE`, `EDIT`, `DELETE`, `TRIGGER`) | Webhook writes and manual trigger (`?dryRun=1` checks only), see [Webhooks](#webhooks) |
+| POST, PATCH, DELETE | `/api/admin/webhooks[/{id}]`, `POST /api/admin/webhooks/{id}/trigger` | `WebhookVoter` (`CREATE`, `EDIT`, `DELETE`, `TRIGGER`) | Webhook writes and manual trigger, see [Webhooks](#webhooks) |
 | GET    | `/api/admin/users`, `/api/admin/users/{id}`              | `ROLE_ACCESS_USERS`, `UserVoter::VIEW` (else `404`) | Users the user may view, `?search=`, `?enabled=`, `?group=`; the item never holds a password, see [Users](#users) |
-| POST, PATCH, DELETE | `/api/admin/users[/{id}[/security]]`            | `UserVoter` (`CREATE`, `EDIT`, `EDIT_DETAIL`, `EDIT_SECURITY`, `DELETE`), `GroupVoter::ASSIGN` | User writes (`?dryRun=1` checks only), see [Users](#users) |
-| PUT    | `/api/admin/users/{id}/roles`, `/api/admin/users/{id}/groups`, `/api/admin/users/{id}/chroot` | `UserVoter` (`EDIT_ROLES`, `EDIT_GROUPS`, `EDIT_CHROOT`), `GroupVoter::ASSIGN` | Replace the roles, groups or chroot of a user, never beyond the user's own (`?dryRun=1` checks only), see [Users](#users) |
-| GET, DELETE | `/api/admin/users/{id}/tokens[/{tokenId}]`          | `ROLE_SUPERADMIN` (`ApiTokenVoter::ADMINISTER`) | Active personal tokens of a user, never their secret; revoke one (`?dryRun=1` checks only), see [Users](#users) |
-| DELETE | `/api/admin/users/{id}/two_factor`                       | `UserVoter::EDIT_SECURITY`         | Reset the two-factor authentication of a user (`?dryRun=1` checks only), with RoadizTwoFactorBundle only, see [Users](#users) |
+| POST, PATCH, DELETE | `/api/admin/users[/{id}[/security]]`            | `UserVoter` (`CREATE`, `EDIT`, `EDIT_DETAIL`, `EDIT_SECURITY`, `DELETE`), `GroupVoter::ASSIGN` | User writes, see [Users](#users) |
+| PUT    | `/api/admin/users/{id}/roles`, `/api/admin/users/{id}/groups`, `/api/admin/users/{id}/chroot` | `UserVoter` (`EDIT_ROLES`, `EDIT_GROUPS`, `EDIT_CHROOT`), `GroupVoter::ASSIGN` | Replace the roles, groups or chroot of a user, never beyond the user's own, see [Users](#users) |
+| GET, DELETE | `/api/admin/users/{id}/tokens[/{tokenId}]`          | `ROLE_SUPERADMIN` (`ApiTokenVoter::ADMINISTER`) | Active personal tokens of a user, never their secret; revoke one, see [Users](#users) |
+| DELETE | `/api/admin/users/{id}/two_factor`                       | `UserVoter::EDIT_SECURITY`         | Reset the two-factor authentication of a user, with RoadizTwoFactorBundle only, see [Users](#users) |
 | GET    | `/api/admin/roles`                                       | `ROLE_ACCESS_USERS` or `ROLE_ACCESS_GROUPS` | Roles of the role hierarchy, and whether the token may give each of them, see [Users](#users) |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
-| POST   | `/api/admin/cache/clear`, `/api/admin/cache/assets/clear` | `ROLE_ACCESS_DOCTRINE_CACHE_DELETE` | Clear the application caches or the document thumbnails, `?dryRun=1`, never in a batch, see [Caches](#caches) |
+| POST   | `/api/admin/cache/clear`, `/api/admin/cache/assets/clear` | `ROLE_ACCESS_DOCTRINE_CACHE_DELETE` | Clear the application caches or the document thumbnails, never in a batch, see [Caches](#caches) |
 | GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents, folders, tags, custom forms, node-types, settings and users containing a text, as far as readable, see [Search](#search) |
 | GET    | `/api/admin/reports`                                     | `ROLE_BACKEND_USER`                | Reports the user may run, with their parameters (and their counts with `?counts=true`), see [Reports](#reports) |
 | GET    | `/api/admin/reports/{key}`                               | role of the report (else `403`)    | Paginated items of a report, as far as readable; unknown report `404`, invalid parameter `400`          |
 | GET    | `/api/admin/listings`                                    | `ROLE_BACKEND_USER`                | Listings the user may read, with the filters they accept, see [Listings](#listings)                    |
 | GET    | `/api/admin/views`                                       | `ROLE_BACKEND_USER`                | Own views and shared views of granted listings, `?resourceClass=`, `?operation=`, `?shared=`, `?signal=`, see [Saved views](#saved-views) |
 | GET    | `/api/admin/views/{id}`                                  | `ViewVoter::READ` (else `404`)     | View, with its `count` and `status` for the current user                                                |
-| POST   | `/api/admin/views`                                       | `ViewVoter::CREATE`                | Save a view (`?dryRun=1` checks only)                                                                   |
-| PUT    | `/api/admin/views/{id}`                                  | `ViewVoter::EDIT`                  | Replace the definition of a view (`?dryRun=1` checks only)                                              |
-| DELETE | `/api/admin/views/{id}`                                  | `ViewVoter::DELETE`                | Delete a view (`?dryRun=1` checks only)                                                                 |
-| POST   | `/api/admin/nodes/bulk/{action}`                         | `NodeVoter::SEARCH`, each node voted | Node status transitions, visibility and tags on selected nodes, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
-| POST   | `/api/admin/documents/bulk/{action}`                     | `ROLE_ACCESS_DOCUMENTS`, each document voted | Add documents to folders or remove them, delete them, make them private or public, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
-| POST   | `/api/admin/tags/bulk/{action}`                          | `ROLE_ACCESS_TAGS`, each tag voted | Show, hide or delete selected tags, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
-| POST   | `/api/admin/redirections/bulk/{action}`                  | `ROLE_ACCESS_REDIRECTIONS`, each redirection voted | Delete redirections, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
-| POST   | `/api/admin/custom_form_answers/bulk/{action}`           | `ROLE_ACCESS_CUSTOMFORMS`, each answer voted | Delete custom form answers, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
-| POST   | `/api/admin/users/bulk/{action}`                         | `ROLE_ACCESS_USERS`, each user voted | Enable, disable or delete selected users, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
-| POST   | `/api/admin/custom_forms/bulk/{action}`                  | `ROLE_ACCESS_CUSTOMFORMS`, each custom form voted | Delete custom forms, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
-| POST   | `/api/admin/attributes/bulk/{action}`                    | `ROLE_ACCESS_ATTRIBUTES`, each attribute voted | Delete attributes, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
-| POST   | `/api/admin/webhooks/bulk/{action}`                      | `ROLE_ACCESS_WEBHOOKS`, each webhook voted | Delete webhooks, `?dryRun=1`, see [Bulk actions](#bulk-actions) |
-| POST   | `/api/admin/batch`                                       | `ROLE_BACKEND_USER`, each operation as if sent alone | Admin writes run in order, all or nothing, `?dryRun=1`, see [Batch](#batch) |
-| POST   | `/api/admin/solr/reindex`                                | `ROLE_SUPERADMIN`                  | Queue a full Solr reindex (`202`, `?dryRun=1` checks only), with RoadizSolrBundle only, see [Solr reindex](#solr-reindex) |
+| POST   | `/api/admin/views`                                       | `ViewVoter::CREATE`                | Save a view                                                                                             |
+| PUT    | `/api/admin/views/{id}`                                  | `ViewVoter::EDIT`                  | Replace the definition of a view                                                                        |
+| DELETE | `/api/admin/views/{id}`                                  | `ViewVoter::DELETE`                | Delete a view                                                                                           |
+| POST   | `/api/admin/nodes/bulk/{action}`                         | `NodeVoter::SEARCH`, each node voted | Node status transitions, visibility and tags on selected nodes, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/documents/bulk/{action}`                     | `ROLE_ACCESS_DOCUMENTS`, each document voted | Add documents to folders or remove them, delete them, make them private or public, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/tags/bulk/{action}`                          | `ROLE_ACCESS_TAGS`, each tag voted | Show, hide or delete selected tags, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/redirections/bulk/{action}`                  | `ROLE_ACCESS_REDIRECTIONS`, each redirection voted | Delete redirections, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/custom_form_answers/bulk/{action}`           | `ROLE_ACCESS_CUSTOMFORMS`, each answer voted | Delete custom form answers, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/users/bulk/{action}`                         | `ROLE_ACCESS_USERS`, each user voted | Enable, disable or delete selected users, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/custom_forms/bulk/{action}`                  | `ROLE_ACCESS_CUSTOMFORMS`, each custom form voted | Delete custom forms, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/attributes/bulk/{action}`                    | `ROLE_ACCESS_ATTRIBUTES`, each attribute voted | Delete attributes, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/webhooks/bulk/{action}`                      | `ROLE_ACCESS_WEBHOOKS`, each webhook voted | Delete webhooks, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/batch`                                       | `ROLE_BACKEND_USER`, each operation as if sent alone | Admin writes run in order, all or nothing, see [Batch](#batch) |
+| POST   | `/api/admin/solr/reindex`                                | `ROLE_SUPERADMIN`                  | Queue a full Solr reindex (`202`), with RoadizSolrBundle only, see [Solr reindex](#solr-reindex) |
 | GET    | `/api/admin/listings/{key}/facets?facets[]=`             | role of the listing (else `403`)   | Readable items of a listing counted by value, see [Facets](#facets)                                     |
 | GET    | `/api/admin/views/{id}/signal`                           | `ViewVoter::READ` (else `404`)     | Signal of the view, with the state of the current user (`recipient`, `muted`), see [Signals](#signals)  |
-| PUT    | `/api/admin/views/{id}/signal`                           | `ViewVoter::EDIT`                  | Create or redefine the signal of a view (`?dryRun=1` checks only)                                       |
-| DELETE | `/api/admin/views/{id}/signal`                           | `ViewVoter::EDIT`                  | Delete the signal and its inbox entries, the view is kept (`?dryRun=1` checks only)                     |
+| PUT    | `/api/admin/views/{id}/signal`                           | `ViewVoter::EDIT`                  | Create or redefine the signal of a view                                                                 |
+| DELETE | `/api/admin/views/{id}/signal`                           | `ViewVoter::EDIT`                  | Delete the signal and its inbox entries, the view is kept                                               |
 | POST   | `/api/admin/views/{id}/signal/subscribe`, `…/mute`       | `ViewVoter::READ`, writable token  | Receive the signal, or stop receiving it; `200` with the signal                                         |
 | POST   | `/api/admin/views/{id}/signal/evaluate`                  | `ViewVoter::READ`, writable token  | Evaluate the signal for the current user only (rate limited); `200` with the signal and its `count`     |
 | GET    | `/api/admin/nodes/{id}/usage`                            | `NodeVoter::READ` (else `404`)     | Nodes referencing the node in a `nodes` field, see [Usage](#usage)                                      |
@@ -1014,9 +1053,11 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 
 ### Nodes
 
-A node exposes its settings (`nodeName`, `dynamicNodeName`, `nodeType`, `status`, `visible`, `locked`, `shadow`, `home`, `position`,
-`parent`…) and its node-sources (one per translation, default first, with `id`, `node`, `locale`, `title`,
-`publishedAt`, `unpublishedAt`, `metaTitle`, `metaDescription`, `noIndex` and `fields`; see [Node-sources](#node-sources)). On the item endpoint, `fields` holds the node-type field values; it is `null` in collections.
+A node exposes its settings (`nodeName`, `dynamicNodeName`, `nodeType`, `status`, `visible`, `locked`, `shadow`, `home`,
+`position`, `parent`…) and its node-sources (one per translation, default first, with `id`, `node`, `locale`, `title`,
+`publishedAt`, `unpublishedAt`, `metaTitle`, `metaDescription`, `noIndex` and `fields`; see
+[Node-sources](#node-sources)). On the item endpoint, `fields` holds the node-type field values; it is `null` in
+collections.
 
 - Fields the user may not view (`NodeTypeFieldVoter::VIEW`) are omitted.
 - Relations are lists of `{id, label, accessible}` (a single object or `null` for a many-to-one field). A related node
@@ -1090,7 +1131,7 @@ curl 'https://example.com/api/admin/nodes?nodeType[]=Page&status[]=draft&status[
 ### Node creation
 
 `POST /api/admin/nodes/{id}/children` creates a node and its first node-source under a node, `POST /api/admin/nodes`
-at the root, as the back-office does:
+at the root, as the back-office does (see [Writes](#writes)):
 
 ```bash
 curl -X POST 'https://example.com/api/admin/nodes/12/children' \
@@ -1107,10 +1148,7 @@ curl -X POST 'https://example.com/api/admin/nodes/12/children' \
 | `hideChildren`, `locked` | Default: `false`                                                                          |
 | `placement`    | `{"position": "first"\|"last"\|"before"\|"after", "sibling": id}`, last by default; `sibling` is required with `before` and `after` |
 
-- The response is a `201` with the new node, as `/api/admin/nodes/{id}`. `?dryRun=1` writes nothing and answers
-  `200` with `{changes, warnings}`: a read-only token may only dry run (`403` otherwise).
-- The parent must be readable (`404`, e.g. outside the chroot) and the user granted `NodeVoter::CREATE` on it
-  (`403`); at the root, `NodeVoter::CREATE_AT_ROOT` (`403` for a chrooted user).
+- Rights: `NodeVoter::CREATE` on the parent; at the root, `NodeVoter::CREATE_AT_ROOT`, refused to chrooted users.
 - A visibility other than the node-type default, `hideChildren` or `locked` needs the status right on the parent
   (`403`).
 - `422` for an unknown node-type or locale, a node-type not allowed under the parent, or a sibling that is not a
@@ -1122,9 +1160,9 @@ curl -X POST 'https://example.com/api/admin/nodes/12/children' \
 
 ### Node settings
 
-`PATCH /api/admin/nodes/{id}` updates the node settings, as the back-office settings form does. The body is
-`application/merge-patch+json` (`415` for another content type): an absent or `null` property is unchanged, an
-unknown property is ignored.
+`PATCH /api/admin/nodes/{id}` updates the node settings, as the back-office settings form does (see [Writes](#writes)).
+The body is `application/merge-patch+json` (`415` for another content type): an absent or `null` property is unchanged,
+an unknown property is ignored.
 
 ```bash
 curl -X PATCH 'https://example.com/api/admin/nodes/12' \
@@ -1143,20 +1181,17 @@ curl -X PATCH 'https://example.com/api/admin/nodes/12' \
 | `visible`, `hideChildren`, `locked`, `shadow`    | `EDIT_STATUS`       | Locking a node stops its dynamic node name; a shadow node is also locked     |
 | `home`                                           | `EDIT_HOME`         | Refused to chrooted users                                                   |
 
-- The node must be readable (`404`) and the user granted `NodeVoter::EDIT_CONTENT` on it (`403`). Only the
-  properties that change are then voted, each with its right (`403`): an editor with the status right alone may
-  hide a node, but not change its TTL.
-- The response is a `200` with the node, as `/api/admin/nodes/{id}`. `?dryRun=1` writes nothing and answers `200`
-  with `{changes, warnings}`, changes keyed `nodes/{id}/{property}` as `{from, to}`; a read-only token may only dry
-  run (`403` otherwise).
+- `NodeVoter::EDIT_CONTENT` is voted first. Only the properties that change are then voted, each with its right: an
+  editor with the status right alone may hide a node, but not change its TTL.
+- Dry run changes are keyed `nodes/{id}/{property}`.
 - `422` for a node name already used, an unknown `childrenOrder` or `childrenOrderDirection`, a negative `ttl`, or an
   unknown node-type in `stackTypes` (by `stackTypes[n]`). The settings and the stack types are saved in one
   transaction: nothing is saved on error.
 
 ### Node move
 
-`POST /api/admin/nodes/{id}/move` moves a node under another parent and/or among its siblings, as the back-office
-tree does:
+`POST /api/admin/nodes/{id}/move` moves a node under another parent and/or among its siblings, as the back-office tree
+does (see [Writes](#writes)):
 
 ```bash
 curl -X POST 'https://example.com/api/admin/nodes/12/move' \
@@ -1171,22 +1206,20 @@ curl -X POST 'https://example.com/api/admin/nodes/12/move' \
 | `after`    | Sibling node id (a child of the parent) to move the node just after                          |
 | `position` | Position among the siblings, used without `before` and `after`; default: the current one     |
 
-- The node must be readable (`404`) and the user granted `NodeVoter::MOVE` on it, then `NodeVoter::CREATE` on the
-  parent, `NodeVoter::CREATE_AT_ROOT` at the root (`403`). A parent or sibling the user may not read is a `404`
-  (e.g. outside the chroot).
+- Rights: `NodeVoter::MOVE` on the node, then `NodeVoter::CREATE` on the parent, `NodeVoter::CREATE_AT_ROOT` at the
+  root. A parent or sibling the user may not read is a `404` (e.g. outside the chroot).
 - `422` for a locked node (`locked`), a move under the node itself or one of its descendants (`parent`), a sibling
   that is not another child of the parent (`before`, `after`), or a node-type not allowed under a new parent
   (`parent`, `allowedChildren`).
 - The response is a `200` with `node`, as `/api/admin/nodes/{id}`, and `redirections`, the redirections from the
   former node-source paths as `{id, query, type, nodeSourceId}`: they are only created in the `prod` environment,
-  for a published and reachable node, so the list is often empty. `?dryRun=1` writes nothing and answers `200` with
-  `{changes, warnings}`, changes keyed `nodes/{id}/parent` and `nodes/{id}/position` as `{from, to}`; a read-only
-  token may only dry run (`403` otherwise).
+  for a published and reachable node, so the list is often empty. It carries no `ETag`. Dry run changes are keyed
+  `nodes/{id}/parent` and `nodes/{id}/position`.
 
 ### Node duplication
 
 `POST /api/admin/nodes/{id}/duplicate` duplicates a node and its descendants, as the back-office tree does, and also
-pastes a copy elsewhere:
+pastes a copy elsewhere (see [Writes](#writes)):
 
 ```bash
 curl -X POST 'https://example.com/api/admin/nodes/12/duplicate' \
@@ -1201,22 +1234,21 @@ curl -X POST 'https://example.com/api/admin/nodes/12/duplicate' \
 | `after`  | Sibling node id (a child of the parent) to place the copy just after                      |
 
 - With an empty body `{}`, the copy is placed next to the original; with a `parent` but no sibling, it is placed last.
-- The node must be readable (`404`) and the user granted `NodeVoter::DUPLICATE` on it (refused on the user's own
-  chroot), then `NodeVoter::CREATE` on the copy parent, `NodeVoter::CREATE_AT_ROOT` at the root (`403`). A parent or
-  sibling the user may not read is a `404` (e.g. outside the chroot).
+- Rights: `NodeVoter::DUPLICATE` on the node (refused on the user's own chroot), then `NodeVoter::CREATE` on the copy
+  parent, `NodeVoter::CREATE_AT_ROOT` at the root. A parent or sibling the user may not read is a `404` (e.g. outside
+  the chroot).
 - `422` for a locked node (`locked`), a sibling that is not a child of the parent (`before`, `after`), or a node-type
   not allowed under the parent (`parent`, `allowedChildren`).
 - The copy of the node is a draft; its copied descendants keep their status, as in the back-office. The copies keep
-  the realms of their originals. The response is a `201` with the copy, as
-  `/api/admin/nodes/{id}`. `?dryRun=1` writes nothing and answers `200` with empty `changes` and `warnings`; a read-only
-  token may only dry run (`403` otherwise).
+  the realms of their originals. The response is a `201` with the copy. A dry run answers empty `changes` and
+  `warnings`.
 - The whole subtree is copied in the request, synchronously and without any size limit, as in the back-office:
   duplicating a large subtree may be slow or time out.
 
 ### Node transtype
 
-`POST /api/admin/nodes/{id}/transtype` changes the node-type of a node, as the back-office "Transtype" action. Run it
-with `?dryRun=1` first: the warnings list what the new type does not fit.
+`POST /api/admin/nodes/{id}/transtype` changes the node-type of a node, as the back-office "Transtype" action (see
+[Writes](#writes)). Run it with `?dryRun=1` first: the warnings list what the new type does not fit.
 
 ```bash
 curl -X POST 'https://example.com/api/admin/nodes/12/transtype?dryRun=1' \
@@ -1224,25 +1256,22 @@ curl -X POST 'https://example.com/api/admin/nodes/12/transtype?dryRun=1' \
     -d '{"nodeType": "Article"}'
 ```
 
-- The node must be readable (`404`) and the user granted `NodeVoter::TRANSTYPE` on it (the node settings role, `403`).
+- Right: `NodeVoter::TRANSTYPE` on the node (the node settings role).
 - `422` on `nodeType` for an unknown node-type, the current one, or one whose node-source class is not generated.
 - The node keeps its id, place, children, tags and realms. Its node-sources are replaced by node-sources of the new
   type, which keep the values of the fields of the same name and type, the documents, URL aliases and redirections.
-  The response is a `200` with the node, as `/api/admin/nodes/{id}`.
-- `?dryRun=1` writes nothing and answers `200` with `changes` (`nodes/{id}/nodeType` as `{from, to}`) and
-  translated `warnings`, which never block the transtype:
+- Dry run changes are keyed `nodes/{id}/nodeType`, with translated `warnings`, which never block the transtype:
     - each non-empty value that will be lost, per locale, and an unpublication date the new type does not manage;
     - the new type is not proposed, or not allowed (`allowedChildren`), under the parent;
     - node reference fields of other nodes point to the node but do not accept the new type (their `defaultValues`),
       with the number of nodes per field;
     - the `allowedChildren` of the new type exclude types of existing children: they can no longer be duplicated in
       place or moved under a node of this type.
-- A read-only token may only dry run (`403` otherwise).
 
 ### Node translation
 
-`POST /api/admin/nodes/{id}/translate` translates a node, as the back-office "Translate" action (without the
-translation assistant):
+`POST /api/admin/nodes/{id}/translate` translates a node, as the back-office "Translate" action, without the translation
+assistant (see [Writes](#writes)):
 
 ```bash
 curl -X POST 'https://example.com/api/admin/nodes/12/translate?dryRun=1' \
@@ -1256,23 +1285,21 @@ curl -X POST 'https://example.com/api/admin/nodes/12/translate?dryRun=1' \
 | `from`      | Locale of the node-source to copy; absent or `null`: the default translation                         |
 | `offspring` | `true` to translate the descendants too (default `false`)                                            |
 
-- The node must be readable (`404`) and the user granted `NodeVoter::TRANSLATE` on it and on each translated
-  descendant (`403`); a chrooted user may not translate its own chroot node.
+- Right: `NodeVoter::TRANSLATE` on the node and on each translated descendant; a chrooted user may not translate its own
+  chroot node.
 - `422` on `to` or `from` for an unknown locale, on `translation` for a node already translated into `to` (without
   `offspring`), on `sourceTranslation` for a node without any node-source.
 - Each new node-source is a copy of the node-source in `from`; a node without it is copied from the default
   translation, else from its first node-source. With `offspring`, nodes already translated are skipped, so that an
   interrupted translation can be resumed.
-- The response is a `200` with the node, as `/api/admin/nodes/{id}`, and its `ETag`. `?dryRun=1` writes nothing and
-  answers `200` with `changes` keyed `nodes/{id}/sources/{to}` as `{from: null, to: <copied locale>}`, and a
-  translated warning per node copied from another locale than `from`; a read-only token may only dry run (`403`
-  otherwise).
+- Dry run changes are keyed `nodes/{id}/sources/{to}` as `{from: null, to: <copied locale>}`, with a translated warning
+  per node copied from another locale than `from`.
 - The whole subtree is translated in the request, synchronously and without any size limit, as in the back-office.
 
 ### Node status and trash
 
 `POST /api/admin/nodes/{id}/{transition}` applies a node workflow transition, as the back-office status menu, and
-`DELETE /api/admin/nodes/{id}` moves a node to the trash:
+`DELETE /api/admin/nodes/{id}` moves a node to the trash (see [Writes](#writes)):
 
 ```bash
 curl -X POST 'https://example.com/api/admin/nodes/12/publish?recursive=1&dryRun=1' \
@@ -1290,17 +1317,15 @@ curl -X POST 'https://example.com/api/admin/nodes/12/publish?recursive=1&dryRun=
 | `DELETE`    | any but `deleted`               | `deleted`   | `NodeVoter::DELETE`                                  |
 
 - The names are those of the workflow and of the [bulk actions](#bulk-actions) (`reject`, not `unpublish`).
-- The node must be readable (`404`), deleted nodes included, so that `undelete` restores them from the trash.
-  `NodeVoter::EDIT_CONTENT` (`DELETE` for the trash) is voted first, then the rights of the table on every node the
-  transition reaches: one refused node is a `403` and nothing changes.
+- A deleted node stays readable, so that `undelete` restores them from the trash. `NodeVoter::EDIT_CONTENT` (`DELETE`
+  for the trash) is voted first, then the rights of the table on every node the transition reaches: one refused node is
+  a `403` and nothing changes.
 - `?recursive=1` also applies the transition to the descendants; `DELETE` always does, as the back-office. A
   descendant where the transition is not enabled (current status, locked node) is left unchanged.
 - A transition not enabled on the node itself (e.g. `archive` on a draft, a locked node) is a `422`, the violation on
   `status` with the workflow blocker `code`.
-- The transition answers `200` with the node, `DELETE` a `204`; nothing is deleted for good until the trash is
-  emptied (see below). `?dryRun=1` writes nothing and answers `200` with `changes` keyed `nodes/{id}/status` as
-  `{from, to}`, and `warnings` (e.g. a node-source that stays hidden after `publish` as its `unpublishedAt` is past);
-  a read-only token may only dry run (`403` otherwise).
+- Nothing is deleted for good until the trash is emptied (see below). Dry run changes are keyed `nodes/{id}/status`,
+  with `warnings` (e.g. a node-source that stays hidden after `publish` as its `unpublishedAt` is past).
 - As for bulk actions, a large subtree is changed in the request, synchronously and without any size limit.
 
 `POST /api/admin/nodes/trash/empty` empties the trash, as the back-office "Empty trash" action:
@@ -1314,14 +1339,13 @@ curl -X POST 'https://example.com/api/admin/nodes/trash/empty?limit=50' \
 - Deleted nodes are removed for good with their descendants and node-sources, in one transaction. A deleted node
   whose subtree holds a user chroot stays in the trash: removing it would delete that chroot.
 - `?limit=` (a positive integer, else `400`) removes at most that many deleted root nodes; all by default.
-- The response is a `200` with `removed`, the number of deleted root nodes removed. `?dryRun=1` writes nothing and
-  answers `200` with `changes` keyed `nodes/trash/count` as `{from, to}` (deleted nodes now and after, `limit`
-  ignored), and a translated warning per deleted node kept for a chroot; a read-only token may only dry run (`403`
-  otherwise).
+- The response is a `200` with `removed`, the number of deleted root nodes removed. The dry run change is keyed
+  `nodes/trash/count` (deleted nodes now and after, `limit` ignored), with a translated warning per deleted node kept
+  for a chroot.
 
 ### Node tags
 
-`PUT /api/admin/nodes/{id}/tags` replaces the tags of a node, as the back-office node tags form:
+`PUT /api/admin/nodes/{id}/tags` replaces the tags of a node, as the back-office node tags form (see [Writes](#writes)):
 
 ```bash
 curl -X PUT 'https://example.com/api/admin/nodes/12/tags' \
@@ -1331,20 +1355,18 @@ curl -X PUT 'https://example.com/api/admin/nodes/12/tags' \
 
 - `tags` (required) is the whole list of tag ids, in order; a repeated id is kept once and `[]` removes every tag.
   Sending the current list again changes nothing.
-- The node must be readable (`404`) and the user granted `NodeVoter::EDIT_TAGS` on it (`403`), as in the back-office
-  (`ROLE_ACCESS_NODES` or `ROLE_ACCESS_TAGS`). An unknown tag, or one the user may neither read nor attach, is a
-  `404`; a newly linked tag needs `TagVoter::ATTACH` (`403`).
-- The response is a `200` with the node, its `tags` included. `?dryRun=1` writes nothing and answers `200` with
-  `changes` keyed `nodes/{id}/tags` as `{from, to}` (tag ids), empty when nothing changes; a read-only token may only
-  dry run (`403` otherwise).
+- Right: `NodeVoter::EDIT_TAGS` on the node, as in the back-office (`ROLE_ACCESS_NODES` or `ROLE_ACCESS_TAGS`). An
+  unknown tag, or one the user may neither read nor attach, is a `404`; a newly linked tag needs `TagVoter::ATTACH`
+  (`403`).
+- Dry run changes are keyed `nodes/{id}/tags` (tag ids), empty when nothing changes.
 
 ### Node attributes
 
 `/api/admin/nodes/{id}/attribute_values` edits the attribute values of a node, as the back-office node attributes tab
-(`NodeAttributeManager`). The node must be readable (`404`) and the user granted `NodeVoter::EDIT_ATTRIBUTE` on it
-(`ROLE_ACCESS_NODE_ATTRIBUTES`, else `403`). The node item lists them in `attributeValues`, by position: `attribute`
-(id) and `code`, `type` (an `AttributeInterface` constant), `realm` (id or `null`) and `values`, the value by locale of
-each translation having one (typed; dates in ISO 8601).
+(`NodeAttributeManager`), with `NodeVoter::EDIT_ATTRIBUTE` on the node (`ROLE_ACCESS_NODE_ATTRIBUTES`, see
+[Writes](#writes)). The node item lists them in `attributeValues`, by position: `attribute` (id) and `code`, `type` (an
+`AttributeInterface` constant), `realm` (id or `null`) and `values`, the value by locale of each translation having one
+(typed; dates in ISO 8601).
 
 ```bash
 curl -X POST 'https://example.com/api/admin/nodes/12/attribute_values' \
@@ -1358,22 +1380,21 @@ curl -X POST 'https://example.com/api/admin/nodes/12/attribute_values/31/move' \
 
 - `POST` adds the `attribute` last, without value (`201` with the node). An unknown attribute is a `404`, a node-type
   without attributes a `422`.
-- `PATCH` sets the value of each locale in `values` (`null` removes the value of that translation) and `realm` (shared by
-  every translation, `null` for none), in one transaction; an absent property or locale is unchanged. A value is an
+- `PATCH` sets the value of each locale in `values` (`null` removes the value of that translation) and `realm` (shared
+  by every translation, `null` for none), in one transaction; an absent property or locale is unchanged. A value is an
   integer, a number or a boolean for these attribute types, else a string (dates in any `DateTime` format). An unknown
   locale, a value of the wrong type, longer than 254 characters, an invalid email or an enum value outside the options
   of its translation is a `422` by `values.{locale}`; an unknown realm a `404`.
 - `POST …/move` takes `position` (`first`, `last`, `before`, `after`) and `sibling`, another attribute value of the node
   (else `422`). `DELETE` removes the value with its translations (`204`).
 - `{attributeValue}` is an id of the node `attributeValues`: one of another node is a `404`.
-- Writes answer with the node (`200`, `201`), whose `ETag` covers the attribute values: `If-Match` applies. `?dryRun=1`
-  writes nothing and answers `200` with the planned `changes`; a read-only token may only dry run (`403` otherwise).
+- Writes answer the node (`200`, `201`), whose `ETag` covers the attribute values: `If-Match` applies.
 
 ### Node realms
 
-`/api/admin/nodes/{id}/realms` changes the realms of a node, as the back-office node realms tab (`NodeRealmManager`).
-The node must be readable (`404`) and the user granted `NodeVoter::EDIT_REALMS` on it (`ROLE_ACCESS_REALM_NODES`, else
-`403`). The node item lists them in `realms`: `id` of the realm node, `realm` id and `name`, `inheritanceType`.
+`/api/admin/nodes/{id}/realms` changes the realms of a node, as the back-office node realms tab (`NodeRealmManager`),
+with `NodeVoter::EDIT_REALMS` on the node (`ROLE_ACCESS_REALM_NODES`, see [Writes](#writes)). The node item lists them
+in `realms`: `id` of the realm node, `realm` id and `name`, `inheritanceType`.
 
 ```bash
 curl -X POST 'https://example.com/api/admin/nodes/12/realms' \
@@ -1387,8 +1408,7 @@ curl -X DELETE 'https://example.com/api/admin/nodes/12/realms/57' -H "Authorizat
 - `DELETE …/realms/{realmNode}` makes the node leave the realm of one of its `realms` (`204`), one of another node being
   a `404`. The realm nodes its descendants inherited are removed asynchronously.
 - Realms protect the public website only: they change nothing to the administration API.
-- `If-Match` is the `ETag` of the node item. `?dryRun=1` writes nothing and answers `200` with `changes` keyed
-  `nodes/{id}/realms/{realmId}`; a read-only token may only dry run (`403` otherwise).
+- `If-Match` is the `ETag` of the node item. Dry run changes are keyed `nodes/{id}/realms/{realmId}`.
 
 ### Node-sources
 
@@ -1397,9 +1417,9 @@ and its `urlAliases` (`{id, alias}`, by id). The node must be readable and have 
 Document references are ids and labels, never URLs: the representation only changes with the node-source content and
 relations.
 
-`PATCH` updates it, as the back-office node-source form. The body is `application/merge-patch+json`, shaped as the
-item: base fields at the top, node-type fields in `fields`. An absent field is unchanged; other properties (`id`,
-`locale`, `urlAliases`…) are ignored.
+`PATCH` updates it, as the back-office node-source form (see [Writes](#writes)). The body is
+`application/merge-patch+json`, shaped as the item: base fields at the top, node-type fields in `fields`. An absent
+field is unchanged; other properties (`id`, `locale`, `urlAliases`…) are ignored.
 
 ```bash
 curl -X PATCH 'https://example.com/api/admin/nodes/12/sources/fr' \
@@ -1414,22 +1434,20 @@ curl -X PATCH 'https://example.com/api/admin/nodes/12/sources/fr' \
   `{document, hotspot, imageCropAlignment}`. Each field sent needs `NodeTypeFieldVoter::VIEW` (`403`), and each newly
   referenced item its read or attach right (refused or unknown: `422`). Nodes and custom forms references are shared
   by every translation (a warning says so).
-- The node must be readable (`404`) and the user granted `NodeVoter::EDIT_CONTENT` on it (`403`).
+- `NodeVoter::EDIT_CONTENT` is voted on the node first.
 - `422`, by field name: an unknown field, an invalid value, an empty `required` field (checked on every field the user
-  may view), a newly added reference refused by the field rules (existing ones are kept), or a universal field
-  changed outside the default translation, where universal fields are edited. Hidden and `children-nodes` fields
-  are ignored with a warning.
-- The response is a `200` with the node-source. `?dryRun=1` writes nothing and answers `200` with `{changes,
-  warnings}`, changes keyed `nodes/{id}/sources/{locale}/{field}` as `{from, to}`; a read-only token may only dry run
-  (`403` otherwise).
+  may view), a newly added reference refused by the field rules (existing ones are kept), or a universal field changed
+  outside the default translation, where universal fields are edited. Hidden and `children-nodes` fields are ignored
+  with a warning.
+- Dry run changes are keyed `nodes/{id}/sources/{locale}/{field}`.
 
 Each node-source has its own `ETag` (see [Concurrency](#concurrency)): writing one translation, or reordering its
 documents, changes its ETag and the node one, not the ETag of the other translations (unless it changes what they
 share: nodes and custom forms references, universal fields). Send it in `If-Match` with
 `PATCH` and `DELETE`.
 
-`DELETE` removes the translation (`NodeVoter::DELETE`, `204`; `?dryRun=1` checks only). The last node-source of a
-node is a `422`: move the node to the trash instead.
+`DELETE` removes the translation (`NodeVoter::DELETE`). The last node-source of a node is a `422`: move the node to the
+trash instead.
 
 `/api/admin/node_sources/{id}/logs` lists the logs of one node-source, as `/api/admin/nodes/{id}/logs` for the whole
 node.
@@ -1445,14 +1463,12 @@ URL aliases are written through `NodeSeoManager`, as on the back-office SEO page
 | `PATCH /nodes/{id}/sources/{locale}/url_aliases/{aliasId}`   | Merge-patch of `alias`                       |
 | `DELETE /nodes/{id}/sources/{locale}/url_aliases/{aliasId}`  | Removes the alias                            |
 
-- The node must be readable (`404`) and the user granted `NodeVoter::EDIT_CONTENT` on it, then
-  `NodeVoter::EDIT_BASE_CONTENT` as for its title: a chrooted user may not change the aliases of its chroot node
-  (`403`).
+- Rights: `NodeVoter::EDIT_CONTENT` on the node, then `NodeVoter::EDIT_BASE_CONTENT` as for its title: a chrooted user
+  may not change the aliases of its chroot node.
 - An alias of another node-source is a `404`.
 - The alias is stored as a slug. A blank alias, one longer than 250 characters, or one already used by another alias
   or a node name is a `422` on `alias`.
-- `If-Match` takes the ETag of the node-source. `?dryRun=1` answers `{changes, warnings}`, changes keyed
-  `url_aliases/{aliasId or new}/alias`; a read-only token may only dry run (`403` otherwise).
+- `If-Match` takes the ETag of the node-source. Dry run changes are keyed `url_aliases/{aliasId or new}/alias`.
 
 ```bash
 curl -X POST 'https://example.com/api/admin/nodes/12/sources/fr/url_aliases' \
@@ -1667,10 +1683,10 @@ A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageW
   10 minutes and usable without bearer token (e.g. in an `<img>`): it serves a re-encoded WebP image, never the file,
   and is only issued in the resource of a document you may read. Fetch the document again for a fresh URL. The
   response is cached by the browser only, until the URL expires (`ETag` on the file hash); the server keeps the
-  rendered preview in the application cache for an hour, by file hash (a deleted or replaced file is not purged from it before), so each image is decoded once per hour. An image above
-  40 megapixels (or, with unknown dimensions, a file above 10 MB) has no preview (`404`). Requests with a valid URL
-  are limited per IP by the `roadiz_api_document_preview` limiter (300 per minute by default): beyond, a `429` with
-  `Retry-After`.
+  rendered preview in the application cache for an hour, by file hash (a deleted or replaced file is not purged from it
+  before), so each image is decoded once per hour. An image above 40 megapixels (or, with unknown dimensions, a file
+  above 10 MB) has no preview (`404`). Requests with a valid URL are limited per IP by the `roadiz_api_document_preview`
+  limiter (300 per minute by default): beyond, a `429` with `Retry-After`.
 - Raw copies (the full-size original of a downscaled image) are never listed and answer `404`.
 
 ```json
@@ -1695,8 +1711,8 @@ A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageW
 
 #### Document edits {#document-edits}
 
-A document is edited with the rights of the back-office: it must be readable (else `404`), then `DocumentVoter::EDIT`
-is voted. Each write accepts `?dryRun=1`, sends the document `ETag` and checks `If-Match` (see [Concurrency](#concurrency)).
+A document is edited with the rights of the back-office, `DocumentVoter::EDIT` being voted first (see
+[Writes](#writes)).
 
 - `PATCH /api/admin/documents/{id}` (`application/merge-patch+json`) edits `filename`, `private`, `createdAt`,
   `copyrightValidSince`, `copyrightValidUntil`, `embedId`, `embedPlatform`, `imageWidth`, `imageHeight`,
@@ -1724,12 +1740,12 @@ curl -X POST 'https://example.com/api/admin/documents/12/file' -H "Authorization
 
 #### Document deletion
 
-`DELETE /api/admin/documents/{id}` deletes the document and its raw copy, as the back-office: a `404` unless the
-document is readable, then a `403` without `DocumentVoter::DELETE` (`ROLE_ACCESS_DOCUMENTS_DELETE`). Its thumbnails
-are kept, without original, and its files are deleted once the deletion is committed. A document still used is
-deleted too: dry run it first (`?dryRun=1`) to show the `document.delete.still_used` warning, raised by any
-node-source, tag, attribute, custom form answer, setting or reference declared by a bundle. It checks `If-Match`
-against the document `ETag` (see [Concurrency](#concurrency)). Delete many documents with the `delete` [bulk action](#bulk-actions).
+`DELETE /api/admin/documents/{id}` deletes the document and its raw copy, as the back-office, with
+`DocumentVoter::DELETE` (`ROLE_ACCESS_DOCUMENTS_DELETE`, see [Writes](#writes)). Its thumbnails are kept, without
+original, and its files are deleted once the deletion is committed. A document still used is deleted too: dry run it
+first (`?dryRun=1`) to show the `document.delete.still_used` warning, raised by any node-source, tag, attribute, custom
+form answer, setting or reference declared by a bundle. Delete many documents with the `delete`
+[bulk action](#bulk-actions).
 
 ```bash
 curl -X DELETE 'https://example.com/api/admin/documents/12?dryRun=1' -H "Authorization: Bearer $API_TOKEN"
@@ -1785,10 +1801,9 @@ curl 'https://example.com/api/admin/documents?mimeType=image&orphan=true&order[c
 
 #### Document creation
 
-Three endpoints create documents and answer `201` with the document (no `ETag`: read it with its `GET`). They need
-`DocumentVoter::CREATE` (`ROLE_ACCESS_DOCUMENTS`); `folder`, a folder id, files the document in it (`404` when not
-readable, `FolderVoter::ATTACH` voted). `?dryRun=1` checks the rights and the input and writes nothing. They cannot be part
-of a [batch](#batch) (`422`): a download would hold its transaction.
+Three endpoints create documents (see [Writes](#writes)). They need `DocumentVoter::CREATE` (`ROLE_ACCESS_DOCUMENTS`);
+`folder`, a folder id, files the document in it (`404` when not readable, `FolderVoter::ATTACH` voted). They cannot be
+part of a [batch](#batch) (`422`): a download would hold its transaction.
 
 - `POST /api/admin/documents` uploads a file as `multipart/form-data`, parts `file`, `folder` and `allowDuplicates`
   (`1` to store a file again). The rules of the back-office apply: the MIME type is detected from the content, a
@@ -1797,8 +1812,8 @@ of a [batch](#batch) (`422`): a download would hold its transaction.
   name only names the document. Another content type is a `415`.
 - `POST /api/admin/documents/import` `{"url", "folder"?, "allowDuplicates"?}` downloads `url` (`http` or `https`,
   public addresses only, redirects included, no larger than the PHP upload limit, within 60 seconds) and stores it as
-  an upload. A URL that cannot be downloaded, or a file an upload would refuse (its type…), is a `422` on `url`. Its dry run only checks the scheme and the rights, without any
-  request.
+  an upload. A URL that cannot be downloaded, or a file an upload would refuse (its type…), is a `422` on `url`. Its dry
+  run only checks the scheme and the rights, without any request.
 - `POST /api/admin/documents/embed` `{"url", "folder"?}` creates documents from a media platform page (YouTube,
   Vimeo, SoundCloud, podcast feed…) and answers `{"documents": […]}`: a podcast feed creates one document per episode.
   A media already imported is reused when it is readable and editable. An unsupported URL, or a media the platform does
@@ -1830,10 +1845,9 @@ curl 'https://example.com/api/admin/tags?parent=4&order[position]=asc' -H "Autho
 
 #### Folder writes {#folder-writes}
 
-Folders are written through `FolderManager`, as in the back-office; every write accepts `?dryRun=1` and answers the
-folder as `/api/admin/folders/{id}` (`204` for a deletion):
+Folders are written through `FolderManager`, as in the back-office (see [Writes](#writes)):
 
-| Method and path                               | Right (folder readable, else `404`)    | Effect                                                                 |
+| Method and path                               | Right                                  | Effect                                                                 |
 |-----------------------------------------------|----------------------------------------|------------------------------------------------------------------------|
 | `POST /folders`                               | `FolderVoter::CREATE`                  | Creates a root folder (`201`)                                          |
 | `POST /folders/{id}/children`                 | `CREATE` on the parent                 | Creates a sub-folder (`201`)                                           |
@@ -1851,7 +1865,8 @@ folder as `/api/admin/folders/{id}` (`204` for a deletion):
 - A move under the folder itself or one of its descendants, or a sibling that is not a child of the new parent, is a
   `422`; a referenced folder that does not exist is a `404`.
 - Deleting a folder with a locked descendant is a `422`.
-- `PUT /documents/{id}/folders` keeps the folders the user cannot read, and an unknown folder is a `404`.
+- `PUT /documents/{id}/folders` answers the document. It keeps the folders the user cannot read, and an unknown folder
+  is a `404`.
 
 ```bash
 curl -X POST 'https://example.com/api/admin/folders/7/move' -H "Authorization: Bearer $API_TOKEN" \
@@ -1860,10 +1875,9 @@ curl -X POST 'https://example.com/api/admin/folders/7/move' -H "Authorization: B
 
 #### Tag writes {#tag-writes}
 
-Tags are written through `TagManager`, as in the back-office; every write accepts `?dryRun=1` and answers the tag as
-`/api/admin/tags/{id}` (`204` for a deletion), with its `ETag` (see [Concurrency](#concurrency)):
+Tags are written through `TagManager`, as in the back-office (see [Writes](#writes)):
 
-| Method and path                            | Right (tag readable, else `404`)                         | Effect                                                              |
+| Method and path                            | Right                                                    | Effect                                                              |
 |--------------------------------------------|----------------------------------------------------------|---------------------------------------------------------------------|
 | `POST /tags`                               | `TagVoter::CREATE` (`ROLE_ACCESS_TAGS`)                  | Creates a root tag (`201`)                                          |
 | `POST /tags/{id}/children`                 | `CREATE` on the parent                                   | Creates a child tag (`201`)                                         |
@@ -1893,10 +1907,8 @@ curl -X PATCH 'https://example.com/api/admin/tags/7/translations/fr' -H "Authori
 
 #### Attribute writes {#attribute-writes}
 
-Attributes and attribute groups are written through `AttributeManager`, as in the back-office; every write accepts
-`?dryRun=1` and answers the attribute as `/api/admin/attributes/{id}` or the group as `/api/admin/attribute_groups/{id}`
-(`204` for a deletion), with its `ETag` (see [Concurrency](#concurrency)). Every right needs `ROLE_ACCESS_ATTRIBUTES`,
-deleting an attribute `ROLE_ACCESS_ATTRIBUTES_DELETE`:
+Attributes and attribute groups are written through `AttributeManager`, as in the back-office (see [Writes](#writes)).
+Every right needs `ROLE_ACCESS_ATTRIBUTES`, deleting an attribute `ROLE_ACCESS_ATTRIBUTES_DELETE`:
 
 | Method and path                                  | Effect                                                                                     |
 |--------------------------------------------------|--------------------------------------------------------------------------------------------|
@@ -1930,10 +1942,8 @@ curl -X POST 'https://example.com/api/admin/attributes/import?dryRun=1' -H "Auth
 
 #### Custom form writes {#custom-form-writes}
 
-Custom forms and their fields are written through `CustomFormManager`, as in the back-office; every write accepts
-`?dryRun=1` and answers the custom form as `/api/admin/custom_forms/{id}`, or the field as
-`/api/admin/custom_form_fields/{id}` (`204` for a deletion), with its `ETag` (see [Concurrency](#concurrency)). Every
-right needs `ROLE_ACCESS_CUSTOMFORMS`:
+Custom forms and their fields are written through `CustomFormManager`, as in the back-office (see [Writes](#writes)).
+Every right needs `ROLE_ACCESS_CUSTOMFORMS`:
 
 | Method and path                                     | Effect                                                                                  |
 |-----------------------------------------------------|-----------------------------------------------------------------------------------------|
@@ -1960,12 +1970,12 @@ right needs `ROLE_ACCESS_CUSTOMFORMS`:
   left without any value is deleted, and the default locale is a `422` (its values are the custom form own values).
   Violations are reported on the property, e.g. `groupLabels[contact]`.
 - The webhook `extraConfig` may hold provider credentials: it is **write-only**. The item only lists
-  `webhook.configuredKeys`, a dry run only which keys change (a given one always does), and no log holds a value. It is merged key
-  by key (`null` removes a key, `"extraConfig": null` clears it), starting from an empty configuration when `provider`
-  changes, so that no credential of a previous provider is kept. A key must be a configuration field of the provider,
-  with a value of its type (a string, an integer, or one of its choices); a missing required one is a `422` once
-  enabled. Prefer a provider reading its credentials from the environment over credentials stored in the
-  configuration (see [Passing secrets to a provider](../../extensions/webhook-system.md#passing-secrets-to-a-provider)).
+  `webhook.configuredKeys`, a dry run only which keys change. It is merged key by key (`null` removes a key,
+  `"extraConfig": null` clears it), starting from an empty configuration when `provider` changes, so that no credential
+  of a previous provider is kept. A key must be a configuration field of the provider, with a value of its type (a
+  string, an integer, or one of its choices); a missing required one is a `422` once enabled. Prefer a provider reading
+  its credentials from the environment over credentials stored in the configuration (see
+  [Passing secrets to a provider](../../extensions/webhook-system.md#passing-secrets-to-a-provider)).
 - The custom form item lists its `fields` by position, as summaries (`id`, `name`, `label`, `type`, `groupName`,
   `required`); a field is read and written at `/custom_form_fields/{id}`, with its own `ETag` and `/logs`.
 - A field `name` is derived from its `label` on creation (with a numeric suffix when the custom form already has it),
@@ -1991,9 +2001,9 @@ curl -X PATCH 'https://example.com/api/admin/custom_forms/3/webhook' -H "Authori
 
 #### Custom form answers {#custom-form-answers}
 
-Answers hold personal data (IP address, email, values, attachments). They are read with
-`CustomFormAnswerVoter::READ` (`ROLE_ACCESS_CUSTOMFORMS`), else a `404`, and written through `CustomFormManager`, as in
-the back-office: its logs and dry runs only hold answer identifiers and counts, never values.
+Answers hold personal data (IP address, email, values, attachments). They are read with `CustomFormAnswerVoter::READ`
+(`ROLE_ACCESS_CUSTOMFORMS`), else a `404`, and written through `CustomFormManager`, as in the back-office (see
+[Writes](#writes)): its logs and dry runs only hold answer identifiers and counts, never values.
 
 | Method and path                                    | Effect                                                                                   |
 |----------------------------------------------------|------------------------------------------------------------------------------------------|
@@ -2018,9 +2028,9 @@ the back-office: its logs and dry runs only hold answer identifiers and counts, 
   Processing changes the item, hence its `ETag`: send `If-Match` (see [Concurrency](#concurrency)).
 - **Export**: columns `ip`, `submitted.date`, one per field (its label), then `locale` once the custom form is
   translated; latest answer first, streamed. A documents field holds one back-office download URL per attachment, or
-  its document identifier when Rozier is not installed. A cell starting with `=`, `+`, `-`, `@`, a tab or a carriage return is
-  prefixed with `'`, so that spreadsheets do not run it as a formula. The export is logged (count only), allowed to
-  read-only tokens, counts as a costly read, and is never part of a [batch](#batch) (`GET`).
+  its document identifier when Rozier is not installed. A cell starting with `=`, `+`, `-`, `@`, a tab or a carriage
+  return is prefixed with `'`, so that spreadsheets do not run it as a formula. The export is logged (count only),
+  allowed to read-only tokens, counts as a costly read, and is never part of a [batch](#batch) (`GET`).
 
 ```bash
 curl -X POST 'https://example.com/api/admin/custom_form_answers/bulk/delete?dryRun=1' -H "Authorization: Bearer $API_TOKEN" \
@@ -2086,21 +2096,21 @@ curl 'https://example.com/api/admin/folders/7/export?depth=2&locale[]=fr' -H "Au
 
 ### Groups
 
-`/api/admin/groups` lists the user groups, as the back-office list: `ROLE_ACCESS_GROUPS` reads every one of them
-(`GroupVoter::READ`). A group exposes its `name` (unique), its `roles` as stored (the role hierarchy is not applied)
-and its `userCount`. Filters: `search` (names); `order[id|name]`. `/api/admin/groups/{id}/logs` lists the changes of
-the group; membership changes are logged on each user.
+`/api/admin/groups` lists the user groups, as the back-office list: `ROLE_ACCESS_GROUPS`, an
+[administration role](#tokens-without-administration) by default, reads every one of them (`GroupVoter::READ`). A group
+exposes its `name` (unique), its `roles` as stored (the role hierarchy is not applied) and its `userCount`. Filters:
+`search` (names); `order[id|name]`. `/api/admin/groups/{id}/logs` lists the changes of the group; membership changes are
+logged on each user.
 
 `/api/admin/groups/{id}/users` lists the members of a group, by username, as the back-office members page: it needs
 `GroupVoter::EDIT_USERS` (every role the group reaches), else `403`. A member exposes its `id`, `username` and `user`,
 the IRI of its account (`/api/admin/users/{id}`), voted again when read. Filters: `search` (usernames);
 `order[id|username]`.
 
-Groups are written through `UserGroupManager`, as in the back-office; every write accepts `?dryRun=1` and answers the
-group as `/api/admin/groups/{id}` (`204` for a deletion or a removed member), with its `ETag` (see
-[Concurrency](#concurrency)); a member change uses the `ETag` of the group. Every right needs `ROLE_ACCESS_GROUPS`:
+Groups are written through `UserGroupManager`, as in the back-office (see [Writes](#writes)); a member change answers
+the group and uses its `ETag`. Every right needs `ROLE_ACCESS_GROUPS`:
 
-| Method and path                         | Right (group readable, else `404`)                                           | Effect                                   |
+| Method and path                         | Right                                                                        | Effect                                   |
 |-----------------------------------------|------------------------------------------------------------------------------|------------------------------------------|
 | `POST /groups`                          | `GroupVoter::CREATE`                                                         | Creates a group without roles (`201`)    |
 | `PATCH /groups/{id}`                    | `GroupVoter::EDIT`: a member, or every role the group reaches               | Merge-patch of `name`                    |
@@ -2125,8 +2135,6 @@ group as `/api/admin/groups/{id}` (`204` for a deletion or a removed member), wi
   no role is taken away. Every imported role must be held by the user. It is all or nothing: an invalid entry is a
   `422` whose violation paths start with its index (`[2][name]`), and nothing is saved. It answers the imported
   `groups`, in the order of the entries.
-- Tokens [without administration](#tokens-without-administration) are never granted `ROLE_ACCESS_GROUPS`: `403` on
-  the listing, the export and the creation, `404` on a group and its export.
 
 ```bash
 curl -X PUT 'https://example.com/api/admin/groups/3/roles?dryRun=1' -H "Authorization: Bearer $API_TOKEN" \
@@ -2136,23 +2144,22 @@ curl -X POST 'https://example.com/api/admin/groups/3/users/12' -H "Authorization
 
 ### Node-type decorators
 
-`/api/admin/node_type_decorators` lists the node-type decorators, as the back-office list: `ROLE_ACCESS_NODETYPES`
-reads every one of them (`NodeTypeDecoratorVoter::READ`). A decorator overrides a property of a node-type or of one of
-its fields without changing the node-type files; `/api/admin/node_types` and the back-office forms apply them. It
-exposes `path` (`Page.content` for a field property, `Page.` for a node-type property), `property` and its typed
-`value`. Filters: `nodeType` (a name: the decorators of the node-type and of its fields), `property` and
-`order[id|path|property]`. Sorted by id by default.
+`/api/admin/node_type_decorators` lists the node-type decorators, as the back-office list: `ROLE_ACCESS_NODETYPES`, an
+[administration role](#tokens-without-administration) by default, reads every one of them
+(`NodeTypeDecoratorVoter::READ`). A decorator overrides a property of a node-type or of one of its fields without
+changing the node-type files; `/api/admin/node_types` and the back-office forms apply them. It exposes `path`
+(`Page.content` for a field property, `Page.` for a node-type property), `property` and its typed `value`. Filters:
+`nodeType` (a name: the decorators of the node-type and of its fields), `property` and `order[id|path|property]`. Sorted
+by id by default.
 
-Decorators are written through `NodeTypeDecoratorManager`, as in the back-office; every write accepts `?dryRun=1` and
-answers the decorator as `/api/admin/node_type_decorators/{id}` (`204` for a deletion), with its `ETag` (see
-[Concurrency](#concurrency)). A change applies to the next requests, and to the next operations of a
-[batch](#batch):
+Decorators are written through `NodeTypeDecoratorManager`, as in the back-office (see [Writes](#writes)). A change
+applies to the next requests, and to the next operations of a [batch](#batch):
 
 | Method and path                    | Right                                                   | Effect                                     |
 |------------------------------------|---------------------------------------------------------|--------------------------------------------|
 | `POST /node_type_decorators`       | `NodeTypeDecoratorVoter::CREATE`                        | Creates a decorator (`201`)                |
-| `PATCH /node_type_decorators/{id}` | readable (else `404`), `NodeTypeDecoratorVoter::EDIT`   | Merge-patch of `path`, `property`, `value` |
-| `DELETE /node_type_decorators/{id}`| readable (else `404`), `NodeTypeDecoratorVoter::DELETE` | Deletes the decorator                      |
+| `PATCH /node_type_decorators/{id}` | `NodeTypeDecoratorVoter::EDIT`                          | Merge-patch of `path`, `property`, `value` |
+| `DELETE /node_type_decorators/{id}`| `NodeTypeDecoratorVoter::DELETE` | Deletes the decorator                      |
 
 - `property` is a node-type property (`display_name`, `description`, `color`, `highlighted`) with a path without
   field, or a field property (`field_label`, `field_description`, `field_placeholder`, `field_visible`,
@@ -2163,8 +2170,6 @@ answers the decorator as `/api/admin/node_type_decorators/{id}` (`204` for a del
   for `color`, else a text of at most 255 characters or `null` (trimmed, blank stored as `null`). Changing the property
   revalidates the value: send both. A stored path is only checked when it changes, a stored value when it or the
   property changes.
-- Tokens [without administration](#tokens-without-administration) are never granted `ROLE_ACCESS_NODETYPES`: `403` on
-  the listing and the creation, `404` on a decorator.
 
 ```bash
 curl -X POST 'https://example.com/api/admin/node_type_decorators' -H "Authorization: Bearer $API_TOKEN" \
@@ -2192,14 +2197,13 @@ one of them. A redirection exposes its `query` (the redirected path, unique), `r
 curl 'https://example.com/api/admin/redirections?node=12&order[useCount]=desc' -H "Authorization: Bearer $API_TOKEN"
 ```
 
-Redirections are written through `RedirectionManager`, as in the back-office; every write accepts `?dryRun=1` and
-answers the redirection as `/api/admin/redirections/{id}` (`204` for a deletion):
+Redirections are written through `RedirectionManager`, as in the back-office (see [Writes](#writes)):
 
 | Method and path              | Right                                                  | Effect                                                     |
 |------------------------------|--------------------------------------------------------|------------------------------------------------------------|
 | `POST /redirections`         | `RedirectionVoter::CREATE`                             | Creates a redirection (`201`)                              |
-| `PATCH /redirections/{id}`   | readable (else `404`), `RedirectionVoter::EDIT`        | Merge-patch of `query`, `redirectUri`, `type`, `redirectNodeSource` |
-| `DELETE /redirections/{id}`  | readable (else `404`), `RedirectionVoter::DELETE`      | Deletes the redirection                                    |
+| `PATCH /redirections/{id}`   | `RedirectionVoter::EDIT`                               | Merge-patch of `query`, `redirectUri`, `type`, `redirectNodeSource` |
+| `DELETE /redirections/{id}`  | `RedirectionVoter::DELETE`                             | Deletes the redirection                                    |
 
 - A creation takes `query` (required), `redirectUri`, `type` (default `301`) and `redirectNodeSource`, a node-source id
   (the `id` of a node `sources`). Query and URI are trimmed, an empty URI is `null`, as in the back-office form.
@@ -2210,7 +2214,7 @@ answers the redirection as `/api/admin/redirections/{id}` (`204` for a deletion)
 - A redirection to a node-source whose node the user may not read can be read, but neither changed nor deleted
   (`403`).
 - `If-Match` takes the ETag of the redirection, which leaves out `useCount` and `updatedAt`: following a redirection
-  does not change it. A read-only token may only dry run (`403` otherwise).
+  does not change it.
 - `POST /redirections/bulk/delete` deletes several redirections, see [Bulk actions](#bulk-actions).
 
 ```bash
@@ -2221,9 +2225,8 @@ curl -X POST 'https://example.com/api/admin/redirections' -H "Authorization: Bea
 ### Settings
 
 `/api/admin/settings` and `/api/admin/setting_groups` list the settings and their groups, as the back-office:
-`ROLE_ACCESS_SETTINGS` reads every one of them, hidden settings included. It is an administration role by default:
-a [token without administration](#tokens-without-administration) gets a `403` on the collections and the creations,
-and a `404` on the items.
+`ROLE_ACCESS_SETTINGS`, an [administration role](#tokens-without-administration) by default, reads every one of them,
+hidden settings included.
 
 - A setting exposes `name`, `description`, `visible`, `secret`, `type`, `settingGroup` (id or `null`),
   `defaultValues` (the comma-separated choices of an enumeration), `value` and `hasValue`. A group exposes `name` and
@@ -2235,24 +2238,21 @@ and a `404` on the items.
 - Filters: `search` (names and descriptions, never values), `group` (id) and `order[id|name|type]` for settings;
   `search` and `order[id|name]` for groups. Sorted by id by default.
 
-**Secret settings.** The value of a secret setting is write-only: `value` is always `null`, and `hasValue` tells
-whether one is stored. No response, dry run, violation, log entry, export or ETag holds it: a dry run reports a value
-given to a secret setting as a change without values, whether it equals the stored one or not, and changing it leaves
-the ETag of the setting unchanged. A given value is always validated; the stored one never is: making a setting
-non-secret or changing its type clears its value, unless the same request gives one (even the stored one). An import
-does the same. Twig and `bag('settings')` still read it.
+**Secret settings.** The value of a secret setting is [write-only](#writes): `value` is always `null`, and `hasValue`
+tells whether one is stored. No export holds it either, and changing it leaves the ETag of the setting unchanged. A
+given value is always validated; the stored one never is: making a setting non-secret or changing its type clears its
+value, unless the same request gives one (even the stored one). An import does the same. Twig and `bag('settings')`
+still read it.
 
-Settings and groups are written through `SettingManager`, as in the back-office; every write accepts `?dryRun=1` and
-answers the setting as `/api/admin/settings/{id}` or the group as `/api/admin/setting_groups/{id}` (`204` for a
-deletion), with its `ETag` (see [Concurrency](#concurrency)):
+Settings and groups are written through `SettingManager`, as in the back-office (see [Writes](#writes)):
 
 | Method and path                                  | Right                                               | Effect                                                     |
 |--------------------------------------------------|-----------------------------------------------------|------------------------------------------------------------|
 | `POST /settings`                                 | `SettingVoter::CREATE`                              | Creates a setting (`201`)                                  |
-| `PATCH /settings/{id}`                           | readable (else `404`), `SettingVoter::EDIT`         | Merge-patch of `name`, `description`, `visible`, `secret`, `type`, `settingGroup`, `defaultValues`, `value` |
-| `DELETE /settings/{id}`                          | readable (else `404`), `SettingVoter::DELETE`       | Deletes the setting                                        |
+| `PATCH /settings/{id}`                           | `SettingVoter::EDIT`                                | Merge-patch of `name`, `description`, `visible`, `secret`, `type`, `settingGroup`, `defaultValues`, `value` |
+| `DELETE /settings/{id}`                          | `SettingVoter::DELETE`                              | Deletes the setting                                        |
 | `POST /setting_groups`, `PATCH /setting_groups/{id}` | `SettingVoter::CREATE`, `EDIT`                  | Creates (`201`) or merge-patches `name` and `inMenu`       |
-| `DELETE /setting_groups/{id}`                    | readable (else `404`), `SettingVoter::DELETE`       | Deletes the group, its settings are kept without group; its dry run warns about them |
+| `DELETE /setting_groups/{id}`                    | `SettingVoter::DELETE`                              | Deletes the group, its settings are kept without group; its dry run warns about them |
 | `POST /settings/import`, `GET /settings/export`  | `SettingVoter::CREATE` for each entry, `ROLE_ACCESS_SETTINGS` | Imports or exports settings with their group     |
 
 - The name of a setting is stored lowercase, any character other than an ASCII letter as `_`; a blank or used name is
@@ -2268,7 +2268,6 @@ deletion), with its `ETag` (see [Concurrency](#concurrency)):
   A `value` only initializes a new setting, a stored value is never overwritten. It is all or nothing: any invalid
   entry is a `422` whose violation paths start with its index (`[2][value]`), and nothing is saved. It answers the
   imported `settings`, in the order of the entries.
-- A read-only token may only dry run (`403` otherwise).
 
 ```bash
 curl -X PATCH 'https://example.com/api/admin/settings/12' -H "Authorization: Bearer $API_TOKEN" \
@@ -2278,28 +2277,25 @@ curl 'https://example.com/api/admin/settings/export?group=3' -H "Authorization: 
 
 ### Realms
 
-`/api/admin/realms` lists the realms, as the back-office: `ROLE_ACCESS_REALMS` reads every one of them. It is an
-administration role by default: a [token without administration](#tokens-without-administration) gets a `403` on the
-collection and the creation, and a `404` on the items. To make a node join or leave a realm, see
-[Node realms](#node-realms).
+`/api/admin/realms` lists the realms, as the back-office: `ROLE_ACCESS_REALMS`, an
+[administration role](#tokens-without-administration) by default, reads every one of them. To make a node join or leave
+a realm, see [Node realms](#node-realms).
 
 - A realm exposes `name`, `type` (`plain_password`, `bearer_role` or `bearer_user`), `behaviour` (`none`, `deny` or
   `hide_blocks`), `hasPassword`, `role`, `serializationGroup` and `users` (ids).
 - Filters: `search` (names), `type`, `behaviour` and `order[id|name|type|behaviour]`. Sorted by id by default.
 
-**Passwords.** The password of a realm is write-only: it is stored hashed, and no response, dry run, violation, log
-entry or ETag holds it; `hasPassword` tells whether one is stored. A dry run reports a given password as a change
-without values, whether it equals the stored one or not. A password realm only hides content from visitors who do not
-know it (sent as `?password=` and cacheable): protect private content with a role or user realm.
+**Passwords.** The password of a realm is [write-only](#writes) and stored hashed; `hasPassword` tells whether one is
+stored. A password realm only hides content from visitors who do not know it (sent as `?password=` and cacheable):
+protect private content with a role or user realm.
 
-Realms are written through `RealmManager`, as in the back-office; every write accepts `?dryRun=1` and answers the realm
-as `/api/admin/realms/{id}` (`204` for a deletion), with its `ETag` (see [Concurrency](#concurrency)):
+Realms are written through `RealmManager`, as in the back-office (see [Writes](#writes)):
 
 | Method and path         | Right                                                  | Effect                                                                    |
 |-------------------------|--------------------------------------------------------|---------------------------------------------------------------------------|
 | `POST /realms`          | `RealmManagementVoter::CREATE`                         | Creates a realm (`201`)                                                   |
-| `PATCH /realms/{id}`    | readable (else `404`), `RealmManagementVoter::EDIT`    | Merge-patch of `name`, `type`, `behaviour`, `plainPassword`, `role`, `serializationGroup`, `users` |
-| `DELETE /realms/{id}`   | readable (else `404`), `RealmManagementVoter::DELETE`  | Deletes the realm: its nodes leave it; its dry run warns about them       |
+| `PATCH /realms/{id}`    | `RealmManagementVoter::EDIT`                           | Merge-patch of `name`, `type`, `behaviour`, `plainPassword`, `role`, `serializationGroup`, `users` |
+| `DELETE /realms/{id}`   | `RealmManagementVoter::DELETE`                         | Deletes the realm: its nodes leave it; its dry run warns about them       |
 
 - `name` is trimmed and unique, made of letters, digits, `_` and spaces. `type` and `behaviour` take the values above,
   `plain_password` and `none` by default.
@@ -2313,7 +2309,6 @@ as `/api/admin/realms/{id}` (`204` for a deletion), with its `ETag` (see [Concur
   never derived from the name.
 - Deleting a realm makes its nodes leave it, inherited ones included, and its attribute values lose it, as in the
   back-office: they are no longer protected.
-- A read-only token may only dry run (`403` otherwise).
 
 ```bash
 curl -X POST 'https://example.com/api/admin/realms' -H "Authorization: Bearer $API_TOKEN" \
@@ -2328,9 +2323,8 @@ curl -X PATCH 'https://example.com/api/admin/realms/3' -H "Authorization: Bearer
 back-office user reads them. A translation exposes its `locale`, `name`, `defaultTranslation`, `available` and
 `overrideLocale` (the locale of public URLs, if any).
 
-Translations are written through `TranslationManager`, as in the back-office; every write accepts `?dryRun=1` and
-answers the translation as `/api/admin/translations/{id}` (`204` for a deletion), with its `ETag` (see
-[Concurrency](#concurrency)). Every right needs `ROLE_ACCESS_TRANSLATIONS`, an administration role by default: a
+Translations are written through `TranslationManager`, as in the back-office (see [Writes](#writes)). Every right needs
+`ROLE_ACCESS_TRANSLATIONS`, an administration role by default: a
 [token without administration](#tokens-without-administration) still reads translations, but gets a `403` on every
 write, dry runs included.
 
@@ -2347,7 +2341,6 @@ write, dry runs included.
 - The default translation can neither be disabled nor deleted, and an unavailable translation cannot become the
   default one (`422`): make another translation default first. Making the default translation default again changes
   nothing.
-- A read-only token may only dry run (`403` otherwise).
 
 ```bash
 curl -X POST 'https://example.com/api/admin/translations' -H "Authorization: Bearer $API_TOKEN" \
@@ -2366,7 +2359,8 @@ only lists the users chrooted inside its own chroot. A user exposes its `usernam
 tokens and two-factor secrets are never exposed.
 
 - Filters: `search` (username, email, public, first and last names), `enabled` (`true` or `false`, else `400`),
-  `group` (members of a group id); `order[id|username|email|lastLogin|createdAt|updatedAt]`. Sorted by username by default, as the back-office list.
+  `group` (members of a group id); `order[id|username|email|lastLogin|createdAt|updatedAt]`. Sorted by username by
+  default, as the back-office list.
 - `/api/admin/users/{id}` is readable as `UserVoter::VIEW`: its own account to anyone, other accounts as listed, else
   `404`. Its ETag leaves out `lastLogin` and `updatedAt`, changed by each login.
 - `/api/admin/users/{id}/logs` lists the changes of the account (`UserVoter::VIEW_HISTORY`: its own account, or
@@ -2375,10 +2369,9 @@ tokens and two-factor secrets are never exposed.
 - `/api/admin/roles` lists every role of the role hierarchy, sorted, with `assignable`: whether the token holds it, role
   hierarchy applied. A role or a group is only given by who holds every role it reaches.
 
-Users are written through `UserManager` and `UserGroupManager`, as in the back-office; every write accepts `?dryRun=1` and answers the user
-as `/api/admin/users/{id}` (`204` for a deletion), with its `ETag` (see [Concurrency](#concurrency)):
+Users are written through `UserManager` and `UserGroupManager`, as in the back-office (see [Writes](#writes)):
 
-| Method and path                 | Right (user viewable, else `404`)                               | Effect                                              |
+| Method and path                 | Right                                                           | Effect                                              |
 |---------------------------------|-----------------------------------------------------------------|-----------------------------------------------------|
 | `POST /users`                   | `UserVoter::CREATE` (`ROLE_ACCESS_USERS`), `GroupVoter::ASSIGN` on each group | Creates a user (`201`)                  |
 | `PATCH /users/{id}`             | `UserVoter::EDIT`, and `EDIT_DETAIL` for the details            | Merge-patch of the identity and of the details      |
@@ -2404,13 +2397,11 @@ as `/api/admin/users/{id}` (`204` for a deletion), with its `ETag` (see [Concurr
 - `locale` is `en`, `fr` or `null` (the site default), as in the back-office form, and only checked when it changes.
   An invalid or already used email or username, a weak password, deleting its own account, or disabling, locking,
   expiring or deleting the last active superadmin is a `422`.
-- Passwords are write-only: never answered, in a dry run (a given password is always a change, without values:
-  `{"from": null, "to": null}`), in a violation nor in a log. Changing the password or the email, disabling or locking the account revokes every
-  personal token of the user (see [Automatic revocation](#automatic-revocation)).
+- Passwords are [write-only](#writes). Changing the password or the email, disabling or locking the account revokes
+  every personal token of the user (see [Automatic revocation](#automatic-revocation)).
 - Tokens [without administration](#tokens-without-administration) are never granted `ROLE_ACCESS_USERS`: they list,
   create and change no other user (`403`, `404` for another account), and never change the account state of their
-  own. Their own identity and details stay editable, as for any user, credentials with `currentPassword`. A read-only
-  token may only dry run (`403` otherwise).
+  own. Their own identity and details stay editable, as for any user, credentials with `currentPassword`.
 - Roles, groups and chroot never give more than the user holds. `PUT /users/{id}/roles` only gives or takes away
   roles the user holds (superadmins hold them all), and gives no role unknown to the role hierarchy (`422`); the roles
   of the groups are kept. `PUT /users/{id}/groups` refuses an added or removed group reaching a role the user lacks
@@ -2435,8 +2426,8 @@ Superadmins administer the personal tokens of any user (`ApiTokenVoter::ADMINIST
   users get a `403`, before the user is read; an unknown user is a `404`.
 - `GET` and `DELETE /api/admin/users/{id}/tokens/{tokenId}` read and revoke one of them: `404` unless the user is
   viewable and the token is theirs and active, then `403` unless superadmin. The revoked token gets a `401` on its next
-  request. The revocation is logged on the user, who is not notified, as when revoking your own tokens. `?dryRun=1`
-  checks only. The ETag leaves out `lastUsedAt`.
+  request. The revocation is logged on the user, who is not notified, as when revoking your own tokens. The ETag leaves
+  out `lastUsedAt`.
 
 ```bash
 curl -X DELETE 'https://example.com/api/admin/users/12/tokens/42' -H "Authorization: Bearer $API_TOKEN"
@@ -2449,9 +2440,8 @@ curl -X POST 'https://example.com/api/admin/users' -H "Authorization: Bearer $AP
 
 ### Webhooks
 
-`/api/admin/webhooks` lists the webhooks, oldest first, as the back-office list: `ROLE_ACCESS_WEBHOOKS` reads every
-one of them. It is an administration role by default: a [token without administration](#tokens-without-administration)
-gets a `403` on the collection and the creation, and a `404` on the items.
+`/api/admin/webhooks` lists the webhooks, oldest first, as the back-office list: `ROLE_ACCESS_WEBHOOKS`, an
+[administration role](#tokens-without-administration) by default, reads every one of them.
 
 - A webhook exposes its `id` (a UUID), `messageType`, `description`, `uri`, `payload`, `hasSecret`, `throttleSeconds`,
   `automatic`, `rootNode` (node id, `null` without root node or when the user may not read it), `lastTriggeredAt` and
@@ -2461,21 +2451,18 @@ gets a `403` on the collection and the creation, and a `404` on the items.
   and `…\NetlifyBuildHookMessageInterface`.
 - Filters: `search` (descriptions); `order[createdAt|description|messageType|lastTriggeredAt]`.
 
-**Secret.** The secret signs the messages of the webhook: it is write-only. `hasSecret` tells whether one is stored. No
-response, dry run, violation, log entry or ETag holds it: a dry run reports a given secret as a change
-without values (`{"from": null, "to": null}`), whether it equals the stored one or not, and replacing it leaves the ETag unchanged
-(a webhook exposes no `updatedAt` for this reason). In a `PATCH`, an absent `secret` is kept, `null` or an empty
-string removes it, a string replaces it.
+**Secret.** The secret signs the messages of the webhook: it is [write-only](#writes). `hasSecret` tells whether one is
+stored. Replacing it leaves the ETag unchanged (a webhook exposes no `updatedAt` for this reason). In a `PATCH`, an
+absent `secret` is kept, `null` or an empty string removes it, a string replaces it.
 
-Webhooks are written and triggered through `WebhookManager`, as in the back-office; every write accepts `?dryRun=1`
-and answers the webhook as `/api/admin/webhooks/{id}` (`204` for a deletion), with its `ETag`:
+Webhooks are written and triggered through `WebhookManager`, as in the back-office (see [Writes](#writes)):
 
 | Method and path                 | Right                                          | Effect                                                     |
 |---------------------------------|------------------------------------------------|------------------------------------------------------------|
 | `POST /webhooks`                | `WebhookVoter::CREATE`                         | Creates a webhook (`201`)                                  |
-| `PATCH /webhooks/{id}`          | readable (else `404`), `WebhookVoter::EDIT`    | Merge-patch of `messageType`, `description`, `uri`, `payload`, `throttleSeconds`, `automatic`, `rootNode`, `secret` |
-| `DELETE /webhooks/{id}`         | readable (else `404`), `WebhookVoter::DELETE`  | Deletes the webhook                                        |
-| `POST /webhooks/{id}/trigger`   | readable (else `404`), `WebhookVoter::TRIGGER` | Triggers the webhook now; its message is sent after the commit |
+| `PATCH /webhooks/{id}`          | `WebhookVoter::EDIT`                           | Merge-patch of `messageType`, `description`, `uri`, `payload`, `throttleSeconds`, `automatic`, `rootNode`, `secret` |
+| `DELETE /webhooks/{id}`         | `WebhookVoter::DELETE`                         | Deletes the webhook                                        |
+| `POST /webhooks/{id}/trigger`   | `WebhookVoter::TRIGGER` | Triggers the webhook now; its message is sent after the commit |
 
 - A blank `description`, a `uri` that is not a URL, an unknown `messageType`, a `throttleSeconds` below 1, or a secret
   longer than 255 characters is a `422`. `payload` is a JSON object or `null`, sent as is with the message.
@@ -2483,7 +2470,6 @@ and answers the webhook as `/api/admin/webhooks/{id}` (`204` for a deletion), wi
 - A webhook triggered less than `throttleSeconds` ago, or refused by the rate limiter, is a `422`; its dry run only
   checks the delay. A trigger sets `lastTriggeredAt`.
 - `/api/admin/webhooks/{id}/logs` needs `ROLE_ACCESS_LOGS` too.
-- A read-only token may only dry run (`403` otherwise).
 
 ```bash
 curl -X PATCH 'https://example.com/api/admin/webhooks/0193b0c4-…' -H "Authorization: Bearer $API_TOKEN" \
@@ -2749,8 +2735,9 @@ operation is not generated when the item URI holds another URI variable than `{i
 
 The entity then gets the `node_relations` group if node-types reference it, the groups of the declared references to
 it that have a describer, and the groups of your contributors. Usage operations must be served by
-`AdminUsageProvider`, usage counts operations by `AdminUsageCountsProvider` (checked by the bundle's security tests). The entity id may be
-an integer (digits only in the URL) or a UUID (RFC 4122 string, e.g. `0190b1e2-…`); any other id answers `404`.
+`AdminUsageProvider`, usage counts operations by `AdminUsageCountsProvider` (checked by the bundle's security tests).
+The entity id may be an integer (digits only in the URL) or a UUID (RFC 4122 string, e.g. `0190b1e2-…`); any other id
+answers `404`.
 
 ### Search
 
@@ -2883,13 +2870,13 @@ listed in the [endpoint reference](#endpoint-reference):
 | `/api/admin/groups/{id}/logs`        | `ROLE_ACCESS_GROUPS` (`403`), unknown group (`404`), `ROLE_ACCESS_LOGS` (`403`)                           |
 | `/api/admin/translations/{id}/logs`  | `ROLE_BACKEND_USER`, unknown translation (`404`), `ROLE_ACCESS_LOGS` (`403`)                              |
 
-`NodeVoter::READ_LOGS` needs `ROLE_ACCESS_NODES` or `ROLE_ACCESS_LOGS` and, unlike `READ`, excludes a chrooted user's own
-chroot node.
+`NodeVoter::READ_LOGS` needs `ROLE_ACCESS_NODES` or `ROLE_ACCESS_LOGS` and, unlike `READ`, excludes a chrooted user's
+own chroot node.
 
 Each entry has `id`, `loggedAt`, `level` (Monolog level) and `levelName` (`INFO`, `WARNING`…), `message`, `channel`,
 `username`, `userId`, `entityClass` and `entityId` (the entity the entry is about: the node, or one of its node-sources
-as `RZ\Roadiz\CoreBundle\Entity\NodesSources`, whose `id` is in the node item `sources`). `clientIp` and `additionalData` (the raw log context, user email
-included) are `null` without `ROLE_ACCESS_LOGS`.
+as `RZ\Roadiz\CoreBundle\Entity\NodesSources`, whose `id` is in the node item `sources`). `clientIp` and
+`additionalData` (the raw log context, user email included) are `null` without `ROLE_ACCESS_LOGS`.
 
 ```bash
 curl 'https://example.com/api/admin/nodes/12/logs?itemsPerPage=20' \
@@ -3019,14 +3006,14 @@ curl 'https://example.com/api/admin/node_sources/34/versions/3' \
 `POST …/versions/{version}/revert` on a node-source, a document translation or a tag translation restores the values
 of that version as a new version, through the Core service that edits the entity: its votes, validation, events and
 webhooks apply as for an edit. It answers `404` and `403` as the version item, then `403` without the edit right
-(`EDIT_CONTENT` on the node-source, `EDIT` on the document or the tag) or for a read-only token, and `422` when a
-restored value is invalid. Node settings (`/api/admin/nodes/{id}/versions`) cannot be reverted.
+(`EDIT_CONTENT` on the node-source, `EDIT` on the document or the tag), and `422` when a restored value is invalid. Node
+settings (`/api/admin/nodes/{id}/versions`) cannot be reverted.
 
 - Only the values that differ from the current ones are restored, and `required` is only checked on them.
 - A value that cannot be restored any more is skipped with a warning: a node-type field removed or hidden since that
   version, a universal field outside the default translation, a field the user may not view, a publication date the
   node type no longer manages.
-- It answers `200` with the applied `changes` and the `warnings`, the same body as `?dryRun=1`, which writes nothing:
+- It answers `200` with the applied `changes` and the `warnings`, the same body as its [dry run](#writes), not the item:
   dry run it first to show the user what will change.
 
 ```bash
@@ -3185,7 +3172,7 @@ curl 'https://example.com/api/admin/stats?under=12' -H "Authorization: Bearer $A
 
 ### Caches
 
-Two writes clear the caches as the back-office does, with `ROLE_ACCESS_DOCTRINE_CACHE_DELETE`:
+Two writes clear the caches as the back-office does, with `ROLE_ACCESS_DOCTRINE_CACHE_DELETE` (see [Writes](#writes)):
 
 - `POST /api/admin/cache/clear` purges OPcache, the node-source URLs, the configured reverse proxies and Cloudflare
   (the subscribers of `CachePurgeRequestEvent`), then the Symfony cache pools. It answers `200` with the `messages`
@@ -3194,8 +3181,8 @@ Two writes clear the caches as the back-office does, with `ROLE_ACCESS_DOCTRINE_
 - `POST /api/admin/cache/assets/clear` removes the generated document thumbnails, generated again on their next
   request. It answers `204`.
 
-Both are logged, accept `?dryRun=1` (only the right is checked) and cannot run in a [batch](#batch): a cache clear
-cannot be rolled back. In PHP, `CacheManager::clear()` and `clearAssets()` do the same for an `Actor`.
+Both are logged; a dry run only checks the right. They cannot run in a [batch](#batch): a cache clear cannot be rolled
+back. In PHP, `CacheManager::clear()` and `clearAssets()` do the same for an `Actor`.
 
 ```bash
 curl -X POST 'https://example.com/api/admin/cache/clear' -H "Authorization: Bearer $API_TOKEN"
@@ -3260,15 +3247,15 @@ report.
   a draft is fine). A target outside the user's chroot (or outside `under`) is neither listed nor counted. Documents
   and custom forms references cannot break (they are removed with the document or custom form); provider and
   many-to-many fields are not checked.
-- **Node-source reports** (`missing_required_content`, `missing_seo_metadata`, `broken_markdown_links`) list the node-sources of the nodes a
-  node report lists, in every locale unless `locale` is given, sorted by node then node-source; `title` is the
-  node-source title.
+- **Node-source reports** (`missing_required_content`, `missing_seo_metadata`, `broken_markdown_links`) list the
+  node-sources of the nodes a node report lists, in every locale unless `locale` is given, sorted by node then
+  node-source; `title` is the node-source title.
 - `missing_required_content` checks the node-type fields the user may view (`NodeTypeFieldVoter::VIEW`: documents
-  fields need `ROLE_ACCESS_DOCUMENTS`, custom form fields `ROLE_ACCESS_CUSTOMFORMS`), as the back-office validates them: a `required` field fails when null or
-  blank (spaces only), an unchecked `required` boolean, an empty JSON value or a relation without item; documents,
-  nodes, custom forms and many-to-many fields also fail with less than `minLength` or more than `maxLength` items.
-  `fields` names the failing fields, in node-type order. `children-nodes` fields, the item count of provider,
-  collection and multiple choice fields and the length of text fields are not checked.
+  fields need `ROLE_ACCESS_DOCUMENTS`, custom form fields `ROLE_ACCESS_CUSTOMFORMS`), as the back-office validates them:
+  a `required` field fails when null or blank (spaces only), an unchecked `required` boolean, an empty JSON value or a
+  relation without item; documents, nodes, custom forms and many-to-many fields also fail with less than `minLength` or
+  more than `maxLength` items. `fields` names the failing fields, in node-type order. `children-nodes` fields, the item
+  count of provider, collection and multiple choice fields and the length of text fields are not checked.
 - `missing_seo_metadata` reproduces the page head of the API (`NodesSourcesHead`) for the published node-sources of
   reachable node-types, `noIndex` ones excluded: `metaTitle` is missing when the meta title and the title are both
   blank (the head would only show the site name), `metaDescription` when the meta-description is 20 characters or
@@ -3280,11 +3267,12 @@ report.
   images, code and absolute URLs are ignored), resolved as public paths and the `path` filter of `/api/admin/nodes`:
   an optional locale prefix (default: default translation), then a node name or URL alias as last segment. `links`
   lists the broken ones, in field then text order: `field`, `url`, `reason` and `target` (`id`, `status`), `reason`
-  being `deleted`, `unavailableTranslation` (the locale of the path is not available: public paths do not resolve it), `missingTranslation` (the node has no node-source in the locale of the path) or `unpublished` (the
-  node is not published while the linking node is). Paths designating no node (the home page, custom routes,
-  documents, front-end pages, nodes removed from the trash) are not checked, nor are targets outside the user's
-  chroot (or outside `under`). Links are extracted from the node-sources holding a root-relative link: more than
-  5000 such node-sources answer `422`, narrow the report with `under`, `nodeType[]` or `locale`.
+  being `deleted`, `unavailableTranslation` (the locale of the path is not available: public paths do not resolve it),
+  `missingTranslation` (the node has no node-source in the locale of the path) or `unpublished` (the node is not
+  published while the linking node is). Paths designating no node (the home page, custom routes, documents, front-end
+  pages, nodes removed from the trash) are not checked, nor are targets outside the user's chroot (or outside `under`).
+  Links are extracted from the node-sources holding a root-relative link: more than 5000 such node-sources answer `422`,
+  narrow the report with `under`, `nodeType[]` or `locale`.
 - `unproposed_blocks` lists the blocks (nodes of a node-type that is not reachable) whose node-type is not proposed
   for the children of their parent, as the back-office tree proposes them: the defaults of the `children-nodes` fields
   of the parent's node-type (those the user may view), then the parent's stack types; `proposedNodeTypes` lists them.
@@ -3434,9 +3422,9 @@ listings the user may read, sorted by resource class then operation:
 
 #### Facets
 
-A listing declaring `facets` in the catalogue (the `Node` listing: `status`, `visible`, `fields.{field}`) counts its readable items by
-value, with the same filters as its collection. `key` is the listing key, the FQCN of the listed entity
-(URL-encoded), not a collection path such as `nodes`:
+A listing declaring `facets` in the catalogue (the `Node` listing: `status`, `visible`, `fields.{field}`) counts its
+readable items by value, with the same filters as its collection. `key` is the listing key, the FQCN of the listed
+entity (URL-encoded), not a collection path such as `nodes`:
 
 ```bash
 curl 'https://example.com/api/admin/listings/RZ%5CRoadiz%5CCoreBundle%5CEntity%5CNode/facets?facets[]=status&facets[]=fields.layout&nodeType=Page' \
@@ -3471,15 +3459,25 @@ A listing is a service implementing `AdminListingInterface` (autoconfigured): st
 `getOperation()` (a pair used twice makes the container fail to compile), `getLabel()`, `getDescription()`, the
 `getFilters()` it accepts (`AdminListingFilter`), `isGranted(Actor)` (the roles the whole listing needs),
 `count(Actor, $filters)`, `page(Actor, $filters, $offset, $limit)`, which returns one page of entities and their
-total, and `row($item)`, the `id` and `label` of an item of the page (see [saved views](#saved-views)). A listing also implementing `AdminFacetedListingInterface` declares `getFacets()` and counts its items by value
-in `facets(Actor, $filters, $names)`, filtered as `count()`, at most `MAX_FACET_VALUES` values per facet. The listing receives the `Actor` it evaluates for: it votes with `ActorAuthorizationChecker` and resolves the
-chroot from `$actor->token`, **never** from the security token of the request, so that it can be evaluated for another
-user (a scheduled task, a worker). As reports, it filters every item in the query and never counts a hidden item; an
-invalid filter throws a `BadRequestHttpException`, a filter on an entity the actor cannot read a
-`NotFoundHttpException`.
+total, and `row($item)`, the `id` and `label` of an item of the page (see [saved views](#saved-views)).
 
-A collection served by a listing declares it in `extraProperties` (which also fills `collectionPath` in the
-catalogue), and its provider reads it with `AdminListingRegistry::forOperation()`:
+A listing also implementing `AdminFacetedListingInterface` declares `getFacets()` and counts its items by value in
+`facets(Actor, $filters, $names)`, filtered as `count()`, at most `MAX_FACET_VALUES` values per facet.
+
+The listing receives the `Actor` it evaluates for: it votes with `ActorAuthorizationChecker` and resolves the chroot
+from `$actor->token`, **never** from the security token of the request, so that it can be evaluated for another user (a
+scheduled task, a worker). As reports, it filters every item in the query and never counts a hidden item; an invalid
+filter throws a `BadRequestHttpException`, a filter on an entity the actor cannot read a `NotFoundHttpException`.
+
+When one query builder gives both the page and the count, extend `AbstractQueryBuilderListing` (optional) and implement
+`createQueryBuilder(Actor $actor, array $query)`: it returns the filtered, sorted query, or `null` when nothing can
+match. The base provides `count()`, `page()` and a `null` `getOperation()` (override it for a variant). It restricts
+nothing by itself: the rights stay in `isGranted()` and in your query. Implement the interface alone when rows are not
+the entities of one query (a computed report, several queries). The base is a `readonly` class: a class extending it
+must be `readonly` too.
+
+A collection served by a listing declares it in `extraProperties` (which also fills `collectionPath` in the catalogue),
+and its provider reads it with `AdminListingRegistry::forOperation()`:
 
 ```yaml
 extraProperties:
@@ -3536,9 +3534,7 @@ Content-Type: application/json
   `id` and `label` (`{"id": 12, "label": "About us"}`): open the item with the collection of the listing (e.g.
   `/api/admin/nodes/12`). A view the user may not read is a `404`; a view whose listing is no longer registered or
   not granted to the user a `403`; filters the listing refuses for the user a `400` or `404`.
-- **Dry run.** `POST`, `PUT` and `DELETE` accept `?dryRun=1`, also with a read-only token: the view is checked, not
-  written, and the response is either the `422` of the real request or a `200` with the planned changes:
-  `{"changes": {"views/new/name": {"from": null, "to": "Drafts to review"}, …}, "warnings": []}`.
+- **Dry run** (see [Writes](#writes)). Changes are keyed `views/{id or new}/{property}`, `views/{id}` for a deletion.
 - **Limit.** A user owns at most 50 views, personal and shared: creating another one is a `422` (dry run included).
   Delete a view to free a slot.
 - **Deleted owner.** The shared views of a deleted user are kept without owner; their personal views are no longer
@@ -3556,7 +3552,8 @@ When a listed entity class is renamed, update the views in the migration that re
 ### Bulk actions
 
 `POST /api/admin/{listing}/bulk/{action}` runs an action on several items of a listing, selected by `ids` **or** by
-the `filters` of the listing (every item it lists for the user: "select all"), with the action `parameters`:
+the `filters` of the listing (every item it lists for the user: "select all"), with the action `parameters` (see
+[Writes](#writes)):
 
 ```bash
 curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
@@ -3610,8 +3607,8 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
 - At most **200 items** per request (requested ids, or items matching the filters): beyond, a `422`. The limit
   counts selected items, not the items an action reaches: deleting a node also deletes its descendants, as in the
   back-office.
-- `?dryRun=1` writes nothing and returns what would change: a read-only token may only dry run (`403` otherwise). A
-  selection the action refuses as a whole is a `422` with its violations, in a dry run as in a run, and changes nothing.
+- A dry run answers the same document as a run, with `"dryRun": true`. A selection the action refuses as a whole is a
+  `422` with its violations, in a dry run as in a run, and changes nothing.
 - The listing must be granted to the user (`403`), an unknown action is a `404`, a body with both or none of `ids`
   and `filters` a `422`.
 
@@ -3624,10 +3621,22 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
 A bulk action is a service implementing `AdminBulkActionInterface` (autoconfigured), tied to a listing by its static
 `getResourceClass()` and `getOperation()`, with the action names of `getNames()`. It wraps an application service of
 your project (check and apply for an `Actor`): `resolveParameters()` validates the parameters once,
-`findReadable()` loads the requested ids the actor may read (integers, or RFC 4122 strings for UUID identifiers), `isGranted()` votes one item, `check()` returns what
-`apply()` would change on the granted items, and `apply()` changes them in one transaction. As listings, it votes for
-the given `Actor` only. Then declare the operation on the listing path (it becomes the `bulkPath` of the listing in
-`/api/admin/listings`, and the action names its `bulkActions`):
+`findReadable()` loads the requested ids the actor may read (integers, or RFC 4122 strings for UUID identifiers),
+`isGranted()` votes one item, `check()` returns what `apply()` would change on the granted items, and `apply()` changes
+them in one transaction. As listings, it votes for the given `Actor` only.
+
+For a `delete` action whose application service checks and deletes items one by one, extend `AbstractDeleteBulkAction`
+(optional): implement `getResourceClass()`, `findReadable()` (the protected `granted()` keeps the items granted a read
+attribute), `checkDelete()` and `delete()`, which call your service. `isGranted()` accepts an item unless
+`checkDelete()` has violations or throws an `AccessDeniedException`: `checkDelete()` must vote the deletion for the
+actor, and `delete()` again. The base provides the rest: the `delete` name, no parameter, a check merging those of the
+items, and an `apply()` deleting them in one transaction. Implement the interface alone when the action takes
+parameters, has other names, checks the selection as a whole (`users` refuses one holding every active superadmin), or
+deletes items together. The base is a `readonly` class: a class extending it must be `readonly` too, and call
+`parent::__construct()` when it has a constructor.
+
+Then declare the operation on the listing path (it becomes the `bulkPath` of the listing in `/api/admin/listings`, and
+the action names its `bulkActions`):
 
 ```yaml
 # config/api_resources/event_bulk.yaml
@@ -3654,7 +3663,7 @@ resources:
 
 `POST /api/admin/batch` runs several admin writes in order, **all or nothing**: creating a page and its blocks, then
 tagging the page, either happens entirely or not at all. A later operation may refer to the response of a former one
-with `{{n.property}}`, `n` being its index:
+with <code v-pre>{{n.property}}</code>, `n` being its index:
 
 ```bash
 curl -X POST 'https://example.com/api/admin/batch' \
@@ -3679,13 +3688,14 @@ curl -X POST 'https://example.com/api/admin/batch' \
 - Each operation is `{method, path, body?, headers?}`: `POST`, `PUT`, `PATCH` (sent as
   `application/merge-patch+json`) or `DELETE` on an admin operation, `path` under `/api/admin/` (query string
   allowed, no fragment), `headers` limited to `If-Match`. A `GET`, a path outside `/api/admin/` or with a `#`,
-  another header or a batch inside a batch is a `422`. At most `roadiz_api.admin.batch_max_operations` operations (50 by default): beyond, a `422`.
+  another header or a batch inside a batch is a `422`. At most `roadiz_api.admin.batch_max_operations` operations (50 by
+  default): beyond, a `422`.
 - **Each operation is handled as if it were sent alone**, with the same token: the `access_control` rules of the
   project (a rule not granted, or a `requires_channel` other than the scheme of the batch request, is a `403`), its
-  own security, voters, validation, `dryRun` and `If-Match` apply, and its result is its status, its JSON `body`, and its `etag` and `location` headers
-  when sent. Send the ETag of each item in the `If-Match` of its operation: a stale one is a `412` that rolls back
-  the batch. The `etag` of a result is the one the next `GET` of the item answers once the batch is committed (see
-  [Concurrency](#concurrency)).
+  own security, voters, validation, `dryRun` and `If-Match` apply, and its result is its status, its JSON `body`, and
+  its `etag` and `location` headers when sent. Send the ETag of each item in the `If-Match` of its operation: a stale
+  one is a `412` that rolls back the batch. The `etag` of a result is the one the next `GET` of the item answers once
+  the batch is committed (see [Concurrency](#concurrency)).
 - **The first operation answering `400` or more rolls back the whole batch**: nothing is written, and the effects of
   the former operations (webhooks, cache purges, search indexing, emails) are dropped. The batch answers the status
   of that operation, as a problem locating it (`operationIndex`) and holding its own `problem`:
@@ -3701,17 +3711,18 @@ curl -X POST 'https://example.com/api/admin/batch' \
 }
 ```
 
-- `{{n.property}}` reads a top-level scalar property (`id`, `nodeName`…) of the response body of operation `n`, which
-  must come before. In a path, the value is URL-encoded; a body string made of one reference only gets the value with
-  its JSON type (`"sibling": "{{0.id}}"` sends a number), otherwise it is inserted in the string. A reference to a
-  later operation or to a missing property is a `422` for the referring operation.
-- `?dryRun=1` replaces the `dryRun` parameters of every operation, which must support it, and nothing is written. A
-  read-only token may only dry run a batch (`403` otherwise). A dry run creates nothing to refer to: a batch dry run
-  with a reference is a `422`.
+- <code v-pre>{{n.property}}</code> reads a top-level scalar property (`id`, `nodeName`…) of the response body of
+  operation `n`, which must come before. In a path, the value is URL-encoded; a body string made of one reference only
+  gets the value with its JSON type (<code v-pre>"sibling": "{{0.id}}"</code> sends a number), otherwise it is inserted
+  in the string. A reference to a later operation or to a missing property is a `422` for the referring operation.
+- `?dryRun=1` (see [Writes](#writes)) replaces the `dryRun` parameters of every operation, which must support it. It
+  answers `200` with `results`, as a real run, the `body` of each one holding its planned `changes` and `warnings`. A
+  dry run creates nothing to refer to: a batch dry run with a reference is a `422`.
 - A batch of N operations counts as N writes for the [rate limit](#security-model).
 - An operation declaring `extraProperties: {roadiz_api.batch: false}` cannot be batched (`422`): the document
   creations (`POST /api/admin/documents`, `/import`, `/embed`) and the documents archive
-  (`POST /api/admin/documents/download`), whose uploads and downloads must not hold the batch transaction. Declare it on your own operations for the same reason.
+  (`POST /api/admin/documents/download`), whose uploads and downloads must not hold the batch transaction. Declare it on
+  your own operations for the same reason.
 - Once an operation has written, later operations read the shared caches (offsprings of a node, used for the chroot
   of a user; realm decisions; node-source URLs; redirections; Doctrine result cache) from the database, which sees the
   batch's changes, and store nothing in them until the batch ends: a chrooted user may refer to a node created earlier
@@ -3736,9 +3747,8 @@ curl -X POST 'https://example.com/api/admin/solr/reindex' -H "Authorization: Bea
 {"status": "queued", "dryRun": false, "queued": ["solr"]}
 ```
 
-Only `ROLE_SUPERADMIN` may queue it (`403` otherwise); a read-only token may only dry run it. It is never part of a
-[batch](#batch) (`422`): a queued message cannot be rolled back. Without
-RoadizSolrBundle, the route does not exist.
+Only `ROLE_SUPERADMIN` may queue it (`403` otherwise). It is never part of a [batch](#batch) (`422`): a queued message
+cannot be rolled back. Without RoadizSolrBundle, the route does not exist.
 
 ### Inbox
 
@@ -3766,8 +3776,8 @@ curl -X POST https://example.com/api/admin/me/inbox/read-all -H "Authorization: 
 | `priority[]`  | `low`, `normal`, `high`        | Entries of these priorities; another value is a `400`                      |
 | `sourceId`    | source identifier              | Entries of one source; needs a single `type` (else `400`)                   |
 
-A user only ever sees and marks their own entries: another user's entry answers `404`. Marking is a write, refused to
-read-only tokens (`403`).
+A user only ever sees and marks their own entries: another user's entry answers `404`. Marking is a write without
+[dry run](#writes), refused to read-only tokens (`403`).
 
 An entry is an *episode*: at most one entry is open per user, type and source (a unique key in the database). Raised
 again while open, only its count changes; resolved then raised again within `roadiz_api.inbox.reopen_window` hours,
@@ -3813,9 +3823,10 @@ A **signal** is a [saved view](#saved-views) that should stay empty. It is evalu
 **with the recipient's own rights** (roles, chroot): while the listing of the view has items for a recipient, their
 [inbox](#inbox) holds an open entry of type `signal` (source: the view, `count`: their number of items, `priority`:
 the signal's); when it has none, the entry is resolved. A recipient who may not read the view or its listing, or whose
-account is disabled, locked or expired, or whose password expired, gets no entry. Two recipients of different chroots thus get different counts.
-The entry is read with the reader's token: a [token without administration](#tokens-without-administration) does not
-see the entry of a view whose listing needs an administration role (e.g. users), counted with the recipient's roles.
+account is disabled, locked or expired, or whose password expired, gets no entry. Two recipients of different chroots
+thus get different counts. The entry is read with the reader's token: a
+[token without administration](#tokens-without-administration) does not see the entry of a view whose listing needs an
+administration role (e.g. users), counted with the recipient's roles.
 
 ```http
 PUT /api/admin/views/12/signal
@@ -3839,24 +3850,23 @@ Content-Type: application/json
   due signal, by batches of 200. A new signal is due at once; afterwards, each signal runs on its own minute of the
   period (derived from its id: an hourly signal at a fixed minute of each hour, a daily one at a fixed time of each
   day, in UTC), so that signals of the same frequency are spread over the period instead of all being due together.
-  Changing the frequency keeps the signal due no later than one period of the new frequency after its last run. When the evaluation of a
-  recipient fails, the recipients whose entry was opened are still notified, then the message fails and Messenger
-  retries it (an evaluation is idempotent).
-  `POST /api/admin/views/{id}/signal/evaluate` evaluates it at once for the current user only, and returns their
-  `count`. It is limited per user by the `roadiz_api_signal_evaluate` limiter (10 per minute by default, see
-  [Security model](#security-model)): beyond, a `429` with `Retry-After`. Deleting a signal, or its view, deletes its inbox entries.
-- **Read-only tokens**: `PUT` and `DELETE` accept `?dryRun=1` (`{"changes": …, "warnings": []}`); `subscribe`,
-  `mute` and `evaluate` are refused (`403`).
+  Changing the frequency keeps the signal due no later than one period of the new frequency after its last run. When the
+  evaluation of a recipient fails, the recipients whose entry was opened are still notified, then the message fails and
+  Messenger retries it (an evaluation is idempotent). `POST /api/admin/views/{id}/signal/evaluate` evaluates it at once
+  for the current user only, and returns their `count`. It is limited per user by the `roadiz_api_signal_evaluate`
+  limiter (10 per minute by default, see [Security model](#security-model)): beyond, a `429` with `Retry-After`.
+  Deleting a signal, or its view, deletes its inbox entries.
+- **Read-only tokens**: `subscribe`, `mute` and `evaluate` have no [dry run](#writes), so they are refused (`403`).
 - **Limit**: the views a user owns carry at most 20 signals. Adding a signal to another of their views is a `422`
   (dry run included); redefining an existing signal is not limited.
 
 #### Notifying recipients
 
-Roadiz sends no email. When an evaluation creates entries (an entry reopened within `reopen_window` is a bounce and is not notified), it dispatches a `SignalRaisedMessage`
-(asynchronous, after the entries are committed) with the view id, the signal name (the view name), the ids of the
-recipients whose entry was opened, and the API path of the view items. It carries no item nor count. The bundle only
-logs it; add your own handler to notify the recipients by the channel of your choice, for instance with Symfony
-Notifier. The name is user input: escape it.
+Roadiz sends no email. When an evaluation creates entries (an entry reopened within `reopen_window` is a bounce and is
+not notified), it dispatches a `SignalRaisedMessage` (asynchronous, after the entries are committed) with the view id,
+the signal name (the view name), the ids of the recipients whose entry was opened, and the API path of the view items.
+It carries no item nor count. The bundle only logs it; add your own handler to notify the recipients by the channel of
+your choice, for instance with Symfony Notifier. The name is user input: escape it.
 
 ```php
 use RZ\Roadiz\ApiBundle\Message\SignalRaisedMessage;
@@ -4061,9 +4071,9 @@ there.
 #### Dry run
 
 A write processor supports `dryRun=1` with `AdminDryRun::run($context, $check, $write)`: `$check` returns a
-`CheckResult` (`changes` and `warnings`, or violations answered `422`), `$write` performs the change. With
-`dryRun=1`, the answer is a `200` with the planned `changes` and `warnings`, and nothing is written. Declare
-`roadiz_api.dry_run: true`: a read-only token may then dry run the operation.
+`CheckResult` (`changes` and `warnings`, or violations answered `422`), `$write` performs the change (see
+[Writes](#writes) for the answers). Declare `roadiz_api.dry_run: true`: a read-only token may then dry run the
+operation.
 
 #### Status codes
 
@@ -4081,10 +4091,10 @@ Every error is `application/problem+json` (see [Errors](#errors)).
 
 ### Declaring behaviours {#declaring-behaviours}
 
-`/usage` (and `/usage_counts`), `/logs`, `/versions` and `/translations` are behaviours any admin entity can have. Declare them on the item
-`Get` of its resource, in a YAML resource file: the operations are generated before API Platform builds the metadata,
-with the admin conventions, the security expressions and the generic providers of the core resources, so they follow
-the [audit](#auditing-your-resources) rules by construction.
+`/usage` (and `/usage_counts`), `/logs`, `/versions` and `/translations` are behaviours any admin entity can have.
+Declare them on the item `Get` of its resource, in a YAML resource file: the operations are generated before API
+Platform builds the metadata, with the admin conventions, the security expressions and the generic providers of the core
+resources, so they follow the [audit](#auditing-your-resources) rules by construction.
 
 ```yaml
 admin_events_get:
@@ -4143,9 +4153,9 @@ Each behaviour takes the subject options of its provider (`security`, `logs_secu
   ```
 
 `translations` is only declared on the item itself: its `PATCH` answers the item, as its `GET`. With
-`translations: {delete: false}`, no `DELETE` is generated, for translations removed with their entity only. Behaviours are not
-expanded from PHP attributes or XML: a `roadiz_api.behaviors` declaration there throws a `LogicException` when the
-metadata is built.
+`translations: {delete: false}`, no `DELETE` is generated, for translations removed with their entity only. Behaviours
+are not expanded from PHP attributes or XML: a `roadiz_api.behaviors` declaration there throws a `LogicException` when
+the metadata is built.
 
 #### Writing logs {#writing-logs}
 
@@ -4166,16 +4176,16 @@ then listed by the `logs` behaviour, and by `/api/admin/logs`. The entity identi
 Mark the entity `Gedmo\Loggable(logEntryClass: UserLogEntry::class)` and its recorded properties `Gedmo\Versioned`
 (see [Adding versions to your entity](#adding-versions-to-your-entity)): Roadiz's loggable listener records the versions
 of any entity with the user of the request, and the `versions` behaviour reads them. Another log entry class is not
-read. Without an `AdminVersionNormalizerInterface`, a version `data` is the recorded values by property name. There is
-no revert operation.
+read. Without an `AdminVersionNormalizerInterface`, a version `data` is the recorded values by property name. The revert
+operation needs an `AdminVersionReverterInterface`.
 
 #### Writing translations {#translations-handler}
 
 The `translations` behaviour implements the [translation write convention](#translation-writes) for any entity: locale
-checks (unknown `404`, disabled `422` on `PATCH` but deletable, default locale not deletable), `dryRun`, merge-patch, `201`/`200` answers with the
-item, `204` deletions, flush, and logs (`Translation updated: translations/{locale}/{field}`, with the entity). You
-only provide the storage, with a service implementing `AdminTranslationsHandlerInterface` (autoconfigured,
-experimental):
+checks (unknown `404`, disabled `422` on `PATCH` but deletable, default locale not deletable), `dryRun`, merge-patch,
+`201`/`200` answers with the item, `204` deletions, flush, and logs
+(`Translation updated: translations/{locale}/{field}`, with the entity). You only provide the storage, with a service
+implementing `AdminTranslationsHandlerInterface` (autoconfigured, experimental):
 
 ```php
 namespace Acme\EventsBundle\Api\Admin;
@@ -4287,9 +4297,9 @@ field (relation field candidates). The API resolves it to the configured entity.
 `AdminSurfaceAuditor` checks the rules above on every admin operation, and a few more: usage, logs, versions and bulk
 operations served by their generic provider or processor, every route under `/api/admin/` or `/api/cli/` served by
 API Platform, every Gedmo loggable entity with a versions collection, and every admin item of an entity
-(`GET /admin/{resource}/{id}`) with its logs (declare the `logs` and `versions` behaviours). Roadiz runs it on its own resources; run it in your test suite by
-extending `AdminSurfaceAuditTestCase`. It only reports violations whose class (resource, entity, route controller)
-starts with one of your namespaces:
+(`GET /admin/{resource}/{id}`) with its logs (declare the `logs` and `versions` behaviours). Roadiz runs it on its own
+resources; run it in your test suite by extending `AdminSurfaceAuditTestCase`. It only reports violations whose class
+(resource, entity, route controller) starts with one of your namespaces:
 
 ```php
 namespace Acme\EventsBundle\Tests;

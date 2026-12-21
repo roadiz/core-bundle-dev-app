@@ -21,7 +21,10 @@ calling the document factory, flushing and dispatching events by hand.
 
 ## Common contract {#contract}
 
-These services follow the same contract as the node application services:
+Every Core application service follows this contract: the services of this page, the node services
+(`RZ\Roadiz\CoreBundle\Node`), and those of [tags](../tags-system/application-services.md),
+[custom forms and attributes](../forms/application-services.md),
+[site configuration](../site-configuration/application-services.md), [users and groups](../security/user-services.md).
 
 - **`RZ\Roadiz\CoreBundle\Security\Actor`** is who performs the operation: `Actor::fromToken($token)` for a security
   token, `Actor::system()` for console commands and imports (never voted on). An `Actor` controller argument is
@@ -33,6 +36,10 @@ These services follow the same contract as the node application services:
   (`Symfony\Component\Validator\Exception\ValidationFailedException` on violations), then writes in one
   `TransactionRunner::run()`. It dispatches the events inside the transaction and writes a history entry. Messages and
   other external effects are sent after the commit.
+- **Input objects**: the custom form, attribute, site configuration, user and group services read the new values from an
+  input object, validated on a detached copy of the entity. `…Input::from…()` builds the current values. An update
+  without any change writes nothing and dispatches nothing. A uniqueness violation found only on the edited entity
+  itself is ignored, so that a change of case or accents accepted by the database collation is not refused.
 
 ```php
 use RZ\Roadiz\CoreBundle\Document\DocumentUpdateInput;
@@ -56,8 +63,8 @@ DocumentUploader::checkImport(Actor $actor, string $url, ?Folder $folder = null)
 DocumentUploader::import(Actor $actor, string $url, ?Folder $folder = null, bool $allowDuplicates = false): Document
 ```
 
-- **Votes**: `ROLE_ACCESS_DOCUMENTS`, and `FolderVoter::ATTACH` on the target folder. `DocumentVoter::CREATE`, voted on a
-  new document, needs the same role: callers which authorize on an entity (API resources) vote it.
+- **Votes**: `ROLE_ACCESS_DOCUMENTS`, and `FolderVoter::ATTACH` on the target folder. `DocumentVoter::CREATE`, voted on
+  a new document, needs the same role: callers which authorize on an entity (API resources) vote it.
 - **Validation**: a failed upload, or a file extension that must never be stored, is a violation on `file`. The same
   rules apply when replacing a file (`DocumentFileRules`).
 - **MIME type**: detected from the file content, the type declared by the client being only a fallback. A file keeps
@@ -292,8 +299,9 @@ database row says it is:
   folder: the listener deletes the previous file.
 
 Your own code can register compensations with
-`DeferredEffects::onRollback(\Closure $compensation, ?string $key = null)`: it runs if the current changes are rolled back (or the current flush fails, outside a run), and is dropped once they
-are committed. Compensations with the same key run once, in the reverse order of registration.
+`DeferredEffects::onRollback(\Closure $compensation, ?string $key = null)`: it runs if the current changes are rolled
+back (or the current flush fails, outside a run), and is dropped once they are committed. Compensations with the same
+key run once, in the reverse order of registration.
 
 ```php
 $path = $document->getMountPath();

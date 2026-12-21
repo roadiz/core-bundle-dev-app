@@ -17,24 +17,10 @@ The attribute values of a node are managed by `RZ\Roadiz\CoreBundle\Node\NodeAtt
 
 ## Common contract {#contract}
 
-These services follow the same contract as the
-[document and folder services](../documents-system/application-services.md#contract):
-
-- **`RZ\Roadiz\CoreBundle\Security\Actor`** is who performs the operation: `Actor::fromToken($token)` for a security
-  token, `Actor::system()` for console commands and imports (never voted on). An `Actor` controller argument is
-  resolved from the request token. Build it per request or message, never keep it in a service property.
-- **`check…()`** has no side effect. It votes the actor first (`AccessDeniedException`), then returns a
-  `RZ\Roadiz\CoreBundle\Effect\CheckResult` with validation `violations`, planned `changes` by property path
-  (`custom_forms/{id}/displayName`, `custom_form_fields/new/name`, `attributes/{id}/translations/fr/label`…) and
-  non-blocking `warnings`.
-- **The writing method** refuses a read-only actor (`ReadOnlyActorException`, 403), runs the same checks
-  (`Symfony\Component\Validator\Exception\ValidationFailedException` on violations), then writes in one
-  `TransactionRunner::run()` and logs the change. Files and messages are handled after the commit.
-- **No events**: neither service dispatches an event.
-- **Inputs**: each service reads the new values from an input object, validated on a detached copy of the entity.
-  `…Input::from…()` builds the current values. An update without any change writes nothing.
-- **Uniqueness**: a uniqueness violation found only on the edited entity itself is ignored, so that a change of case
-  or accents accepted by the database collation is not refused.
+These services follow the [contract of the application services](../documents-system/application-services.md#contract),
+input objects included: an `Actor`, a `check…()` without side effect, then the writing method. Planned `changes` are
+keyed `custom_forms/{id}/displayName`, `custom_form_fields/new/name`, `attributes/{id}/translations/fr/label`… Neither
+service dispatches an event. Files are handled after the commit, as messages.
 
 From a controller, with the actor resolved from the request:
 
@@ -134,8 +120,8 @@ field only needs `ROLE_ACCESS_CUSTOMFORMS_DELETE`.
 - **Name**: without an explicit name, it is derived from the label on creation, with a numeric suffix when the custom
   form already has it (`email`, then `email2`), and kept on edition. An explicit name must be unused in the custom form.
 - **Label**: two fields of a custom form never share a label, as answers are exported by label.
-- **Validation**: on edition, only changed values are validated, as for custom forms: a value stored before its constraint existed (a
-  type no longer offered, a label shared by two fields) never blocks other edits.
+- **Validation**: on edition, only changed values are validated, as for custom forms: a value stored before its
+  constraint existed (a type no longer offered, a label shared by two fields) never blocks other edits.
 - **Type**: changing the type of a field that has answer values is a warning; the values are kept.
 - **Deletion**: the answer values of the field and their private attachments are deleted with it; the check warns how
   many. Its webhook field mapping is removed, so that a field later created with the same name does not inherit it.

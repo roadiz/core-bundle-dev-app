@@ -15,18 +15,9 @@ factory or the tag handler, flushing and dispatching events by hand.
 
 ## Common contract {#contract}
 
-These services follow the same contract as the
-[document and folder services](../documents-system/application-services.md#contract):
-
-- **`RZ\Roadiz\CoreBundle\Security\Actor`** is who performs the operation: `Actor::fromToken($token)` for a security
-  token, `Actor::system()` for console commands and imports (never voted on). An `Actor` controller argument is
-  resolved from the request token. Build it per request or message, never keep it in a service property.
-- **`check…()`** has no side effect. It votes the actor first (`AccessDeniedException`), then returns a
-  `RZ\Roadiz\CoreBundle\Effect\CheckResult` with validation `violations`, planned `changes` by property path
-  (`tags/{id}/tagName`, `tags/new/{tagName}`…) and non-blocking `warnings`.
-- **The writing method** refuses a read-only actor (`ReadOnlyActorException`, 403), runs the same checks
-  (`Symfony\Component\Validator\Exception\ValidationFailedException` on violations), then writes in one
-  `TransactionRunner::run()`. It dispatches the events inside the transaction and writes a history entry.
+These services follow the [contract of the application services](../documents-system/application-services.md#contract):
+an `Actor`, a `check…()` without side effect, then the writing method. Planned `changes` are keyed `tags/{id}/tagName`,
+`tags/new/{tagName}`…
 
 ## Managing tags {#managing-tags}
 

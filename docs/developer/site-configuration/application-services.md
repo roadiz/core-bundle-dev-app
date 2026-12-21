@@ -5,8 +5,9 @@ title: Site configuration services
 # Site configuration services
 
 Since Roadiz 2.8, Core services change settings, translations, webhooks, redirections, realms and node-type
-decorators, and clear caches, on behalf of an explicit actor, whatever the current security token. The back-office and the `translations:*` commands use them: use them in
-your own controllers, commands and message handlers instead of flushing entities and dispatching events by hand.
+decorators, and clear caches, on behalf of an explicit actor, whatever the current security token. The back-office and
+the `translations:*` commands use them: use them in your own controllers, commands and message handlers instead of
+flushing entities and dispatching events by hand.
 
 | Service | Namespace | Purpose |
 | --- | --- | --- |
@@ -20,23 +21,10 @@ your own controllers, commands and message handlers instead of flushing entities
 
 ## Common contract {#contract}
 
-These services follow the same contract as the
-[document and folder services](../documents-system/application-services.md#contract):
-
-- **`RZ\Roadiz\CoreBundle\Security\Actor`** is who performs the operation: `Actor::fromToken($token)` for a security
-  token, `Actor::system()` for console commands and imports (never voted on). Build it per request or message, never
-  keep it in a service property.
-- **`check…()`** has no side effect. It votes the actor first (`AccessDeniedException`), then returns a
-  `RZ\Roadiz\CoreBundle\Effect\CheckResult` with validation `violations`, planned `changes` by property path
-  (`settings/{id}/value`, `translations/new/locale`…) and non-blocking `warnings`.
-- **The writing method** refuses a read-only actor (`ReadOnlyActorException`, 403), runs the same checks
-  (`Symfony\Component\Validator\Exception\ValidationFailedException` on violations), then writes in one
-  `TransactionRunner::run()`. It dispatches the events inside the transaction and writes a history entry.
-- **Inputs**: each service reads the new values from an input object (`SettingInput`, `TranslationInput`,
-  `WebhookInput`, `RedirectionInput`, `RealmInput`, `NodeTypeDecoratorInput`), validated on a detached copy of the entity. `…Input::from…()` builds the
-  current values. An update without any change writes nothing and dispatches nothing.
-- **Uniqueness**: a uniqueness violation found only on the edited entity itself is ignored, so that a change of case
-  or accents accepted by the database collation is not refused.
+These services follow the [contract of the application services](../documents-system/application-services.md#contract),
+input objects included (`SettingInput`, `TranslationInput`, `WebhookInput`, `RedirectionInput`, `RealmInput`,
+`NodeTypeDecoratorInput`): an `Actor`, a `check…()` without side effect, then the writing method. Planned `changes` are
+keyed `settings/{id}/value`, `translations/new/locale`…
 
 ## Settings {#settings}
 
@@ -63,8 +51,8 @@ setting.
 - **Value**: a new value, or the value of a setting whose type changes, must match the type: email, integer, decimal,
   date-time (ATOM), JSON, YAML, one of the default values of an enumeration, or the id of an existing document.
   Stored values that predate these rules are kept as long as they are not changed.
-- **Reading values**: values are readable by every user granted `ROLE_ACCESS_SETTINGS`, except [secret](#secret-settings)
-  ones, and never written to the history.
+- **Reading values**: values are readable by every user granted `ROLE_ACCESS_SETTINGS`, except
+  [secret](#secret-settings) ones, and never written to the history.
 - **Caches**: for every setting event, yours included, `SettingSubscriber` resets the settings bag right away, so that
   the rest of the request reads the new values (and again on rollback). Once the change is committed, it clears the
   Doctrine result cache and dispatches a `CachePurgeRequestEvent`.
@@ -415,7 +403,8 @@ The add and edit pages of redirections, setting groups and webhooks always use t
 default no longer replaces it.
 
 Template overrides: `translations/delete.html.twig` gets a `warnings` variable (contents deleted with the translation),
-`realms/delete.html.twig` too (nodes leaving the realm), and `translations/list.html.twig` only shows the *make default* button on available translations.
+`realms/delete.html.twig` too (nodes leaving the realm), and `translations/list.html.twig` only shows the *make default*
+button on available translations.
 
 `AbstractAdminWithBulkController` has a new `publishBulkConfirmMessage()` hook: override it to only show the
 confirmation of each bulk-altered item when a service already logs the change.

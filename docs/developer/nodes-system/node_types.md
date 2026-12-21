@@ -84,7 +84,7 @@ You can use the `nodetypes:validate-files` command to check if your file structu
 Once validated, run the `app:migrate` command and verify:
 
 1. The `src/GeneratedEntity/NSNodeTypeName.php` file was correctly generated.
-2. The API configuration in `config/api_resources/nsnodetypename.yml` is correct (you can test it via `{{url}}/api/docs`).
+2. The API configuration in `config/api_resources/nsnodetypename.yml` is correct (you can test it via <code v-pre>{{url}}/api/docs</code>).
 
 ## Delete node-type
 

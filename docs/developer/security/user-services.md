@@ -17,21 +17,13 @@ entities and dispatching events by hand.
 
 ## Common contract {#contract}
 
-These services follow the same contract as the
-[document and folder services](../documents-system/application-services.md#contract):
+These services follow the [contract of the application services](../documents-system/application-services.md#contract),
+input objects included (`UserInput`, `UserDetailsInput`, `UserSecurityInput`, `GroupInput`): an `Actor`, a `check…()`
+without side effect, then the writing method. Planned `changes` are keyed `users/{id}/email`, `groups/{id}/roles`… An
+operation without any change writes nothing.
 
-- **`RZ\Roadiz\CoreBundle\Security\Actor`** is who performs the operation: `Actor::fromToken($token)` for a security
-  token, `Actor::system()` for console commands and imports (never voted on).
-- **`check…()`** has no side effect. It votes the actor first (`AccessDeniedException`), then returns a
-  `RZ\Roadiz\CoreBundle\Effect\CheckResult` with validation `violations`, planned `changes` by property path
-  (`users/{id}/email`, `groups/{id}/roles`…) and non-blocking `warnings`.
-- **The writing method** refuses a read-only actor (`ReadOnlyActorException`), runs the same checks
-  (`ValidationFailedException` on violations), then writes in one `TransactionRunner::run()` and writes a history
-  entry. An operation without any change writes nothing.
-- **Inputs**: `UserInput`, `UserDetailsInput`, `UserSecurityInput` and `GroupInput` hold the new values, validated on
-  a detached copy of the entity. `…Input::fromUser()` / `fromGroup()` build the current values. Passwords are
-  write-only: they are never read back, nor part of a violation; a check result reports a given one as a
-  `{from: null, to: null}` change.
+Passwords are write-only: they are never read back, nor part of a violation; a check result reports a given one as a
+`{from: null, to: null}` change.
 
 ## The last active superadmin {#last-superadmin}
 

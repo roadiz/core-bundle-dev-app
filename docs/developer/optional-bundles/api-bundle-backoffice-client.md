@@ -124,8 +124,9 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   user merge. Without `If-Match` the last write wins, and a `PUT` replaces the whole document. See
   [Concurrency](./api-bundle.md#concurrency).
 - **Rate limits**, per user: 600 reads and 60 writes per minute (a `dryRun=1` request counts as a write, a batch of N
-  operations as N writes, refused requests count too), then a `429` with `Retry-After`. A client that dry runs each change before saving it spends two
-  writes per change: raise the limits in the project if needed. See [Security model](./api-bundle.md#security-model).
+  operations as N writes, refused requests count too), then a `429` with `Retry-After`. A client that dry runs each
+  change before saving it spends two writes per change: raise the limits in the project if needed. See
+  [Security model](./api-bundle.md#security-model).
 - **Dry run**: every write accepts `?dryRun=1`, bulk actions, batches, imports and webhook triggers included, except:
   - the preferences (`PUT /me/preferences`);
   - the inbox states (`/me/inbox/…`);
@@ -134,7 +135,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   These ignore it and always write. With a dry run, nothing is written; the response is the error of the real request,
   or a `200` describing the planned `changes` and `warnings`. Use it to preview a change before the user confirms it.
   A given password, webhook secret, secret setting value or CRM `extraConfig` key is always reported as
-  `{"from": null, "to": null}`, equal to the stored one or not.
+  `{"from": null, "to": null}`, equal to the stored one or not. See [Writes](./api-bundle.md#writes).
 
 ## What the client can do today
 
@@ -233,10 +234,10 @@ rules apply to `/users`, and a password typed by the user is only sent, never ke
 
 A batch runs several writes in order, all or nothing: use it to save a screen whose changes must not be half applied,
 such as a new page with its blocks and tags. Each operation is voted and validated as if sent alone; a later one
-refers to the response of a former one with `{{n.id}}` (`POST /nodes/{{0.id}}/children`). The first failing
-operation rolls back the whole batch, whose error locates it with `operationIndex`; give each operation the `If-Match`
-of its item in `headers`, a stale one being a `412`. A batch of N operations counts as
-N writes. Later operations see the changes of former ones, a chrooted user included.
+refers to the response of a former one with <code v-pre>{{n.id}}</code> (<code v-pre>POST
+/nodes/{{0.id}}/children</code>). The first failing operation rolls back the whole batch, whose error locates it with
+`operationIndex`; give each operation the `If-Match` of its item in `headers`, a stale one being a `412`. A batch of N
+operations counts as N writes. Later operations see the changes of former ones, a chrooted user included.
 
 ### Not available yet
 
