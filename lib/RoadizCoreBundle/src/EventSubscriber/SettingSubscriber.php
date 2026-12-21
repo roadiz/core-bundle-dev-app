@@ -41,6 +41,9 @@ final readonly class SettingSubscriber implements EventSubscriberInterface
 
     public function purgeCache(Event $event, string $eventName, EventDispatcherInterface $dispatcher): void
     {
+        // The bag only lives for this request, which sees its uncommitted changes: reload it now, and on rollback.
+        $this->settingsBag->reset();
+        $this->deferredEffects->onRollback(fn () => $this->settingsBag->reset(), self::class);
         // After the commit: a concurrent request would otherwise cache the settings being replaced.
         $this->deferredEffects->afterCommit(fn () => $this->purge($dispatcher), self::class);
     }

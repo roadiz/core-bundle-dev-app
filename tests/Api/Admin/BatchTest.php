@@ -6,6 +6,7 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
+use App\Story\PersonaStory;
 use App\Tests\Helper\EffectsCollectorTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
@@ -99,6 +100,27 @@ final class BatchTest extends ApiTestCase
         self::assertSame([$tag], $this->tagIds($pageId));
         // Effects deferred by the operations leave once the batch is committed.
         self::assertNotEmpty(array_filter(self::sentMessages(), fn (object $message) => $message instanceof SolrReindexMessage));
+    }
+
+    /**
+     * A chrooted editor refers to a node created earlier in the batch: the offspring of its chroot, purged after the
+     * commit only, are read from the database while the batch has uncommitted writes.
+     */
+    public function testChrootedEditorRefersToCreatedNode(): void
+    {
+        $chroot = (int) $this->connection()->fetchOne('SELECT id FROM nodes WHERE node_name = ?', [PersonaStory::CHROOT_NODE_NAME]);
+
+        $result = $this->batch([
+            ['method' => 'POST', 'path' => '/api/admin/nodes/'.$chroot.'/children', 'body' => ['nodeType' => 'Page']],
+            ['method' => 'POST', 'path' => '/api/admin/nodes/{{0.id}}/children', 'body' => ['nodeType' => 'BasicBlock']],
+            // Unchanged settings need no settings right, only EDIT_CONTENT, voted inside the chroot.
+            ['method' => 'PATCH', 'path' => '/api/admin/nodes/{{1.id}}', 'body' => ['visible' => true, 'hideChildren' => false]],
+        ], Persona::EDITOR_CHROOTED);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([201, 201, 200], array_column($result['results'], 'status'));
+        self::assertSame($result['results'][1]['body']['id'], $result['results'][2]['body']['id'] ?? null);
+        self::assertSame([$result['results'][1]['body']['id']], $this->children($result['results'][0]['body']['id']));
     }
 
     /**

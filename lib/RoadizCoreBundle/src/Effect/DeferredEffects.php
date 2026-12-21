@@ -36,6 +36,9 @@ use Symfony\Contracts\Service\ResetInterface;
  * for the transaction…) that runs only when the changes are proven rolled back,
  * and is dropped otherwise. Leaving an unreferenced file behind is preferred to
  * deleting one the database still references.
+ *
+ * hasUncommittedWrites() tells shared caches (offspring, realms, URLs, Doctrine result cache…) that an open run
+ * flushed changes or deferred an invalidation: until it ends, they must neither read nor write the shared pool.
  */
 // Runs after the other postFlush listeners, which may still defer effects.
 #[AsDoctrineListener(event: Events::postFlush, priority: -1024)]
@@ -68,6 +71,11 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
      * @var array<string, \Closure(): mixed>
      */
     private array $pendingCompensations = [];
+
+    /**
+     * Whether an open TransactionRunner::run() flushed changes or deferred an afterCommit() invalidation.
+     */
+    private bool $uncommittedWrites = false;
 
     public function __construct(
         private readonly LoggerInterface $logger = new NullLogger(),
@@ -115,7 +123,19 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
 
             return;
         }
+        $this->uncommittedWrites = true;
         $this->defer($effect, $key);
+    }
+
+    /**
+     * Whether an open TransactionRunner::run() flushed changes or deferred an afterCommit() invalidation.
+     *
+     * Until that run ends, shared caches must bypass their pool: what they hold may be stale for this connection,
+     * which sees its uncommitted changes, and what they would store could be rolled back. Always false outside a run.
+     */
+    public function hasUncommittedWrites(): bool
+    {
+        return $this->uncommittedWrites;
     }
 
     /**
@@ -167,6 +187,7 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     public function commit(): void
     {
         $this->push(array_pop($this->frames) ?? []);
+        $this->endFrame();
         // Committed for good at the outermost level, still revertible by an outer run otherwise.
         $compensations = array_pop($this->compensationFrames) ?? [];
         $top = array_key_last($this->compensationFrames);
@@ -183,6 +204,7 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     public function rollback(): void
     {
         array_pop($this->frames);
+        $this->endFrame();
         $this->compensate(array_pop($this->compensationFrames) ?? []);
     }
 
@@ -193,7 +215,13 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     {
         // This flush succeeded: what it would have to undo is now kept.
         $this->pendingCompensations = [];
-        if ([] !== $this->frames || $args->getObjectManager()->getConnection()->isTransactionActive()) {
+        if ([] !== $this->frames) {
+            // The connection now sees changes the shared caches do not hold yet.
+            $this->uncommittedWrites = true;
+
+            return;
+        }
+        if ($args->getObjectManager()->getConnection()->isTransactionActive()) {
             return;
         }
         $this->drain();
@@ -211,6 +239,7 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     public function abandon(\Throwable $exception): void
     {
         array_pop($this->frames);
+        $this->endFrame();
         $compensations = array_pop($this->compensationFrames) ?? [];
         $this->logger->error('Commit failed with an unknown outcome: deferred effects and rollback compensations dropped.', [
             'compensations' => array_keys($compensations),
@@ -257,6 +286,16 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
                     ]);
                 }
             }
+        }
+    }
+
+    /**
+     * The outermost run is over, committed or not: shared caches may serve again.
+     */
+    private function endFrame(): void
+    {
+        if ([] === $this->frames) {
+            $this->uncommittedWrites = false;
         }
     }
 
@@ -318,5 +357,6 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
         $this->frames = [];
         $this->compensationFrames = [];
         $this->pendingCompensations = [];
+        $this->uncommittedWrites = false;
     }
 }

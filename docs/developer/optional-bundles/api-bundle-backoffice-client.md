@@ -209,8 +209,7 @@ such as a new page with its blocks and tags. Each operation is voted and validat
 refers to the response of a former one with `{{n.id}}` (`POST /nodes/{{0.id}}/children`). The first failing
 operation rolls back the whole batch, whose error locates it with `operationIndex`; give each operation the `If-Match`
 of its item in `headers`, a stale one being a `412`. A batch of N operations counts as
-N writes. A chrooted user cannot yet refer to a node created earlier in the same batch: see
-[Batch](./api-bundle.md#batch).
+N writes. Later operations see the changes of former ones, a chrooted user included.
 
 ### Not available yet
 

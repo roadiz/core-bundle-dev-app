@@ -98,6 +98,26 @@ services:
             - '../src/Traits/'
             - '../src/Captcha/'
 
+    #
+    # Shared caches read by admin writes and voters: "cache.app" (the TransactionAwareCachePool service) and the
+    # Doctrine result cache are bypassed while a TransactionRunner run has uncommitted writes. wrap() keeps a
+    # tag-aware pool tag-aware.
+    #
+    RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool:
+        factory: ['RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool', 'wrap']
+        arguments: ['@cache.app', '@RZ\Roadiz\CoreBundle\Effect\DeferredEffects']
+    RZ\Roadiz\CoreBundle\Node\CachedNodeOffspringResolver:
+        arguments:
+            $cache: '@RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool'
+    RZ\Roadiz\CoreBundle\Routing\OptimizedNodesSourcesGraphPathAggregator:
+        arguments:
+            $cacheAdapter: '@RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool'
+    roadiz_core.transaction_aware_result_cache:
+        class: RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool
+        factory: ['RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool', 'wrap']
+        decorates: doctrine.orm.default_result_cache
+        arguments: ['@.inner', '@RZ\Roadiz\CoreBundle\Effect\DeferredEffects']
+
     RZ\Roadiz\CoreBundle\EntityHandler\:
         resource: '../src/EntityHandler/'
         # Recreate handlers for each usage
@@ -626,6 +646,8 @@ services:
         tags: [ { name: 'router', priority: 100 } ]
     RZ\Roadiz\CoreBundle\Routing\NodeRouter:
         lazy: true
+        arguments:
+            $nodeSourceUrlCacheAdapter: '@RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool'
         tags: [ { name: 'router', priority: 0 } ]
 
     RZ\Roadiz\Documents\UrlGenerators\DocumentUrlGeneratorInterface:
@@ -645,6 +667,8 @@ services:
         tags: [ { name: 'roadiz_core.path_resolver', priority: 0 }  ]
     roadiz_core.path_resolvers.redirections:
         class: RZ\Roadiz\CoreBundle\Routing\RedirectionPathResolver
+        arguments:
+            $cacheAdapter: '@RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool'
         tags: [ { name: 'roadiz_core.path_resolver', priority: 10 }  ]
     #
     # Twig

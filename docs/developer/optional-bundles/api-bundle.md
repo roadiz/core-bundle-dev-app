@@ -3265,10 +3265,10 @@ curl -X POST 'https://example.com/api/admin/batch' \
 - An operation declaring `extraProperties: {roadiz_api.batch: false}` cannot be batched (`422`): the document
   creations (`POST /api/admin/documents`, `/import`, `/embed`) and the documents archive
   (`POST /api/admin/documents/download`), whose uploads and downloads must not hold the batch transaction. Declare it on your own operations for the same reason.
-- Caches invalidated "after commit" (offsprings of a node, used for the chroot of a user; realm decisions; node-source
-  URLs; redirections; settings; translations) are only refreshed once the batch commits. A later operation of the same
-  batch still reads them as before the batch: for instance, a chrooted user cannot yet refer to a node created
-  earlier in the batch (`404`). Send such operations in another request.
+- Once an operation has written, later operations read the shared caches (offsprings of a node, used for the chroot
+  of a user; realm decisions; node-source URLs; redirections; Doctrine result cache) from the database, which sees the
+  batch's changes, and store nothing in them until the batch ends: a chrooted user may refer to a node created earlier
+  in the batch. The caches are purged once the batch commits.
 
 ### Solr reindex {#solr-reindex}
 
