@@ -19,7 +19,7 @@
                 </tr>
                 <tr>
                     <td>{% trans %}api_token.access{% endtrans %}</td>
-                    <td class="alignright">{{ (token_read_only ? 'api_token.read_only' : 'api_token.read_write')|trans }}</td>
+                    <td class="alignright">{{ (token_read_only ? 'api_token.read_only' : 'api_token.read_write')|trans }}{% if not token_administration %}, {{ 'api_token.no_administration'|trans|lower }}{% endif %}</td>
                 </tr>
                 <tr>
                     <td>{% trans %}api_token.created_at{% endtrans %}</td>

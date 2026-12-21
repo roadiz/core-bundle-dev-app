@@ -56,7 +56,7 @@
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.no_administration.help" approved="yes">
                 <source>api_token.no_administration.help</source>
-                <target state="final">Never grant administration rights to this token (users, groups, settings, webhooks, realms, translations, node-types, logs), even if your account has them.</target>
+                <target state="final">Never grant administration rights to this token (users, groups, settings, webhooks, realms, translations, node-types, logs, document privacy, answer retention, impersonation), even if your account has them.</target>
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.created_at" approved="yes">
                 <source>api_token.created_at</source>

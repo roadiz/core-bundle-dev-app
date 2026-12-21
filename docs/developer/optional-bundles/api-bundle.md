@@ -407,7 +407,9 @@ run the check of an operation that accepts `dryRun=1` (see [Saved views](#saved-
 A token issued without administration (`"administration": false`, `administration=0`, the "Without administration"
 checkbox, `--no-admin`) never holds the roles listed in `roadiz_api.admin.administration_roles`, whatever its user's
 roles. Give one to an agent or a script that edits content: even a superadmin's token then cannot manage users,
-groups, settings, webhooks, realms, translations or node-types, nor read the global history.
+groups, settings, webhooks, realms, translations or node-types, nor read the global history, change the privacy of a
+document, set the retention time of custom form answers or impersonate a user. Sharing saved views
+(`ROLE_ACCESS_SHARED_VIEWS`) is editorial and stays granted.
 
 ```yaml
 # config/packages/roadiz_api.yaml (default list; replace it to change it)
@@ -426,6 +428,9 @@ roadiz_api:
             - ROLE_ACCESS_NODETYPES
             - ROLE_ACCESS_DOCTRINE_CACHE_DELETE
             - ROLE_ACCESS_LOGS
+            - ROLE_ACCESS_DOCUMENTS_PRIVACY
+            - ROLE_ACCESS_CUSTOMFORMS_RETENTION
+            - ROLE_ALLOWED_TO_SWITCH
 ```
 
 - **Enforced once, at authentication**: the security token of the request holds the user's roles with the role
@@ -3797,6 +3802,8 @@ A **signal** is a [saved view](#saved-views) that should stay empty. It is evalu
 [inbox](#inbox) holds an open entry of type `signal` (source: the view, `count`: their number of items, `priority`:
 the signal's); when it has none, the entry is resolved. A recipient who may not read the view or its listing, or whose
 account is disabled, locked or expired, or whose password expired, gets no entry. Two recipients of different chroots thus get different counts.
+The entry is read with the reader's token: a [token without administration](#tokens-without-administration) does not
+see the entry of a view whose listing needs an administration role (e.g. users), counted with the recipient's roles.
 
 ```http
 PUT /api/admin/views/12/signal

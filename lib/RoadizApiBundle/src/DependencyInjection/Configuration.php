@@ -121,6 +121,9 @@ EOT)
                                 'ROLE_ACCESS_NODETYPES',
                                 'ROLE_ACCESS_DOCTRINE_CACHE_DELETE',
                                 'ROLE_ACCESS_LOGS',
+                                'ROLE_ACCESS_DOCUMENTS_PRIVACY',
+                                'ROLE_ACCESS_CUSTOMFORMS_RETENTION',
+                                'ROLE_ALLOWED_TO_SWITCH',
                             ])
                             ->scalarPrototype()
                                 ->validate()

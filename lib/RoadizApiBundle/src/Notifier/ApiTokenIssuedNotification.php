@@ -43,6 +43,7 @@ final class ApiTokenIssuedNotification extends Notification implements EmailNoti
                 'token_name' => $this->token->getName(),
                 'token_origin' => $this->token->getCreatedFrom()->value,
                 'token_read_only' => $this->token->isReadOnly(),
+                'token_administration' => $this->token->hasAdministration(),
                 'token_created_at' => $this->token->getCreatedAt(),
                 'token_expires_at' => $this->token->getExpiresAt(),
             ])

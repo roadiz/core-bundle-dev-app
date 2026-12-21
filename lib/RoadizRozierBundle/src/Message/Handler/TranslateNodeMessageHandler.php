@@ -150,6 +150,8 @@ final readonly class TranslateNodeMessageHandler
             throw new UnrecoverableMessageHandlingException('Translation user does not exist or is disabled');
         }
 
+        // Every role of the user: only the back-office session dispatches this message, never a personal token whose
+        // roles could be restricted (read-only, without administration).
         return new UsernamePasswordToken($user, 'main', $user->getRoles());
     }
 

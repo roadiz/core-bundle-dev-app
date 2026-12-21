@@ -24,6 +24,7 @@ use RZ\Roadiz\ApiBundle\Repository\SignalRepository;
 use RZ\Roadiz\ApiBundle\Signal\SignalEvaluator;
 use RZ\Roadiz\ApiBundle\Signal\SignalManager;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\Envelope;
@@ -208,6 +209,32 @@ final class SignalsTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         self::assertSame(1, (int) self::connection()->fetchOne('SELECT COUNT(*) FROM api_signals'));
         self::assertSame([], $this->counts($view['id']));
+    }
+
+    /**
+     * The scheduled evaluation counts with the recipient's roles: a token without administration of the same super
+     * admin never sees the entry of a listing needing an administration role (users: ROLE_ACCESS_USERS).
+     */
+    public function testTokenWithoutAdministrationSeesNoEntryOfAnAdministrationListing(): void
+    {
+        $view = $this->createView(Persona::SUPERADMIN, ['name' => 'Users', 'resourceClass' => User::class]);
+        $this->request(Persona::SUPERADMIN, 'PUT', $view['@id'].'/signal', []);
+        self::evaluator()->evaluate($this->signal($view['id']));
+        self::assertGreaterThan(0, $this->counts($view['id'])[(int) self::persona(Persona::SUPERADMIN)->getId()] ?? 0);
+
+        $inbox = fn (bool $administration) => self::createClient()->request('GET', '/api/admin/me/inbox?type[]=signal', [
+            'auth_bearer' => self::personaApiToken(Persona::SUPERADMIN, administration: $administration)['secret'],
+        ])->toArray()['hydra:member'];
+        self::assertSame(['Users'], array_column($inbox(true), 'label'));
+        self::assertSame([], $inbox(false));
+
+        // Nor does its manual evaluation resolve the entry.
+        $evaluated = self::createClient()->request('POST', $view['@id'].'/signal/evaluate', [
+            'auth_bearer' => self::personaApiToken(Persona::SUPERADMIN, administration: false)['secret'],
+        ]);
+        self::assertResponseIsSuccessful();
+        self::assertNull($evaluated->toArray()['count'] ?? null);
+        self::assertSame([null], array_column($inbox(true), 'resolvedAt'));
     }
 
     public function testScheduledEvaluation(): void

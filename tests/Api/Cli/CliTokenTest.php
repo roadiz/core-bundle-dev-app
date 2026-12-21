@@ -353,7 +353,7 @@ final class CliTokenTest extends ApiTestCase
 
     public function testOwnerIsNotifiedByEmailWithoutTheSecret(): void
     {
-        $data = self::login(self::credentials(Persona::EDITOR, ['name' => '<a href="https://example.test">x</a>']))->toArray();
+        $data = self::login(self::credentials(Persona::EDITOR, ['name' => '<a href="https://example.test">x</a>', 'administration' => false]))->toArray();
         self::assertResponseStatusCodeSame(201);
 
         $messages = self::issuedMessages();
@@ -373,6 +373,7 @@ final class CliTokenTest extends ApiTestCase
         self::assertStringContainsString('Password login (CLI)', $html);
         foreach ([$html, (string) $email->getTextBody()] as $body) {
             self::assertStringNotContainsString($data['token'], $body);
+            self::assertStringContainsString('Read and write, without administration', $body);
         }
     }
 

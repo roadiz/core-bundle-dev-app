@@ -62,7 +62,9 @@ final readonly class SignalEvaluator
         $failure = null;
         foreach ($recipients as $id => $user) {
             try {
-                // Never stored in the token storage: this actor only votes and counts for the recipient.
+                // Never stored in the token storage: this actor only votes and counts for the recipient. Scheduled, no
+                // personal token triggers it: the recipient's own roles. SignalInboxProducer hides the entry from a
+                // token without administration that may not read the listing.
                 $actor = Actor::fromToken(new UsernamePasswordToken($user, 'main', $user->getRoles()));
                 if ($this->update($signal, $user, $this->count($actor, $user, $view))) {
                     $raised[] = $id;
@@ -113,7 +115,9 @@ final readonly class SignalEvaluator
         }
 
         $count = $this->count($actor, $user, $view);
-        if ($this->signalRepository->isReceivedBy($signal, $user) && $this->update($signal, $user, $count)) {
+        // Unavailable to this token (e.g. without administration) but maybe not to the user: their entry is left to
+        // the scheduled evaluation, which counts with their own roles.
+        if (null !== $count && $this->signalRepository->isReceivedBy($signal, $user) && $this->update($signal, $user, $count)) {
             $this->notify($signal, [$user->getId()]);
         }
 

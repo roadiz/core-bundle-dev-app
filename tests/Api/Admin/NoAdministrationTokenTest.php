@@ -15,6 +15,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Entity\ApiToken;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
@@ -35,10 +36,14 @@ final class NoAdministrationTokenTest extends ApiTestCase
 
     protected static ?bool $alwaysBootKernel = true;
 
-    private const array ADMINISTRATION_ROLES = ['ROLE_SUPERADMIN', 'ROLE_ACCESS_USERS', 'ROLE_ACCESS_GROUPS', 'ROLE_ACCESS_SETTINGS', 'ROLE_ACCESS_LOGS'];
+    private const array ADMINISTRATION_ROLES = [
+        'ROLE_SUPERADMIN', 'ROLE_ACCESS_USERS', 'ROLE_ACCESS_GROUPS', 'ROLE_ACCESS_SETTINGS', 'ROLE_ACCESS_LOGS',
+        'ROLE_ACCESS_DOCUMENTS_PRIVACY', 'ROLE_ACCESS_CUSTOMFORMS_RETENTION', 'ROLE_ALLOWED_TO_SWITCH',
+    ];
 
     private ?int $setting = null;
     private ?int $customForm = null;
+    private ?int $document = null;
 
     #[\Override]
     protected function tearDown(): void
@@ -51,6 +56,9 @@ final class NoAdministrationTokenTest extends ApiTestCase
         }
         if (null !== $this->customForm) {
             $em->getConnection()->executeStatement('DELETE FROM custom_forms WHERE id = ?', [$this->customForm]);
+        }
+        if (null !== $this->document) {
+            $em->getConnection()->executeStatement('DELETE FROM documents WHERE id = ?', [$this->document]);
         }
 
         parent::tearDown();
@@ -232,6 +240,46 @@ final class NoAdministrationTokenTest extends ApiTestCase
         self::assertProblemJson(403);
         $client->request('GET', $logs, ['auth_bearer' => $full]);
         self::assertResponseIsSuccessful();
+    }
+
+    /**
+     * Rights that administer rather than edit, voted on a subject: the privacy of a document (TOGGLE_PRIVATE,
+     * ROLE_ACCESS_DOCUMENTS_PRIVACY) and the retention time of custom form answers (EDIT_RETENTION,
+     * ROLE_ACCESS_CUSTOMFORMS_RETENTION). Dry runs only: the full token of the same super admin passes.
+     */
+    public function testDocumentPrivacyAndRetentionAreRefused(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $customForm = (new CustomForm())->setName('noadmin-'.uniqid());
+        $document = (new Document())->setFilename('noadmin-'.uniqid().'.pdf')->setMimeType('application/pdf')->setFolder('apitest');
+        $em->persist($customForm);
+        $em->persist($document);
+        $em->flush();
+        $this->customForm = $customForm->getId();
+        $this->document = $document->getId();
+
+        $restricted = self::personaApiToken(Persona::SUPERADMIN, administration: false)['secret'];
+        $full = self::personaApiToken(Persona::SUPERADMIN)['secret'];
+        $client = self::createClient();
+        $client->disableReboot();
+
+        $retention = fn (string $secret) => $client->request('PATCH', '/api/admin/custom_forms/'.$this->customForm.'?dryRun=1', [
+            'auth_bearer' => $secret,
+            'headers' => ['Content-Type' => 'application/merge-patch+json', 'Accept' => 'application/json'],
+            'json' => ['retentionTime' => 'P1M'],
+        ]);
+        $retention($restricted);
+        self::assertProblemJson(403);
+        $retention($full);
+        self::assertResponseIsSuccessful();
+
+        $privacy = fn (string $secret) => $client->request('POST', '/api/admin/documents/bulk/private?dryRun=1', [
+            'auth_bearer' => $secret,
+            'headers' => ['Accept' => 'application/json'],
+            'json' => ['ids' => [$this->document]],
+        ])->toArray();
+        self::assertSame([$this->document], $privacy($restricted)['refusedIds']);
+        self::assertSame(1, $privacy($full)['accepted']);
     }
 
     /**
