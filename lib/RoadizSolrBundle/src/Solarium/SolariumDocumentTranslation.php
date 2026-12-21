@@ -42,7 +42,7 @@ class SolariumDocumentTranslation extends AbstractSolarium
     #[\Override]
     public function getFieldsAssoc(bool $subResource = false): array
     {
-        $event = new DocumentTranslationIndexingEvent($this->documentTranslation, [], $this);
+        $event = new DocumentTranslationIndexingEvent($this->documentTranslation, [], $this, $subResource);
         /** @var DocumentTranslationIndexingEvent $event */
         $event = $this->dispatcher->dispatch($event);
 

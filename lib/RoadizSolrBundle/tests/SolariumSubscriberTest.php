@@ -10,8 +10,11 @@ use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\UnitOfWork;
 use PHPUnit\Framework\TestCase;
+use RZ\Roadiz\Contracts\NodeType\NodeTypeInterface;
+use RZ\Roadiz\Contracts\NodeType\NodeTypeResolverInterface;
 use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
@@ -27,7 +30,7 @@ final class SolariumSubscriberTest extends TestCase
      */
     private array $sent = [];
 
-    private function createSubscriber(bool $deferred = true): SolariumSubscriber
+    private function createSubscriber(bool $deferred = true, ?NodeTypeResolverInterface $nodeTypeResolver = null): SolariumSubscriber
     {
         $this->sent = [];
         $bus = new class($this->sent) implements MessageBusInterface {
@@ -48,7 +51,7 @@ final class SolariumSubscriberTest extends TestCase
             }
         };
 
-        return new SolariumSubscriber($bus, $deferred ? new DeferredEffects() : null);
+        return new SolariumSubscriber($bus, $deferred ? new DeferredEffects() : null, null, $nodeTypeResolver);
     }
 
     private function postFlushArgs(): PostFlushEventArgs
@@ -179,13 +182,13 @@ final class SolariumSubscriberTest extends TestCase
 
     /**
      * Pages aggregate their blocks text: a block gaining or losing a realm leaves stale
-     * text in its ancestors documents, which are reindexed too (once each).
+     * text in its first reachable ancestor document, which is reindexed too (once).
      */
     public function testRealmNodeChangesAlsoReindexAncestors(): void
     {
-        $subscriber = $this->createSubscriber();
-        $page = $this->createConfiguredMock(Node::class, ['getId' => 10]);
-        $group = $this->createConfiguredMock(Node::class, ['getId' => 20, 'getParent' => $page]);
+        $subscriber = $this->createSubscriber(nodeTypeResolver: $this->nodeTypeResolver());
+        $page = $this->createConfiguredMock(Node::class, ['getId' => 10, 'getNodeTypeName' => 'Page']);
+        $group = $this->createConfiguredMock(Node::class, ['getId' => 20, 'getParent' => $page, 'getNodeTypeName' => 'Group']);
         $joined = new RealmNode();
         $joined->setNode($this->createConfiguredMock(Node::class, ['getId' => 30, 'getParent' => $group]));
         $sibling = new RealmNode();
@@ -194,7 +197,7 @@ final class SolariumSubscriberTest extends TestCase
         $subscriber->onFlush($this->onFlushArgs(insertions: [$joined, $sibling]));
         $subscriber->postFlush($this->postFlushArgs());
 
-        $this->assertEqualsCanonicalizing([30, 20, 10, 31], array_map(fn (SolrReindexMessage $message) => $message->getIdentifier(), $this->sent));
+        $this->assertEqualsCanonicalizing([30, 10, 31], array_map(fn (SolrReindexMessage $message) => $message->getIdentifier(), $this->sent));
     }
 
     public function testRealmBehaviourChangeReindexesItsNodesAndAncestors(): void
@@ -218,6 +221,55 @@ final class SolariumSubscriberTest extends TestCase
     }
 
     /**
+     * A page aggregates the text of its blocks, nested ones included, and of its direct
+     * reachable children: editing, creating, hiding or deleting one of them leaves stale text
+     * in the document of its first reachable ancestor (only), which is reindexed after commit.
+     */
+    public function testChangedNodeSourceReindexesItsFirstReachableAncestor(): void
+    {
+        $subscriber = $this->createSubscriber(nodeTypeResolver: $this->nodeTypeResolver());
+        $root = $this->createConfiguredMock(Node::class, ['getId' => 1, 'getNodeTypeName' => 'Page']);
+        $page = $this->createConfiguredMock(Node::class, ['getId' => 10, 'getParent' => $root, 'getNodeTypeName' => 'Page']);
+        $group = $this->createConfiguredMock(Node::class, ['getId' => 20, 'getParent' => $page, 'getNodeTypeName' => 'Group']);
+        $block = $this->createConfiguredMock(Node::class, ['getId' => 30, 'getParent' => $group, 'getNodeTypeName' => 'Block']);
+        $childPage = $this->createConfiguredMock(Node::class, ['getId' => 40, 'getParent' => $page, 'getNodeTypeName' => 'Page']);
+        $blockSource = $this->createConfiguredMock(NodesSources::class, ['getNode' => $block]);
+        $childPageSource = $this->createConfiguredMock(NodesSources::class, ['getNode' => $childPage]);
+
+        $subscriber->onFlush($this->onFlushArgs(updates: [$blockSource, $childPageSource, $group]));
+        $this->assertSame([], $this->sent, 'Nothing may reach the bus before the flush.');
+        $subscriber->postFlush($this->postFlushArgs());
+
+        $this->assertSame([10], array_map(fn (SolrReindexMessage $message) => $message->getIdentifier(), $this->sent));
+    }
+
+    public function testMovedNodeReindexesItsFormerAndNewAggregators(): void
+    {
+        $subscriber = $this->createSubscriber(nodeTypeResolver: $this->nodeTypeResolver());
+        $formerPage = $this->createConfiguredMock(Node::class, ['getId' => 10, 'getNodeTypeName' => 'Page']);
+        $newPage = $this->createConfiguredMock(Node::class, ['getId' => 11, 'getNodeTypeName' => 'Page']);
+        $block = $this->createConfiguredMock(Node::class, ['getId' => 30, 'getParent' => $newPage, 'getNodeTypeName' => 'Block']);
+
+        $subscriber->onFlush($this->onFlushArgs(
+            updates: [$block],
+            changeSets: [[$block, ['parent' => [$formerPage, $newPage]]]],
+        ));
+        $subscriber->postFlush($this->postFlushArgs());
+
+        $this->assertEqualsCanonicalizing([10, 11], array_map(fn (SolrReindexMessage $message) => $message->getIdentifier(), $this->sent));
+    }
+
+    private function nodeTypeResolver(): NodeTypeResolverInterface
+    {
+        $resolver = $this->createStub(NodeTypeResolverInterface::class);
+        $resolver->method('get')->willReturnCallback(
+            fn (string $name) => $this->createConfiguredMock(NodeTypeInterface::class, ['isReachable' => 'Page' === $name])
+        );
+
+        return $resolver;
+    }
+
+    /**
      * @param list<object>                              $insertions
      * @param list<object>                              $updates
      * @param list<array{object, array<string, mixed>}> $changeSets
@@ -228,7 +280,15 @@ final class SolariumSubscriberTest extends TestCase
         $unitOfWork->method('getScheduledEntityInsertions')->willReturn($insertions);
         $unitOfWork->method('getScheduledEntityDeletions')->willReturn([]);
         $unitOfWork->method('getScheduledEntityUpdates')->willReturn($updates);
-        $unitOfWork->method('getEntityChangeSet')->willReturnMap($changeSets);
+        $unitOfWork->method('getEntityChangeSet')->willReturnCallback(function (object $entity) use ($changeSets): array {
+            foreach ($changeSets as [$changed, $changeSet]) {
+                if ($changed === $entity) {
+                    return $changeSet;
+                }
+            }
+
+            return [];
+        });
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('getUnitOfWork')->willReturn($unitOfWork);
 

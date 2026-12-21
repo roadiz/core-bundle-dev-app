@@ -49,7 +49,7 @@ class SolariumNodeSource extends AbstractSolarium
     #[\Override]
     public function getFieldsAssoc(bool $subResource = false): array
     {
-        $event = new NodesSourcesIndexingEvent($this->nodeSource, [], $this);
+        $event = new NodesSourcesIndexingEvent($this->nodeSource, [], $this, $subResource);
         /** @var NodesSourcesIndexingEvent $event */
         $event = $this->dispatcher->dispatch($event);
 

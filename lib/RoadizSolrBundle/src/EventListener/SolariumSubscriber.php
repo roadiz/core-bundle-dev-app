@@ -8,6 +8,7 @@ use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Events;
+use RZ\Roadiz\Contracts\NodeType\NodeTypeResolverInterface;
 use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Entity\Document;
@@ -71,6 +72,7 @@ final readonly class SolariumSubscriber implements EventSubscriberInterface, Res
         private MessageBusInterface $messageBus,
         private ?DeferredEffects $deferredEffects = null,
         private ?ReservedFieldResolver $reservedFieldResolver = null,
+        private ?NodeTypeResolverInterface $nodeTypeResolver = null,
     ) {
     }
 
@@ -115,10 +117,30 @@ final readonly class SolariumSubscriber implements EventSubscriberInterface, Res
      * type: the nodes holding a value of an attribute are reindexed when it is deleted (its
      * values are deleted by the database), or when its code, searchability or type changes.
      * Blocks do not aggregate their attribute values into their ancestors.
+     *
+     * A node-source or node inserted, changed or deleted leaves stale text in the document
+     * of the first reachable ancestor aggregating it, under its former parent too when moved.
      */
     public function onFlush(OnFlushEventArgs $event): void
     {
         $unitOfWork = $event->getObjectManager()->getUnitOfWork();
+        foreach ([
+            ...$unitOfWork->getScheduledEntityInsertions(),
+            ...$unitOfWork->getScheduledEntityUpdates(),
+            ...$unitOfWork->getScheduledEntityDeletions(),
+        ] as $entity) {
+            if ($entity instanceof NodesSources) {
+                $entity = $entity->getNode();
+            }
+            if (!$entity instanceof Node) {
+                continue;
+            }
+            $this->deferAggregatorReindex($entity->getParent());
+            $formerParent = $unitOfWork->getEntityChangeSet($entity)['parent'][0] ?? null;
+            if ($formerParent instanceof Node) {
+                $this->deferAggregatorReindex($formerParent);
+            }
+        }
         $groups = [];
         $attributes = [];
         foreach ($unitOfWork->getScheduledEntityDeletions() as $entity) {
@@ -180,16 +202,29 @@ final readonly class SolariumSubscriber implements EventSubscriberInterface, Res
         }
     }
 
-    /**
-     * Reachable node-sources aggregate the text of their blocks and children in their
-     * document (see TreeWalkerIndexingEventSubscriber), recursively through reachable
-     * children: when a node realm changes, its ancestors documents are stale too.
-     */
     private function deferNodeReindex(Node $node): void
     {
-        for ($current = $node; null !== $current; $current = $current->getParent()) {
-            if (null !== $current->getId()) {
-                $this->defer(new SolrReindexMessage(Node::class, $current->getId()));
+        if (null !== $node->getId()) {
+            $this->defer(new SolrReindexMessage(Node::class, $node->getId()));
+        }
+        $this->deferAggregatorReindex($node->getParent());
+    }
+
+    /**
+     * Reachable node-sources aggregate the text of their blocks and children in their
+     * document (see TreeWalkerIndexingEventSubscriber), down to their first reachable
+     * descendants: a node text is aggregated by its first reachable ancestor only.
+     * Without node-type resolver, the parent is reindexed.
+     */
+    private function deferAggregatorReindex(?Node $node): void
+    {
+        for (; null !== $node; $node = $node->getParent()) {
+            if ($this->nodeTypeResolver?->get($node->getNodeTypeName())?->isReachable() ?? true) {
+                if (null !== $node->getId()) {
+                    $this->defer(new SolrReindexMessage(Node::class, $node->getId()));
+                }
+
+                return;
             }
         }
     }
