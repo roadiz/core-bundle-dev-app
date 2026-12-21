@@ -17,12 +17,21 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 /**
  * Giving a group, changing its roles, its members or deleting it requires holding every role the group
  * reaches (being a member is not enough). Changing its roles or deleting it also requires the right to
- * change the groups of each of its other members (UserVoter::EDIT_GROUPS).
+ * change the groups of each of its other members (UserVoter::EDIT_GROUPS). Reading a group and creating one only
+ * require ROLE_ACCESS_GROUPS, as the back-office list and creation form.
  *
  * Voting with a Group object as attribute (`is_granted(group)`) is deprecated: use GROUP_EDIT or GROUP_ASSIGN.
  */
 class GroupVoter extends Voter
 {
+    /**
+     * Read the group, its roles and its member count, as the back-office list.
+     */
+    public const string READ = 'GROUP_READ';
+    /**
+     * Create the group (the subject is a group not persisted yet).
+     */
+    public const string CREATE = 'GROUP_CREATE';
     public const string EDIT = 'GROUP_EDIT';
     public const string EDIT_ROLES = 'GROUP_EDIT_ROLES';
     public const string EDIT_USERS = 'GROUP_EDIT_USERS';
@@ -32,7 +41,7 @@ class GroupVoter extends Voter
      */
     public const string ASSIGN = 'GROUP_ASSIGN';
 
-    private const array ATTRIBUTES = [self::EDIT, self::EDIT_ROLES, self::EDIT_USERS, self::DELETE, self::ASSIGN];
+    private const array ATTRIBUTES = [self::READ, self::CREATE, self::EDIT, self::EDIT_ROLES, self::EDIT_USERS, self::DELETE, self::ASSIGN];
 
     /**
      * @param string                              $prefix                unused, kept for backward compatibility
@@ -95,6 +104,7 @@ class GroupVoter extends Voter
         }
 
         return match ($attribute) {
+            self::READ, self::CREATE => true,
             self::EDIT => $this->isLegacyGranted($subject, $token, $vote),
             self::EDIT_USERS => $this->holdsGroupRoles($subject, $roles, $vote),
             default => $this->holdsGroupRoles($subject, $roles, $vote) && $this->canEditMembersGroups($subject, $token, $vote),

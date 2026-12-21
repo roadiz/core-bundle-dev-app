@@ -118,6 +118,35 @@ final class GroupVoterTest extends TestCase
         self::assertSame(self::expected($granted), $this->votes(UserVoterTest::user('me', $roles), $group));
     }
 
+    /**
+     * @return iterable<string, array{list<string>, bool}>
+     */
+    public static function readAndCreateProvider(): iterable
+    {
+        yield 'backend user' => [[], false];
+        yield 'group roles only' => [['ROLE_ACCESS_NODES'], false];
+        yield 'groups role' => [['ROLE_ACCESS_GROUPS'], true];
+        yield 'superadmin' => [['ROLE_SUPERADMIN'], true];
+    }
+
+    /**
+     * Reading and creating a group only need ROLE_ACCESS_GROUPS, whatever roles the group reaches.
+     *
+     * @param list<string> $roles
+     *
+     * @dataProvider readAndCreateProvider
+     */
+    public function testReadAndCreate(array $roles, bool $granted): void
+    {
+        $actor = UserVoterTest::user('me', $roles);
+        $token = new UsernamePasswordToken($actor, 'main', $actor->getRoles());
+        $voter = $this->createVoter();
+        $expected = $granted ? VoterInterface::ACCESS_GRANTED : VoterInterface::ACCESS_DENIED;
+
+        self::assertSame($expected, $voter->vote($token, $this->group(['ROLE_SUPERADMIN']), [GroupVoter::READ]));
+        self::assertSame($expected, $voter->vote($token, new Group(), [GroupVoter::CREATE]));
+    }
+
     public function testGroupRolesAreComparedThroughHierarchy(): void
     {
         // ROLE_BACKEND_USER reaches ROLE_ACCESS_USERS_DETAIL and ROLE_ACCESS_PREVIEW, held by any back-office user.

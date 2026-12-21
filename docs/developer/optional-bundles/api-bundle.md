@@ -20,7 +20,7 @@ and stack types, [node moves](#node-move), [node duplication](#node-duplication)
 [document creation](#document-creation), [edits](#document-edits) and [deletion](#document-deletion),
 [folders](#folder-writes), [tags](#tag-writes), [attributes](#attribute-writes), [custom forms](#custom-form-writes),
 [custom form answers](#custom-form-answers),
-[redirections](#redirections),
+[groups](#groups), [redirections](#redirections),
 [caches](#caches), [Solr reindex](#solr-reindex) and [preview URLs](#preview-url).
 :::
 
@@ -921,6 +921,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/custom_forms/{id}/answers`, `/api/admin/custom_form_answers/{id}` | `CustomFormVoter::READ` on the custom form (else `404`), `CustomFormAnswerVoter::READ` (`ROLE_ACCESS_CUSTOMFORMS`) | Answers (`?locale=`, `?processed=`, `?submittedAt[after\|before]=`), the item with its values, see [Custom form answers](#custom-form-answers) |
 | POST, DELETE | `/api/admin/custom_form_answers/{id}[/process\|/unprocess]` | `CustomFormAnswerVoter` (`PROCESS`, `DELETE`) | Mark an answer as processed or not, delete it (`?dryRun=1` checks only), see [Custom form answers](#custom-form-answers) |
 | GET    | `/api/admin/custom_forms/{id}/answers/export`            | `CustomFormAnswerVoter::EXPORT_ANSWERS` | Every answer of the custom form as CSV, formulas escaped, see [Custom form answers](#custom-form-answers) |
+| GET    | `/api/admin/groups`, `/api/admin/groups/{id}`            | `GroupVoter::READ` (`ROLE_ACCESS_GROUPS`) | Groups with their roles and member count, `?search=`, see [Groups](#groups)              |
+| GET    | `/api/admin/groups/{id}/users`                           | `GroupVoter::READ` (else `404`), `GroupVoter::EDIT_USERS` (else `403`) | Members of the group, by username, see [Groups](#groups)          |
+| POST, PATCH, PUT, DELETE | `/api/admin/groups[/{id}[/roles\|/users/{userId}]]`, `POST /api/admin/groups/import`, `GET /api/admin/groups/export` | `GroupVoter` (`CREATE`, `EDIT`, `EDIT_ROLES`, `EDIT_USERS`, `DELETE`), `UserVoter::EDIT_GROUPS` | Group writes, roles, members, import and export (`?dryRun=1` checks only), see [Groups](#groups) |
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
@@ -964,6 +967,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/nodes/{id}/logs`                             | `NodeVoter::READ` (else `404`), `READ_LOGS` (else `403`) | Logs of the node and its node-sources, newest first, see [History and versions](#history-and-versions) |
 | GET    | `/api/admin/node_sources/{id}/logs`                      | `NodeVoter::READ` on its node (else `404`), `READ_LOGS` (else `403`) | Logs of one node-source                                                  |
 | GET    | `/api/admin/documents/{id}/logs`, `/api/admin/folders/{id}/logs`, `/api/admin/tags/{id}/logs` | `ROLE_ACCESS_DOCUMENTS` or `ROLE_ACCESS_TAGS` (else `403`), readable entity (else `404`), `ROLE_ACCESS_LOGS` (else `403`) | Logs of the entity, see [History and versions](#history-and-versions) |
+| GET    | `/api/admin/groups/{id}/logs`                            | `ROLE_ACCESS_GROUPS` (else `403`), `ROLE_ACCESS_LOGS` (else `403`) | Changes of the group; membership changes are logged on each user          |
 | GET    | `/api/admin/translations/{id}/logs`                      | `ROLE_BACKEND_USER`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the translation                                                                 |
 | GET    | `/api/admin/redirections/{id}/logs`                      | `ROLE_ACCESS_REDIRECTIONS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of a redirection to a URI (those of a redirection to a node-source are logged on it) |
 | GET    | `/api/admin/settings/{id}/logs`, `/api/admin/setting_groups/{id}/logs` | `ROLE_ACCESS_SETTINGS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the setting or group: names, never values                              |
@@ -2026,6 +2030,54 @@ curl 'https://example.com/api/admin/folders/7/export?depth=2&locale[]=fr' -H "Au
 }
 ```
 
+### Groups
+
+`/api/admin/groups` lists the user groups, as the back-office list: `ROLE_ACCESS_GROUPS` reads every one of them
+(`GroupVoter::READ`). A group exposes its `name` (unique), its `roles` as stored (the role hierarchy is not applied)
+and its `userCount`. Filters: `search` (names); `order[id|name]`. `/api/admin/groups/{id}/logs` lists the changes of
+the group; membership changes are logged on each user.
+
+`/api/admin/groups/{id}/users` lists the members of a group, by username, as the back-office members page: it needs
+`GroupVoter::EDIT_USERS` (every role the group reaches), else `403`. A member exposes its `id`, `username` and `user`,
+the IRI of its account (`/api/admin/users/{id}`), voted again when read. Filters: `search` (usernames);
+`order[id|username]`.
+
+Groups are written through `UserGroupManager`, as in the back-office; every write accepts `?dryRun=1` and answers the
+group as `/api/admin/groups/{id}` (`204` for a deletion or a removed member), with its `ETag` (see
+[Concurrency](#concurrency)); a member change uses the `ETag` of the group. Every right needs `ROLE_ACCESS_GROUPS`:
+
+| Method and path                         | Right (group readable, else `404`)                                           | Effect                                   |
+|-----------------------------------------|------------------------------------------------------------------------------|------------------------------------------|
+| `POST /groups`                          | `GroupVoter::CREATE`                                                         | Creates a group without roles (`201`)    |
+| `PATCH /groups/{id}`                    | `GroupVoter::EDIT`: a member, or every role the group reaches               | Merge-patch of `name`                    |
+| `PUT /groups/{id}/roles`                | `GroupVoter::EDIT_ROLES`: every role the group reaches, and `UserVoter::EDIT_GROUPS` on each member | Replaces the `roles` |
+| `POST`, `DELETE /groups/{id}/users/{userId}` | `GroupVoter::EDIT_USERS`, then `UserVoter::EDIT_GROUPS` on the user     | Adds (`200`) or removes (`204`) a member |
+| `DELETE /groups/{id}`                   | `GroupVoter::DELETE`: as `EDIT_ROLES`                                        | Deletes the group; its dry run warns about its members |
+| `POST /groups/import`, `GET /groups/export` | `GroupVoter::CREATE`, `EDIT_ROLES` on each existing group gaining roles | Imports or exports groups with their roles |
+
+- A role is only given or taken away by who holds it (superadmins hold them all): `PUT /groups/{id}/roles` lists the
+  others in a `422` on `roles`. A new role must be in the role hierarchy (`422`). The same list again changes nothing.
+- An unknown user is a `404`. A user whose groups the user may not change (its own account, a superadmin, a user
+  holding a role it lacks, or outside its chroot) is a `403`. Adding a member already in the group, or removing a user
+  out of it, changes nothing.
+- Removing `ROLE_SUPERADMIN` from the last active superadmin, by its roles, its membership or the deletion of its group,
+  is a `422`.
+- The members of a group get its roles at their next request: their personal tokens stay valid and carry the roles of
+  the user as stored, never a copy (see [Automatic revocation](#automatic-revocation) for what revokes them).
+- The export is the back-office JSON file: a list of groups with their `name` and `roles`. The import takes these
+  entries as `groups`: a group is matched by `name`, created with its roles when new, else given the roles it lacks;
+  no role is taken away. Every imported role must be held by the user. It is all or nothing: an invalid entry is a
+  `422` whose violation paths start with its index (`[2][name]`), and nothing is saved. It answers the imported
+  `groups`, in the order of the entries.
+- Tokens [without administration](#tokens-without-administration) are never granted `ROLE_ACCESS_GROUPS`: `403` on
+  the listing, the export and the creation, `404` on a group.
+
+```bash
+curl -X PUT 'https://example.com/api/admin/groups/3/roles?dryRun=1' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/ld+json' -d '{"roles": ["ROLE_ACCESS_NODES", "ROLE_ACCESS_DOCUMENTS"]}'
+curl -X POST 'https://example.com/api/admin/groups/3/users/12' -H "Authorization: Bearer $API_TOKEN"
+```
+
 ### Redirections
 
 `/api/admin/redirections` lists the redirections, as the back-office list: `ROLE_ACCESS_REDIRECTIONS` reads every
@@ -2577,6 +2629,7 @@ administration item of an entity has one (checked by the bundle's tests):
 | `/api/admin/documents/{id}/logs`     | `ROLE_ACCESS_DOCUMENTS` (`403`), readable document as its item (`404`), `ROLE_ACCESS_LOGS` (`403`)        |
 | `/api/admin/folders/{id}/logs`       | `ROLE_ACCESS_DOCUMENTS` (`403`), `FolderVoter::READ` (`404`), `ROLE_ACCESS_LOGS` (`403`)                  |
 | `/api/admin/tags/{id}/logs`          | `ROLE_ACCESS_TAGS` (`403`), `TagVoter::READ` (`404`), `ROLE_ACCESS_LOGS` (`403`)                          |
+| `/api/admin/groups/{id}/logs`        | `ROLE_ACCESS_GROUPS` (`403`), unknown group (`404`), `ROLE_ACCESS_LOGS` (`403`)                           |
 | `/api/admin/translations/{id}/logs`  | `ROLE_BACKEND_USER`, unknown translation (`404`), `ROLE_ACCESS_LOGS` (`403`)                              |
 
 `NodeVoter::READ_LOGS` needs `ROLE_ACCESS_NODES` or `ROLE_ACCESS_LOGS` and, unlike `READ`, excludes a chrooted user's own

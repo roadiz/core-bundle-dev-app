@@ -138,6 +138,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
 | Node list                | `/nodes` ([Nodes](./api-bundle.md#nodes)), facets, [saved views](./api-bundle.md#saved-views)                                                          |
 | Node editor (read only)  | `/nodes/{id}`, `/node_types/{name}/fields/{field}/candidates`, `/node_types/{name}/parents`, `/nodes/{id}/translation_diff`, `/nodes/{id}/export` ([Relation field candidates](./api-bundle.md#relation-field-candidates), [Creation places](./api-bundle.md#creation-places), [Translation diff](./api-bundle.md#translation-diff), [Node export](./api-bundle.md#node-export)) |
 | Documents, folders, tags | `/documents[/{id}]`, `/folders[/{id}]`, `/tags[/{id}]`; folders and tags also have `/tree`, `/{id}/tree` and `/{id}/export` ([Documents, folders and tags](./api-bundle.md#documents-folders-and-tags)) |
+| Groups                   | `/groups[/{id}]` (`?search=`), `/groups/{id}/users`, `/groups/{id}/logs`, `/groups/export` ([Groups](./api-bundle.md#groups))                         |
 | Redirections             | `/redirections[/{id}]` ([Redirections](./api-bundle.md#redirections))                                                                                  |
 | Settings                 | `/settings[/{id}]` (`?search=`, `?group=`), `/setting_groups[/{id}]`; a secret setting has a `null` value, show `hasValue` instead ([Settings](./api-bundle.md#settings)) |
 | Users                    | `/users[/{id}]` (`?search=`, `?enabled=`), `/users/{id}/logs`, `/roles` ([Users](./api-bundle.md#users))                                               |
@@ -154,7 +155,7 @@ Paths are relative to `/api/admin`.
 
 ### Write
 
-Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, URL aliases, document creation, edits and deletion, folders, tag, attribute and custom form management, custom form answers, redirections, settings and users:
+Writes are limited to the user's own workspace, bulk actions, node creation, settings, content, moves, duplication, transtype, translation, statuses, trash, tags, node attributes, realms, version reverts, preview URLs, URL aliases, document creation, edits and deletion, folders, tag, attribute and custom form management, custom form answers, groups, redirections, settings and users:
 
 | Feature                         | Endpoints (reference)                                                                                                                                   |
 |---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -194,6 +195,7 @@ Writes are limited to the user's own workspace, bulk actions, node creation, set
 | Document deletion and privacy, in bulk | `POST /documents/bulk/{action}`: `delete`, `private`, `public` ([Bulk actions](./api-bundle.md#bulk-actions))                                    |
 | Tags, in bulk                   | `POST /tags/bulk/{action}`: `show`, `hide`, `delete` ([Bulk actions](./api-bundle.md#bulk-actions))                                                    |
 | Custom form answers             | `POST /custom_form_answers/{id}/process` and `…/unprocess`, `DELETE /custom_form_answers/{id}`, `POST /custom_form_answers/bulk/delete` ([Custom form answers](./api-bundle.md#custom-form-answers)) |
+| Groups                          | `POST /groups`, `PATCH` and `DELETE /groups/{id}`, `PUT /groups/{id}/roles`, `POST` and `DELETE /groups/{id}/users/{userId}`, `POST /groups/import` with `{"groups": <export>}`; offer only the `assignable` roles of `GET /roles` ([Groups](./api-bundle.md#groups)) |
 | Redirections                    | `POST /redirections`, `PATCH` and `DELETE /redirections/{id}`, `POST /redirections/bulk/delete` ([Redirections](./api-bundle.md#redirections), [Bulk actions](./api-bundle.md#bulk-actions)) |
 | Settings                        | `POST /settings`, `PATCH` and `DELETE /settings/{id}`, `/setting_groups` alike, `GET /settings/export[?group=]`, `POST /settings/import` with `{"settings": <export>}`; a secret value is write-only: leave its field empty and send `value` only when the user types a new one ([Settings](./api-bundle.md#settings)) |
 | Users                           | `POST /users`, `PATCH` and `DELETE /users/{id}`, `PATCH /users/{id}/security`; never send back a password field you did not change, and ask for `currentPassword` when the user changes its own email, username or password and `hasPassword` is `true` ([Users](./api-bundle.md#users)) |
@@ -218,6 +220,6 @@ N writes. Later operations see the changes of former ones, a chrooted user inclu
 
 ### Not available yet
 
-Managing groups, the roles, groups and chroot of users, and languages are not part of the administration API yet: they are planned for
+Managing the roles, groups and chroot of users, and languages are not part of the administration API yet: they are planned for
 later contract versions. Until then, send users to the Rozier back-office for these actions, and check `apiVersion`
 before relying on a new endpoint.

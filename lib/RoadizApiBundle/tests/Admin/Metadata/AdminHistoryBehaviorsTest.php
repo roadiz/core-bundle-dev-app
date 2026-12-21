@@ -60,6 +60,7 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
                 'admin_custom_form_logs_get_collection' => ['/admin/custom_forms/{id}/logs', "is_granted('ROLE_ACCESS_CUSTOMFORMS')", $logs, ['class' => Entity\CustomForm::class]],
                 'admin_document_logs_get_collection' => ['/admin/documents/{id}/logs', "is_granted('ROLE_ACCESS_DOCUMENTS')", $logs, ['class' => Entity\Document::class, 'security' => self::DOCUMENT]],
                 'admin_folder_logs_get_collection' => ['/admin/folders/{id}/logs', "is_granted('ROLE_ACCESS_DOCUMENTS')", $logs, ['class' => Entity\Folder::class]],
+                'admin_group_logs_get_collection' => ['/admin/groups/{id}/logs', "is_granted('ROLE_ACCESS_GROUPS')", $logs, ['class' => Entity\Group::class, 'security' => "is_granted('GROUP_READ', object)"]],
                 'admin_logs_get_collection' => ['/admin/logs', "is_granted('ROLE_ACCESS_LOGS')", [AdminLogProvider::class, AdminLogProvider::EXTRA_PROPERTY], null],
                 'admin_logs_not_exposed' => ['/admin/logs/{id}', null, [null, AdminLogProvider::EXTRA_PROPERTY], null],
                 'admin_node_logs_get_collection' => ['/admin/nodes/{id}/logs', "is_granted('SEARCH')", $logs, ['class' => Entity\Node::class, 'logs_security' => "is_granted('READ_LOGS', object)"]],
