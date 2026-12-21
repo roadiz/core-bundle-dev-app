@@ -1,0 +1,107 @@
+# Webhooks: WebhookVoter (ROLE_ACCESS_WEBHOOKS, an administration role: never granted to a token without
+# administration). Written and triggered by WebhookManager, as in the back-office. The secret is write-only.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminWebhook:
+        shortName: AdminWebhook
+        description: A webhook; its secret is write-only.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_webhooks_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/webhooks
+                description: |
+                    Webhooks, oldest first. Filters: `search` (descriptions);
+                    `order[createdAt|description|messageType|lastTriggeredAt]=asc|desc`. The secret is never
+                    answered, see `hasSecret`.
+                security: "is_granted('ROLE_ACCESS_WEBHOOKS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\WebhookProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Webhook
+            admin_webhooks_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/webhooks/{id}
+                requirements: { id: '[0-9a-fA-F-]{36}' }
+                description: |
+                    A webhook: `messageType`, `description`, `uri`, `payload`, `hasSecret`, `throttleSeconds`,
+                    `automatic`, `rootNode` (id, null without root node or when not readable), `lastTriggeredAt` and
+                    `createdAt`.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\WebhookProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        # WebhookManager logs the description of each write, never the secret.
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_WEBHOOKS')"
+            admin_webhooks_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/webhooks
+                openapi:
+                    summary: Creates a webhook.
+                description: |
+                    Creates a webhook (WebhookVoter::CREATE): `messageType` (one of the message type classes of the
+                    back-office form), `description` (required), `uri` (a URL), `payload` (a JSON object or null),
+                    `secret` (write-only; null or empty: none), `throttleSeconds` (default 60, positive), `automatic`
+                    (default `false`) and `rootNode` (id of a readable node, else 404). An invalid value is a 422. 201
+                    with the webhook; `dryRun=1` checks only.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminWebhookInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\WebhookProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_webhooks_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/webhooks/{id}
+                requirements: { id: '[0-9a-fA-F-]{36}' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates a webhook.
+                description: |
+                    Updates the webhook (WebhookVoter::READ, else 404, then EDIT) in `application/merge-patch+json`:
+                    `messageType`, `description`, `uri`, `payload`, `throttleSeconds`, `automatic`, `rootNode` and
+                    `secret`; an absent property is unchanged, an unknown one ignored. An absent secret is kept, `null`
+                    or an empty string removes it, a string replaces it. Values are validated as on creation. 200 with
+                    the webhook; `dryRun=1` checks only and reports a given secret as a change, without its value.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\WebhookProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\WebhookProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_webhooks_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/webhooks/{id}
+                requirements: { id: '[0-9a-fA-F-]{36}' }
+                openapi:
+                    summary: Deletes a webhook.
+                description: Deletes the webhook (WebhookVoter::READ, else 404, then DELETE). 204; `dryRun=1` checks only.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\WebhookProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\WebhookProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_webhooks_trigger:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/webhooks/{id}/trigger
+                uriVariables: [id]
+                requirements: { id: '[0-9a-fA-F-]{36}' }
+                input: false
+                status: 200
+                openapi:
+                    summary: Triggers a webhook.
+                description: |
+                    Triggers the webhook now (WebhookVoter::READ, else 404, then TRIGGER): its message is sent once the
+                    request is committed. A webhook triggered less than `throttleSeconds` ago, or refused by the rate
+                    limiter, is a 422. 200 with the webhook and its new `lastTriggeredAt`; `dryRun=1` checks the
+                    throttle delay only.
+                throwOnNotFound: true
+                security: "is_granted('TRIGGER', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\WebhookProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\WebhookProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true

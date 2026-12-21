@@ -223,7 +223,8 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
                     'name' => $name.'_logs_get_collection',
                     'uriTemplate' => $uri.'/logs',
                     'description' => \sprintf('Logs of the %1$s, newest first. 404 unless the %1$s is readable, 403 without ROLE_ACCESS_LOGS.', $label),
-                    'uriVariables' => ['id' => 'id'],
+                    // Bound to the string `entityId`, not the integer log `id`: a UUID subject id is not cast to an integer.
+                    'uriVariables' => ['id' => ['from_class' => AdminLog::class, 'identifiers' => ['entityId']]],
                     'security' => "is_granted('ROLE_BACKEND_USER')",
                     'provider' => AdminLogProvider::class,
                     'extraProperties' => [AdminLogProvider::EXTRA_PROPERTY => $config],

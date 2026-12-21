@@ -868,6 +868,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/me/preferences`                              | any token                          | Back-office preferences of the current user, see [Preferences](#preferences)                            |
 | PUT    | `/api/admin/me/preferences`                              | writable token                     | Replaces them; `422` beyond `roadiz_api.admin.preferences_max_size`                                     |
 | GET    | `/api/admin/translations`, `/api/admin/translations/{id}` | `ROLE_BACKEND_USER`               | Available or not, default translation first                                                             |
+| POST, PATCH, DELETE | `/api/admin/translations[/{id}]`, `POST /api/admin/translations/{id}/make_default` | `TranslationVoter` (`CREATE`, `EDIT`, `DELETE`, `MAKE_DEFAULT`: `ROLE_ACCESS_TRANSLATIONS`) | Translation writes (`?dryRun=1` checks only), see [Translations](#translations) |
 | GET    | `/api/admin/node_types`, `/api/admin/node_types/{name}`  | `ROLE_ACCESS_NODES`                | Node-type schemas, decorators applied, fields filtered by `NodeTypeFieldVoter::VIEW`                    |
 | GET    | `/api/admin/node_types/{name}/parents`                   | `ROLE_ACCESS_NODES`                | Node-types proposing it as children, and whether the user may create at the root, see [Creation places](#creation-places) |
 | GET    | `/api/admin/node_types/{name}/fields/{field}/candidates` | `ROLE_ACCESS_NODES`                | Values a relation field accepts (`id`, `label`), `?search=`                                             |
@@ -932,6 +933,8 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/settings`, `/api/admin/settings/{id}`, `/api/admin/setting_groups`, `/api/admin/setting_groups/{id}` | `SettingVoter::READ` (`ROLE_ACCESS_SETTINGS`) | Settings (`?search=`, `?group=`) with their typed value, never a secret one, and setting groups (`?search=`), see [Settings](#settings) |
 | POST, PATCH, DELETE | `/api/admin/settings[/{id}]`, `/api/admin/setting_groups[/{id}]`, `POST /api/admin/settings/import` | `SettingVoter` (`CREATE`, `EDIT`, `DELETE`) | Setting writes and import (`?dryRun=1` checks only), see [Settings](#settings) |
 | GET    | `/api/admin/settings/export`                             | `ROLE_ACCESS_SETTINGS`             | Settings of `?group=`, or all of them, in the back-office JSON format, without values, see [Settings](#settings) |
+| GET    | `/api/admin/webhooks`, `/api/admin/webhooks/{id}`        | `WebhookVoter::READ` (`ROLE_ACCESS_WEBHOOKS`) | Webhooks (`?search=`), never their secret, see [Webhooks](#webhooks)                                     |
+| POST, PATCH, DELETE | `/api/admin/webhooks[/{id}]`, `POST /api/admin/webhooks/{id}/trigger` | `WebhookVoter` (`CREATE`, `EDIT`, `DELETE`, `TRIGGER`) | Webhook writes and manual trigger (`?dryRun=1` checks only), see [Webhooks](#webhooks) |
 | GET    | `/api/admin/users`, `/api/admin/users/{id}`              | `ROLE_ACCESS_USERS`, `UserVoter::VIEW` (else `404`) | Users the user may view, `?search=`, `?enabled=`; the item never holds a password, see [Users](#users) |
 | POST, PATCH, DELETE | `/api/admin/users[/{id}[/security]]`            | `UserVoter` (`CREATE`, `EDIT`, `EDIT_DETAIL`, `EDIT_SECURITY`, `DELETE`), `GroupVoter::ASSIGN` | User writes (`?dryRun=1` checks only), see [Users](#users) |
 | GET    | `/api/admin/roles`                                       | `ROLE_ACCESS_USERS` or `ROLE_ACCESS_GROUPS` | Roles of the role hierarchy, and whether the token may give each of them, see [Users](#users) |
@@ -972,6 +975,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/redirections/{id}/logs`                      | `ROLE_ACCESS_REDIRECTIONS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of a redirection to a URI (those of a redirection to a node-source are logged on it) |
 | GET    | `/api/admin/settings/{id}/logs`, `/api/admin/setting_groups/{id}/logs` | `ROLE_ACCESS_SETTINGS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the setting or group: names, never values                              |
 | GET    | `/api/admin/users/{id}/logs`                             | `UserVoter::VIEW` (else `404`), `UserVoter::VIEW_HISTORY` (else `403`) | Changes of the account; the actions of the user are in `/api/admin/logs?user[]={id}` |
+| GET    | `/api/admin/webhooks/{id}/logs`                          | `ROLE_ACCESS_WEBHOOKS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the webhook: descriptions, never the secret                                  |
 | GET    | `/api/admin/nodes/{id}/versions[/{version}]`             | `NodeVoter::READ` (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the node settings, see [Versions](#versions)                     |
 | GET    | `/api/admin/node_sources/{id}/versions[/{version}]`      | `NodeVoter::READ` on its node (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of a node-source and its field values                   |
 | GET    | `/api/admin/document_translations/{id}/versions[/{version}]` | readable document (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the translated metadata of a document                        |
@@ -2182,6 +2186,39 @@ curl -X PATCH 'https://example.com/api/admin/settings/12' -H "Authorization: Bea
 curl 'https://example.com/api/admin/settings/export?group=3' -H "Authorization: Bearer $API_TOKEN" -o settings.json
 ```
 
+### Translations
+
+`/api/admin/translations` lists the translations (languages) of the website, available or not, default first: every
+back-office user reads them. A translation exposes its `locale`, `name`, `defaultTranslation`, `available` and
+`overrideLocale` (the locale of public URLs, if any).
+
+Translations are written through `TranslationManager`, as in the back-office; every write accepts `?dryRun=1` and
+answers the translation as `/api/admin/translations/{id}` (`204` for a deletion), with its `ETag` (see
+[Concurrency](#concurrency)). Every right needs `ROLE_ACCESS_TRANSLATIONS`, an administration role by default: a
+[token without administration](#tokens-without-administration) still reads translations, but gets a `403` on every
+write, dry runs included.
+
+| Method and path                         | Right                              | Effect                                                         |
+|-----------------------------------------|------------------------------------|----------------------------------------------------------------|
+| `POST /translations`                    | `TranslationVoter::CREATE`         | Creates a translation, never the default one (`201`)           |
+| `PATCH /translations/{id}`              | `TranslationVoter::EDIT`           | Merge-patch of `name`, `locale`, `available`, `overrideLocale` |
+| `POST /translations/{id}/make_default`  | `TranslationVoter::MAKE_DEFAULT`   | Makes it the only default translation                          |
+| `DELETE /translations/{id}`             | `TranslationVoter::DELETE`         | Deletes it with its node-sources and its document, folder and tag translations; its dry run counts them in `warnings` |
+
+- `name` and `locale` are trimmed; `overrideLocale` is slugified, a blank one is `null`. A blank or used name, locale
+  or override locale, a name longer than 250 characters, a locale or override locale longer than 10 is a `422`.
+- A new `locale` must be one of the locales of the back-office form; a stored locale outside that list is kept.
+- The default translation can neither be disabled nor deleted, and an unavailable translation cannot become the
+  default one (`422`): make another translation default first. Making the default translation default again changes
+  nothing.
+- A read-only token may only dry run (`403` otherwise).
+
+```bash
+curl -X POST 'https://example.com/api/admin/translations' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/ld+json' -d '{"name": "Deutsch", "locale": "de", "available": false}'
+curl -X POST 'https://example.com/api/admin/translations/3/make_default?dryRun=1' -H "Authorization: Bearer $API_TOKEN"
+```
+
 ### Users
 
 Users are personal data. `/api/admin/users` lists the accounts the user may view, filtered in the query as
@@ -2239,6 +2276,50 @@ as `/api/admin/users/{id}` (`204` for a deletion), with its `ETag` (see [Concurr
 ```bash
 curl -X POST 'https://example.com/api/admin/users' -H "Authorization: Bearer $API_TOKEN" \
     -H 'Content-Type: application/ld+json' -d '{"email": "ada@example.com", "username": "ada", "locale": "en", "groups": [3]}'
+```
+
+### Webhooks
+
+`/api/admin/webhooks` lists the webhooks, oldest first, as the back-office list: `ROLE_ACCESS_WEBHOOKS` reads every
+one of them. It is an administration role by default: a [token without administration](#tokens-without-administration)
+gets a `403` on the collection and the creation, and a `404` on the items.
+
+- A webhook exposes its `id` (a UUID), `messageType`, `description`, `uri`, `payload`, `hasSecret`, `throttleSeconds`,
+  `automatic`, `rootNode` (node id, `null` without root node or when the user may not read it), `lastTriggeredAt` and
+  `createdAt`.
+- `messageType` is one of the message types of the back-office form, by class:
+  `RZ\Roadiz\CoreBundle\Webhook\Message\GenericJsonPostMessageInterface`, `…\GitlabPipelineTriggerMessageInterface`
+  and `…\NetlifyBuildHookMessageInterface`.
+- Filters: `search` (descriptions); `order[createdAt|description|messageType|lastTriggeredAt]`.
+
+**Secret.** The secret signs the messages of the webhook: it is write-only. `hasSecret` tells whether one is stored. No
+response, dry run, violation, log entry or ETag holds it: a dry run reports a given secret as a change
+(`{"from": true, "to": true}`), whether it equals the stored one or not, and replacing it leaves the ETag unchanged
+(a webhook exposes no `updatedAt` for this reason). In a `PATCH`, an absent `secret` is kept, `null` or an empty
+string removes it, a string replaces it.
+
+Webhooks are written and triggered through `WebhookManager`, as in the back-office; every write accepts `?dryRun=1`
+and answers the webhook as `/api/admin/webhooks/{id}` (`204` for a deletion), with its `ETag`:
+
+| Method and path                 | Right                                          | Effect                                                     |
+|---------------------------------|------------------------------------------------|------------------------------------------------------------|
+| `POST /webhooks`                | `WebhookVoter::CREATE`                         | Creates a webhook (`201`)                                  |
+| `PATCH /webhooks/{id}`          | readable (else `404`), `WebhookVoter::EDIT`    | Merge-patch of `messageType`, `description`, `uri`, `payload`, `throttleSeconds`, `automatic`, `rootNode`, `secret` |
+| `DELETE /webhooks/{id}`         | readable (else `404`), `WebhookVoter::DELETE`  | Deletes the webhook                                        |
+| `POST /webhooks/{id}/trigger`   | readable (else `404`), `WebhookVoter::TRIGGER` | Triggers the webhook now; its message is sent after the commit |
+
+- A blank `description`, a `uri` that is not a URL, an unknown `messageType`, a `throttleSeconds` below 1, or a secret
+  longer than 255 characters is a `422`. `payload` is a JSON object or `null`, sent as is with the message.
+- `rootNode` is the id of a node the user may read, else a `404`.
+- A webhook triggered less than `throttleSeconds` ago, or refused by the rate limiter, is a `422`; its dry run only
+  checks the delay. A trigger sets `lastTriggeredAt`.
+- `/api/admin/webhooks/{id}/logs` needs `ROLE_ACCESS_LOGS` too.
+- A read-only token may only dry run (`403` otherwise).
+
+```bash
+curl -X PATCH 'https://example.com/api/admin/webhooks/0193b0c4-…' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/merge-patch+json' -d '{"secret": "whsec_…", "throttleSeconds": 120}'
+curl -X POST 'https://example.com/api/admin/webhooks/0193b0c4-…/trigger' -H "Authorization: Bearer $API_TOKEN"
 ```
 
 ### Usage

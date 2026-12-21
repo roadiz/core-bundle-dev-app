@@ -1,4 +1,6 @@
-# Site translations, available or not: every back-office user reads content in them.
+# Site translations, available or not: every back-office user reads content in them. Written by TranslationManager,
+# as in the back-office: TranslationVoter (ROLE_ACCESS_TRANSLATIONS, an administration role: never granted to a token
+# without administration).
 resources:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminTranslation:
         shortName: AdminTranslation
@@ -30,3 +32,73 @@ resources:
                             operations:
                                 get_collection:
                                     description: Logs of the translation, newest first. 404 for an unknown translation, 403 without ROLE_ACCESS_LOGS.
+            admin_translations_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/translations
+                openapi:
+                    summary: Creates a translation.
+                description: |
+                    Creates a translation, never the default one (TranslationVoter::CREATE, ROLE_ACCESS_TRANSLATIONS):
+                    `name` (trimmed, unique), `locale` (one of the locales of the back-office form, unique),
+                    `available` (default `true`) and `overrideLocale` (slugified, unique, a blank one is null). A blank
+                    or used value, or an unknown locale is a 422. 201 with the translation; `dryRun=1` checks only.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminTranslationInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\TranslationProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_translations_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/translations/{id}
+                requirements: { id: '\d+' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates a translation.
+                description: |
+                    Updates the translation (TranslationVoter::EDIT) in `application/merge-patch+json`: `name`,
+                    `locale`, `available` and `overrideLocale`; an absent property is unchanged, an unknown one
+                    ignored. Values are validated as on creation; a stored locale outside the back-office list is
+                    kept. Disabling the default translation is a 422; make another one default first. 200 with the
+                    translation; `dryRun=1` checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\TranslationProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\TranslationProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_translations_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/translations/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes a translation.
+                description: |
+                    Deletes the translation (TranslationVoter::DELETE) with its node-sources and its document, folder
+                    and tag translations. The default translation and the last one cannot be deleted (422). 204;
+                    `dryRun=1` checks only and counts the deleted contents in `warnings`.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\TranslationProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\TranslationProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_translations_make_default:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/translations/{id}/make_default
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                input: false
+                status: 200
+                openapi:
+                    summary: Makes a translation the default one.
+                description: |
+                    Makes the translation the only default one (TranslationVoter::MAKE_DEFAULT). An unavailable
+                    translation is a 422; the default one is unchanged. 200 with the translation; `dryRun=1` checks
+                    only.
+                throwOnNotFound: true
+                security: "is_granted('MAKE_DEFAULT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\TranslationProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\TranslationProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true

@@ -71,6 +71,7 @@ final class AdminHistoryBehaviorsTest extends KernelTestCase
                 'admin_tag_logs_get_collection' => ['/admin/tags/{id}/logs', "is_granted('ROLE_ACCESS_TAGS')", $logs, ['class' => Entity\Tag::class]],
                 'admin_translation_logs_get_collection' => ['/admin/translations/{id}/logs', self::BACKEND, $logs, ['class' => Entity\Translation::class, 'security' => self::BACKEND]],
                 'admin_user_logs_get_collection' => ['/admin/users/{id}/logs', self::BACKEND, $logs, ['class' => Entity\User::class, 'security' => "is_granted('USER_VIEW', object)", 'logs_security' => "is_granted('USER_VIEW_HISTORY', object)"]],
+                'admin_webhook_logs_get_collection' => ['/admin/webhooks/{id}/logs', "is_granted('ROLE_ACCESS_WEBHOOKS')", $logs, ['class' => Entity\Webhook::class]],
             ],
             AdminVersion::class => [
                 'admin_document_translation_version_get' => ['/admin/document_translations/{id}/versions/{version}', self::BACKEND, $versions, $documentTranslation],

@@ -152,6 +152,8 @@ final class WebhookManagerTest extends WebTestCase
         self::assertSame(['from' => true, 'to' => true], $this->manager()->checkUpdate($actor, $webhook, $edit)->changes[sprintf('webhooks/%s/secret', $webhook->getId())], 'replaced');
         $this->manager()->update($actor, $webhook, $edit);
         self::assertSame('replaced-'.$this->prefix, $webhook->getSecret());
+        // The same secret again is still a change: a check never tells whether a given secret equals the stored one.
+        self::assertSame(['from' => true, 'to' => true], $this->manager()->checkUpdate($actor, $webhook, $edit)->changes[sprintf('webhooks/%s/secret', $webhook->getId())], 'not an oracle');
 
         $edit = WebhookInput::fromWebhook($webhook);
         $edit->secret = '';

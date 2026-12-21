@@ -6,6 +6,7 @@ namespace RZ\Roadiz\CoreBundle\Entity;
 
 use Doctrine\ORM\Mapping as ORM;
 use RZ\Roadiz\Core\AbstractEntities\DateTimedTrait;
+use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\Core\AbstractEntities\UuidTrait;
 use RZ\Roadiz\CoreBundle\Repository\WebhookRepository;
 use RZ\Roadiz\CoreBundle\Webhook\WebhookInterface;
@@ -21,7 +22,7 @@ use Symfony\Component\Validator\Constraints as Assert;
     ORM\Index(name: 'webhook_root_node', columns: ['root_node']),
     ORM\Index(name: 'webhook_last_triggered_at', columns: ['last_triggered_at']),
     ORM\HasLifecycleCallbacks]
-class Webhook implements \Stringable, WebhookInterface
+class Webhook implements \Stringable, WebhookInterface, PersistableInterface
 {
     use UuidTrait;
     use DateTimedTrait;

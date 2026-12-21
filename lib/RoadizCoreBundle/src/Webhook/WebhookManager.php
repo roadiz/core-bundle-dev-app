@@ -29,8 +29,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Votes WebhookVoter (CREATE on the new webhook, EDIT on the webhook before and after the change, DELETE, TRIGGER),
  * and NodeVoter::READ on a newly set root node. Values are validated on a detached copy (entity constraints, and a
  * message type among the configured ones). The secret is write-only (see WebhookInput): a check result only tells
- * whether a secret is set. Changes are saved in one transaction; no event is dispatched. A triggered webhook message
- * is sent after the commit.
+ * whether a secret is set, and reports a given secret as a change, equal to the stored one or not. Changes are saved
+ * in one transaction; no event is dispatched. A triggered webhook message is sent after the commit.
  */
 final readonly class WebhookManager
 {
@@ -217,8 +217,9 @@ final readonly class WebhookManager
                 $changes[self::path($webhook).$field] = ['from' => $from[$field] ?? null, 'to' => $to];
             }
         }
-        // The secret itself is never part of a check result: only whether one is set, before and after.
-        if ($copy->getSecret() !== $webhook?->getSecret()) {
+        // The secret itself is never part of a check result: only whether one is set, before and after. A given secret
+        // is always a change: whether it equals the stored one is never told.
+        if (null !== $input->secret || $copy->getSecret() !== $webhook?->getSecret()) {
             $changes[self::path($webhook).'secret'] = ['from' => null !== $webhook?->getSecret(), 'to' => null !== $copy->getSecret()];
         }
 
