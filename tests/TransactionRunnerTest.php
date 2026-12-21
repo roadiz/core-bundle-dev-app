@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use ApiPlatform\HttpCache\PurgerInterface;
+use ApiPlatform\Symfony\Doctrine\EventListener\PurgeHttpCacheListener;
 use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Exception\EntityManagerClosed;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
+use RZ\Roadiz\CoreBundle\Cache\CompactTagPurger;
 use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -152,6 +155,46 @@ final class TransactionRunnerTest extends KernelTestCase
         self::assertSame('Deferred effects test', $this->reloadWebhook($webhook)->getDescription());
     }
 
+    /**
+     * API Platform purges the HTTP cache during the flush: the purge waits for the commit, so that no concurrent
+     * request caches the former state again, and an unreachable proxy does not roll the changes back.
+     */
+    public function testHttpCacheIsPurgedAfterTheCommitAndNeverFailsTheRun(): void
+    {
+        $connection = $this->em()->getConnection();
+        $purger = $this->createMock(PurgerInterface::class);
+        $purger->expects(self::once())->method('purge')->willReturnCallback(function () use ($connection): void {
+            self::assertFalse($connection->isTransactionActive());
+            throw new \RuntimeException('Proxy unreachable');
+        });
+        $this->listenToPurges($purger);
+
+        $this->runner()->run(fn () => $this->node->setVisible(!$this->node->isVisible()));
+
+        $visible = $this->node->isVisible();
+        $this->em()->clear();
+        self::assertSame($visible, $this->em()->find(Node::class, $this->node->getId())?->isVisible());
+    }
+
+    public function testRolledBackRunPurgesNothing(): void
+    {
+        $purger = $this->createMock(PurgerInterface::class);
+        $purger->expects(self::never())->method('purge');
+        $this->listenToPurges($purger);
+
+        try {
+            $this->runner()->run(function (): void {
+                $this->node->setVisible(!$this->node->isVisible());
+                $this->em()->flush();
+                throw new \RuntimeException('Operation failed');
+            });
+            self::fail('The exception must reach the caller.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Operation failed', $exception->getMessage());
+        }
+        $this->effects()->drain();
+    }
+
     public function testRunRefusesATransactionOpenedElsewhere(): void
     {
         $connection = $this->em()->getConnection();
@@ -233,6 +276,20 @@ final class TransactionRunnerTest extends KernelTestCase
     /**
      * Reopens the entity manager the way a worker runtime does between requests.
      */
+    private function listenToPurges(PurgerInterface $purger): void
+    {
+        $container = self::getContainer();
+        $this->em()->getEventManager()->addEventListener(['preUpdate', 'onFlush', 'postFlush'], new PurgeHttpCacheListener(
+            new CompactTagPurger($purger, $this->effects()),
+            $container->get('api_platform.iri_converter'),
+            $container->get('api_platform.resource_class_resolver'),
+            $container->get('api_platform.property_accessor'),
+            null,
+            null,
+            $container->get('api_platform.metadata.resource.metadata_collection_factory'),
+        ));
+    }
+
     private function reloadWebhook(Webhook $webhook): Webhook
     {
         $resetter = self::getContainer()->get('services_resetter');
