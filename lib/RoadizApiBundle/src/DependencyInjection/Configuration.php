@@ -101,6 +101,34 @@ EOT)
                                 ->end()
                             ->end()
                         ->end()
+                        ->arrayNode('administration_roles')
+                            ->info(<<<EOT
+Roles never granted to a personal token issued without administration (`administration: false`,
+`--no-admin`), nor any role that reaches one of them through the role hierarchy (e.g. a project
+role grouping ROLE_ACCESS_NODES and ROLE_ACCESS_SETTINGS). The roles they reach that are not listed
+are kept: a superadmin token without administration keeps ROLE_ACCESS_NODES. Replaces the default list.
+EOT)
+                            ->defaultValue([
+                                'ROLE_SUPERADMIN',
+                                'ROLE_ACCESS_USERS',
+                                'ROLE_ACCESS_USERS_DELETE',
+                                'ROLE_ACCESS_GROUPS',
+                                'ROLE_ACCESS_SETTINGS',
+                                'ROLE_ACCESS_WEBHOOKS',
+                                'ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS',
+                                'ROLE_ACCESS_REALMS',
+                                'ROLE_ACCESS_TRANSLATIONS',
+                                'ROLE_ACCESS_NODETYPES',
+                                'ROLE_ACCESS_DOCTRINE_CACHE_DELETE',
+                                'ROLE_ACCESS_LOGS',
+                            ])
+                            ->scalarPrototype()
+                                ->validate()
+                                    ->ifTrue(fn (mixed $role) => !\is_string($role) || !str_starts_with($role, 'ROLE_') || \in_array($role, ['ROLE_USER', 'ROLE_BACKEND_USER'], true))
+                                    ->thenInvalid('%s is not an administration role: expected a ROLE_* name other than ROLE_USER and ROLE_BACKEND_USER.')
+                                ->end()
+                            ->end()
+                        ->end()
                         ->integerNode('web_token_lifetime')
                             ->defaultValue(8)
                             ->min(1)

@@ -78,6 +78,17 @@ final class AuthorizationCodeServiceTest extends TestCase
         self::assertSame(AuthorizationRequest::DEFAULT_CLIENT_NAME, $defaults->clientName);
         self::assertFalse($defaults->readOnly);
         self::assertNull($defaults->lifetime);
+        // Administration is granted unless refused, and only a refusal travels in the parameters.
+        self::assertTrue($defaults->administration);
+        self::assertArrayNotHasKey('administration', $defaults->toParameters());
+        $refused = AuthorizationRequest::fromParameters(['administration' => '0'] + $parameters, 90);
+        self::assertFalse($refused->administration);
+        self::assertSame('0', $refused->toParameters()['administration'] ?? null);
+        try {
+            AuthorizationRequest::fromParameters(['administration' => 'no'] + $parameters, 90);
+            self::fail('administration=no must be refused.');
+        } catch (\InvalidArgumentException) {
+        }
 
         $this->expectException(\InvalidArgumentException::class);
         AuthorizationRequest::fromParameters(['expires_in' => '8'] + $parameters, 7);

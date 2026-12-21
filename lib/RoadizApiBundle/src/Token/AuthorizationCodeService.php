@@ -49,6 +49,7 @@ final readonly class AuthorizationCodeService
             $request->readOnly,
             $request->lifetime,
             $now->modify(\sprintf('+%d seconds', self::CODE_LIFETIME)),
+            $request->administration,
         ));
         $this->entityManager->flush();
 
@@ -89,6 +90,7 @@ final readonly class AuthorizationCodeService
                 $authorizationCode->isReadOnly(),
                 $web ? null : $authorizationCode->getLifetime(),
                 $web ? $this->webTokenLifetime : null,
+                $authorizationCode->hasAdministration(),
             );
         } catch (\InvalidArgumentException|AuthenticationException) {
             return null;

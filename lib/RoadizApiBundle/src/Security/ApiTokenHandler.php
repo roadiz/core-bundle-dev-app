@@ -46,6 +46,7 @@ final readonly class ApiTokenHandler implements AccessTokenHandlerInterface
             AdminAuthentication::TOKEN_ID => $token->getId(),
             AdminAuthentication::TOKEN_NAME => $token->getName(),
             AdminAuthentication::READ_ONLY => $token->isReadOnly(),
+            AdminAuthentication::NO_ADMIN => !$token->hasAdministration(),
         ]);
     }
 

@@ -46,6 +46,9 @@ class ApiToken
         private \DateTimeImmutable $expiresAt,
         #[ORM\Column(type: Types::STRING, length: 16, enumType: ApiTokenOrigin::class)]
         private ApiTokenOrigin $createdFrom,
+        /** False: the administration roles (`roadiz_api.admin.administration_roles`) are never granted to this token. */
+        #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+        private bool $administration = true,
     ) {
         $this->createdAt = new \DateTimeImmutable();
     }
@@ -78,6 +81,11 @@ class ApiToken
     public function getExpiresAt(): \DateTimeImmutable
     {
         return $this->expiresAt;
+    }
+
+    public function hasAdministration(): bool
+    {
+        return $this->administration;
     }
 
     public function getLastUsedAt(): ?\DateTimeImmutable

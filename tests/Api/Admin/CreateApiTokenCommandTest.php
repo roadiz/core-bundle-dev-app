@@ -46,6 +46,7 @@ final class CreateApiTokenCommandTest extends KernelTestCase
         self::assertInstanceOf(ApiToken::class, $token);
         self::assertSame('ci deploy', $token->getName());
         self::assertTrue($token->isReadOnly());
+        self::assertTrue($token->hasAdministration());
         self::assertSame(ApiTokenOrigin::CONSOLE, $token->getCreatedFrom());
         self::assertSame(Persona::EDITOR->username(), $token->getUser()->getUsername());
         self::assertEqualsWithDelta((new \DateTimeImmutable('+7 days'))->getTimestamp(), $token->getExpiresAt()->getTimestamp(), 60);
@@ -54,6 +55,22 @@ final class CreateApiTokenCommandTest extends KernelTestCase
         // The owner is notified, as for every issued token (the message never carries the secret).
         $sent = array_map(fn ($envelope) => $envelope->getMessage(), iterator_to_array(self::getContainer()->get('messenger.transport.async')->getSent()));
         self::assertEquals([new ApiTokenIssuedMessage((int) $token->getId())], array_values(array_filter($sent, fn (object $message) => $message instanceof ApiTokenIssuedMessage)));
+    }
+
+    public function testIssuesTokenWithoutAdministration(): void
+    {
+        $tester = $this->tester();
+        $tester->execute(['username' => Persona::SUPERADMIN->username(), '--name' => 'agent', '--no-admin' => true]);
+
+        $tester->assertCommandIsSuccessful();
+        // SymfonyStyle wraps the message: compare with collapsed whitespace.
+        self::assertStringContainsString('without administration', (string) preg_replace('/\s+/', ' ', $tester->getDisplay()));
+        self::assertSame(1, preg_match('/^(rzp_[0-9a-f]{64})$/m', $tester->getDisplay(), $matches));
+        $token = self::getContainer()->get(EntityManagerInterface::class)->getRepository(ApiToken::class)
+            ->findOneBy(['secretHash' => hash('sha256', $matches[1])]);
+        self::assertInstanceOf(ApiToken::class, $token);
+        self::assertFalse($token->hasAdministration());
+        self::assertFalse($token->isReadOnly());
     }
 
     public function testDefaultLifetime(): void

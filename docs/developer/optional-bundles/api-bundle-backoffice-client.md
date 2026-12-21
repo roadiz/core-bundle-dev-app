@@ -64,6 +64,12 @@ carrying `WWW-Authenticate: Bearer error="invalid_token"` as "log in again". Det
 A **read-only** token gets a `403` on every `POST`, `PUT`, `PATCH` and `DELETE`, except revoking itself and `?dryRun=1`
 on the operations that support a dry run (see [Read-only tokens](./api-bundle.md#read-only-tokens)).
 
+A token **without administration** (`token.administration: false` in `GET /api/admin/me`) never holds the
+administration roles (users, groups, settings, webhooks, realms, translations, node-types, global history), even for a
+superadmin: `roles` and capabilities already reflect it, so hide these sections from `roles` as usual. Offer the
+option when the client requests a token (`administration=0` on the authorization URL) for agents and scripts that
+only edit content (see [Tokens without administration](./api-bundle.md#tokens-without-administration)).
+
 ## Bootstrapping the interface
 
 These endpoints describe the user and what the interface should offer, before any content is loaded:

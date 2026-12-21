@@ -13,7 +13,7 @@ use RZ\Roadiz\CoreBundle\Entity\User;
  * Single-use authorization code of the browser login flow (OAuth 2.0 authorization code with
  * PKCE S256 for a native client or a browser application), exchanged for a personal API token.
  *
- * Only the SHA-256 hash of the code is stored. The token options (name, read-only, lifetime)
+ * Only the SHA-256 hash of the code is stored. The token options (name, read-only, administration, lifetime)
  * are those the user consented to.
  */
 #[ORM\Entity(repositoryClass: ApiAuthorizationCodeRepository::class),
@@ -44,6 +44,8 @@ class ApiAuthorizationCode
         private ?int $lifetime,
         #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
         private \DateTimeImmutable $expiresAt,
+        #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+        private bool $administration = true,
     ) {
     }
 
@@ -80,6 +82,11 @@ class ApiAuthorizationCode
     public function isReadOnly(): bool
     {
         return $this->readOnly;
+    }
+
+    public function hasAdministration(): bool
+    {
+        return $this->administration;
     }
 
     public function getLifetime(): ?int

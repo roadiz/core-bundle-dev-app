@@ -119,6 +119,7 @@ final class CliPagesController extends AbstractController
         $values = [
             'name' => $request->request->getString('name', AuthorizationRequest::DEFAULT_CLIENT_NAME),
             'read_only' => '1' === $request->request->getString('read_only'),
+            'administration' => '0' !== $request->request->getString('administration'),
             'expires_in' => $request->request->getString('expires_in', (string) $this->defaultLifetime),
         ];
         if (!$request->isMethod('POST')) {
@@ -147,6 +148,7 @@ final class CliPagesController extends AbstractController
                 ApiTokenOrigin::BACKOFFICE,
                 $values['read_only'],
                 (int) $values['expires_in'],
+                administration: $values['administration'],
             );
         } catch (\InvalidArgumentException $exception) {
             return $this->tokensPage($user, $values, $exception->getMessage(), Response::HTTP_BAD_REQUEST);
@@ -247,7 +249,7 @@ final class CliPagesController extends AbstractController
     }
 
     /**
-     * @param array{name: string, read_only: bool, expires_in: string} $values
+     * @param array{name: string, read_only: bool, administration: bool, expires_in: string} $values
      */
     private function tokensPage(User $user, array $values, ?string $error = null, int $status = Response::HTTP_OK): Response
     {

@@ -116,6 +116,7 @@ final class CliTokenTest extends ApiTestCase
         self::assertMatchesRegularExpression('/^rzp_[0-9a-f]{64}$/', $data['token']);
         self::assertSame('laptop', $data['name']);
         self::assertFalse($data['readOnly']);
+        self::assertTrue($data['administration']);
         self::assertSame(ApiTokenOrigin::PASSWORD->value, $data['createdFrom']);
         self::assertResponseNotHasCookie('PHPSESSID');
 
@@ -141,6 +142,21 @@ final class CliTokenTest extends ApiTestCase
         self::assertSame(CliTokenSuccessHandler::DEFAULT_NAME, $token->getName());
     }
 
+    public function testWithoutAdministration(): void
+    {
+        $data = self::login(self::credentials(Persona::SUPERADMIN, ['administration' => false]))->toArray();
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertFalse($data['administration']);
+        $token = self::getContainer()->get(EntityManagerInterface::class)->find(ApiToken::class, $data['id']);
+        self::assertInstanceOf(ApiToken::class, $token);
+        self::assertFalse($token->hasAdministration());
+
+        $me = self::createClient()->request('GET', '/api/admin/me', ['auth_bearer' => $data['token']])->toArray();
+        self::assertFalse($me['token']['administration']);
+        self::assertNotContains('ROLE_SUPERADMIN', $me['roles']);
+    }
+
     /**
      * @return iterable<string, array{array<string, mixed>}>
      */
@@ -150,6 +166,8 @@ final class CliTokenTest extends ApiTestCase
         yield 'zero lifetime' => [['expiresIn' => 0]];
         yield 'lifetime as string' => [['expiresIn' => '7']];
         yield 'readOnly as string' => [['readOnly' => 'yes']];
+        yield 'administration as string' => [['administration' => 'false']];
+        yield 'administration as integer' => [['administration' => 0]];
         yield 'empty name' => [['name' => ' ']];
         yield 'name too long' => [['name' => str_repeat('a', 256)]];
         yield 'name as array' => [['name' => ['a']]];

@@ -50,6 +50,14 @@
                 <source>api_token.read_write</source>
                 <target></target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.no_administration">
+                <source>api_token.no_administration</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.no_administration.help">
+                <source>api_token.no_administration.help</source>
+                <target></target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.created_at">
                 <source>api_token.created_at</source>
                 <target></target>

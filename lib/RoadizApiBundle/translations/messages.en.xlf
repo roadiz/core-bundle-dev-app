@@ -50,6 +50,14 @@
                 <source>api_token.read_write</source>
                 <target state="final">Read and write</target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.no_administration" approved="yes">
+                <source>api_token.no_administration</source>
+                <target state="final">Without administration</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.no_administration.help" approved="yes">
+                <source>api_token.no_administration.help</source>
+                <target state="final">Never grant administration rights to this token (users, groups, settings, webhooks, realms, translations, node-types, logs), even if your account has them.</target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.created_at" approved="yes">
                 <source>api_token.created_at</source>
                 <target state="final">Created on</target>

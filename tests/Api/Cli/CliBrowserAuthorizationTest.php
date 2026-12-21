@@ -156,6 +156,7 @@ final class CliBrowserAuthorizationTest extends WebTestCase
         self::assertMatchesRegularExpression('/^rzp_[0-9a-f]{64}$/', $data['token']);
         self::assertSame('laptop CLI', $data['name']);
         self::assertTrue($data['readOnly']);
+        self::assertTrue($data['administration']);
         self::assertSame(ApiTokenOrigin::BROWSER->value, $data['createdFrom']);
         self::assertEqualsWithDelta((new \DateTimeImmutable('+7 days'))->getTimestamp(), (new \DateTimeImmutable($data['expiresAt']))->getTimestamp(), 60);
         self::assertResponseNotHasCookie('PHPSESSID');
@@ -177,6 +178,37 @@ final class CliBrowserAuthorizationTest extends WebTestCase
 
         $client->request('GET', '/api/admin/me/tokens', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$data['token']]);
         self::assertResponseIsSuccessful();
+    }
+
+    /**
+     * The user may refuse administration with the consent checkbox; a client asking `administration=0` gets no
+     * checkbox, so the user cannot grant it back.
+     */
+    public function testConsentWithoutAdministration(): void
+    {
+        $client = self::createClient();
+        self::loginRecently($client, self::persona(Persona::SUPERADMIN));
+
+        $crawler = $client->request('GET', self::authorizeUrl());
+        $form = $crawler->filter('button[name=decision][value=allow]')->form(['password' => PersonaStory::TEST_PASSWORD]);
+        $form['administration']->tick();
+        $client->submit($form);
+        self::assertResponseStatusCodeSame(302);
+        parse_str((string) parse_url((string) $client->getResponse()->headers->get('Location'), \PHP_URL_QUERY), $query);
+        self::assertIsString($query['code'] ?? null);
+        $data = self::exchange($client, $query['code']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertFalse($data['administration']);
+
+        $crawler = $client->request('GET', self::authorizeUrl(['administration' => '0']));
+        self::assertResponseIsSuccessful();
+        self::assertCount(0, $crawler->filter('input[type=checkbox][name=administration]'));
+        self::assertCount(1, $crawler->filter('input[type=hidden][name=administration][value="0"]'));
+        $data = self::exchange($client, self::consent($client, ['administration' => '0']));
+        self::assertFalse($data['administration']);
+        $token = self::getContainer()->get(EntityManagerInterface::class)->find(ApiToken::class, $data['id']);
+        self::assertInstanceOf(ApiToken::class, $token);
+        self::assertFalse($token->hasAdministration());
     }
 
     public function testCodeIsSingleUse(): void

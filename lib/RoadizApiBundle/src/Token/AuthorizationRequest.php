@@ -29,6 +29,8 @@ final readonly class AuthorizationRequest
         public bool $readOnly,
         public ?int $lifetime,
         public bool $web,
+        /** False: the token is issued without administration (`administration=0`, or the consent page checkbox). */
+        public bool $administration,
     ) {
     }
 
@@ -75,6 +77,10 @@ final readonly class AuthorizationRequest
         if (!\in_array($readOnly, ['0', '1'], true)) {
             throw new \InvalidArgumentException('Invalid read_only: "0" or "1" is expected.');
         }
+        $administration = $get('administration') ?? '1';
+        if (!\in_array($administration, ['0', '1'], true)) {
+            throw new \InvalidArgumentException('Invalid administration: "0" or "1" is expected.');
+        }
         $lifetime = $get('expires_in');
         if ($web && null !== $lifetime) {
             throw new \InvalidArgumentException('Invalid expires_in: the lifetime of a browser application token is set by the site.');
@@ -83,11 +89,12 @@ final readonly class AuthorizationRequest
             throw new \InvalidArgumentException(\sprintf('Invalid expires_in: a number of days between 1 and %d is expected.', $maxLifetime));
         }
 
-        return new self($clientName, $redirectUri, $codeChallenge, $state, '1' === $readOnly, null !== $lifetime ? (int) $lifetime : null, $web);
+        return new self($clientName, $redirectUri, $codeChallenge, $state, '1' === $readOnly, null !== $lifetime ? (int) $lifetime : null, $web, '1' === $administration);
     }
 
     /**
-     * Parameters of this request, to build its URL or the hidden fields of the consent form.
+     * Parameters of this request, to build its URL or the hidden fields of the consent form. `administration` is
+     * only present when refused: the consent form then offers no checkbox to grant it back.
      *
      * @return array<string, string>
      */
@@ -102,6 +109,7 @@ final readonly class AuthorizationRequest
             'state' => $this->state,
             'read_only' => $this->readOnly ? '1' : '0',
             'expires_in' => null !== $this->lifetime ? (string) $this->lifetime : null,
+            'administration' => $this->administration ? null : '0',
         ], static fn (?string $value): bool => null !== $value);
     }
 

@@ -107,7 +107,7 @@ final readonly class CapabilitiesProvider implements ProviderInterface
             RoadizApiBundle::API_VERSION,
             // Like `creatable.entities`: created without a parent, so nothing under a node.
             $this->adminExtensions->describe($this->adminAuthentication->getActor(), !$readOnly && null === $node),
-            array_values($this->roleHierarchy->getReachableRoleNames($user->getRoles())),
+            array_values($this->roleHierarchy->getReachableRoleNames($this->adminAuthentication->getRoleNames())),
             $node?->getId(),
             $attributes,
             $readOnly ? ['nodeTypes' => [], 'entities' => []] : $this->creatable($node),

@@ -48,8 +48,9 @@ final readonly class ApiTokenIssuer
     }
 
     /**
-     * @param int|null $lifetime      in days, defaults to `roadiz_api.admin.token_default_lifetime`
-     * @param int|null $lifetimeHours in hours, replaces $lifetime (browser applications)
+     * @param int|null $lifetime       in days, defaults to `roadiz_api.admin.token_default_lifetime`
+     * @param int|null $lifetimeHours  in hours, replaces $lifetime (browser applications)
+     * @param bool     $administration false: the token is never granted `roadiz_api.admin.administration_roles`
      *
      * @return array{token: ApiToken, secret: string} the secret is never stored: show it once
      *
@@ -63,6 +64,7 @@ final readonly class ApiTokenIssuer
         bool $readOnly = false,
         ?int $lifetime = null,
         ?int $lifetimeHours = null,
+        bool $administration = true,
     ): array {
         $name = trim($name);
         if ('' === $name || mb_strlen($name) > 255) {
@@ -89,6 +91,7 @@ final readonly class ApiTokenIssuer
             $readOnly,
             new \DateTimeImmutable(null !== $lifetimeHours ? \sprintf('+%d hours', $lifetimeHours) : \sprintf('+%d days', $lifetime)),
             $origin,
+            $administration,
         );
         $this->entityManager->persist($token);
         $this->entityManager->flush();

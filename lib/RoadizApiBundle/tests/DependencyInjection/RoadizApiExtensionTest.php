@@ -196,4 +196,27 @@ final class RoadizApiExtensionTest extends TestCase
 
         (new RoadizApiExtension())->load([['admin' => $admin]], new ContainerBuilder());
     }
+
+    public function testAdministrationRoles(): void
+    {
+        $container = new ContainerBuilder();
+        (new RoadizApiExtension())->load([], $container);
+        $defaults = $container->getParameter('roadiz_api.admin.administration_roles');
+        self::assertIsArray($defaults);
+        self::assertContains('ROLE_SUPERADMIN', $defaults);
+        self::assertContains('ROLE_ACCESS_SETTINGS', $defaults);
+
+        // A configured list replaces the default one.
+        $container = new ContainerBuilder();
+        (new RoadizApiExtension())->load([['admin' => ['administration_roles' => ['ROLE_SUPERADMIN', 'ROLE_PROJECT_ADMIN']]]], $container);
+        self::assertSame(['ROLE_SUPERADMIN', 'ROLE_PROJECT_ADMIN'], $container->getParameter('roadiz_api.admin.administration_roles'));
+
+        foreach (['ACCESS_USERS', 'ROLE_BACKEND_USER', 'ROLE_USER'] as $invalid) {
+            try {
+                (new RoadizApiExtension())->load([['admin' => ['administration_roles' => [$invalid]]]], new ContainerBuilder());
+                self::fail($invalid.' must be refused.');
+            } catch (InvalidConfigurationException) {
+            }
+        }
+    }
 }

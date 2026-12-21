@@ -9,12 +9,14 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\Yaml\Yaml;
 
 /**
- * App kernel of the `test` environment whose `access_control` starts with one more rule, denying the node tags
- * operation to everybody: the batch must apply it to its operations as the firewall does to requests.
+ * App kernel of the `test` environment whose `access_control` starts with two more rules: the node tags operation is
+ * denied to everybody, the node publish operation requires an administration role (ROLE_ACCESS_SETTINGS). The batch
+ * must apply them to its operations as the firewall does to requests.
  */
 final class BatchAccessControlKernel extends Kernel
 {
     public const string DENIED_PATH = '^/api/admin/nodes/[0-9]+/tags$';
+    public const string ADMINISTRATION_PATH = '^/api/admin/nodes/[0-9]+/publish$';
 
     #[\Override]
     public function getCacheDir(): string
@@ -36,7 +38,11 @@ final class BatchAccessControlKernel extends Kernel
                 continue;
             }
             $config = Yaml::parseFile($file);
-            array_unshift($config['security']['access_control'], ['path' => self::DENIED_PATH, 'roles' => 'ROLE_BATCH_TEST_DENIED']);
+            array_unshift(
+                $config['security']['access_control'],
+                ['path' => self::DENIED_PATH, 'roles' => 'ROLE_BATCH_TEST_DENIED'],
+                ['path' => self::ADMINISTRATION_PATH, 'roles' => 'ROLE_ACCESS_SETTINGS'],
+            );
             $container->extension('security', $config['security']);
             $container->extension('security', $config['when@'.$this->environment]['security'] ?? []);
         }

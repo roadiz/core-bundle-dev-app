@@ -11,7 +11,7 @@
                 <dt>{% trans %}api_token.cli.tokens.name{% endtrans %}</dt>
                 <dd>{{ token.name }}</dd>
                 <dt>{% trans %}api_token.access{% endtrans %}</dt>
-                <dd>{{ (token.readOnly ? 'api_token.read_only' : 'api_token.read_write')|trans }}</dd>
+                <dd>{{ (token.readOnly ? 'api_token.read_only' : 'api_token.read_write')|trans }}{% if not token.hasAdministration %}, {{ 'api_token.no_administration'|trans|lower }}{% endif %}</dd>
                 <dt>{% trans %}api_token.expires_at{% endtrans %}</dt>
                 <dd>{{ token.expiresAt|date('Y-m-d H:i T') }}</dd>
             </dl>
@@ -33,6 +33,11 @@
                 <div class="uk-form-row">
                     <label class="uk-form-label" for="api_token_read_only">{% trans %}api_token.read_only{% endtrans %}</label>
                     <input type="checkbox" id="api_token_read_only" name="read_only" value="1"{% if values.read_only %} checked{% endif %}>
+                </div>
+                <div class="uk-form-row">
+                    <label class="uk-form-label" for="api_token_no_administration">{% trans %}api_token.no_administration{% endtrans %}</label>
+                    <input type="checkbox" id="api_token_no_administration" name="administration" value="0" aria-describedby="api_token_no_administration_help"{% if not values.administration %} checked{% endif %}>
+                    <p class="uk-form-help-block" id="api_token_no_administration_help">{% trans %}api_token.no_administration.help{% endtrans %}</p>
                 </div>
                 {% if requires_password %}
                     <div class="uk-form-row">

@@ -83,13 +83,14 @@ trait PersonaClientTrait
      *
      * @return array{token: ApiToken, secret: string}
      */
-    protected static function personaApiToken(Persona $persona, bool $readOnly = false): array
+    protected static function personaApiToken(Persona $persona, bool $readOnly = false, bool $administration = true): array
     {
         return static::getContainer()->get(ApiTokenIssuer::class)->issue(
             static::persona($persona),
             'test '.$persona->value,
             ApiTokenOrigin::CONSOLE,
             $readOnly,
+            administration: $administration,
         );
     }
 

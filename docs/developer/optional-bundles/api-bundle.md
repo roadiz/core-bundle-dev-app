@@ -249,6 +249,7 @@ Command-line clients exchange a back-office user's password for a personal token
 | `_auth_code` | with 2FA | TOTP or backup code, required when the account has two-factor authentication enabled             |
 | `name`       | no       | Token name (1 to 255 characters), e.g. the machine using it. Defaults to `CLI`                   |
 | `readOnly`   | no       | Boolean, `false` by default                                                                      |
+| `administration` | no   | Boolean, `true` by default. `false` issues a [token without administration](#tokens-without-administration) |
 | `expiresIn`  | no       | Lifetime in days (integer), defaults to `token_default_lifetime`, bounded by `token_max_lifetime` |
 
 ```bash
@@ -263,6 +264,7 @@ curl -X POST https://example.com/api/cli/token \
     "id": 42,
     "name": "laptop",
     "readOnly": true,
+    "administration": true,
     "createdFrom": "password",
     "expiresAt": "2026-12-08T10:00:00+00:00"
 }
@@ -275,7 +277,7 @@ The response is a `201 Created`. Errors:
   messages are exposed: `Two-factor authentication code required.` (right password on a usable account, missing or
   wrong code), and the throttling message after 3 failed attempts (`login_throttling`).
 - `403`: the user is not a back-office user (front-office account).
-- `400`: invalid `name`, `readOnly` or `expiresIn`, or a request without a JSON body.
+- `400`: invalid `name`, `readOnly`, `administration` or `expiresIn`, or a request without a JSON body.
 
 The two-factor code is checked by [roadiz/two-factor-bundle](./two-factor-bundle.md), only after the password and
 the account status: a disabled, locked or expired account is never asked for a code.
@@ -304,10 +306,12 @@ authorization code flow for native applications (RFC 8252) with PKCE `S256` (RFC
     | `state`                 | yes      | Opaque value (1 to 255 printable ASCII characters), returned unchanged                |
     | `client_name`           | no       | Token name, shown on the page. Defaults to `CLI`                                      |
     | `read_only`             | no       | `1` for a read-only token                                                             |
+    | `administration`        | no       | `0` for a [token without administration](#tokens-without-administration)             |
     | `expires_in`            | no       | Lifetime in days, bounded by `token_max_lifetime`                                     |
 
 2. The user approves the request on the page, which shows the site host, the client name, the token access and
-   lifetime. The page requires a back-office session that is not impersonated and whose login (password or single
+   lifetime. Unless the client asked `administration=0`, the page offers a "Without administration" checkbox: the
+   user may restrict the token, never grant back what the client refused. The page requires a back-office session that is not impersonated and whose login (password or single
    sign-on, two-factor authentication included) is less than 15 minutes old; a remembered (`remember_me`) or older
    session is offered to log out and log in again. Approving requires the current password again, like the
    [token creation page](#token-creation-page) (`roadiz_api_sudo` limiter); an account without password (single
@@ -353,7 +357,7 @@ roadiz_api:
 - `expires_in` is refused: the token lives `web_token_lifetime` hours (8 by default, 24 at most). There is no refresh
   token: once expired, the application runs the flow again (the consent page requires a login of less than 15
   minutes and the current password, like for command-line clients).
-- The consent page shows the application origin. `read_only` and `client_name` work as above.
+- The consent page shows the application origin. `read_only`, `administration` and `client_name` work as above.
 - The exchange (`POST /api/cli/token/exchange`, called from the application origin) returns a token with
   `"createdFrom": "web"`. It is revoked like any other token (`DELETE /api/admin/me/tokens/{id}` to log out, and
   automatically on credential changes).
@@ -367,14 +371,15 @@ roadiz_api:
 the user's computer: it applies the same rules as the authorization page, including the current password typed again
 (`roadiz_api_sudo` limiter, shared by both pages: 5 failed attempts per 15 minutes per user by default). An account
 without password (single sign-on) must have logged in less than 5 minutes ago instead. The secret is shown once, the form cannot be submitted twice, and
-the token is recorded with `"createdFrom": "backoffice"`.
+the token is recorded with `"createdFrom": "backoffice"`. The form offers the read-only and "Without administration"
+options.
 
 ### Creating a token from the console
 
 For service accounts and CI jobs, issue a token without a password:
 
 ```bash
-bin/console api:token:create <username> --name <name> [--expires <days>] [--read-only]
+bin/console api:token:create <username> --name <name> [--expires <days>] [--read-only] [--no-admin]
 ```
 
 | Option        | Description                                                      |
@@ -382,6 +387,7 @@ bin/console api:token:create <username> --name <name> [--expires <days>] [--read
 | `--name`      | Token name, e.g. the machine or the CI job using it (required)   |
 | `--expires`   | Lifetime in days, defaults to `token_default_lifetime`           |
 | `--read-only` | Refuse every write with this token                               |
+| `--no-admin`  | Issue a [token without administration](#tokens-without-administration) |
 
 ```bash
 bin/console api:token:create ci-bot --name "GitLab CI" --expires 90 --read-only
@@ -395,6 +401,47 @@ A read-only token is refused (`403 This API token is read-only.`) on every unsaf
 `DELETE`), with two exceptions: it may revoke itself (`DELETE /api/admin/me/tokens/{id}` on its own id), and it may
 run the check of an operation that accepts `dryRun=1` (see [Saved views](#saved-views)), which writes nothing.
 `/api/admin/capabilities` reports write attributes as `false` for a read-only token.
+
+### Tokens without administration {#tokens-without-administration}
+
+A token issued without administration (`"administration": false`, `administration=0`, the "Without administration"
+checkbox, `--no-admin`) never holds the roles listed in `roadiz_api.admin.administration_roles`, whatever its user's
+roles. Give one to an agent or a script that edits content: even a superadmin's token then cannot manage users,
+groups, settings, webhooks, realms, translations or node-types, nor read the global history.
+
+```yaml
+# config/packages/roadiz_api.yaml (default list; replace it to change it)
+roadiz_api:
+    admin:
+        administration_roles:
+            - ROLE_SUPERADMIN
+            - ROLE_ACCESS_USERS
+            - ROLE_ACCESS_USERS_DELETE
+            - ROLE_ACCESS_GROUPS
+            - ROLE_ACCESS_SETTINGS
+            - ROLE_ACCESS_WEBHOOKS
+            - ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS
+            - ROLE_ACCESS_REALMS
+            - ROLE_ACCESS_TRANSLATIONS
+            - ROLE_ACCESS_NODETYPES
+            - ROLE_ACCESS_DOCTRINE_CACHE_DELETE
+            - ROLE_ACCESS_LOGS
+```
+
+- **Enforced once, at authentication**: the security token of the request holds the user's roles with the role
+  hierarchy applied, minus every role that is or reaches an administration role. A superadmin's token keeps
+  `ROLE_ACCESS_NODES`, `ROLE_ACCESS_DOCUMENTS`… but not `ROLE_SUPERADMIN`, so the hierarchy cannot grant back
+  `ROLE_ACCESS_USERS`. A project role grouping `ROLE_ACCESS_NODES` and `ROLE_ACCESS_SETTINGS` is not granted either,
+  while `ROLE_ACCESS_NODES` stays.
+- **Every decision sees the reduced roles**: `security` expressions, voters (including those reading the token roles,
+  such as `GroupVoter`), services voting for the `Actor` of the request, [bulk actions](#bulk-actions) and
+  [batch](#batch) operations. An operation needing an administration role answers `403` (and rolls the whole batch
+  back), and search groups or lists needing one come back empty.
+- **Reported**: `GET /api/admin/me` returns `token.administration` and the reduced `roles`, as does
+  `/api/admin/capabilities`; `GET /api/admin/me/tokens` returns `administration` for each token.
+- Existing tokens, tokens issued without the option, back-office sessions and JWTs keep every role of their user.
+- A project voter that grants a right from the `User` entity (`$token->getUser()->getRoles()`, `isSuperAdmin()`)
+  instead of the token roles bypasses the restriction: vote on roles with `isGranted()` or `$token->getRoleNames()`.
 
 ### Expiry and lifetime
 
@@ -413,7 +460,7 @@ curl https://example.com/api/admin/me/tokens -H "Authorization: Bearer $API_TOKE
 curl -X DELETE https://example.com/api/admin/me/tokens/42 -H "Authorization: Bearer $API_TOKEN"
 ```
 
-Each token exposes `id`, `name`, `readOnly`, `createdFrom` (`password`, `browser`, `web`, `backoffice`, `console`), `createdAt`, `expiresAt`,
+Each token exposes `id`, `name`, `readOnly`, `administration`, `createdFrom` (`password`, `browser`, `web`, `backoffice`, `console`), `createdAt`, `expiresAt`,
 `lastUsedAt` and `current` (whether it authenticates the request). Revoked and expired tokens are not listed, and
 tokens of other users answer `404`. Revoking the current token logs the client out: its next request gets a `401`.
 
@@ -471,6 +518,8 @@ are looked up and checked on every request; the startup guard enforces it.
   item. If your project overrides a voter with per-item rules (for example `NodeVoter::canRead()` by node type), those
   rules apply to item endpoints (`/nodes/{id}`, `/documents/{id}`, `…/usage` subjects) but not to lists: items your
   voter refuses can still be listed and counted.
+- **Tokens without administration**: a token may be issued without the administration roles, whatever its user's
+  roles, see [Tokens without administration](#tokens-without-administration).
 - **Stateless**: no session, no cookie. Each request carries its token.
 - **Rate limited**: requests are limited per user (whatever the token or IP), with separate budgets. Reads
   (`GET`, `HEAD`, `OPTIONS`) use the `roadiz_api_admin_read` limiter, a sliding window of 600 requests per minute.
@@ -642,8 +691,9 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 `GET /api/admin/capabilities` tells a client what the current token may do, so it can adapt before trying:
 
-- without parameter: the effective roles and the subject-less node attributes `SEARCH`, `READ_AT_ROOT` and
-  `CREATE_AT_ROOT`;
+- without parameter: the effective roles (those of the token: reduced for a
+  [token without administration](#tokens-without-administration)) and the subject-less node attributes `SEARCH`,
+  `READ_AT_ROOT` and `CREATE_AT_ROOT`;
 - with `?node={id}`: the node voter attributes on that node (`READ`, `READ_LOGS`, `CREATE`, `DUPLICATE`,
   `EDIT_CONTENT`, `EDIT_SETTING`, `EDIT_STATUS`, `EDIT_TAGS`, `EDIT_REALMS`, `EDIT_ATTRIBUTE`, `DELETE`, and since
   `0.14.0` `EDIT_BASE_CONTENT`, `PUBLISH`, `UNPUBLISH`, `ARCHIVE`, `UNDELETE`, `MOVE`, `EDIT_HOME`, `TRANSTYPE`, `TRANSLATE`), or a `404`
@@ -806,7 +856,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | Method | Path                                                     | Required right                     | Notes                                                                                                   |
 |--------|----------------------------------------------------------|------------------------------------|---------------------------------------------------------------------------------------------------------|
 | POST   | `/api/cli/token`                                         | password (+ 2FA code)              | Issues a personal token, see [Password login](#password-login)                      |
-| GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, `extensions`, current `token` (id, name, readOnly, expiresAt), `inbox` (unread) |
+| GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, `extensions`, current `token` (id, name, readOnly, administration, expiresAt), `inbox` (unread) |
 | GET    | `/api/admin/me/tokens`                                   | `ROLE_BACKEND_USER`                | Active tokens of the current user                                                                       |
 | GET    | `/api/admin/me/tokens/{id}`                              | owner                              | `404` for another user's, revoked or expired token                                                     |
 | DELETE | `/api/admin/me/tokens/{id}`                              | owner                              | `204`; a read-only token may only revoke itself                                                         |
@@ -3847,6 +3897,7 @@ roadiz_api:
         tree_max_nodes: 1000
         preferences_max_size: 65536
         batch_max_operations: 50
+        administration_roles: [ROLE_SUPERADMIN, ROLE_ACCESS_USERS, …] # see Tokens without administration
         download_max_documents: 100
         download_max_size: 268435456
         cors_allow_origins: []
@@ -3865,6 +3916,7 @@ roadiz_api:
 | `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded items of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`, `/nodes/{id}/export`, folder and tag trees, `/tags/{id}/export`, `/folders/{id}/export` with its documents): beyond, `422` |
 | `roadiz_api.admin.preferences_max_size`    | `65536` | Maximum size, in bytes, of the JSON preferences of a user (`/api/admin/me/preferences`): beyond, `422` |
 | `roadiz_api.admin.batch_max_operations`    | `50`    | Maximum number of operations of a [batch](#batch) (`/api/admin/batch`): beyond, `422` |
+| `roadiz_api.admin.administration_roles`    | see [Tokens without administration](#tokens-without-administration) | Roles never granted to a token issued without administration, nor any role reaching one of them. Replaces the default list |
 | `roadiz_api.admin.download_max_documents`  | `100`   | Maximum number of documents of a zip archive (`POST /api/admin/documents/download`): beyond, `422` |
 | `roadiz_api.admin.download_max_size`       | `268435456` | Maximum size, in bytes, of the files of a zip archive (256 MiB): beyond, `422` |
 | `roadiz_api.admin.cors_allow_origins`      | `[]`    | Exact origins of browser applications allowed to call `/api/admin/*` and `/api/cli/*` from another origin, see [Browser applications (CORS)](#cors). Static value |

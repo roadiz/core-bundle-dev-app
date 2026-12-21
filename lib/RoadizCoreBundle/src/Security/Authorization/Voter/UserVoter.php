@@ -82,14 +82,17 @@ final class UserVoter extends Voter
             return false;
         }
 
+        $isOwnUser = $subject->getUserIdentifier() === $token->getUser()?->getUserIdentifier();
+
         // If subject User is a super admin, deny access to all actions unless the user is also a super admin.
-        if (\in_array('ROLE_SUPERADMIN', $subject->getRoles(), true)) {
+        // A super admin acting with reduced roles (an API token without administration) keeps its own account,
+        // whose security, roles, groups and chroot stay refused below.
+        if (!$isOwnUser && \in_array('ROLE_SUPERADMIN', $subject->getRoles(), true)) {
             $vote?->addReason('Subject is a super admin, access denied unless you are also a super admin.');
 
             return false;
         }
 
-        $isOwnUser = $subject->getUserIdentifier() === $token->getUser()?->getUserIdentifier();
         if ($isOwnUser) {
             $vote?->addReason('User is acting on its own account.');
         }

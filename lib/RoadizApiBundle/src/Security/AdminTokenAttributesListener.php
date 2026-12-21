@@ -13,6 +13,11 @@ use Symfony\Component\Security\Http\Event\AuthenticationTokenCreatedEvent;
  * Copies the personal token attributes of the UserBadge (ApiTokenHandler) onto the security
  * token of the `api_admin` firewall. Registered on the global dispatcher: Symfony copies it into
  * every firewall dispatcher, hence the firewall filter.
+ *
+ * Single enforcement point of tokens without administration: their security token is replaced by
+ * one holding only the roles AdministrationRoleFilter keeps, before it reaches the token storage.
+ * Every decision of the request (role hierarchy voter, voters reading the token roles,
+ * ActorAuthorizationChecker, `/batch` sub-requests, bulk actions) then sees the reduced roles.
  */
 #[AsEventListener]
 final readonly class AdminTokenAttributesListener
@@ -21,7 +26,13 @@ final readonly class AdminTokenAttributesListener
         AdminAuthentication::TOKEN_ID,
         AdminAuthentication::TOKEN_NAME,
         AdminAuthentication::READ_ONLY,
+        AdminAuthentication::NO_ADMIN,
     ];
+
+    public function __construct(
+        private AdministrationRoleFilter $administrationRoleFilter,
+    ) {
+    }
 
     public function __invoke(AuthenticationTokenCreatedEvent $event): void
     {
@@ -37,5 +48,17 @@ final readonly class AdminTokenAttributesListener
                 $token->setAttribute($name, $attributes[$name]);
             }
         }
+
+        if (true !== ($attributes[AdminAuthentication::NO_ADMIN] ?? false)) {
+            return;
+        }
+        $restricted = new PostAuthenticationToken(
+            // Never null on a PostAuthenticationToken: fail closed anyway.
+            $token->getUser() ?? throw new \LogicException('An authenticated token has a user.'),
+            $token->getFirewallName(),
+            $this->administrationRoleFilter->withoutAdministration($token->getRoleNames()),
+        );
+        $restricted->setAttributes($token->getAttributes());
+        $event->setAuthenticatedToken($restricted);
     }
 }

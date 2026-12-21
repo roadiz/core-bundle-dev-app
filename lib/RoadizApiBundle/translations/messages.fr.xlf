@@ -50,6 +50,14 @@
                 <source>api_token.read_write</source>
                 <target state="final">Lecture et écriture</target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.no_administration" approved="yes">
+                <source>api_token.no_administration</source>
+                <target state="final">Sans administration</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.no_administration.help" approved="yes">
+                <source>api_token.no_administration.help</source>
+                <target state="final">Ne jamais accorder de droits d’administration à ce jeton (utilisateurs, groupes, paramètres, webhooks, domaines sécurisés, traductions, types de nœuds, historique), même si votre compte les possède.</target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.created_at" approved="yes">
                 <source>api_token.created_at</source>
                 <target state="final">Créé le</target>

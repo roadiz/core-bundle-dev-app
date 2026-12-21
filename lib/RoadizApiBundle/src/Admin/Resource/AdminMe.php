@@ -16,11 +16,11 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 final readonly class AdminMe implements AdminResourceInterface
 {
     /**
-     * @param list<array{name: string, version: string, creatable: list<string>}> $extensions
-     * @param list<string>                                                        $roles      effective roles (role hierarchy applied)
-     * @param array{id: int, nodeName: string}|null                               $chroot
-     * @param array{id: int, name: string, readOnly: bool, expiresAt: string}     $token
-     * @param array{unread: int}                                                  $inbox
+     * @param list<array{name: string, version: string, creatable: list<string>}>                   $extensions
+     * @param list<string>                                                                          $roles      effective roles (role hierarchy applied)
+     * @param array{id: int, nodeName: string}|null                                                 $chroot
+     * @param array{id: int, name: string, readOnly: bool, administration: bool, expiresAt: string} $token
+     * @param array{unread: int}                                                                    $inbox
      */
     public function __construct(
         private ApiToken $currentToken,
@@ -36,11 +36,11 @@ final readonly class AdminMe implements AdminResourceInterface
         public int $id,
         /** Username of the current user. */
         public string $username,
-        /** Effective roles of the current user, role hierarchy applied. */
+        /** Effective roles of the token, role hierarchy applied: without administration, the administration roles and the roles reaching them are absent. */
         public array $roles,
         /** Node chroot of the current user: only this node and its descendants are readable. */
         public ?array $chroot,
-        /** Personal token authenticating the request: id, name, readOnly, expiresAt. */
+        /** Personal token authenticating the request: id, name, readOnly, administration, expiresAt. */
         public array $token,
         /** Inbox of the current user: unread entries, archived ones excluded. */
         public array $inbox,

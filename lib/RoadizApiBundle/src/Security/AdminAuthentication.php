@@ -27,6 +27,11 @@ final readonly class AdminAuthentication
     public const string TOKEN_ID = 'rz_api_token_id';
     public const string TOKEN_NAME = 'rz_api_token_name';
     public const string READ_ONLY = Actor::READ_ONLY_ATTRIBUTE;
+    /**
+     * `true` on a token issued without administration: its roles are already reduced when the security token is
+     * created (AdminTokenAttributesListener), the attribute only reports it.
+     */
+    public const string NO_ADMIN = 'rz_no_admin';
 
     public function __construct(
         private TokenStorageInterface $tokenStorage,
@@ -88,6 +93,26 @@ final readonly class AdminAuthentication
     public function isReadOnly(): bool
     {
         return false !== ($this->getToken()->getAttributes()[self::READ_ONLY] ?? true);
+    }
+
+    /**
+     * @throws UnauthorizedHttpException
+     */
+    public function hasAdministration(): bool
+    {
+        return true !== ($this->getToken()->getAttributes()[self::NO_ADMIN] ?? false);
+    }
+
+    /**
+     * Roles of the security token (not of the User entity): those of a token without administration are reduced.
+     *
+     * @return list<string>
+     *
+     * @throws UnauthorizedHttpException
+     */
+    public function getRoleNames(): array
+    {
+        return array_values($this->getToken()->getRoleNames());
     }
 
     /**

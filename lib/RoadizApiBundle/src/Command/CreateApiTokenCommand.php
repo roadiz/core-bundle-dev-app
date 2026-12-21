@@ -36,7 +36,8 @@ final class CreateApiTokenCommand extends Command
             ->addArgument('username', InputArgument::REQUIRED, 'Username of the token owner')
             ->addOption('name', null, InputOption::VALUE_REQUIRED, 'Token name (required), e.g. the machine or the CI job using it')
             ->addOption('expires', null, InputOption::VALUE_REQUIRED, 'Lifetime in days (default: roadiz_api.admin.token_default_lifetime)')
-            ->addOption('read-only', null, InputOption::VALUE_NONE, 'Refuse every write with this token');
+            ->addOption('read-only', null, InputOption::VALUE_NONE, 'Refuse every write with this token')
+            ->addOption('no-admin', null, InputOption::VALUE_NONE, 'Never grant the administration roles (roadiz_api.admin.administration_roles) to this token');
     }
 
     #[\Override]
@@ -71,6 +72,7 @@ final class CreateApiTokenCommand extends Command
                 ApiTokenOrigin::CONSOLE,
                 (bool) $input->getOption('read-only'),
                 null !== $expires ? (int) $expires : null,
+                administration: !$input->getOption('no-admin'),
             );
         } catch (\InvalidArgumentException|AuthenticationException $exception) {
             $io->error($exception->getMessage());
@@ -79,10 +81,11 @@ final class CreateApiTokenCommand extends Command
         }
 
         $io->success(\sprintf(
-            'Token "%s" issued for %s, %s, expires on %s. Copy it now, it will not be shown again:',
+            'Token "%s" issued for %s, %s%s, expires on %s. Copy it now, it will not be shown again:',
             $token->getName(),
             $username,
             $token->isReadOnly() ? 'read-only' : 'read-write',
+            $token->hasAdministration() ? '' : ', without administration',
             $token->getExpiresAt()->format(\DATE_ATOM),
         ));
         // Secret on its own line, never logged.

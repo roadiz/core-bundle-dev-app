@@ -83,6 +83,7 @@ final class CliTokenPageTest extends WebTestCase
         self::assertSame(ApiTokenOrigin::BACKOFFICE, $token->getCreatedFrom());
         self::assertSame('agent', $token->getName());
         self::assertTrue($token->isReadOnly());
+        self::assertTrue($token->hasAdministration());
         self::assertEqualsWithDelta((new \DateTimeImmutable('+5 days'))->getTimestamp(), $token->getExpiresAt()->getTimestamp(), 60);
 
         $transport = self::getContainer()->get('messenger.transport.async');
@@ -97,6 +98,24 @@ final class CliTokenPageTest extends WebTestCase
         // Never shown again.
         $client->request('GET', self::URI);
         self::assertStringNotContainsString($secret, (string) $client->getResponse()->getContent());
+    }
+
+    public function testTokenWithoutAdministration(): void
+    {
+        $client = self::createClient();
+        $user = $this->createUser();
+        self::loginRecently($client, $user);
+        $crawler = $client->request('GET', self::URI);
+
+        $form = $crawler->filter('.content-cli-tokens form')->form(['name' => 'agent', 'password' => PersonaStory::TEST_PASSWORD]);
+        $form['administration']->tick();
+        $crawler = $client->submit($form);
+
+        self::assertResponseIsSuccessful();
+        $token = self::getContainer()->get(EntityManagerInterface::class)->getRepository(ApiToken::class)
+            ->findOneBy(['secretHash' => ApiTokenIssuer::hashSecret($crawler->filter('.api-token-secret')->text())]);
+        self::assertInstanceOf(ApiToken::class, $token);
+        self::assertFalse($token->hasAdministration());
     }
 
     public function testSubmittingTheFormAgainIssuesNothing(): void

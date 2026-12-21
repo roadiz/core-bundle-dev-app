@@ -71,6 +71,42 @@ final class BatchAccessControlTest extends ApiTestCase
         self::assertSame([], $children);
     }
 
+    /**
+     * A token without administration is refused an operation requiring an administration role (403, everything
+     * rolled back), which the same user's full token may run: the sub-requests see the reduced roles of the batch.
+     */
+    public function testTokenWithoutAdministrationIsRefusedAdministrationOperations(): void
+    {
+        $parent = $this->createNode();
+        $operations = [
+            ['method' => 'POST', 'path' => '/api/admin/nodes/'.$parent.'/children', 'body' => ['nodeType' => 'Page']],
+            ['method' => 'POST', 'path' => '/api/admin/nodes/{{0.id}}/publish'],
+        ];
+        $children = fn () => self::getContainer()->get(EntityManagerInterface::class)->getConnection()
+            ->fetchFirstColumn('SELECT id FROM nodes WHERE parent_node_id = ?', [$parent]);
+
+        self::createClient()->request('POST', '/api/admin/batch', [
+            'auth_bearer' => self::personaApiToken(Persona::SUPERADMIN, administration: false)['secret'],
+            'json' => ['operations' => $operations],
+        ]);
+        self::assertSame(1, self::assertProblemJson(403)['operationIndex'] ?? null);
+        self::assertSame([], $children());
+
+        $response = self::createClient()->request('POST', '/api/admin/batch', [
+            'auth_bearer' => self::personaApiToken(Persona::SUPERADMIN)['secret'],
+            'json' => ['operations' => $operations],
+        ]);
+        self::assertResponseIsSuccessful();
+        self::assertSame([201, 200], array_column($response->toArray()['results'], 'status'));
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        foreach ($children() as $id) {
+            $child = $em->find(Node::class, $id);
+            self::assertInstanceOf(Node::class, $child);
+            $em->remove($child);
+        }
+        $em->flush();
+    }
+
     private function createNode(): int
     {
         $container = static::getContainer();

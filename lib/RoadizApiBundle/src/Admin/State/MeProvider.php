@@ -49,13 +49,15 @@ final readonly class MeProvider implements ProviderInterface
             $this->adminExtensions->describe($this->adminAuthentication->getActor(), !$this->adminAuthentication->isReadOnly()),
             $user->getId() ?? throw new \LogicException('The current user is not persisted.'),
             $user->getUserIdentifier(),
-            array_values($this->roleHierarchy->getReachableRoleNames($user->getRoles())),
+            // From the security token: those of a token without administration are reduced.
+            array_values($this->roleHierarchy->getReachableRoleNames($this->adminAuthentication->getRoleNames())),
             null !== $chroot && null !== $chrootId ? ['id' => $chrootId, 'nodeName' => $chroot->getNodeName()] : null,
             [
                 'id' => $this->adminAuthentication->getApiTokenId(),
                 'name' => $token->getName(),
                 // From the security token, as ReadOnlyTokenListener enforces it.
                 'readOnly' => $this->adminAuthentication->isReadOnly(),
+                'administration' => $this->adminAuthentication->hasAdministration(),
                 'expiresAt' => $token->getExpiresAt()->format(\DATE_ATOM),
             ],
             ['unread' => $this->inboxManager->countUnread($user)],

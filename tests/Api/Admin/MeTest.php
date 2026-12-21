@@ -65,6 +65,7 @@ final class MeTest extends ApiTestCase
             'id' => $token->getId(),
             'name' => $token->getName(),
             'readOnly' => $readOnly,
+            'administration' => true,
             'expiresAt' => $token->getExpiresAt()->format(\DATE_ATOM),
         ], $me['token']);
 

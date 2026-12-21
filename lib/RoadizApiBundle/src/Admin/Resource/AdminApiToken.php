@@ -18,6 +18,8 @@ final readonly class AdminApiToken implements AdminResourceInterface
         public int $id,
         public string $name,
         public bool $readOnly,
+        /** False: the administration roles are never granted to this token. */
+        public bool $administration,
         public string $createdFrom,
         public \DateTimeImmutable $createdAt,
         public \DateTimeImmutable $expiresAt,
@@ -36,6 +38,7 @@ final readonly class AdminApiToken implements AdminResourceInterface
             $id,
             $token->getName(),
             $token->isReadOnly(),
+            $token->hasAdministration(),
             $token->getCreatedFrom()->value,
             $token->getCreatedAt(),
             $token->getExpiresAt(),

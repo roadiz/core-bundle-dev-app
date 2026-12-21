@@ -19,7 +19,7 @@ use Symfony\Component\Security\Http\Authentication\AuthenticationSuccessHandlerI
 /**
  * `success_handler` of the `json_login` authenticator of the `api_cli` firewall
  * (`POST /api/cli/token`): issues a personal API token once the password (and the 2FA code,
- * when enabled) has been checked. Optional body fields: `name`, `readOnly`, `expiresIn` (days).
+ * when enabled) has been checked. Optional body fields: `name`, `readOnly`, `administration`, `expiresIn` (days).
  *
  * The response carries the secret: `Cache-Control: no-store` (AdminResponseHeadersListener).
  */
@@ -49,13 +49,14 @@ final readonly class CliTokenSuccessHandler implements AuthenticationSuccessHand
         $data = \is_array($data) ? $data : [];
         $name = $data['name'] ?? self::DEFAULT_NAME;
         $readOnly = $data['readOnly'] ?? false;
+        $administration = $data['administration'] ?? true;
         $expiresIn = $data['expiresIn'] ?? null;
-        if (!\is_string($name) || !\is_bool($readOnly) || (null !== $expiresIn && !\is_int($expiresIn))) {
-            return new ProblemJsonResponse(Response::HTTP_BAD_REQUEST, '"name" must be a string, "readOnly" a boolean and "expiresIn" an integer number of days.');
+        if (!\is_string($name) || !\is_bool($readOnly) || !\is_bool($administration) || (null !== $expiresIn && !\is_int($expiresIn))) {
+            return new ProblemJsonResponse(Response::HTTP_BAD_REQUEST, '"name" must be a string, "readOnly" and "administration" booleans and "expiresIn" an integer number of days.');
         }
 
         try {
-            ['token' => $apiToken, 'secret' => $secret] = $this->issuer->issue($user, $name, ApiTokenOrigin::PASSWORD, $readOnly, $expiresIn);
+            ['token' => $apiToken, 'secret' => $secret] = $this->issuer->issue($user, $name, ApiTokenOrigin::PASSWORD, $readOnly, $expiresIn, administration: $administration);
         } catch (\InvalidArgumentException $exception) {
             return new ProblemJsonResponse(Response::HTTP_BAD_REQUEST, $exception->getMessage());
         } catch (AuthenticationException $exception) {
@@ -76,6 +77,7 @@ final readonly class CliTokenSuccessHandler implements AuthenticationSuccessHand
             'id' => $apiToken->getId(),
             'name' => $apiToken->getName(),
             'readOnly' => $apiToken->isReadOnly(),
+            'administration' => $apiToken->hasAdministration(),
             'createdFrom' => $apiToken->getCreatedFrom()->value,
             'expiresAt' => $apiToken->getExpiresAt()->format(\DATE_ATOM),
         ], Response::HTTP_CREATED);
