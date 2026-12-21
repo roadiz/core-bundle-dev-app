@@ -7,7 +7,6 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 use ApiPlatform\Metadata\DeleteOperationInterface;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
-use ApiPlatform\Validator\Exception\ValidationException;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminSetting;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminSettingInput;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
@@ -17,8 +16,6 @@ use RZ\Roadiz\CoreBundle\Setting\SettingInput;
 use RZ\Roadiz\CoreBundle\Setting\SettingManager;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Validator\ConstraintViolation;
-use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Setting writes through SettingManager, which votes SettingVoter, validates the values as the back-office form and
@@ -51,7 +48,7 @@ final readonly class SettingProcessor implements ProcessorInterface
     {
         $actor = $this->adminAuthentication->getActor();
         if ($data instanceof AdminSettingInput) {
-            $type = FieldType::tryFrom($data->type) ?? throw self::invalid('type', 'The value you selected is not a valid choice.');
+            $type = FieldType::tryFrom($data->type) ?? throw AdminMergePatch::invalid('type', 'The value you selected is not a valid choice.');
             $input = $this->references(
                 new SettingInput($data->name, $data->description, $data->visible, $type, null, $data->defaultValues, null, $data->secret),
                 ['settingGroup' => $data->settingGroup, 'value' => $data->value],
@@ -105,7 +102,7 @@ final readonly class SettingProcessor implements ProcessorInterface
         if (\array_key_exists('settingGroup', $references)) {
             $id = $references['settingGroup'];
             if (null !== $id && !\is_int($id)) {
-                throw self::invalid('settingGroup', 'This value should be of type int|null.');
+                throw AdminMergePatch::invalid('settingGroup', 'This value should be of type int|null.');
             }
             $input->settingGroup = null !== $id
                 ? $this->groupRepository->find($id) ?? throw new NotFoundHttpException(\sprintf('Setting group %d not found.', $id)) : null;
@@ -113,7 +110,7 @@ final readonly class SettingProcessor implements ProcessorInterface
         if (\array_key_exists('value', $references)) {
             $value = $references['value'];
             // The invalid value is not attached to the violation: it may be a secret.
-            $input->value = null === $value || \is_scalar($value) ? $value : throw self::invalid('value', 'This value should be of type scalar|null.');
+            $input->value = null === $value || \is_scalar($value) ? $value : throw AdminMergePatch::invalid('value', 'This value should be of type scalar|null.');
             $input->valueGiven = true;
         }
         $input->description = self::text($input->description);
@@ -127,10 +124,5 @@ final readonly class SettingProcessor implements ProcessorInterface
         $text = null !== $text ? trim($text) : null;
 
         return '' !== $text ? $text : null;
-    }
-
-    private static function invalid(string $path, string $message): ValidationException
-    {
-        return new ValidationException(new ConstraintViolationList([new ConstraintViolation($message, null, [], null, $path, null)]));
     }
 }

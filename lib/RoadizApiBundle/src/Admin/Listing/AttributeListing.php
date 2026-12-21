@@ -18,7 +18,7 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  *
  * @experimental the contract may still change
  */
-final readonly class AttributeListing implements AdminListingInterface
+final readonly class AttributeListing extends AbstractQueryBuilderListing
 {
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
@@ -30,12 +30,6 @@ final readonly class AttributeListing implements AdminListingInterface
     public static function getResourceClass(): string
     {
         return Attribute::class;
-    }
-
-    #[\Override]
-    public static function getOperation(): ?string
-    {
-        return null;
     }
 
     #[\Override]
@@ -67,18 +61,6 @@ final readonly class AttributeListing implements AdminListingInterface
     }
 
     #[\Override]
-    public function count(Actor $actor, array $filters): int
-    {
-        return AdminListingQuery::count($this->createQueryBuilder($filters));
-    }
-
-    #[\Override]
-    public function page(Actor $actor, array $filters, int $offset, int $limit): array
-    {
-        return AdminListingQuery::page($this->createQueryBuilder($filters), $offset, $limit);
-    }
-
-    #[\Override]
     public function row(object|array $item): array
     {
         \assert($item instanceof Attribute);
@@ -86,10 +68,8 @@ final readonly class AttributeListing implements AdminListingInterface
         return ['id' => (int) $item->getId(), 'label' => AdminAttribute::labelOf($item)];
     }
 
-    /**
-     * @param array<string, mixed> $query
-     */
-    private function createQueryBuilder(array $query): QueryBuilder
+    #[\Override]
+    protected function createQueryBuilder(Actor $actor, array $query): QueryBuilder
     {
         $filters = [];
         if (null !== $search = AdminQueryFilters::string($query, 'search')) {

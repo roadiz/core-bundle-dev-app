@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Admin\Document;
 
+use RZ\Roadiz\ApiBundle\Admin\State\AdminReferences;
 use RZ\Roadiz\ApiBundle\Repository\AdminFolderRepository;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
@@ -27,11 +28,6 @@ final readonly class AdminFolderReferences
      */
     public function get(int $id): Folder
     {
-        $folder = $this->folderRepository->find($id);
-        if (null === $folder || !$this->authorizationChecker->isGranted(FolderVoter::READ, $folder)) {
-            throw new NotFoundHttpException(\sprintf('Folder %d not found.', $id));
-        }
-
-        return $folder;
+        return AdminReferences::readable($this->authorizationChecker, FolderVoter::READ, $this->folderRepository->find($id), \sprintf('Folder %d not found.', $id));
     }
 }

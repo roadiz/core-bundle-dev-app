@@ -20,7 +20,6 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
@@ -54,8 +53,7 @@ final readonly class SignalProcessor implements ProcessorInterface
     {
         $actor = $this->adminAuthentication->getActor();
         $user = $this->adminAuthentication->getUser();
-        $request = $context['request'] ?? null;
-        $dryRun = $request instanceof Request && '1' === $request->query->get('dryRun');
+        $dryRun = AdminDryRun::isDryRun($context);
         $previous = $context['previous_data'] ?? $data;
         if (!$previous instanceof AdminSignal) {
             throw new \LogicException('Expected the signal of a view.');
@@ -132,6 +130,6 @@ final readonly class SignalProcessor implements ProcessorInterface
     {
         $result->throwIfInvalid(null);
 
-        return new JsonResponse(['changes' => (object) $result->changes, 'warnings' => $result->warnings]);
+        return AdminDryRun::response($result);
     }
 }

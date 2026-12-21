@@ -18,7 +18,6 @@ use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Node\ChildTypePolicy;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 
@@ -154,11 +153,7 @@ final readonly class CapabilitiesProvider implements ProviderInterface
         if (!\is_string($id) || 1 !== preg_match('/^[1-9]\d*$/', $id)) {
             throw new BadRequestHttpException('"node" must be a node id.');
         }
-        $node = $this->nodeRepository->find((int) $id);
-        if (null === $node || !$this->authorizationChecker->isGranted(NodeVoter::READ, $node)) {
-            throw new NotFoundHttpException('Node not found.');
-        }
 
-        return $node;
+        return AdminReferences::readable($this->authorizationChecker, NodeVoter::READ, $this->nodeRepository->find((int) $id), 'Node not found.');
     }
 }

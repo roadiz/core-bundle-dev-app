@@ -12,22 +12,24 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormAnswerVoter;
-use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
  * Deletes answers of the `CustomFormAnswer` listing (`delete`) through CustomFormManager::deleteAnswer(), with their
  * values and attachments: CustomFormAnswerVoter::DELETE_ANSWERS on the custom form of each answer, then DELETE on it.
  *
+ * @extends AbstractDeleteBulkAction<CustomFormAnswer>
+ *
  * @experimental the contract may still change
  */
-final readonly class CustomFormAnswerDeleteBulkAction implements AdminBulkActionInterface
+final readonly class CustomFormAnswerDeleteBulkAction extends AbstractDeleteBulkAction
 {
     public function __construct(
         private CustomFormManager $customFormManager,
-        private TransactionRunner $transactionRunner,
-        private ActorAuthorizationChecker $authorizationChecker,
+        TransactionRunner $transactionRunner,
+        ActorAuthorizationChecker $authorizationChecker,
         private AdminCustomFormAnswerRepository $answerRepository,
     ) {
+        parent::__construct($transactionRunner, $authorizationChecker);
     }
 
     #[\Override]
@@ -37,74 +39,29 @@ final readonly class CustomFormAnswerDeleteBulkAction implements AdminBulkAction
     }
 
     #[\Override]
-    public static function getOperation(): ?string
-    {
-        return null;
-    }
-
-    #[\Override]
-    public static function getNames(): array
-    {
-        return ['delete'];
-    }
-
-    #[\Override]
-    public function resolveParameters(Actor $actor, string $name, array $parameters): array
-    {
-        return [];
-    }
-
-    #[\Override]
     public function findReadable(Actor $actor, array $ids): array
     {
-        return array_values(array_filter(
-            $this->answerRepository->findByIds($ids),
-            fn (CustomFormAnswer $answer) => $this->authorizationChecker->isGranted($actor, CustomFormAnswerVoter::READ, $answer),
-        ));
+        return $this->granted($actor, CustomFormAnswerVoter::READ, $this->answerRepository->findByIds($ids));
     }
 
     #[\Override]
     public function isGranted(Actor $actor, object $item, array $parameters): bool
     {
         \assert($item instanceof CustomFormAnswer);
-        if (!$this->authorizationChecker->isGranted($actor, CustomFormAnswerVoter::DELETE_ANSWERS, $item->getCustomForm())) {
-            return false;
-        }
-        try {
-            $this->customFormManager->checkDeleteAnswer($actor, $item);
-        } catch (AccessDeniedException) {
-            return false;
-        }
 
-        return true;
+        return $this->authorizationChecker->isGranted($actor, CustomFormAnswerVoter::DELETE_ANSWERS, $item->getCustomForm())
+            && parent::isGranted($actor, $item, $parameters);
     }
 
     #[\Override]
-    public function check(Actor $actor, array $items, array $parameters): CheckResult
+    protected function checkDelete(Actor $actor, object $item): CheckResult
     {
-        return CheckResult::merge(...array_map(
-            fn (CustomFormAnswer $answer) => $this->customFormManager->checkDeleteAnswer($actor, $answer),
-            self::answers($items),
-        ));
+        return $this->customFormManager->checkDeleteAnswer($actor, $item);
     }
 
     #[\Override]
-    public function apply(Actor $actor, array $items, array $parameters): void
+    protected function delete(Actor $actor, object $item): void
     {
-        $this->transactionRunner->run(function () use ($actor, $items): void {
-            foreach (self::answers($items) as $answer) {
-                $this->customFormManager->deleteAnswer($actor, $answer);
-            }
-        });
-    }
-
-    /**
-     * @param list<object> $items
-     *
-     * @return list<CustomFormAnswer>
-     */
-    private static function answers(array $items): array
-    {
-        return array_map(fn (object $item) => $item instanceof CustomFormAnswer ? $item : throw new \LogicException('Not a custom form answer.'), $items);
+        $this->customFormManager->deleteAnswer($actor, $item);
     }
 }

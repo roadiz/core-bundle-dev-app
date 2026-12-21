@@ -13,7 +13,6 @@ use Psr\Log\LoggerInterface;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminEntityTranslations;
 use RZ\Roadiz\ApiBundle\Admin\Translation\AdminServiceTranslationsHandlerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -57,7 +56,7 @@ final readonly class AdminTranslationsProcessor implements ProcessorInterface
         $translation = $this->translationsProvider->findTranslation($locale) ?? throw new NotFoundHttpException('Unknown locale.');
         $handler = $this->translationsProvider->getHandler($subject);
         $request = $context['request'] ?? null;
-        $dryRun = $request instanceof Request && '1' === $request->query->get('dryRun');
+        $dryRun = AdminDryRun::isDryRun($context);
         $previous = $data->get($locale);
 
         if ($operation instanceof DeleteOperationInterface) {

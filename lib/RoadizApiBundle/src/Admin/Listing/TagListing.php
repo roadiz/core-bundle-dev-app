@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Admin\Listing;
 
+use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminTag;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminQueryFilters;
 use RZ\Roadiz\ApiBundle\Repository\AdminTagRepository;
@@ -17,7 +18,7 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  *
  * @experimental the contract may still change
  */
-final readonly class TagListing implements AdminListingInterface
+final readonly class TagListing extends AbstractQueryBuilderListing
 {
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
@@ -29,12 +30,6 @@ final readonly class TagListing implements AdminListingInterface
     public static function getResourceClass(): string
     {
         return Tag::class;
-    }
-
-    #[\Override]
-    public static function getOperation(): ?string
-    {
-        return null;
     }
 
     #[\Override]
@@ -66,18 +61,6 @@ final readonly class TagListing implements AdminListingInterface
     }
 
     #[\Override]
-    public function count(Actor $actor, array $filters): int
-    {
-        return AdminListingQuery::count($this->createQueryBuilder($filters));
-    }
-
-    #[\Override]
-    public function page(Actor $actor, array $filters, int $offset, int $limit): array
-    {
-        return AdminListingQuery::page($this->createQueryBuilder($filters), $offset, $limit);
-    }
-
-    #[\Override]
     public function row(object|array $item): array
     {
         \assert($item instanceof Tag);
@@ -85,10 +68,8 @@ final readonly class TagListing implements AdminListingInterface
         return ['id' => (int) $item->getId(), 'label' => AdminTag::nameOf($item)];
     }
 
-    /**
-     * @param array<string, mixed> $query
-     */
-    private function createQueryBuilder(array $query): \Doctrine\ORM\QueryBuilder
+    #[\Override]
+    protected function createQueryBuilder(Actor $actor, array $query): QueryBuilder
     {
         $filters = [];
         if (null !== $search = AdminQueryFilters::string($query, 'search')) {

@@ -20,6 +20,9 @@ use RZ\Roadiz\CoreBundle\Entity\AttributeTranslation;
  */
 final class AdminAttributeRepository extends ServiceEntityRepository
 {
+    /** @use FindByIdsTrait<Attribute> */
+    use FindByIdsTrait;
+
     /** Sortable attribute fields. */
     public const array ORDER_FIELDS = ['id', 'code', 'type', 'weight'];
     /** Sortable attribute group fields. */
@@ -28,20 +31,6 @@ final class AdminAttributeRepository extends ServiceEntityRepository
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, Attribute::class);
-    }
-
-    /**
-     * @param list<int|string> $ids
-     *
-     * @return list<Attribute> the attributes of these ids, sorted by id
-     */
-    public function findByIds(array $ids): array
-    {
-        if ([] === $ids) {
-            return [];
-        }
-
-        return array_values($this->findBy(['id' => $ids], ['id' => 'ASC']));
     }
 
     /**

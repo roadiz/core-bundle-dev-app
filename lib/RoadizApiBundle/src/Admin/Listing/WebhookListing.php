@@ -17,7 +17,7 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  *
  * @experimental the contract may still change
  */
-final readonly class WebhookListing implements AdminListingInterface
+final readonly class WebhookListing extends AbstractQueryBuilderListing
 {
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
@@ -29,12 +29,6 @@ final readonly class WebhookListing implements AdminListingInterface
     public static function getResourceClass(): string
     {
         return Webhook::class;
-    }
-
-    #[\Override]
-    public static function getOperation(): ?string
-    {
-        return null;
     }
 
     #[\Override]
@@ -65,18 +59,6 @@ final readonly class WebhookListing implements AdminListingInterface
     }
 
     #[\Override]
-    public function count(Actor $actor, array $filters): int
-    {
-        return AdminListingQuery::count($this->createQueryBuilder($filters));
-    }
-
-    #[\Override]
-    public function page(Actor $actor, array $filters, int $offset, int $limit): array
-    {
-        return AdminListingQuery::page($this->createQueryBuilder($filters), $offset, $limit);
-    }
-
-    #[\Override]
     public function row(object|array $item): array
     {
         \assert($item instanceof Webhook);
@@ -84,10 +66,8 @@ final readonly class WebhookListing implements AdminListingInterface
         return ['id' => (string) $item->getId(), 'label' => (string) $item->getDescription()];
     }
 
-    /**
-     * @param array<string, mixed> $query
-     */
-    private function createQueryBuilder(array $query): QueryBuilder
+    #[\Override]
+    protected function createQueryBuilder(Actor $actor, array $query): QueryBuilder
     {
         $filters = [];
         if (null !== $search = AdminQueryFilters::string($query, 'search')) {

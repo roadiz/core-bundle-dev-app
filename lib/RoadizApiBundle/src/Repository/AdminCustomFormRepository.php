@@ -17,26 +17,15 @@ use RZ\Roadiz\CoreBundle\Entity\CustomForm;
  */
 final class AdminCustomFormRepository extends ServiceEntityRepository
 {
+    /** @use FindByIdsTrait<CustomForm> */
+    use FindByIdsTrait;
+
     /** Sortable custom form fields. */
     public const array ORDER_FIELDS = ['id', 'name', 'displayName', 'createdAt', 'updatedAt'];
 
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, CustomForm::class);
-    }
-
-    /**
-     * @param list<int|string> $ids
-     *
-     * @return list<CustomForm> the custom forms of these ids, sorted by id
-     */
-    public function findByIds(array $ids): array
-    {
-        if ([] === $ids) {
-            return [];
-        }
-
-        return array_values($this->findBy(['id' => $ids], ['id' => 'ASC']));
     }
 
     /**

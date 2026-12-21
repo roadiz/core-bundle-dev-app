@@ -92,7 +92,7 @@ final readonly class AdminBatchProcessor implements ProcessorInterface
         if (!$request instanceof Request) {
             throw new \LogicException('A batch is only processed for an HTTP request.');
         }
-        $dryRun = '1' === $request->query->get('dryRun');
+        $dryRun = AdminDryRun::isDryRun($context);
         // Already refused by ReadOnlyTokenListener.
         if (!$dryRun && $this->adminAuthentication->isReadOnly()) {
             throw new AccessDeniedHttpException('This API token is read-only.');

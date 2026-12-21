@@ -23,7 +23,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *
  * @experimental the contract may still change
  */
-final readonly class CustomFormAnswerListing implements AdminListingInterface
+final readonly class CustomFormAnswerListing extends AbstractQueryBuilderListing
 {
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
@@ -36,12 +36,6 @@ final readonly class CustomFormAnswerListing implements AdminListingInterface
     public static function getResourceClass(): string
     {
         return CustomFormAnswer::class;
-    }
-
-    #[\Override]
-    public static function getOperation(): ?string
-    {
-        return null;
     }
 
     #[\Override]
@@ -75,18 +69,6 @@ final readonly class CustomFormAnswerListing implements AdminListingInterface
     }
 
     #[\Override]
-    public function count(Actor $actor, array $filters): int
-    {
-        return AdminListingQuery::count($this->createQueryBuilder($actor, $filters));
-    }
-
-    #[\Override]
-    public function page(Actor $actor, array $filters, int $offset, int $limit): array
-    {
-        return AdminListingQuery::page($this->createQueryBuilder($actor, $filters), $offset, $limit);
-    }
-
-    #[\Override]
     public function row(object|array $item): array
     {
         \assert($item instanceof CustomFormAnswer);
@@ -95,10 +77,8 @@ final readonly class CustomFormAnswerListing implements AdminListingInterface
         return ['id' => (int) $item->getId(), 'label' => $item->getSubmittedAt()?->format(\DateTimeInterface::ATOM) ?? (string) $item->getId()];
     }
 
-    /**
-     * @param array<string, mixed> $query
-     */
-    private function createQueryBuilder(Actor $actor, array $query): QueryBuilder
+    #[\Override]
+    protected function createQueryBuilder(Actor $actor, array $query): QueryBuilder
     {
         $customFormId = AdminQueryFilters::string($query, 'customForm') ?? throw new BadRequestHttpException('"customForm" is required.');
         $customForm = $this->customFormRepository->find(AdminQueryFilters::id($customFormId));

@@ -17,6 +17,9 @@ use RZ\Roadiz\CoreBundle\Entity\User;
  */
 final class AdminUserRepository extends ServiceEntityRepository
 {
+    /** @use FindByIdsTrait<User> */
+    use FindByIdsTrait;
+
     /** Sortable user fields. */
     public const array ORDER_FIELDS = ['id', 'username', 'email', 'lastLogin', 'createdAt', 'updatedAt'];
 
@@ -79,20 +82,6 @@ final class AdminUserRepository extends ServiceEntityRepository
         }
 
         return $qb;
-    }
-
-    /**
-     * @param list<int|string> $ids
-     *
-     * @return list<User> the users of these ids, sorted by id
-     */
-    public function findByIds(array $ids): array
-    {
-        if ([] === $ids) {
-            return [];
-        }
-
-        return array_values($this->findBy(['id' => $ids], ['id' => 'ASC']));
     }
 
     /**

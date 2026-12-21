@@ -7,7 +7,6 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 use ApiPlatform\Metadata\DeleteOperationInterface;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
-use ApiPlatform\Validator\Exception\ValidationException;
 use Doctrine\Common\Collections\ArrayCollection;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminRealm;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminRealmInput;
@@ -18,8 +17,6 @@ use RZ\Roadiz\CoreBundle\Realm\RealmManager;
 use RZ\Roadiz\CoreBundle\Repository\UserRepository;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\Validator\ConstraintViolation;
-use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Realm writes through RealmManager, which votes RealmManagementVoter, validates the values as the back-office form
@@ -102,16 +99,16 @@ final readonly class RealmProcessor implements ProcessorInterface
         if (\array_key_exists('plainPassword', $references)) {
             $password = $references['plainPassword'];
             // The invalid value is not attached to the violation: it may be a password.
-            $input->plainPassword = null === $password || \is_string($password) ? $password : throw self::invalid('plainPassword', 'This value should be of type string|null.');
+            $input->plainPassword = null === $password || \is_string($password) ? $password : throw AdminMergePatch::invalid('plainPassword', 'This value should be of type string|null.');
         }
         if (\array_key_exists('users', $references)) {
             $ids = $references['users'];
             if (!\is_array($ids) || !array_is_list($ids)) {
-                throw self::invalid('users', 'This value should be of type list<int>.');
+                throw AdminMergePatch::invalid('users', 'This value should be of type list<int>.');
             }
             $input->users = new ArrayCollection(array_map(function (mixed $id): User {
                 if (!\is_int($id)) {
-                    throw self::invalid('users', 'This value should be of type list<int>.');
+                    throw AdminMergePatch::invalid('users', 'This value should be of type list<int>.');
                 }
 
                 return $this->userRepository->find($id) ?? throw new NotFoundHttpException(\sprintf('User %d not found.', $id));
@@ -129,10 +126,5 @@ final readonly class RealmProcessor implements ProcessorInterface
         $text = null !== $text ? trim($text) : null;
 
         return '' !== $text ? $text : null;
-    }
-
-    private static function invalid(string $path, string $message): ValidationException
-    {
-        return new ValidationException(new ConstraintViolationList([new ConstraintViolation($message, null, [], null, $path, null)]));
     }
 }

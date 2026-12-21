@@ -21,7 +21,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *
  * @experimental the contract may still change
  */
-final readonly class RedirectionListing implements AdminListingInterface
+final readonly class RedirectionListing extends AbstractQueryBuilderListing
 {
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
@@ -34,12 +34,6 @@ final readonly class RedirectionListing implements AdminListingInterface
     public static function getResourceClass(): string
     {
         return Redirection::class;
-    }
-
-    #[\Override]
-    public static function getOperation(): ?string
-    {
-        return null;
     }
 
     #[\Override]
@@ -72,18 +66,6 @@ final readonly class RedirectionListing implements AdminListingInterface
     }
 
     #[\Override]
-    public function count(Actor $actor, array $filters): int
-    {
-        return AdminListingQuery::count($this->createQueryBuilder($actor, $filters));
-    }
-
-    #[\Override]
-    public function page(Actor $actor, array $filters, int $offset, int $limit): array
-    {
-        return AdminListingQuery::page($this->createQueryBuilder($actor, $filters), $offset, $limit);
-    }
-
-    #[\Override]
     public function row(object|array $item): array
     {
         \assert($item instanceof Redirection);
@@ -91,10 +73,8 @@ final readonly class RedirectionListing implements AdminListingInterface
         return ['id' => (int) $item->getId(), 'label' => $item->getQuery()];
     }
 
-    /**
-     * @param array<string, mixed> $query
-     */
-    private function createQueryBuilder(Actor $actor, array $query): QueryBuilder
+    #[\Override]
+    protected function createQueryBuilder(Actor $actor, array $query): QueryBuilder
     {
         $filters = [];
         if (null !== $search = AdminQueryFilters::string($query, 'search')) {

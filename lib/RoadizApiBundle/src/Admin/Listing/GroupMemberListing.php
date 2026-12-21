@@ -23,7 +23,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *
  * @experimental the contract may still change
  */
-final readonly class GroupMemberListing implements AdminListingInterface
+final readonly class GroupMemberListing extends AbstractQueryBuilderListing
 {
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
@@ -72,18 +72,6 @@ final readonly class GroupMemberListing implements AdminListingInterface
     }
 
     #[\Override]
-    public function count(Actor $actor, array $filters): int
-    {
-        return AdminListingQuery::count($this->createQueryBuilder($actor, $filters));
-    }
-
-    #[\Override]
-    public function page(Actor $actor, array $filters, int $offset, int $limit): array
-    {
-        return AdminListingQuery::page($this->createQueryBuilder($actor, $filters), $offset, $limit);
-    }
-
-    #[\Override]
     public function row(object|array $item): array
     {
         \assert($item instanceof User);
@@ -91,10 +79,8 @@ final readonly class GroupMemberListing implements AdminListingInterface
         return ['id' => (int) $item->getId(), 'label' => $item->getUsername()];
     }
 
-    /**
-     * @param array<string, mixed> $query
-     */
-    private function createQueryBuilder(Actor $actor, array $query): QueryBuilder
+    #[\Override]
+    protected function createQueryBuilder(Actor $actor, array $query): QueryBuilder
     {
         $groupId = AdminQueryFilters::string($query, 'group') ?? throw new BadRequestHttpException('"group" is required.');
         $group = $this->repository->find(AdminQueryFilters::id($groupId));

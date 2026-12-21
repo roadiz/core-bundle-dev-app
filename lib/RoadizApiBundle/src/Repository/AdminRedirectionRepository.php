@@ -16,6 +16,9 @@ use RZ\Roadiz\CoreBundle\Entity\Redirection;
  */
 final class AdminRedirectionRepository extends ServiceEntityRepository
 {
+    /** @use FindByIdsTrait<Redirection> */
+    use FindByIdsTrait;
+
     /** Sortable redirection fields. */
     public const array ORDER_FIELDS = ['id', 'query', 'type', 'useCount', 'createdAt', 'updatedAt'];
 
@@ -58,19 +61,5 @@ final class AdminRedirectionRepository extends ServiceEntityRepository
         }
 
         return $qb;
-    }
-
-    /**
-     * @param list<int|string> $ids
-     *
-     * @return list<Redirection> the redirections of these ids, sorted by id
-     */
-    public function findByIds(array $ids): array
-    {
-        if ([] === $ids) {
-            return [];
-        }
-
-        return array_values($this->findBy(['id' => $ids], ['id' => 'ASC']));
     }
 }

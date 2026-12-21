@@ -18,6 +18,9 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
  */
 final class AdminCustomFormAnswerRepository extends ServiceEntityRepository
 {
+    /** @use FindByIdsTrait<CustomFormAnswer> */
+    use FindByIdsTrait;
+
     /** Sortable answer fields. */
     public const array ORDER_FIELDS = ['id', 'submittedAt'];
 
@@ -63,19 +66,5 @@ final class AdminCustomFormAnswerRepository extends ServiceEntityRepository
         }
 
         return $qb;
-    }
-
-    /**
-     * @param list<int|string> $ids
-     *
-     * @return list<CustomFormAnswer> the answers of these ids, sorted by id
-     */
-    public function findByIds(array $ids): array
-    {
-        if ([] === $ids) {
-            return [];
-        }
-
-        return array_values($this->findBy(['id' => $ids], ['id' => 'ASC']));
     }
 }

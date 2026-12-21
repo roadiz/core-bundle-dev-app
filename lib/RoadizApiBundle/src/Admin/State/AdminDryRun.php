@@ -29,10 +29,8 @@ final class AdminDryRun
      */
     public static function run(array $context, \Closure $check, \Closure $write): mixed
     {
-        $request = $context['request'] ?? null;
-
         try {
-            if (!$request instanceof Request || '1' !== $request->query->get('dryRun')) {
+            if (!self::isDryRun($context)) {
                 return $write();
             }
             $result = $check();
@@ -42,6 +40,18 @@ final class AdminDryRun
         } catch (ValidationFailedException $exception) {
             throw new ValidationException($exception->getViolations());
         }
+    }
+
+    /**
+     * Whether the request asks for a dry run.
+     *
+     * @param array<string, mixed> $context processor context
+     */
+    public static function isDryRun(array $context): bool
+    {
+        $request = $context['request'] ?? null;
+
+        return $request instanceof Request && '1' === $request->query->get('dryRun');
     }
 
     /**

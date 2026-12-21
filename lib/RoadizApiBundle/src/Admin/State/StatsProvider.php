@@ -12,7 +12,6 @@ use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
@@ -45,10 +44,7 @@ final readonly class StatsProvider implements AdminFilteredCollectionProviderInt
 
         $under = null;
         if (null !== $underId = AdminQueryFilters::string($context['filters'] ?? [], 'under')) {
-            $under = $this->nodeRepository->find(AdminQueryFilters::id($underId));
-            if (null === $under || !$this->authorizationChecker->isGranted(NodeVoter::READ, $under)) {
-                throw new NotFoundHttpException('Node not found.');
-            }
+            $under = AdminReferences::readable($this->authorizationChecker, NodeVoter::READ, $this->nodeRepository->find(AdminQueryFilters::id($underId)), 'Node not found.');
         }
 
         $nodes = null;

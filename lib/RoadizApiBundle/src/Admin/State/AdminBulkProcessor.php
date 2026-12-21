@@ -16,7 +16,6 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminBulkResult;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -70,8 +69,7 @@ final readonly class AdminBulkProcessor implements ProcessorInterface
         if (!$data instanceof AdminBulkInput) {
             throw new UnprocessableEntityHttpException('Send {"ids": […]} or {"filters": {…}}.');
         }
-        $request = $context['request'] ?? null;
-        $dryRun = $request instanceof Request && '1' === $request->query->get('dryRun');
+        $dryRun = AdminDryRun::isDryRun($context);
 
         $parameters = $data->parameters ?? [];
         if (!\is_array($parameters) || ([] !== $parameters && array_is_list($parameters))) {

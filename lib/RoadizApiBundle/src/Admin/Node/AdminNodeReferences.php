@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Admin\Node;
 
+use RZ\Roadiz\ApiBundle\Admin\State\AdminReferences;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
@@ -27,11 +28,6 @@ final readonly class AdminNodeReferences
      */
     public function get(int $id): Node
     {
-        $node = $this->nodeRepository->find($id);
-        if (null === $node || !$this->authorizationChecker->isGranted(NodeVoter::READ, $node)) {
-            throw new NotFoundHttpException(\sprintf('Node %d not found.', $id));
-        }
-
-        return $node;
+        return AdminReferences::readable($this->authorizationChecker, NodeVoter::READ, $this->nodeRepository->find($id), \sprintf('Node %d not found.', $id));
     }
 }

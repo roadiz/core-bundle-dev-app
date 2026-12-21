@@ -99,15 +99,9 @@ final readonly class RedirectionProcessor implements ProcessorInterface
      */
     private function target(?int $id): ?NodesSources
     {
-        if (null === $id) {
-            return null;
-        }
-        $source = $this->nodesSourcesRepository->find($id);
-        if (!$source instanceof NodesSources || !$this->authorizationChecker->isGranted(NodeVoter::READ, $source)) {
-            throw new NotFoundHttpException(\sprintf('Node-source %d not found.', $id));
-        }
-
-        return $source;
+        return null !== $id
+            ? AdminReferences::readable($this->authorizationChecker, NodeVoter::READ, $this->nodesSourcesRepository->find($id), \sprintf('Node-source %d not found.', $id))
+            : null;
     }
 
     private static function normalized(RedirectionInput $input): RedirectionInput

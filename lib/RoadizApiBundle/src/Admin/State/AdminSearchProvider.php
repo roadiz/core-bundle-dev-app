@@ -14,7 +14,6 @@ use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
@@ -58,10 +57,7 @@ final readonly class AdminSearchProvider implements AdminFilteredCollectionProvi
         }
         $under = null;
         if (null !== $underId = AdminQueryFilters::string($filters, 'under')) {
-            $under = $this->nodeRepository->find(AdminQueryFilters::id($underId));
-            if (null === $under || !$this->authorizationChecker->isGranted(NodeVoter::READ, $under)) {
-                throw new NotFoundHttpException('Node not found.');
-            }
+            $under = AdminReferences::readable($this->authorizationChecker, NodeVoter::READ, $this->nodeRepository->find(AdminQueryFilters::id($underId)), 'Node not found.');
         }
         $query = new AdminSearchQuery(
             $search,

@@ -7,7 +7,6 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 use ApiPlatform\Metadata\DeleteOperationInterface;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
-use ApiPlatform\Validator\Exception\ValidationException;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminWebhook;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminWebhookInput;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
@@ -19,8 +18,6 @@ use RZ\Roadiz\CoreBundle\Webhook\WebhookManager;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
-use Symfony\Component\Validator\ConstraintViolation;
-use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Webhook writes through WebhookManager, which votes WebhookVoter, validates the values as the back-office form and
@@ -101,12 +98,12 @@ final readonly class WebhookProcessor implements ProcessorInterface
         $input = $this->mergePatch->apply(WebhookInput::fromWebhook($webhook), $patch, self::FIELDS);
         if (\array_key_exists('rootNode', $patch)) {
             $id = $patch['rootNode'];
-            $input->rootNode = null === $id || \is_int($id) ? $this->rootNode($id) : throw self::invalid('rootNode', 'This value should be of type int|null.');
+            $input->rootNode = null === $id || \is_int($id) ? $this->rootNode($id) : throw AdminMergePatch::invalid('rootNode', 'This value should be of type int|null.');
         }
         if (\array_key_exists('secret', $patch)) {
             // The invalid value is not attached to the violation: it may be a secret.
             $secret = $patch['secret'];
-            $input->secret = null === $secret || \is_string($secret) ? $secret ?? '' : throw self::invalid('secret', 'This value should be of type string|null.');
+            $input->secret = null === $secret || \is_string($secret) ? $secret ?? '' : throw AdminMergePatch::invalid('secret', 'This value should be of type string|null.');
         }
 
         return AdminDryRun::run(
@@ -121,19 +118,8 @@ final readonly class WebhookProcessor implements ProcessorInterface
      */
     private function rootNode(?int $id): ?Node
     {
-        if (null === $id) {
-            return null;
-        }
-        $node = $this->nodeRepository->find($id);
-        if (!$node instanceof Node || !$this->authorizationChecker->isGranted(NodeVoter::READ, $node)) {
-            throw new NotFoundHttpException(\sprintf('Node %d not found.', $id));
-        }
-
-        return $node;
-    }
-
-    private static function invalid(string $path, string $message): ValidationException
-    {
-        return new ValidationException(new ConstraintViolationList([new ConstraintViolation($message, null, [], null, $path, null)]));
+        return null !== $id
+            ? AdminReferences::readable($this->authorizationChecker, NodeVoter::READ, $this->nodeRepository->find($id), \sprintf('Node %d not found.', $id))
+            : null;
     }
 }

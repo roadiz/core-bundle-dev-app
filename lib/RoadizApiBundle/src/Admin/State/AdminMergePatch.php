@@ -92,6 +92,15 @@ final readonly class AdminMergePatch
     }
 
     /**
+     * A 422 with one violation, for a property the processor resolves itself. The invalid value is not attached to it:
+     * it may be a secret.
+     */
+    public static function invalid(string $path, string $message): ValidationException
+    {
+        return new ValidationException(new ConstraintViolationList([new ConstraintViolation($message, null, [], null, $path, null)]));
+    }
+
+    /**
      * @param array<string, mixed> $patch
      * @param array<string>        $expectedTypes
      */

@@ -19,7 +19,7 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  *
  * @experimental the contract may still change
  */
-final readonly class RealmListing implements AdminListingInterface
+final readonly class RealmListing extends AbstractQueryBuilderListing
 {
     private const array TYPES = [RealmInterface::TYPE_PLAIN_PASSWORD, RealmInterface::TYPE_ROLE, RealmInterface::TYPE_USER];
     private const array BEHAVIOURS = [RealmInterface::BEHAVIOUR_NONE, RealmInterface::BEHAVIOUR_DENY, RealmInterface::BEHAVIOUR_HIDE_BLOCKS];
@@ -34,12 +34,6 @@ final readonly class RealmListing implements AdminListingInterface
     public static function getResourceClass(): string
     {
         return Realm::class;
-    }
-
-    #[\Override]
-    public static function getOperation(): ?string
-    {
-        return null;
     }
 
     #[\Override]
@@ -72,18 +66,6 @@ final readonly class RealmListing implements AdminListingInterface
     }
 
     #[\Override]
-    public function count(Actor $actor, array $filters): int
-    {
-        return AdminListingQuery::count($this->createQueryBuilder($filters));
-    }
-
-    #[\Override]
-    public function page(Actor $actor, array $filters, int $offset, int $limit): array
-    {
-        return AdminListingQuery::page($this->createQueryBuilder($filters), $offset, $limit);
-    }
-
-    #[\Override]
     public function row(object|array $item): array
     {
         \assert($item instanceof Realm);
@@ -91,10 +73,8 @@ final readonly class RealmListing implements AdminListingInterface
         return ['id' => (int) $item->getId(), 'label' => $item->getName()];
     }
 
-    /**
-     * @param array<string, mixed> $query
-     */
-    private function createQueryBuilder(array $query): QueryBuilder
+    #[\Override]
+    protected function createQueryBuilder(Actor $actor, array $query): QueryBuilder
     {
         $filters = [];
         if (null !== $search = AdminQueryFilters::string($query, 'search')) {

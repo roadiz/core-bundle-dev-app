@@ -47,7 +47,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *
  * @experimental the contract may still change
  */
-final readonly class NodeListing implements AdminFacetedListingInterface
+final readonly class NodeListing extends AbstractQueryBuilderListing implements AdminFacetedListingInterface
 {
     /** Maximum number of values of an `in` field filter. */
     public const int MAX_FIELD_VALUES = 100;
@@ -69,12 +69,6 @@ final readonly class NodeListing implements AdminFacetedListingInterface
     public static function getResourceClass(): string
     {
         return Node::class;
-    }
-
-    #[\Override]
-    public static function getOperation(): ?string
-    {
-        return null;
     }
 
     #[\Override]
@@ -175,18 +169,6 @@ final readonly class NodeListing implements AdminFacetedListingInterface
     }
 
     #[\Override]
-    public function count(Actor $actor, array $filters): int
-    {
-        return AdminListingQuery::count($this->createQueryBuilder($actor, $filters));
-    }
-
-    #[\Override]
-    public function page(Actor $actor, array $filters, int $offset, int $limit): array
-    {
-        return AdminListingQuery::page($this->createQueryBuilder($actor, $filters), $offset, $limit);
-    }
-
-    #[\Override]
     public function row(object|array $item): array
     {
         \assert($item instanceof Node);
@@ -199,7 +181,8 @@ final readonly class NodeListing implements AdminFacetedListingInterface
      *
      * @return QueryBuilder|null null when no node can match (unknown path)
      */
-    private function createQueryBuilder(Actor $actor, array $query): ?QueryBuilder
+    #[\Override]
+    protected function createQueryBuilder(Actor $actor, array $query): ?QueryBuilder
     {
         $chroot = $this->chrootResolver->getChroot($actor->token?->getUser());
         $scope = null !== $chroot ? $this->offspringResolver->getAllOffspringIds($chroot) : null;

@@ -24,7 +24,7 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  *
  * @experimental the contract may still change
  */
-final readonly class LogListing implements AdminListingInterface
+final readonly class LogListing extends AbstractQueryBuilderListing
 {
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
@@ -38,12 +38,6 @@ final readonly class LogListing implements AdminListingInterface
     public static function getResourceClass(): string
     {
         return Log::class;
-    }
-
-    #[\Override]
-    public static function getOperation(): ?string
-    {
-        return null;
     }
 
     #[\Override]
@@ -78,18 +72,6 @@ final readonly class LogListing implements AdminListingInterface
     }
 
     #[\Override]
-    public function count(Actor $actor, array $filters): int
-    {
-        return AdminListingQuery::count($this->createQueryBuilder($actor, $filters));
-    }
-
-    #[\Override]
-    public function page(Actor $actor, array $filters, int $offset, int $limit): array
-    {
-        return AdminListingQuery::page($this->createQueryBuilder($actor, $filters), $offset, $limit);
-    }
-
-    #[\Override]
     public function row(object|array $item): array
     {
         \assert($item instanceof Log);
@@ -108,10 +90,8 @@ final readonly class LogListing implements AdminListingInterface
         );
     }
 
-    /**
-     * @param array<string, mixed> $query
-     */
-    private function createQueryBuilder(Actor $actor, array $query): QueryBuilder
+    #[\Override]
+    protected function createQueryBuilder(Actor $actor, array $query): QueryBuilder
     {
         $chroot = $this->chrootResolver->getChroot($actor->token?->getUser());
         // NodeVoter::READ_LOGS: inside the chroot, not on it.

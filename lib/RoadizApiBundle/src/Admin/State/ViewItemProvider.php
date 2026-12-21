@@ -12,7 +12,6 @@ use RZ\Roadiz\ApiBundle\Repository\ViewRepository;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\ApiBundle\Security\ViewVoter;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
@@ -43,10 +42,7 @@ final readonly class ViewItemProvider implements AdminFilteredCollectionProvider
         $actor = $this->adminAuthentication->getActor();
 
         $id = AdminQueryFilters::itemId($uriVariables['id'] ?? null);
-        $view = null !== $id ? $this->viewRepository->find($id) : null;
-        if (null === $view || !$this->authorizationChecker->isGranted(ViewVoter::READ, $view)) {
-            throw new NotFoundHttpException('View not found.');
-        }
+        $view = AdminReferences::readable($this->authorizationChecker, ViewVoter::READ, null !== $id ? $this->viewRepository->find($id) : null, 'View not found.');
         $listing = $this->listings->get($view->getResourceClass(), $view->getOperation());
         if (null === $listing || !$listing->isGranted($actor)) {
             throw new AccessDeniedHttpException('Access denied to the listing of this view.');

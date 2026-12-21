@@ -12,22 +12,24 @@ use RZ\Roadiz\CoreBundle\Redirection\RedirectionManager;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\RedirectionVoter;
-use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
  * Deletes the redirections of the `Redirection` listing (`delete`) through RedirectionManager::delete(), as the
  * back-office bulk deletion.
  *
+ * @extends AbstractDeleteBulkAction<Redirection>
+ *
  * @experimental the contract may still change
  */
-final readonly class RedirectionDeleteBulkAction implements AdminBulkActionInterface
+final readonly class RedirectionDeleteBulkAction extends AbstractDeleteBulkAction
 {
     public function __construct(
         private RedirectionManager $redirectionManager,
-        private TransactionRunner $transactionRunner,
-        private ActorAuthorizationChecker $authorizationChecker,
+        TransactionRunner $transactionRunner,
+        ActorAuthorizationChecker $authorizationChecker,
         private AdminRedirectionRepository $redirectionRepository,
     ) {
+        parent::__construct($transactionRunner, $authorizationChecker);
     }
 
     #[\Override]
@@ -37,71 +39,20 @@ final readonly class RedirectionDeleteBulkAction implements AdminBulkActionInter
     }
 
     #[\Override]
-    public static function getOperation(): ?string
-    {
-        return null;
-    }
-
-    #[\Override]
-    public static function getNames(): array
-    {
-        return ['delete'];
-    }
-
-    #[\Override]
-    public function resolveParameters(Actor $actor, string $name, array $parameters): array
-    {
-        return [];
-    }
-
-    #[\Override]
     public function findReadable(Actor $actor, array $ids): array
     {
-        return array_values(array_filter(
-            $this->redirectionRepository->findByIds($ids),
-            fn (Redirection $redirection) => $this->authorizationChecker->isGranted($actor, RedirectionVoter::READ, $redirection),
-        ));
+        return $this->granted($actor, RedirectionVoter::READ, $this->redirectionRepository->findByIds($ids));
     }
 
     #[\Override]
-    public function isGranted(Actor $actor, object $item, array $parameters): bool
+    protected function checkDelete(Actor $actor, object $item): CheckResult
     {
-        \assert($item instanceof Redirection);
-        try {
-            $this->redirectionManager->checkDelete($actor, $item);
-        } catch (AccessDeniedException) {
-            return false;
-        }
-
-        return true;
+        return $this->redirectionManager->checkDelete($actor, $item);
     }
 
     #[\Override]
-    public function check(Actor $actor, array $items, array $parameters): CheckResult
+    protected function delete(Actor $actor, object $item): void
     {
-        return CheckResult::merge(...array_map(
-            fn (Redirection $redirection) => $this->redirectionManager->checkDelete($actor, $redirection),
-            self::redirections($items),
-        ));
-    }
-
-    #[\Override]
-    public function apply(Actor $actor, array $items, array $parameters): void
-    {
-        $this->transactionRunner->run(function () use ($actor, $items): void {
-            foreach (self::redirections($items) as $redirection) {
-                $this->redirectionManager->delete($actor, $redirection);
-            }
-        });
-    }
-
-    /**
-     * @param list<object> $items
-     *
-     * @return list<Redirection>
-     */
-    private static function redirections(array $items): array
-    {
-        return array_map(fn (object $item) => $item instanceof Redirection ? $item : throw new \LogicException('Not a redirection.'), $items);
+        $this->redirectionManager->delete($actor, $item);
     }
 }
