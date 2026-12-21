@@ -14,6 +14,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
+use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
@@ -155,6 +156,37 @@ final class BatchTest extends ApiTestCase
     }
 
     /**
+     * A token without administration is refused the administration operation of a batch (EDIT_WEBHOOK, voted on
+     * ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS): the node created before it is rolled back. A full token of the same user runs
+     * the whole batch.
+     */
+    public function testTokenWithoutAdministrationRollsBackOnAdministrationOperation(): void
+    {
+        $parent = $this->createNode();
+        $customForm = (new CustomForm())->setName('batch-'.uniqid());
+        $this->em()->persist($customForm);
+        $this->em()->flush();
+        $operations = [
+            ['method' => 'POST', 'path' => '/api/admin/nodes/'.$parent.'/children', 'body' => ['nodeType' => 'Page']],
+            ['method' => 'PATCH', 'path' => '/api/admin/custom_forms/'.$customForm->getId().'/webhook', 'body' => ['enabled' => false]],
+        ];
+
+        try {
+            $this->batch($operations, Persona::SUPERADMIN, administration: false);
+            $problem = self::assertProblemJson(403);
+            self::assertSame(1, $problem['operationIndex'] ?? null);
+            self::assertSame([], $this->children($parent));
+
+            $result = $this->batch($operations, Persona::SUPERADMIN);
+            self::assertResponseStatusCodeSame(200);
+            self::assertSame([201, 200], array_column($result['results'], 'status'));
+            self::assertCount(1, $this->children($parent));
+        } finally {
+            $this->connection()->executeStatement('DELETE FROM custom_forms WHERE id = ?', [$customForm->getId()]);
+        }
+    }
+
+    /**
      * `If-Match` per operation: a stale ETag refuses the batch (412, everything rolled back); a valid one passes, and
      * the operation result carries the ETag of the next GET.
      */
@@ -284,11 +316,11 @@ final class BatchTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function batch(array $operations, Persona $persona = Persona::EDITOR, bool $readOnly = false, string $query = ''): array
+    private function batch(array $operations, Persona $persona = Persona::EDITOR, bool $readOnly = false, string $query = '', bool $administration = true): array
     {
         $this->em()->clear();
         $response = self::createClient()->request('POST', '/api/admin/batch'.$query, [
-            'auth_bearer' => self::personaApiToken($persona, $readOnly)['secret'],
+            'auth_bearer' => self::personaApiToken($persona, $readOnly, $administration)['secret'],
             'headers' => ['Accept' => 'application/json'],
             'json' => ['operations' => $operations],
         ]);

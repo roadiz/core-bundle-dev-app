@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Api\Admin;
 
+use ApiPlatform\Metadata\HttpOperation;
+use ApiPlatform\Metadata\Resource\Factory\ResourceMetadataCollectionFactoryInterface;
+use ApiPlatform\Metadata\Resource\Factory\ResourceNameCollectionFactoryInterface;
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Story\Persona;
 use App\Tests\Helper\PersonaClientTrait;
@@ -11,8 +14,11 @@ use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Entity\ApiToken;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
+use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
+use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Security\Http\Authenticator\Token\PostAuthenticationToken;
 use Zenstruck\Foundry\Test\Factories;
 
@@ -32,6 +38,7 @@ final class NoAdministrationTokenTest extends ApiTestCase
     private const array ADMINISTRATION_ROLES = ['ROLE_SUPERADMIN', 'ROLE_ACCESS_USERS', 'ROLE_ACCESS_GROUPS', 'ROLE_ACCESS_SETTINGS', 'ROLE_ACCESS_LOGS'];
 
     private ?int $setting = null;
+    private ?int $customForm = null;
 
     #[\Override]
     protected function tearDown(): void
@@ -41,6 +48,9 @@ final class NoAdministrationTokenTest extends ApiTestCase
         if (null !== $setting) {
             $em->remove($setting);
             $em->flush();
+        }
+        if (null !== $this->customForm) {
+            $em->getConnection()->executeStatement('DELETE FROM custom_forms WHERE id = ?', [$this->customForm]);
         }
 
         parent::tearDown();
@@ -122,6 +132,105 @@ final class NoAdministrationTokenTest extends ApiTestCase
         }
         // Content stays available.
         $client->request('GET', '/api/admin/nodes', ['auth_bearer' => $restricted]);
+        self::assertResponseIsSuccessful();
+    }
+
+    /**
+     * Every admin operation guarded by an administration role alone (`is_granted('ROLE_…')`, no subject): 403 for a
+     * token without administration, dry run included, while a full token of the same super admin passes (a write in
+     * dry run only: CacheTest and SolrReindexTest cover the real runs).
+     */
+    public function testRoleGuardedAdministrationOperationsAreRefused(): void
+    {
+        $container = self::getContainer();
+        $administrationRoles = $container->getParameter('roadiz_api.admin.administration_roles');
+        self::assertIsArray($administrationRoles);
+        $router = $container->get(RouterInterface::class);
+        $metadataFactory = $container->get(ResourceMetadataCollectionFactoryInterface::class);
+        $operations = [];
+        foreach ($container->get(ResourceNameCollectionFactoryInterface::class)->create() as $resourceClass) {
+            foreach ($metadataFactory->create($resourceClass) as $resource) {
+                foreach ($resource->getOperations() ?? [] as $name => $operation) {
+                    if (
+                        !$operation instanceof HttpOperation
+                        || true !== ($operation->getExtraProperties()['roadiz_api.admin'] ?? null)
+                        || 1 !== preg_match('/^is_granted\\(\'(ROLE_\w+)\'\\)$/', (string) $operation->getSecurity(), $role)
+                        || !\in_array($role[1], $administrationRoles, true)
+                    ) {
+                        continue;
+                    }
+                    // URI variables bounded to keywords (`documentation|typescript`) only: the others need a subject.
+                    $parameters = [];
+                    foreach ($router->getRouteCollection()->get($name)?->compile()->getPathVariables() ?? [] as $variable) {
+                        $requirement = $operation->getRequirements()[$variable] ?? '';
+                        if (1 !== preg_match('/^\w+(\|\w+)*$/', $requirement)) {
+                            continue 2;
+                        }
+                        $parameters[$variable] = explode('|', $requirement)[0];
+                    }
+                    $operations[$name] = [$operation->getMethod(), $router->generate($name, $parameters), true === ($operation->getExtraProperties()['roadiz_api.dry_run'] ?? false)];
+                }
+            }
+        }
+        foreach (['admin_cache_clear', 'admin_cache_assets_clear', 'admin_solr_reindex', 'admin_node_types_export', 'admin_logs_get_collection'] as $expected) {
+            self::assertArrayHasKey($expected, $operations);
+        }
+
+        $restricted = self::personaApiToken(Persona::SUPERADMIN, administration: false)['secret'];
+        $full = self::personaApiToken(Persona::SUPERADMIN)['secret'];
+        $client = self::createClient();
+        $client->disableReboot();
+        foreach ($operations as $name => [$method, $uri, $dryRun]) {
+            foreach ('GET' !== $method && $dryRun ? ['', '?dryRun=1'] : [''] as $query) {
+                $client->request($method, $uri.$query, ['auth_bearer' => $restricted, 'headers' => ['Accept' => 'application/json']]);
+                self::assertResponseStatusCodeSame(403, $name.$query);
+            }
+            if ('GET' !== $method && !$dryRun) {
+                continue;
+            }
+            $client->request($method, $uri.('GET' === $method ? '' : '?dryRun=1'), ['auth_bearer' => $full, 'headers' => ['Accept' => 'application/json']]);
+            self::assertResponseIsSuccessful($name);
+        }
+    }
+
+    /**
+     * Administration roles voted on a subject: the CRM webhook of a custom form (EDIT_WEBHOOK,
+     * ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS) and the logs of a translation (ROLE_ACCESS_LOGS), the subject staying readable.
+     */
+    public function testSubjectAdministrationOperationsAreRefused(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $customForm = (new CustomForm())->setName('noadmin-'.uniqid());
+        $em->persist($customForm);
+        $em->flush();
+        $this->customForm = $customForm->getId();
+        $translation = $em->getRepository(Translation::class)->findOneBy(['defaultTranslation' => true]);
+        self::assertInstanceOf(Translation::class, $translation);
+
+        $restricted = self::personaApiToken(Persona::SUPERADMIN, administration: false)['secret'];
+        $full = self::personaApiToken(Persona::SUPERADMIN)['secret'];
+        $client = self::createClient();
+        $client->disableReboot();
+        $webhook = '/api/admin/custom_forms/'.$this->customForm.'/webhook';
+        $patch = fn (string $secret, string $query) => $client->request('PATCH', $webhook.$query, [
+            'auth_bearer' => $secret,
+            'headers' => ['Content-Type' => 'application/merge-patch+json', 'Accept' => 'application/json'],
+            'json' => ['enabled' => false],
+        ]);
+
+        $client->request('GET', '/api/admin/custom_forms/'.$this->customForm, ['auth_bearer' => $restricted]);
+        self::assertResponseIsSuccessful();
+        foreach (['', '?dryRun=1'] as $query) {
+            $patch($restricted, $query);
+            self::assertProblemJson(403);
+            $patch($full, $query);
+            self::assertResponseIsSuccessful();
+        }
+
+        $logs = '/api/admin/translations/'.$translation->getId().'/logs';
+        $client->request('GET', $logs, ['auth_bearer' => $restricted]);
+        self::assertProblemJson(403);
+        $client->request('GET', $logs, ['auth_bearer' => $full]);
         self::assertResponseIsSuccessful();
     }
 
