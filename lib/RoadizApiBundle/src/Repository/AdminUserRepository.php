@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Repository;
 
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -16,6 +17,9 @@ use RZ\Roadiz\CoreBundle\Entity\User;
  */
 final class AdminUserRepository extends ServiceEntityRepository
 {
+    /** Sortable user fields. */
+    public const array ORDER_FIELDS = ['id', 'username', 'email', 'lastLogin', 'createdAt', 'updatedAt'];
+
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, User::class);
@@ -33,16 +37,53 @@ final class AdminUserRepository extends ServiceEntityRepository
      */
     public function search(string $search, bool $withSuperAdmins, ?array $chrootScope, int $offset, int $limit): array
     {
-        $qb = $this->createQueryBuilder('u');
-        $like = $qb->expr()->orX();
-        foreach (['username', 'email', 'publicName', 'firstName', 'lastName'] as $field) {
-            $like->add('LOWER(u.'.$field.') LIKE :search');
-        }
-        $qb->andWhere($like)
-            ->setParameter('search', '%'.addcslashes(mb_strtolower($search), '%_\\').'%')
-            ->addOrderBy('u.updatedAt', 'DESC')
+        $qb = $this->createViewableQueryBuilder($withSuperAdmins, $chrootScope);
+        $this->whereContains($qb, $search);
+        $qb->addOrderBy('u.updatedAt', 'DESC')
             ->addOrderBy('u.id', 'ASC');
 
+        $paginator = new Paginator($qb->setFirstResult($offset)->setMaxResults($limit)->getQuery(), false);
+
+        return [iterator_to_array($paginator, false), \count($paginator)];
+    }
+
+    /**
+     * Sorted user list, restricted as UserVoter::VIEW (see search()), with a unique tiebreaker (id) for a stable
+     * pagination, chroots fetched (groups are lazy: a to-many fetch join would break the page limit). Sorted by
+     * username by default, as the back-office list.
+     *
+     * @param array{search?: string, enabled?: bool}            $filters
+     * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order
+     * @param list<int>|null                                    $chrootScope
+     */
+    public function createAdminListQueryBuilder(array $filters, array $order, bool $withSuperAdmins, ?array $chrootScope): QueryBuilder
+    {
+        $qb = $this->createViewableQueryBuilder($withSuperAdmins, $chrootScope)
+            ->addSelect('c')
+            ->leftJoin('u.chroot', 'c');
+        if (isset($filters['search'])) {
+            $this->whereContains($qb, $filters['search']);
+        }
+        if (isset($filters['enabled'])) {
+            $qb->andWhere('u.enabled = :enabled')->setParameter('enabled', $filters['enabled']);
+        }
+
+        foreach ([] !== $order ? $order : ['username' => 'ASC'] as $field => $direction) {
+            $qb->addOrderBy('u.'.$field, $direction);
+        }
+        if (!isset($order['id'])) {
+            $qb->addOrderBy('u.id', 'ASC');
+        }
+
+        return $qb;
+    }
+
+    /**
+     * @param list<int>|null $chrootScope
+     */
+    private function createViewableQueryBuilder(bool $withSuperAdmins, ?array $chrootScope): QueryBuilder
+    {
+        $qb = $this->createQueryBuilder('u');
         if (!$withSuperAdmins) {
             // Roles are JSON lists: the quoted name matches the role only, on MariaDB and MySQL alike.
             $superAdminGroups = $this->getEntityManager()->createQueryBuilder()
@@ -58,8 +99,16 @@ final class AdminUserRepository extends ServiceEntityRepository
             $qb->andWhere('IDENTITY(u.chroot) IN (:chrootScope)')->setParameter('chrootScope', $chrootScope);
         }
 
-        $paginator = new Paginator($qb->setFirstResult($offset)->setMaxResults($limit)->getQuery(), false);
+        return $qb;
+    }
 
-        return [iterator_to_array($paginator, false), \count($paginator)];
+    private function whereContains(QueryBuilder $qb, string $search): void
+    {
+        $like = $qb->expr()->orX();
+        foreach (['username', 'email', 'publicName', 'firstName', 'lastName'] as $field) {
+            $like->add('LOWER(u.'.$field.') LIKE :search');
+        }
+        $qb->andWhere($like)
+            ->setParameter('search', '%'.addcslashes(mb_strtolower($search), '%_\\').'%');
     }
 }

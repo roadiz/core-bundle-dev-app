@@ -16,10 +16,13 @@ use Symfony\Component\Security\Core\User\UserInterface;
  * Acting on another user requires holding every role of that user and a node scope at least as wide
  * as its own: its chroot is the actor's chroot or one of its descendants. Only a superadmin acts on
  * a superadmin, changes a chroot, or changes the security, roles or groups of its own account.
+ * CREATE, voted on the user to create (not persisted), only needs ROLE_ACCESS_USERS: the groups
+ * given at creation are voted GroupVoter::ASSIGN by UserManager.
  */
 final class UserVoter extends Voter
 {
     public const string VIEW = 'USER_VIEW';
+    public const string CREATE = 'USER_CREATE';
     public const string EDIT = 'USER_EDIT';
     public const string EDIT_DETAIL = 'USER_EDIT_DETAIL';
     public const string EDIT_ROLES = 'USER_EDIT_ROLES';
@@ -31,6 +34,7 @@ final class UserVoter extends Voter
 
     private const array ATTRIBUTES = [
         self::VIEW,
+        self::CREATE,
         self::EDIT,
         self::EDIT_DETAIL,
         self::EDIT_ROLES,
@@ -80,6 +84,11 @@ final class UserVoter extends Voter
             $vote?->addReason('Subject is not a User instance.');
 
             return false;
+        }
+
+        // The user to create has no identity nor roles yet.
+        if (self::CREATE === $attribute) {
+            return $this->granted($token, 'ROLE_ACCESS_USERS');
         }
 
         $isOwnUser = $subject->getUserIdentifier() === $token->getUser()?->getUserIdentifier();

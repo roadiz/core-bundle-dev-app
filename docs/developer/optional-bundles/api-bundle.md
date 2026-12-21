@@ -929,6 +929,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/settings`, `/api/admin/settings/{id}`, `/api/admin/setting_groups`, `/api/admin/setting_groups/{id}` | `SettingVoter::READ` (`ROLE_ACCESS_SETTINGS`) | Settings (`?search=`, `?group=`) with their typed value, never a secret one, and setting groups (`?search=`), see [Settings](#settings) |
 | POST, PATCH, DELETE | `/api/admin/settings[/{id}]`, `/api/admin/setting_groups[/{id}]`, `POST /api/admin/settings/import` | `SettingVoter` (`CREATE`, `EDIT`, `DELETE`) | Setting writes and import (`?dryRun=1` checks only), see [Settings](#settings) |
 | GET    | `/api/admin/settings/export`                             | `ROLE_ACCESS_SETTINGS`             | Settings of `?group=`, or all of them, in the back-office JSON format, without values, see [Settings](#settings) |
+| GET    | `/api/admin/users`, `/api/admin/users/{id}`              | `ROLE_ACCESS_USERS`, `UserVoter::VIEW` (else `404`) | Users the user may view, `?search=`, `?enabled=`; the item never holds a password, see [Users](#users) |
+| POST, PATCH, DELETE | `/api/admin/users[/{id}[/security]]`            | `UserVoter` (`CREATE`, `EDIT`, `EDIT_DETAIL`, `EDIT_SECURITY`, `DELETE`), `GroupVoter::ASSIGN` | User writes (`?dryRun=1` checks only), see [Users](#users) |
+| GET    | `/api/admin/roles`                                       | `ROLE_ACCESS_USERS` or `ROLE_ACCESS_GROUPS` | Roles of the role hierarchy, and whether the token may give each of them, see [Users](#users) |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
 | POST   | `/api/admin/cache/clear`, `/api/admin/cache/assets/clear` | `ROLE_ACCESS_DOCTRINE_CACHE_DELETE` | Clear the application caches or the document thumbnails, `?dryRun=1`, never in a batch, see [Caches](#caches) |
 | GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents, folders, tags, custom forms, node-types, settings and users containing a text, as far as readable, see [Search](#search) |
@@ -964,6 +967,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/translations/{id}/logs`                      | `ROLE_BACKEND_USER`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the translation                                                                 |
 | GET    | `/api/admin/redirections/{id}/logs`                      | `ROLE_ACCESS_REDIRECTIONS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of a redirection to a URI (those of a redirection to a node-source are logged on it) |
 | GET    | `/api/admin/settings/{id}/logs`, `/api/admin/setting_groups/{id}/logs` | `ROLE_ACCESS_SETTINGS`, `ROLE_ACCESS_LOGS` (else `403`) | Logs of the setting or group: names, never values                              |
+| GET    | `/api/admin/users/{id}/logs`                             | `UserVoter::VIEW` (else `404`), `UserVoter::VIEW_HISTORY` (else `403`) | Changes of the account; the actions of the user are in `/api/admin/logs?user[]={id}` |
 | GET    | `/api/admin/nodes/{id}/versions[/{version}]`             | `NodeVoter::READ` (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the node settings, see [Versions](#versions)                     |
 | GET    | `/api/admin/node_sources/{id}/versions[/{version}]`      | `NodeVoter::READ` on its node (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of a node-source and its field values                   |
 | GET    | `/api/admin/document_translations/{id}/versions[/{version}]` | readable document (else `404`), `ROLE_ACCESS_VERSIONS` (else `403`) | Versions of the translated metadata of a document                        |
@@ -2124,6 +2128,65 @@ deletion), with its `ETag` (see [Concurrency](#concurrency)):
 curl -X PATCH 'https://example.com/api/admin/settings/12' -H "Authorization: Bearer $API_TOKEN" \
     -H 'Content-Type: application/merge-patch+json' -d '{"secret": true, "value": "sk_live_…"}'
 curl 'https://example.com/api/admin/settings/export?group=3' -H "Authorization: Bearer $API_TOKEN" -o settings.json
+```
+
+### Users
+
+Users are personal data. `/api/admin/users` lists the accounts the user may view, filtered in the query as
+`UserVoter::VIEW`: `ROLE_ACCESS_USERS` is required, superadmins are only listed to superadmins, and a chrooted user
+only lists the users chrooted inside its own chroot. A user exposes its `username`, `email`, `locale`, details
+(`publicName`, `firstName`, `lastName`, `company`, `pictureUrl`), account state (`enabled`, `locked`, `expiresAt`,
+`credentialsExpiresAt`, `lastLogin`), `hasPassword` (`false` for an invited or single sign-on account), its direct
+`roles` (its groups' roles excepted), `groups` (`{id, name}`) and `chroot` (`{id, nodeName}`). Passwords, confirmation
+tokens and two-factor secrets are never exposed.
+
+- Filters: `search` (username, email, public, first and last names), `enabled` (`true` or `false`, else `400`);
+  `order[id|username|email|lastLogin|createdAt|updatedAt]`. Sorted by username by default, as the back-office list.
+- `/api/admin/users/{id}` is readable as `UserVoter::VIEW`: its own account to anyone, other accounts as listed, else
+  `404`. Its ETag leaves out `lastLogin` and `updatedAt`, changed by each login.
+- `/api/admin/users/{id}/logs` lists the changes of the account (`UserVoter::VIEW_HISTORY`: its own account, or
+  `ROLE_ACCESS_LOGS` and `ROLE_ACCESS_USERS`). The actions of the user are in the global history,
+  `/api/admin/logs?user[]={id}`.
+- `/api/admin/roles` lists every role of the role hierarchy, sorted, with `assignable`: whether the token holds it, role
+  hierarchy applied. A role or a group is only given by who holds every role it reaches.
+
+Users are written through `UserManager`, as in the back-office; every write accepts `?dryRun=1` and answers the user
+as `/api/admin/users/{id}` (`204` for a deletion), with its `ETag` (see [Concurrency](#concurrency)):
+
+| Method and path                 | Right (user viewable, else `404`)                               | Effect                                              |
+|---------------------------------|-----------------------------------------------------------------|-----------------------------------------------------|
+| `POST /users`                   | `UserVoter::CREATE` (`ROLE_ACCESS_USERS`), `GroupVoter::ASSIGN` on each group | Creates a user (`201`)                  |
+| `PATCH /users/{id}`             | `UserVoter::EDIT`, and `EDIT_DETAIL` for the details            | Merge-patch of the identity and of the details      |
+| `PATCH /users/{id}/security`    | `UserVoter::EDIT_SECURITY`                                      | Merge-patch of `enabled`, `locked`, `expiresAt`, `credentialsExpiresAt` |
+| `DELETE /users/{id}`            | `UserVoter::DELETE` (`ROLE_ACCESS_USERS_DELETE`)                | Deletes the user                                    |
+
+- Acting on another user requires holding every role it has and a chroot at least as wide as its own; only a
+  superadmin acts on a superadmin, or changes the account state of its own account (`403`).
+- A creation takes `email`, `username`, `locale`, `plainPassword` and `groups` (ids; an unknown group is a `404`, a
+  group reaching a role the user lacks a `403`). Without `plainPassword`, the new user is invited by email to choose
+  its own, after the commit and never on a dry run. A user created by a chrooted user inherits its chroot.
+- `PATCH /users/{id}` takes the identity (`email`, `username`, `locale`, `plainPassword`, `currentPassword`) and the
+  details (`publicName`, `firstName`, `lastName`, `company`, `pictureUrl`). Each part is only voted when one of its
+  properties is sent, and both are saved in one transaction. Strings are trimmed (passwords excepted) and empty
+  details are `null`, as in the back-office forms.
+- On its own account, changing the email, the username or the password requires `currentPassword`, unless the account
+  has no password. A chrooted user may not choose the password, email or username of another user (`422`): they are
+  invited instead.
+- `locale` is `en`, `fr` or `null` (the site default), as in the back-office form, and only checked when it changes.
+  An invalid or already used email or username, a weak password, deleting its own account, or disabling, locking,
+  expiring or deleting the last active superadmin is a `422`.
+- Passwords are write-only: never answered, in a dry run (only whether one is set, `{"from": true, "to": true}`), in
+  a violation nor in a log. Changing the password or the email, disabling or locking the account revokes every
+  personal token of the user (see [Automatic revocation](#automatic-revocation)).
+- Tokens [without administration](#tokens-without-administration) are never granted `ROLE_ACCESS_USERS`: they list,
+  create and change no other user (`403`, `404` for another account), and never change the account state of their
+  own. Their own identity and details stay editable, as for any user, credentials with `currentPassword`. A read-only
+  token may only dry run (`403` otherwise).
+- Changing the roles, groups or chroot of a user is not available yet.
+
+```bash
+curl -X POST 'https://example.com/api/admin/users' -H "Authorization: Bearer $API_TOKEN" \
+    -H 'Content-Type: application/ld+json' -d '{"email": "ada@example.com", "username": "ada", "locale": "en", "groups": [3]}'
 ```
 
 ### Usage

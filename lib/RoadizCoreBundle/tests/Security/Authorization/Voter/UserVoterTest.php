@@ -166,6 +166,18 @@ final class UserVoterTest extends TestCase
         self::assertSame(self::expected($granted), $this->votes($me, $me));
     }
 
+    public function testCreateOnlyNeedsTheUsersRole(): void
+    {
+        $voter = self::createVoter();
+        // A user to create may have no username yet.
+        $new = new User();
+        foreach ([[[], false], [['ROLE_ACCESS_GROUPS', 'ROLE_ACCESS_LOGS'], false], [['ROLE_ACCESS_USERS'], true], [['ROLE_SUPERADMIN'], true]] as [$roles, $granted]) {
+            $actor = self::user('me', $roles, self::node(1));
+            $token = new UsernamePasswordToken($actor, 'main', $actor->getRoles());
+            self::assertSame($granted ? VoterInterface::ACCESS_GRANTED : VoterInterface::ACCESS_DENIED, $voter->vote($token, $new, [UserVoter::CREATE]), implode(',', $roles));
+        }
+    }
+
     public function testOwnAccountIsRecognizedByIdentifierForNonEntityUser(): void
     {
         $actor = new InMemoryUser('me', null, ['ROLE_BACKEND_USER', 'ROLE_ACCESS_USERS']);
