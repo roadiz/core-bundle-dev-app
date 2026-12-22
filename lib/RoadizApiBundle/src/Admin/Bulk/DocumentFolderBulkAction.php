@@ -25,6 +25,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  * DocumentVoter::EDIT.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class DocumentFolderBulkAction implements AdminBulkActionInterface
 {

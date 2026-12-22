@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * `search`, `group`, `order[…]`.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminSetting>
+ *
+ * @internal
  */
 final readonly class SettingProvider implements AdminFilteredCollectionProviderInterface
 {

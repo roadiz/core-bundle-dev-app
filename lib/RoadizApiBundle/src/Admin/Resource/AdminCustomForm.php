@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * A custom form (`/api/admin/custom_forms`), with its translations, its CRM webhook and its fields. The webhook
  * configuration may hold provider credentials: only its keys are exposed, never its values.
+ *
+ * @internal
  */
 final readonly class AdminCustomForm implements AdminResourceInterface
 {

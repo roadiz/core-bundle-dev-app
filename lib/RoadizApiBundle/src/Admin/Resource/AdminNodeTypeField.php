@@ -9,6 +9,8 @@ use RZ\Roadiz\CoreBundle\Enum\FieldType;
 
 /**
  * A field of a node-type schema (AdminNodeType). Not a resource on its own.
+ *
+ * @internal
  */
 final readonly class AdminNodeTypeField
 {

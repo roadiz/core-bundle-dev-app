@@ -6,6 +6,8 @@ namespace RZ\Roadiz\ApiBundle\Admin\Resource;
 
 /**
  * Body of `PUT /api/admin/me/preferences`: the whole preferences document, replacing the stored one.
+ *
+ * @internal
  */
 final readonly class AdminPreferencesInput
 {

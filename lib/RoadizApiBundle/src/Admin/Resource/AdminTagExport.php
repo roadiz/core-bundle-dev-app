@@ -9,6 +9,8 @@ use ApiPlatform\Metadata\ApiProperty;
 /**
  * A tag of a subtree export (`/api/admin/tags/{id}/export`): the tag item (AdminTag, with the
  * documents of its translations) and its children, down to the requested depth.
+ *
+ * @internal
  */
 final readonly class AdminTagExport extends AdminTag
 {

@@ -15,6 +15,8 @@ use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
  * Active personal tokens of the current user only (filtered in the query).
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminApiToken>
+ *
+ * @internal
  */
 final readonly class ApiTokenCollectionProvider implements AdminFilteredCollectionProviderInterface
 {

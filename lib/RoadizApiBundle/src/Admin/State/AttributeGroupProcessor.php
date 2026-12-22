@@ -22,6 +22,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * - `DELETE /api/admin/attribute_groups/{id}`: delete, its attributes kept without group, 204.
  *
  * @implements ProcessorInterface<AdminAttributeGroupInput|AdminAttributeGroup, AdminAttributeGroup|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class AttributeGroupProcessor implements ProcessorInterface
 {

@@ -19,6 +19,8 @@ use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
  * Translated `name` of a folder (`/api/admin/folders/{id}/translations`), written by FolderManager, which votes EDIT,
  * validates, flushes and logs. In the default translation, the folder name follows the label (see
  * FolderManager::checkTranslation()). Translations are not deleted (`delete: false`).
+ *
+ * @internal
  */
 final readonly class FolderTranslationsHandler implements AdminServiceTranslationsHandlerInterface
 {

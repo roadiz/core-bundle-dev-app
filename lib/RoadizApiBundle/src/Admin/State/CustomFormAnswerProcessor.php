@@ -28,6 +28,8 @@ use Symfony\Component\Serializer\Encoder\CsvEncoder;
  *   row by row, latest first; cells a spreadsheet would read as formulas (`=`, `+`, `-`, `@`…) are prefixed with `'`.
  *
  * @implements ProcessorInterface<AdminCustomFormAnswer|AdminCustomFormAnswerExport, AdminCustomFormAnswer|Response|null>
+ *
+ * @internal
  */
 final readonly class CustomFormAnswerProcessor implements ProcessorInterface
 {

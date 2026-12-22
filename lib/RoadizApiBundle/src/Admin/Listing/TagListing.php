@@ -17,6 +17,8 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  * id. Served by `GET /api/admin/tags`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class TagListing extends AbstractQueryBuilderListing
 {

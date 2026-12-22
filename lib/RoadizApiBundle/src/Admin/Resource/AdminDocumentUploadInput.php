@@ -11,6 +11,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Multipart body of `POST /api/admin/documents` (DocumentUploader), read by DocumentUploadProvider.
+ *
+ * @internal
  */
 final readonly class AdminDocumentUploadInput
 {

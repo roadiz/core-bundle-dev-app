@@ -14,6 +14,9 @@ use Symfony\Component\Notifier\NotifierInterface;
 use Symfony\Component\Notifier\Recipient\Recipient;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+/**
+ * @internal
+ */
 #[AsMessageHandler]
 final readonly class ApiTokenIssuedMessageHandler
 {

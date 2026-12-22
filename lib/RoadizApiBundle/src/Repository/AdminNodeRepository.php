@@ -27,6 +27,8 @@ use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
  * the back-office), restricted to the actor's scope (chroot and its descendants).
  *
  * @extends ServiceEntityRepository<Node>
+ *
+ * @internal
  */
 final class AdminNodeRepository extends ServiceEntityRepository
 {

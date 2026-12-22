@@ -41,6 +41,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * only keep published nodes), as `{id, label, accessible}`: a node the user cannot read, unless
  * published, is opaque (`label: null, accessible: false`), as in the back-office explorer; so is
  * a document the user cannot read (AdminDocumentNormalizer).
+ *
+ * @internal
  */
 final readonly class AdminNodeNormalizer
 {

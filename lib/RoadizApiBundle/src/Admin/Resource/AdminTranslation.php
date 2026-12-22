@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * A translation (site language), available or not (`/api/admin/translations`).
+ *
+ * @internal
  */
 final readonly class AdminTranslation implements AdminResourceInterface
 {

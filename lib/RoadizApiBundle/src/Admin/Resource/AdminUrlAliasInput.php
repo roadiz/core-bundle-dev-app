@@ -7,6 +7,8 @@ namespace RZ\Roadiz\ApiBundle\Admin\Resource;
 /**
  * Body of `POST /api/admin/nodes/{id}/sources/{locale}/url_aliases`, and merge-patch of `PATCH …/url_aliases/{aliasId}`
  * (NodeSeoManager, which slugifies and validates the alias as the back-office form does).
+ *
+ * @internal
  */
 final class AdminUrlAliasInput
 {

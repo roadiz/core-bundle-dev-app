@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
  * A node-source, the content of a node in one translation (`/api/admin/nodes/{node}/sources/{locale}`), also listed
  * in the node `sources`. No signed URL nor other value computed at read time, so that its ETag only changes with its
  * content and relations.
+ *
+ * @internal
  */
 final readonly class AdminNodeSource implements AdminResourceInterface
 {

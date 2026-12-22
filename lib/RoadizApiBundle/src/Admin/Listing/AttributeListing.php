@@ -17,6 +17,8 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  * sorted by id. Served by `GET /api/admin/attributes`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class AttributeListing extends AbstractQueryBuilderListing
 {

@@ -11,6 +11,8 @@ use RZ\Roadiz\CoreBundle\Entity\NodeType;
 /**
  * Page of a node: the node itself when reachable (reachable node-type, not a shadow node), else
  * its closest reachable ancestor, e.g. the page holding a block.
+ *
+ * @internal
  */
 final readonly class ReachablePages
 {

@@ -14,6 +14,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
+/**
+ * @internal
+ */
 #[AsCronTask(expression: '30 3 * * *', jitter: 120, arguments: '-n -q')]
 #[AsCommand(
     name: 'inbox:purge',

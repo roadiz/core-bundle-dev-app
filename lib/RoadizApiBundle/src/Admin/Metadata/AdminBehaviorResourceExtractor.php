@@ -71,6 +71,8 @@ use Symfony\Component\String\Inflector\EnglishInflector;
  *
  * The declaration is removed from the declaring operation. A resource of another format (PHP attributes, XML) cannot
  * declare behaviours: AdminConventionsResourceMetadataCollectionFactory rejects it.
+ *
+ * @internal
  */
 final readonly class AdminBehaviorResourceExtractor implements ResourceExtractorInterface
 {

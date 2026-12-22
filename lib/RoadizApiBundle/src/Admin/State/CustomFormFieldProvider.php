@@ -18,6 +18,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * needs READ on its custom form.
  *
  * @implements ProviderInterface<AdminCustomFormField>
+ *
+ * @internal
  */
 final readonly class CustomFormFieldProvider implements ProviderInterface
 {

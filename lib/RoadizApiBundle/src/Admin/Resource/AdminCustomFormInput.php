@@ -12,6 +12,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Body of `POST /api/admin/custom_forms` (CustomFormManager::create), validated by the service as the back-office form.
+ *
+ * @internal
  */
 final class AdminCustomFormInput
 {

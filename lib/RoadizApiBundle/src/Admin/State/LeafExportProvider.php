@@ -37,6 +37,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * before its items are loaded.
  *
  * @implements ProviderInterface<AdminTagExport|AdminFolderExport>
+ *
+ * @internal
  */
 final readonly class LeafExportProvider implements ProviderInterface
 {

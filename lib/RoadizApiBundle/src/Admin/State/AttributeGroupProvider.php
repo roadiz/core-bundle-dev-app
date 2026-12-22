@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * granted. Filters: `search`, `order[…]`.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminAttributeGroup>
+ *
+ * @internal
  */
 final readonly class AttributeGroupProvider implements AdminFilteredCollectionProviderInterface
 {

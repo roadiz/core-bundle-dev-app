@@ -31,6 +31,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  * document ids (AdminDocumentReferences).
  *
  * @implements ProcessorInterface<AdminAttributeInput|AdminAttribute, AdminAttribute|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class AttributeProcessor implements ProcessorInterface
 {

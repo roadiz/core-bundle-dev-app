@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * Content counts (`GET /api/admin/stats`): every number only counts what the current user may
  * list.
+ *
+ * @internal
  */
 final readonly class AdminStats implements AdminResourceInterface
 {

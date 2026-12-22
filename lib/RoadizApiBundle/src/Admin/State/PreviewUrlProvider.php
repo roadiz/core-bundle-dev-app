@@ -26,6 +26,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * operation `security`), or no preview role (no JWT).
  *
  * @implements ProviderInterface<AdminPreviewUrl>
+ *
+ * @internal
  */
 final readonly class PreviewUrlProvider implements ProviderInterface
 {

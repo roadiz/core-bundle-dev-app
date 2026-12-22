@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * Outcome of a cache clear (`POST /api/admin/cache/clear`): what each purge subscriber reported.
+ *
+ * @internal
  */
 final readonly class AdminCacheClear implements AdminResourceInterface
 {

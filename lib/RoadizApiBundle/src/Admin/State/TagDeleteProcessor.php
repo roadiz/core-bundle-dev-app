@@ -16,6 +16,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * AdminDryRun.
  *
  * @implements ProcessorInterface<AdminTag, JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class TagDeleteProcessor implements ProcessorInterface
 {

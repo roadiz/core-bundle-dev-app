@@ -8,6 +8,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Body of `PUT /api/admin/nodes/{id}/tags` (NodeTagger): the whole tag list of the node, replacing the current one.
+ *
+ * @internal
  */
 final readonly class AdminNodeTagsInput
 {

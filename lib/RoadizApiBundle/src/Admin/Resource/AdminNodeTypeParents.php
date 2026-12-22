@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * Where nodes of a node-type may be created (`/api/admin/node_types/{name}/parents`): the
  * node-types proposing it for their children, as the back-office tree, and the root.
+ *
+ * @internal
  */
 final readonly class AdminNodeTypeParents implements AdminResourceInterface
 {

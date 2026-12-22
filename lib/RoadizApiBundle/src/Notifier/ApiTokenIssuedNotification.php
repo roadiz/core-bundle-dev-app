@@ -15,6 +15,8 @@ use Symfony\Component\Notifier\Recipient\RecipientInterface;
 /**
  * Email sent to the owner of a newly issued personal API token. The token name is chosen by
  * whoever issued it: templates only print it escaped, never as Markdown.
+ *
+ * @internal
  */
 final class ApiTokenIssuedNotification extends Notification implements EmailNotificationInterface
 {

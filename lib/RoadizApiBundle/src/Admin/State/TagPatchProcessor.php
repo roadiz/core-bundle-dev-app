@@ -18,6 +18,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * tag. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminTag, AdminTag|JsonResponse>
+ *
+ * @internal
  */
 final readonly class TagPatchProcessor implements ProcessorInterface
 {

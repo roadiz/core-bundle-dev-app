@@ -8,6 +8,8 @@ namespace RZ\Roadiz\ApiBundle\Admin\Node;
  * State of a field value between two translations of a node (translation diff,
  * `missing_translations` report): `empty` (in both), `emptyFrom`, `emptyTo`, `identical` (filled
  * with the same value: likely untranslated when the field is translatable) or `different`.
+ *
+ * @internal
  */
 final readonly class TranslationFieldState
 {

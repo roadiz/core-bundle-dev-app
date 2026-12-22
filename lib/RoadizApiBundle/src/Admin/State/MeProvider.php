@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
  * `GET /api/admin/me`: the current user and the personal token serving the request.
  *
  * @implements ProviderInterface<AdminMe>
+ *
+ * @internal
  */
 final readonly class MeProvider implements ProviderInterface
 {

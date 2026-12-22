@@ -16,6 +16,8 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  * `GET /api/admin/webhooks`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class WebhookListing extends AbstractQueryBuilderListing
 {

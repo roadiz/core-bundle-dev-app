@@ -19,6 +19,8 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
  * What the usage and search contributors listing nodes may show, applied in their queries: the nodes of
  * NodeVoter::READ (ROLE_ACCESS_NODES, inside the actor's chroot, every status) and the node-type
  * fields of NodeTypeFieldVoter::VIEW.
+ *
+ * @internal
  */
 final readonly class NodeUsageScope
 {

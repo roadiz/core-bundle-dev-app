@@ -35,6 +35,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * configuration fields, with a value of its type, as in the back-office form.
  *
  * @implements ProcessorInterface<AdminCustomFormInput|AdminCustomForm, AdminCustomForm|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class CustomFormProcessor implements ProcessorInterface
 {

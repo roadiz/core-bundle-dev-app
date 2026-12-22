@@ -10,6 +10,8 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 /**
  * The history of a node holds the logs of its node-sources, as the back-office node history. Node-source logs are
  * stored under NodesSources, not under the node-type class of the subject.
+ *
+ * @internal
  */
 final readonly class NodeSourcesLogScope implements AdminLogScopeInterface
 {

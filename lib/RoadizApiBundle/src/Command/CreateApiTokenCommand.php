@@ -16,6 +16,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
 
+/**
+ * @internal
+ */
 #[AsCommand(
     name: 'api:token:create',
     description: 'Issue a personal API token for a back-office user (service accounts, CI). The secret is shown once.',

@@ -9,6 +9,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Definition of the signal of a view (`PUT /api/admin/views/{id}/signal`), checked by SignalManager.
+ *
+ * @internal
  */
 final readonly class SignalInput
 {

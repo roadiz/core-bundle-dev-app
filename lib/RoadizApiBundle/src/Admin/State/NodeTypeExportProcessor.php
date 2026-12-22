@@ -17,6 +17,8 @@ use Symfony\Component\HttpFoundation\Response;
  * TypeScript declarations (`typescript`), as the back-office exports, sent as an attachment.
  *
  * @implements ProcessorInterface<null, Response>
+ *
+ * @internal
  */
 final readonly class NodeTypeExportProcessor implements ProcessorInterface
 {

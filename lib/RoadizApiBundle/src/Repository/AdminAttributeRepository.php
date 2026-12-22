@@ -17,6 +17,8 @@ use RZ\Roadiz\CoreBundle\Entity\AttributeTranslation;
  * ROLE_ACCESS_ATTRIBUTES (required by the operations): no restriction here.
  *
  * @extends ServiceEntityRepository<Attribute>
+ *
+ * @internal
  */
 final class AdminAttributeRepository extends ServiceEntityRepository
 {

@@ -18,6 +18,8 @@ use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
  * Written on every login of a stateful firewall, except remember-me. With two-factor
  * authentication, the first factor writes it and completing the second factor, which is another
  * login, overwrites it; in between, the two-factor token cannot reach the back-office.
+ *
+ * @internal
  */
 #[AsEventListener]
 final readonly class RecentAuthentication

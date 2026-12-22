@@ -21,6 +21,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * (ROLE_ACCESS_DOCUMENTS_PRIVACY). Documents already in this privacy are granted but left unchanged.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class DocumentPrivacyBulkAction implements AdminBulkActionInterface
 {

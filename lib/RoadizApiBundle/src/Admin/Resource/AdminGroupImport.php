@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * Body of `POST /api/admin/groups/import` (UserGroupManager::import): the entries of `GET /api/admin/groups/export`.
  * Its response holds the imported groups, in the order of the entries.
+ *
+ * @internal
  */
 final class AdminGroupImport
 {

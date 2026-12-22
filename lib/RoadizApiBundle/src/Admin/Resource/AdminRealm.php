@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * A realm (`/api/admin/realms`). The password is write-only: never exposed, only `hasPassword`.
+ *
+ * @internal
  */
 final readonly class AdminRealm implements AdminResourceInterface
 {

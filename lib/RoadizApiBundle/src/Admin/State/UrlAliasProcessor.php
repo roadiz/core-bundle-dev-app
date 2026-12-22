@@ -24,6 +24,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * node-source (else 404). See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNodeSource|AdminUrlAliasInput, AdminNodeSource|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class UrlAliasProcessor implements ProcessorInterface
 {

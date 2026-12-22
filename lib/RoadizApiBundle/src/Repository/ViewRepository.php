@@ -11,6 +11,8 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 
 /**
  * @extends ServiceEntityRepository<View>
+ *
+ * @internal
  */
 final class ViewRepository extends ServiceEntityRepository
 {

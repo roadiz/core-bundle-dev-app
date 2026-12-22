@@ -9,6 +9,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 /**
  * Body of `PUT /api/admin/users/{id}/roles` (UserGroupManager::setUserRoles): the roles given to the user itself,
  * replacing its current ones (the roles of its groups are kept).
+ *
+ * @internal
  */
 final readonly class AdminUserRolesInput
 {

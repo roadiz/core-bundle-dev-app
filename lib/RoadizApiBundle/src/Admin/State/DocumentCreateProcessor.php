@@ -41,6 +41,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * An unreadable folder is a 404; the services vote ROLE_ACCESS_DOCUMENTS and FolderVoter::ATTACH. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminDocumentUploadInput|AdminDocumentUrlInput, AdminDocument|AdminDocumentEmbedResult|JsonResponse>
+ *
+ * @internal
  */
 final readonly class DocumentCreateProcessor implements ProcessorInterface
 {

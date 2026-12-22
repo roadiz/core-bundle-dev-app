@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * A document folder (`/api/admin/folders`).
  * Not final: AdminFolderExport adds its documents and children.
+ *
+ * @internal
  */
 readonly class AdminFolder implements AdminResourceInterface
 {

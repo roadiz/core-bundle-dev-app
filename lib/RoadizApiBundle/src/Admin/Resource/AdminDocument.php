@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * A document (`/api/admin/documents`), private or not, with its translated metadata.
+ *
+ * @internal
  */
 final readonly class AdminDocument implements AdminResourceInterface
 {

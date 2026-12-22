@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * An administration listing the current user may read (`GET /api/admin/listings`), see
  * AdminListingInterface.
+ *
+ * @internal
  */
 final readonly class AdminListing implements AdminResourceInterface
 {

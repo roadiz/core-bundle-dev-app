@@ -17,6 +17,8 @@ use RZ\Roadiz\CoreBundle\Entity\FolderTranslation;
  * Folder queries of the administration API.
  *
  * @extends ServiceEntityRepository<Folder>
+ *
+ * @internal
  */
 final class AdminFolderRepository extends ServiceEntityRepository
 {

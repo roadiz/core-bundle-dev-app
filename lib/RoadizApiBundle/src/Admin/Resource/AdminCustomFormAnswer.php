@@ -13,6 +13,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * An answer to a custom form (`/api/admin/custom_form_answers/{id}`): personal data, only served with
  * CustomFormAnswerVoter::READ. Attachments are document references (id, label, accessible), never file paths nor URLs.
+ *
+ * @internal
  */
 final readonly class AdminCustomFormAnswer implements AdminResourceInterface
 {

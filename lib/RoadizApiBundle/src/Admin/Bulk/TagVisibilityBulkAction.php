@@ -21,6 +21,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * unchanged.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class TagVisibilityBulkAction implements AdminBulkActionInterface
 {

@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * A field of a custom form (`/api/admin/custom_form_fields/{id}`), with its translations and the provider field its
  * answers are sent to by the CRM webhook of the custom form (`crmMapping`).
+ *
+ * @internal
  */
 final readonly class AdminCustomFormField implements AdminResourceInterface
 {

@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * The state of each node-type field between two node-sources of a node
  * (`/api/admin/nodes/{id}/translation_diff?from=&to=`).
+ *
+ * @internal
  */
 final readonly class AdminNodeTranslationDiff implements AdminResourceInterface
 {

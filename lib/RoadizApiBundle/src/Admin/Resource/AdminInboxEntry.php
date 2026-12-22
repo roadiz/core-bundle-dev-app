@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * An inbox entry of the current user (`/api/admin/me/inbox`). Label and link are computed by
  * its producer for the reader: the entry itself holds no item data.
+ *
+ * @internal
  */
 final readonly class AdminInboxEntry implements AdminResourceInterface
 {

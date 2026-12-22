@@ -10,6 +10,8 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 /**
  * Version data of a node-source: `title`, `publishedAt`, `unpublishedAt` and the node-type `fields`, serialized and
  * filtered (NodeTypeFieldVoter::VIEW) as the node item fields. Relations are not versioned.
+ *
+ * @internal
  */
 final readonly class NodeSourceVersionNormalizer implements AdminVersionNormalizerInterface
 {

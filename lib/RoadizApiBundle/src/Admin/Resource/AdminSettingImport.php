@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * Body of `POST /api/admin/settings/import` (SettingManager::import): the entries of `GET
  * /api/admin/settings/export`. Its response holds the imported settings, in the order of the entries.
+ *
+ * @internal
  */
 final class AdminSettingImport
 {

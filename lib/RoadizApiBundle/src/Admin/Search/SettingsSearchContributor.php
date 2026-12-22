@@ -12,6 +12,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * `settings` search group: settings whose name or description contains the searched text
  * (ROLE_ACCESS_SETTINGS, as SettingVoter::READ), as `{id, name, settingGroup}` (group name or
  * null), sorted by name. Values are neither searched nor returned.
+ *
+ * @internal
  */
 final readonly class SettingsSearchContributor implements AdminSearchContributorInterface
 {

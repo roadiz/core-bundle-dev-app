@@ -20,6 +20,8 @@ use RZ\Roadiz\CoreBundle\Repository\DocumentRepository;
  * dispatched (the public API filters private documents through them).
  *
  * @extends ServiceEntityRepository<Document>
+ *
+ * @internal
  */
 final class AdminDocumentRepository extends ServiceEntityRepository
 {

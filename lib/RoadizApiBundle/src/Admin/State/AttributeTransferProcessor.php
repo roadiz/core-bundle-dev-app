@@ -22,6 +22,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  *   all or none (an invalid entry is a 422, nothing saved), 200 with the imported attributes. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminAttributeImport|null, AdminAttributeImport|JsonResponse>
+ *
+ * @internal
  */
 final readonly class AttributeTransferProcessor implements ProcessorInterface
 {

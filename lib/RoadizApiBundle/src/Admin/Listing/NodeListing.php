@@ -46,6 +46,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * without it; it filters nothing alone. An unknown locale is a 400.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class NodeListing extends AbstractQueryBuilderListing implements AdminFacetedListingInterface
 {

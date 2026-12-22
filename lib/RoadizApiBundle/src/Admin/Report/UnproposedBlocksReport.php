@@ -15,6 +15,8 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
  * defaults of its `children-nodes` fields, then its stack types). A block whose parent proposes no
  * node-type is not reported: nothing tells where it belongs. Reachable nodes (pages under pages)
  * are not blocks. A parent outside the actor's chroot (or `under`) is not revealed.
+ *
+ * @internal
  */
 final readonly class UnproposedBlocksReport implements AdminReportInterface
 {

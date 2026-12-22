@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  * - INBOX_EDIT_OWN: the same, with a writable token.
  *
  * @extends Voter<string, InboxEntry|User>
+ *
+ * @internal
  */
 final class InboxEntryVoter extends Voter
 {

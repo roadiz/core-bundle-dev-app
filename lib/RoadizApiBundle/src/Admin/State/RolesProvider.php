@@ -16,6 +16,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * back-office roles field reads them, with whether the token holds it.
  *
  * @implements ProviderInterface<AdminRoles>
+ *
+ * @internal
  */
 final readonly class RolesProvider implements ProviderInterface
 {

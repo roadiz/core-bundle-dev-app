@@ -19,6 +19,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * 201 with the new tag. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminTagInput, AdminTag|JsonResponse>
+ *
+ * @internal
  */
 final readonly class TagCreateProcessor implements ProcessorInterface
 {

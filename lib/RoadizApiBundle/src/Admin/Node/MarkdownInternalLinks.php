@@ -24,6 +24,8 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
  * `/api/admin/nodes`): `/{locale}/{node name or URL alias}`, the locale prefix (locale or override
  * locale) being optional (default translation), the identifier being the last segment without its
  * `.html` format. Images, code and absolute URLs are not links.
+ *
+ * @internal
  */
 final readonly class MarkdownInternalLinks
 {

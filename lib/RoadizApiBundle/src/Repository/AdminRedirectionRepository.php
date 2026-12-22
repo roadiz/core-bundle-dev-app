@@ -13,6 +13,8 @@ use RZ\Roadiz\CoreBundle\Entity\Redirection;
  * Redirection queries of the administration API.
  *
  * @extends ServiceEntityRepository<Redirection>
+ *
+ * @internal
  */
 final class AdminRedirectionRepository extends ServiceEntityRepository
 {

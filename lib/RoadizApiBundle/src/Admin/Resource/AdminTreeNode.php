@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * A node of the tree (`/api/admin/tree`, `/api/admin/nodes/{id}/tree`,
  * `/api/admin/nodes/{id}/children`) with its first children, down to the requested depth.
+ *
+ * @internal
  */
 final readonly class AdminTreeNode implements AdminResourceInterface
 {

@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * A personal token of the current user (`/api/admin/me/tokens`). Never exposes the secret
  * nor its hash.
+ *
+ * @internal
  */
 final readonly class AdminApiToken implements AdminResourceInterface
 {

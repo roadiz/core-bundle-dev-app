@@ -40,6 +40,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * and the mapping are saved in one transaction.
  *
  * @implements ProcessorInterface<AdminCustomFormFieldInput|AdminCustomFormFieldMoveInput|AdminCustomFormField, AdminCustomFormField|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class CustomFormFieldProcessor implements ProcessorInterface
 {

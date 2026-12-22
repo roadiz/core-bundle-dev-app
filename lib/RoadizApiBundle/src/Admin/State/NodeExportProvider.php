@@ -29,6 +29,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * before its nodes are loaded.
  *
  * @implements ProviderInterface<AdminNodeExport>
+ *
+ * @internal
  */
 final readonly class NodeExportProvider implements ProviderInterface
 {

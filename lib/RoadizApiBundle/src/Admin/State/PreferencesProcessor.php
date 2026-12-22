@@ -19,6 +19,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  * `PUT /api/admin/me/preferences`: replaces the current user's preferences (UserPreferencesManager).
  *
  * @implements ProcessorInterface<AdminPreferencesInput, AdminPreferences>
+ *
+ * @internal
  */
 final readonly class PreferencesProcessor implements ProcessorInterface
 {

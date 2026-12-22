@@ -24,6 +24,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  *   all or none (an invalid entry is a 422, nothing saved), 200 with the imported groups. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminGroupImport|AdminGroup|null, AdminGroupImport|JsonResponse>
+ *
+ * @internal
  */
 final readonly class GroupTransferProcessor implements ProcessorInterface
 {

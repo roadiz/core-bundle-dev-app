@@ -26,6 +26,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * `count`), never for its owner. Reads carry the state of the signal for the current user (SignalManager::readerStates()).
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminView>
+ *
+ * @internal
  */
 final readonly class ViewProvider implements AdminFilteredCollectionProviderInterface
 {

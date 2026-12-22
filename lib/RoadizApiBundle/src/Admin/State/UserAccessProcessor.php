@@ -31,6 +31,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * Both services refuse to leave no active superadmin (422) and log the change.
  *
  * @implements ProcessorInterface<AdminUserRolesInput|AdminUserGroupsInput|AdminUserChrootInput, AdminUser|JsonResponse>
+ *
+ * @internal
  */
 final readonly class UserAccessProcessor implements ProcessorInterface
 {

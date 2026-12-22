@@ -15,6 +15,8 @@ use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
  * Setting queries of the administration API.
  *
  * @extends ServiceEntityRepository<Setting>
+ *
+ * @internal
  */
 final class AdminSettingRepository extends ServiceEntityRepository
 {

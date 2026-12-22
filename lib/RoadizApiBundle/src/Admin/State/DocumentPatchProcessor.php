@@ -20,6 +20,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * saves and logs; 200 with the document. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminDocument, AdminDocument|JsonResponse>
+ *
+ * @internal
  */
 final readonly class DocumentPatchProcessor implements ProcessorInterface
 {

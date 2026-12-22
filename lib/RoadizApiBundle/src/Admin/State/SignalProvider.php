@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * except for PUT (which creates it), unless the view has a signal.
  *
  * @implements ProviderInterface<AdminSignal>
+ *
+ * @internal
  */
 final readonly class SignalProvider implements ProviderInterface
 {

@@ -24,6 +24,8 @@ use RZ\Roadiz\CoreBundle\Tag\TagTranslationInput;
  * logs. Documents already in the translation are kept, readable or not; an added one must exist and be readable
  * (else a 404). In the default translation, the tag name follows the name (see TagManager::checkTranslation()).
  * Translations are not deleted (`delete: false`), as in the back-office.
+ *
+ * @internal
  */
 final readonly class TagTranslationsHandler implements AdminServiceTranslationsHandlerInterface
 {

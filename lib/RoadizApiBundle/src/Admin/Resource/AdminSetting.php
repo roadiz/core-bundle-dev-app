@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * A setting (`/api/admin/settings`). The value of a secret setting is write-only: never exposed, only `hasValue`.
+ *
+ * @internal
  */
 final readonly class AdminSetting implements AdminResourceInterface
 {

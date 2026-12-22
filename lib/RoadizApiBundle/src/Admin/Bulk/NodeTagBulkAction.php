@@ -25,6 +25,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * nodes whose tags would not change are granted but left unchanged.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class NodeTagBulkAction implements AdminBulkActionInterface
 {

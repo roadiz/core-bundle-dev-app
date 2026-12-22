@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * A setting group (`/api/admin/setting_groups`); its settings are listed by `/api/admin/settings?group={id}`.
+ *
+ * @internal
  */
 final readonly class AdminSettingGroup implements AdminResourceInterface
 {

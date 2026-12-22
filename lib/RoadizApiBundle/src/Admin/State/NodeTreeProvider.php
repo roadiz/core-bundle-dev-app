@@ -34,6 +34,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * nodes is a 422, refused before its nodes are loaded.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminTreeNode>
+ *
+ * @internal
  */
 final readonly class NodeTreeProvider implements AdminFilteredCollectionProviderInterface
 {

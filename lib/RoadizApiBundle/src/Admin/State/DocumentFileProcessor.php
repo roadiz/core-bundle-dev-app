@@ -24,6 +24,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * content, saves and logs; 200 with the document. A request without file is a 422 on `file`. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminDocument, AdminDocument|JsonResponse>
+ *
+ * @internal
  */
 final readonly class DocumentFileProcessor implements ProcessorInterface
 {

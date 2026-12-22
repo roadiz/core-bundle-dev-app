@@ -18,6 +18,8 @@ use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
  * Values of a custom form field in a non-default translation (`/api/admin/custom_form_fields/{id}/translations`),
  * written by CustomFormManager::updateFieldTranslation(), which votes EDIT, validates, flushes and logs. The default
  * translation values are the field own values: writing them is a 422. A translation left without any value is deleted.
+ *
+ * @internal
  */
 final readonly class CustomFormFieldTranslationsHandler implements AdminServiceTranslationsHandlerInterface
 {

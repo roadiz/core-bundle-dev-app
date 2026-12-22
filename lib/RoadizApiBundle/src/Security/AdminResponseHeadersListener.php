@@ -23,6 +23,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *   outside API Platform (router, Symfony error renderer) gets the problem content type, and an
  *   empty one (e.g. the `access_token` authenticator failure, which keeps its
  *   `WWW-Authenticate` header) gets a problem body.
+ *
+ * @internal
  */
 #[AsEventListener(event: KernelEvents::RESPONSE, priority: -10)]
 final readonly class AdminResponseHeadersListener

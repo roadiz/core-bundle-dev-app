@@ -56,6 +56,8 @@ use Symfony\Component\Security\Http\AccessMapInterface;
  * fragment. A dry run is rolled back whatever the operations did. A batch counts as one write per operation.
  *
  * @implements ProcessorInterface<null, JsonResponse>
+ *
+ * @internal
  */
 final readonly class AdminBatchProcessor implements ProcessorInterface
 {

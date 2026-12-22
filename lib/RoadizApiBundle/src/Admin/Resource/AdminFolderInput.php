@@ -10,6 +10,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Body of `POST /api/admin/folders` and `POST /api/admin/folders/{id}/children` (FolderManager::create).
+ *
+ * @internal
  */
 final class AdminFolderInput
 {

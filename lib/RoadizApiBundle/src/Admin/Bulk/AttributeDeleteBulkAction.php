@@ -20,6 +20,8 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\AttributeVoter;
  * @extends AbstractDeleteBulkAction<Attribute>
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class AttributeDeleteBulkAction extends AbstractDeleteBulkAction
 {

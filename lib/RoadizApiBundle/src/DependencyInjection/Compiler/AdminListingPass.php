@@ -15,6 +15,8 @@ use Symfony\Component\DependencyInjection\Reference;
 /**
  * Indexes the AdminListingInterface services by (resource class, operation) into
  * AdminListingRegistry. Two listings with the same pair make the container fail to compile.
+ *
+ * @internal
  */
 final class AdminListingPass implements CompilerPassInterface
 {

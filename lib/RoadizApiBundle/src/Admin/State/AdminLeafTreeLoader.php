@@ -17,6 +17,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  * FolderVoter::READ and TagVoter::READ only need the role of the collection: children are not
  * filtered. A tree of more than `roadiz_api.admin.tree_max_nodes` items is a 422, refused
  * before its items are loaded.
+ *
+ * @internal
  */
 final readonly class AdminLeafTreeLoader
 {

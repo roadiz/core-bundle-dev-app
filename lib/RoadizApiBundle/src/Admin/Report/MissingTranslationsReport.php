@@ -29,6 +29,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  * Fields are compared in PHP, on the column values of the node-sources in `locale` and in the
  * default translation (relations and virtual fields are not compared); then the nodes are counted
  * and sliced in the query.
+ *
+ * @internal
  */
 final readonly class MissingTranslationsReport implements AdminReportInterface, AdminListingInterface
 {

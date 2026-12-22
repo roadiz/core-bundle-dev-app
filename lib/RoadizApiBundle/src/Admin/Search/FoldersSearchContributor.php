@@ -13,6 +13,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * `folders` search group: folders listed by `/api/admin/folders?search=` (folder names and
  * translated names; ROLE_ACCESS_DOCUMENTS, as FolderVoter::READ), as `{id, folderName, name}`,
  * most recently updated first.
+ *
+ * @internal
  */
 final readonly class FoldersSearchContributor implements AdminSearchContributorInterface
 {

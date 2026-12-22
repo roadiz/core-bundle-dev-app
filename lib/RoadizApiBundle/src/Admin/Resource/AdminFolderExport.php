@@ -9,6 +9,8 @@ use ApiPlatform\Metadata\ApiProperty;
 /**
  * A folder of a subtree export (`/api/admin/folders/{id}/export`): the folder item (AdminFolder),
  * its documents as document items, and its children, down to the requested depth.
+ *
+ * @internal
  */
 final readonly class AdminFolderExport extends AdminFolder
 {

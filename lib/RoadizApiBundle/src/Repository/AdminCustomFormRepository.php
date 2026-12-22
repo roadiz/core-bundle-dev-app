@@ -14,6 +14,8 @@ use RZ\Roadiz\CoreBundle\Entity\CustomForm;
  * Custom form queries of the administration API.
  *
  * @extends ServiceEntityRepository<CustomForm>
+ *
+ * @internal
  */
 final class AdminCustomFormRepository extends ServiceEntityRepository
 {

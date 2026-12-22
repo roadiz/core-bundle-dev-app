@@ -24,6 +24,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * realm node is looked up among those of the node (else 404). See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNode|AdminNodeRealmInput, AdminNode|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class NodeRealmProcessor implements ProcessorInterface
 {

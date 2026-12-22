@@ -13,6 +13,8 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
  * `unpublished_parents` report: published readable nodes whose parent is not published. Only the
  * parent is checked: in a chain of unpublished ancestors, the topmost published node under an
  * unpublished one is listed. A parent outside the actor's chroot (or `under`) is not revealed.
+ *
+ * @internal
  */
 final readonly class UnpublishedParentsReport implements AdminReportInterface, AdminListingInterface
 {

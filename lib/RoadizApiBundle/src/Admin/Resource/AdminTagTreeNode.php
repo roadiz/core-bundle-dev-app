@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * A tag of the tag tree (`/api/admin/tags/tree`, `/api/admin/tags/{id}/tree`) with its first
  * children, down to the requested depth.
+ *
+ * @internal
  */
 final readonly class AdminTagTreeNode implements AdminResourceInterface
 {

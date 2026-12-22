@@ -16,6 +16,8 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  * sorted by id. Served by `GET /api/admin/groups`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class GroupListing extends AbstractQueryBuilderListing
 {

@@ -33,6 +33,8 @@ use Symfony\Component\Serializer\Normalizer\AbstractNormalizer;
  * prefixed with `'`. At most `roadiz_api.admin.csv_export_max_sources` node-sources: beyond, 422.
  *
  * @implements AdminFilteredCollectionProviderInterface<StreamedResponse>
+ *
+ * @internal
  */
 final readonly class NodeCsvExportProvider implements AdminFilteredCollectionProviderInterface
 {

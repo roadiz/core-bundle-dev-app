@@ -20,6 +20,8 @@ use Symfony\Component\HttpFoundation\Request;
  * which votes the transition on every node. A transition not enabled on the node is a 422. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNode, AdminNode|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class NodeTransitionProcessor implements ProcessorInterface
 {

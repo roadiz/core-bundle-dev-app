@@ -15,6 +15,8 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
  * ROLE_ACCESS_CUSTOMFORMS (required by the listing): no restriction here.
  *
  * @extends ServiceEntityRepository<CustomFormAnswer>
+ *
+ * @internal
  */
 final class AdminCustomFormAnswerRepository extends ServiceEntityRepository
 {

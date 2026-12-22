@@ -6,6 +6,8 @@ namespace RZ\Roadiz\ApiBundle\Admin\Resource;
 
 /**
  * Response of `POST /api/admin/nodes/trash/empty`.
+ *
+ * @internal
  */
 final readonly class AdminNodeTrashEmpty
 {

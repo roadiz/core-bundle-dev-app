@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * Administration search (`GET /api/admin/search`), one group per search contributor, limited to
  * what the current user may read.
+ *
+ * @internal
  */
 final readonly class AdminSearch implements AdminResourceInterface
 {

@@ -14,6 +14,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 /**
  * `attributes` usage group of a document: attributes holding it (AttributeDocuments), with
  * ROLE_ACCESS_ATTRIBUTES (empty otherwise), as `{id, label}` (attribute code) sorted by id.
+ *
+ * @internal
  */
 final readonly class AttributeDocumentsDescriber implements AdminReferrerDescriberInterface
 {

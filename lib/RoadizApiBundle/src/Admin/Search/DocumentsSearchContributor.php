@@ -14,6 +14,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * embed ids, translated names, descriptions and copyrights; ROLE_ACCESS_DOCUMENTS, private ones
  * included, raw copies excluded, custom form attachments only with ROLE_ACCESS_CUSTOMFORMS), as
  * `{id, label, filename, mimeType, private}`, most recently updated first.
+ *
+ * @internal
  */
 final readonly class DocumentsSearchContributor implements AdminSearchContributorInterface
 {

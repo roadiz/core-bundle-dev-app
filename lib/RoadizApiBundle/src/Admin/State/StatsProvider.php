@@ -23,6 +23,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * without its role.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminStats>
+ *
+ * @internal
  */
 final readonly class StatsProvider implements AdminFilteredCollectionProviderInterface
 {

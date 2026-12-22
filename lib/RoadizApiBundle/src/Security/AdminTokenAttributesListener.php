@@ -18,6 +18,8 @@ use Symfony\Component\Security\Http\Event\AuthenticationTokenCreatedEvent;
  * one holding only the roles AdministrationRoleFilter keeps, before it reaches the token storage.
  * Every decision of the request (role hierarchy voter, voters reading the token roles,
  * ActorAuthorizationChecker, `/batch` sub-requests, bulk actions) then sees the reduced roles.
+ *
+ * @internal
  */
 #[AsEventListener]
 final readonly class AdminTokenAttributesListener

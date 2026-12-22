@@ -15,6 +15,8 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
  * forms references cannot break (their rows are removed with the document or custom form);
  * provider and many-to-many fields are not checked. A target outside the actor's chroot (or
  * `under`) is neither listed nor counted: an unpublished node the actor may not read is opaque.
+ *
+ * @internal
  */
 final readonly class BrokenReferencesReport implements AdminReportInterface
 {

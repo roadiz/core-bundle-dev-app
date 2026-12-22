@@ -21,6 +21,8 @@ use RZ\Roadiz\CoreBundle\Tag\TagManager;
  * @extends AbstractDeleteBulkAction<Tag>
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class TagDeleteBulkAction extends AbstractDeleteBulkAction
 {

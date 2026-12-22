@@ -20,6 +20,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  * name or one of its URL aliases at the end of a path segment: `)`, `.html`, `?`, `#`, a title, a
  * trailing `/)` or the end of a line), then their links are extracted and resolved in PHP: the
  * items are counted and sliced after the extraction.
+ *
+ * @internal
  */
 final readonly class NodeMarkdownLinksUsageContributor implements AdminUsageCounterInterface
 {

@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * A folder of the folder tree (`/api/admin/folders/tree`, `/api/admin/folders/{id}/tree`) with
  * its first children, down to the requested depth.
+ *
+ * @internal
  */
 final readonly class AdminFolderTreeNode implements AdminResourceInterface
 {

@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * Body of `POST /api/admin/attributes` (AttributeManager::create), validated by the service as the back-office form.
+ *
+ * @internal
  */
 final class AdminAttributeInput
 {

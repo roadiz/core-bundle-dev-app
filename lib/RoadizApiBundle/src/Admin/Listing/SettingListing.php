@@ -16,6 +16,8 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  * sorted by id. Neither searched nor sorted by value. Served by `GET /api/admin/settings`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class SettingListing extends AbstractQueryBuilderListing
 {

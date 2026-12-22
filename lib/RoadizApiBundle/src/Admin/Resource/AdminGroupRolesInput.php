@@ -7,6 +7,8 @@ namespace RZ\Roadiz\ApiBundle\Admin\Resource;
 /**
  * Body of `PUT /api/admin/groups/{id}/roles` (UserGroupManager::setGroupRoles): the roles of the group, replacing its
  * current ones.
+ *
+ * @internal
  */
 final class AdminGroupRolesInput
 {

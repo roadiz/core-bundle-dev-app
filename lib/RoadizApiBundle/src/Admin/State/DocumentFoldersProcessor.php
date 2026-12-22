@@ -20,6 +20,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * AdminDryRun.
  *
  * @implements ProcessorInterface<AdminDocumentFoldersInput, AdminDocument|JsonResponse>
+ *
+ * @internal
  */
 final readonly class DocumentFoldersProcessor implements ProcessorInterface
 {

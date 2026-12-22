@@ -10,6 +10,8 @@ use Symfony\Component\Validator\Constraints as Assert;
  * Body of `PATCH /api/admin/nodes/{id}` (NodeUpdater), merge-patch: an absent or `null` property is unchanged.
  * Each changed property is voted: the status right for `visible`, `hideChildren`, `locked` and `shadow`, the home
  * right for `home`, the settings right for the others (`stackTypes` included).
+ *
+ * @internal
  */
 final readonly class AdminNodeSettingsInput
 {

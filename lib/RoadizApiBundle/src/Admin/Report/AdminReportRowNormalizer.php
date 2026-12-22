@@ -12,6 +12,8 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 /**
  * A report item as its values, without JSON-LD identifier nor type: each report has its own item
  * shape, which the resource metadata cannot describe.
+ *
+ * @internal
  */
 final class AdminReportRowNormalizer implements NormalizerInterface, NormalizerAwareInterface
 {

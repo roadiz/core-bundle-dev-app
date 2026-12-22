@@ -10,6 +10,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 /**
  * Body of `POST /api/admin/custom_form_fields/{id}/move` (CustomFormManager::moveField): `first`, `last`, or `before`
  * or `after` the `sibling` field id, and optionally into the `groupName` group.
+ *
+ * @internal
  */
 final readonly class AdminCustomFormFieldMoveInput
 {

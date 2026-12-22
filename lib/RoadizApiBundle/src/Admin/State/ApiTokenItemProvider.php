@@ -15,6 +15,8 @@ use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
  * revealed.
  *
  * @implements ProviderInterface<AdminApiToken>
+ *
+ * @internal
  */
 final readonly class ApiTokenItemProvider implements ProviderInterface
 {

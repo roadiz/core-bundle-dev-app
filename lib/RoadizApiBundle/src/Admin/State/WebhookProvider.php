@@ -21,6 +21,8 @@ use Symfony\Component\Uid\Uuid;
  * node id is only exposed when the node is readable (NodeVoter::READ). Filters: `search`, `order[…]`.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminWebhook>
+ *
+ * @internal
  */
 final readonly class WebhookProvider implements AdminFilteredCollectionProviderInterface
 {

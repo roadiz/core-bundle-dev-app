@@ -43,6 +43,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  * (AdminResponseHeadersListener).
  *
  * @implements ProcessorInterface<AdminDocument|AdminDocumentDownloadInput, Response>
+ *
+ * @internal
  */
 final readonly class DocumentDownloadProcessor implements ProcessorInterface
 {

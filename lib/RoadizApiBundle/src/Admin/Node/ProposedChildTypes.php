@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * (NodeTypeFieldVoter::VIEW), then its stack types. A hint: `allowedChildren` is not applied
  * (ChildTypePolicy::isAllowed() tells the creatable ones), so that an empty list keeps meaning
  * "nothing proposed".
+ *
+ * @internal
  */
 final readonly class ProposedChildTypes
 {

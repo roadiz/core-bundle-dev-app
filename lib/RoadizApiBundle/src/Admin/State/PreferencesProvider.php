@@ -16,6 +16,8 @@ use RZ\Roadiz\CoreBundle\Entity\User;
  * `GET|PUT /api/admin/me/preferences`: the current user's preferences, an empty object until saved.
  *
  * @implements ProviderInterface<AdminPreferences>
+ *
+ * @internal
  */
 final readonly class PreferencesProvider implements ProviderInterface
 {

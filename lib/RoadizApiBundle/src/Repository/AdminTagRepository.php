@@ -17,6 +17,8 @@ use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
  * Tag queries of the administration API.
  *
  * @extends ServiceEntityRepository<Tag>
+ *
+ * @internal
  */
 final class AdminTagRepository extends ServiceEntityRepository
 {

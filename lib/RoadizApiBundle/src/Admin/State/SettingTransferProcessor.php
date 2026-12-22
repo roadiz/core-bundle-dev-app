@@ -25,6 +25,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *   none (an invalid entry is a 422, nothing saved), 200 with the imported settings. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminSettingImport|null, AdminSettingImport|JsonResponse>
+ *
+ * @internal
  */
 final readonly class SettingTransferProcessor implements ProcessorInterface
 {

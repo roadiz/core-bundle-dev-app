@@ -27,6 +27,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * one being null.
  *
  * @implements ProcessorInterface<AdminTranslationInput|AdminTranslation, AdminTranslation|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class TranslationProcessor implements ProcessorInterface
 {

@@ -17,6 +17,8 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  * Served by `GET /api/admin/attribute_groups`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class AttributeGroupListing extends AbstractQueryBuilderListing
 {

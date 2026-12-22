@@ -16,6 +16,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  * or a `page` without `group`, is a 400. A group whose contributor refuses a too large computation
  * (UnprocessableEntityHttpException) is `{key, label, total: null, items: [], next: null, error}`
  * among the other groups, and a 422 when requested alone (`?group=`).
+ *
+ * @internal
  */
 final readonly class AdminGroupPager
 {

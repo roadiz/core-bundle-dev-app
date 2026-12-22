@@ -15,6 +15,8 @@ use RZ\Roadiz\CoreBundle\Entity\User;
  * the operations): no restriction here.
  *
  * @extends ServiceEntityRepository<Group>
+ *
+ * @internal
  */
 final class AdminGroupRepository extends ServiceEntityRepository
 {

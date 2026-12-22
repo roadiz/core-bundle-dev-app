@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * A node-type decorator (`/api/admin/node_type_decorators`): a node-type or field property overridden without
  * changing the node-type files, applied by `/api/admin/node_types`.
+ *
+ * @internal
  */
 final readonly class AdminNodeTypeDecorator implements AdminResourceInterface
 {

@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * warnings.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class DocumentDeleteBulkAction implements AdminBulkActionInterface
 {

@@ -23,6 +23,8 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * constraints (NotBlank, IsTrue for booleans, at least one item for relations), item bounds on
  * documents, nodes, custom forms and many-to-many fields only. `children-nodes` fields are not
  * checked, as in the back-office.
+ *
+ * @internal
  */
 final readonly class MissingRequiredContentReport implements AdminReportInterface
 {

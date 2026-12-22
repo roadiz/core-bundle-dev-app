@@ -8,6 +8,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Definition of a saved view (`POST /api/admin/views`, `PUT /api/admin/views/{id}`), checked by ViewManager.
+ *
+ * @internal
  */
 final readonly class ViewInput
 {

@@ -8,6 +8,9 @@ use RZ\Roadiz\ApiBundle\Token\AuthorizationRequest;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\ConfigurationInterface;
 
+/**
+ * @internal
+ */
 final class Configuration implements ConfigurationInterface
 {
     /**

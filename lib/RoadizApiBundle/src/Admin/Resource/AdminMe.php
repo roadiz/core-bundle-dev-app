@@ -12,6 +12,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
  * effective rights. Voted VIEW_OWN on the current token (ApiTokenVoter).
  *
  * Only identifiers and rights: no email, password, 2FA or security dates.
+ *
+ * @internal
  */
 final readonly class AdminMe implements AdminResourceInterface
 {

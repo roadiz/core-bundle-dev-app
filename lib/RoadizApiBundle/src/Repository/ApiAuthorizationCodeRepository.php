@@ -12,6 +12,8 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 
 /**
  * @extends ServiceEntityRepository<ApiAuthorizationCode>
+ *
+ * @internal
  */
 final class ApiAuthorizationCodeRepository extends ServiceEntityRepository
 {

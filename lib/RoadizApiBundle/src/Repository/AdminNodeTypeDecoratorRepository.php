@@ -14,6 +14,8 @@ use RZ\Roadiz\CoreBundle\Enum\NodeTypeDecoratorProperty;
  * Node-type decorator queries of the administration API.
  *
  * @extends ServiceEntityRepository<NodeTypeDecorator>
+ *
+ * @internal
  */
 final class AdminNodeTypeDecoratorRepository extends ServiceEntityRepository
 {

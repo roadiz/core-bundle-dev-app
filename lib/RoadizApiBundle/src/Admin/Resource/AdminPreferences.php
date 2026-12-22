@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * Back-office preferences of the current user (`/api/admin/me/preferences`): an opaque JSON
  * object owned by administration clients. Voted on the current user (UserVoter).
+ *
+ * @internal
  */
 final readonly class AdminPreferences implements AdminResourceInterface
 {

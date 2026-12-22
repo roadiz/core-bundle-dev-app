@@ -22,6 +22,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * back-office forms), sorted by name, each field filtered by NodeTypeFieldVoter::VIEW.
  *
  * @implements ProviderInterface<AdminNodeType>
+ *
+ * @internal
  */
 final readonly class NodeTypeProvider implements ProviderInterface
 {

@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * A member of a group (`/api/admin/groups/{id}/users`): only its username, as the back-office group page; the account
  * itself is `user`, voted again when read.
+ *
+ * @internal
  */
 final readonly class AdminGroupMember implements AdminResourceInterface
 {

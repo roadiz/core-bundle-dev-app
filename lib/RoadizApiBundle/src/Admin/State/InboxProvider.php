@@ -14,6 +14,8 @@ use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
  * Inbox of the current user, with its unread count.
  *
  * @implements ProviderInterface<AdminInbox>
+ *
+ * @internal
  */
 final readonly class InboxProvider implements ProviderInterface
 {

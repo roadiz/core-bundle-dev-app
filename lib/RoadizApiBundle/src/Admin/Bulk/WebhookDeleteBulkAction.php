@@ -20,6 +20,8 @@ use RZ\Roadiz\CoreBundle\Webhook\WebhookManager;
  * @extends AbstractDeleteBulkAction<Webhook>
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class WebhookDeleteBulkAction extends AbstractDeleteBulkAction
 {

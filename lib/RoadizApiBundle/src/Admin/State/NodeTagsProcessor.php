@@ -19,6 +19,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * unreadable tag is a 404. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNodeTagsInput, AdminNode|JsonResponse>
+ *
+ * @internal
  */
 final readonly class NodeTagsProcessor implements ProcessorInterface
 {

@@ -20,6 +20,8 @@ use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
  * Translated metadata of a document (`name`, `description`, `copyright`, `externalUrl`), written through
  * DocumentUpdater, which votes EDIT and READ, validates, saves and logs. Translations are not deleted
  * (`translations: {delete: false}`), as in the back-office.
+ *
+ * @internal
  */
 final readonly class DocumentTranslationsHandler implements AdminServiceTranslationsHandlerInterface
 {

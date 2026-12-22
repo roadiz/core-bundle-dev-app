@@ -16,6 +16,8 @@ use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
  * `GET /api/admin/translations[/{id}]`: every translation, available or not, default first.
  *
  * @implements ProviderInterface<AdminTranslation>
+ *
+ * @internal
  */
 final readonly class TranslationProvider implements ProviderInterface
 {

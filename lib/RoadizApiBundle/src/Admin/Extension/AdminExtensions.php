@@ -9,6 +9,8 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 /**
  * The AdminExtensionInterface services, as listed by `/api/admin/me` and `/api/admin/capabilities`.
+ *
+ * @internal
  */
 final readonly class AdminExtensions
 {

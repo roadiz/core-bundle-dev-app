@@ -21,6 +21,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * AdminDryRun.
  *
  * @implements ProcessorInterface<AdminTagMoveInput, AdminTag|JsonResponse>
+ *
+ * @internal
  */
 final readonly class TagMoveProcessor implements ProcessorInterface
 {

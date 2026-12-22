@@ -9,6 +9,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 /**
  * Body of `PUT /api/admin/users/{id}/chroot` (UserManager::updateChroot). `chroot` is required (the operation sets
  * `require_all_properties`): a missing or misspelt key never clears the chroot.
+ *
+ * @internal
  */
 final readonly class AdminUserChrootInput
 {

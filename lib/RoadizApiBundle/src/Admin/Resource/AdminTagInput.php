@@ -10,6 +10,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Body of `POST /api/admin/tags` and `POST /api/admin/tags/{id}/children` (TagManager::create).
+ *
+ * @internal
  */
 final class AdminTagInput
 {

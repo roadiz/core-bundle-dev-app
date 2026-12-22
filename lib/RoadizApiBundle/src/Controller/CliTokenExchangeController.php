@@ -21,6 +21,8 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  *
  * Every invalid grant gets the same answer. The response carries the secret:
  * `Cache-Control: no-store` (AdminResponseHeadersListener).
+ *
+ * @internal
  */
 #[AsController]
 final readonly class CliTokenExchangeController

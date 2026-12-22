@@ -21,6 +21,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * With its readable ancestors and tags, labelled in `?locale=` (an unknown locale is a 400).
  *
  * @implements ProviderInterface<AdminNode>
+ *
+ * @internal
  */
 final readonly class NodeItemProvider implements ProviderInterface
 {

@@ -26,6 +26,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  * actor may not run a 403, an invalid parameter a 400.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminReport|AdminReportRow>
+ *
+ * @internal
  */
 final readonly class AdminReportProvider implements AdminFilteredCollectionProviderInterface
 {

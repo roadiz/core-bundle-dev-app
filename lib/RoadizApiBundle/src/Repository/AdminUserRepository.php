@@ -14,6 +14,8 @@ use RZ\Roadiz\CoreBundle\Entity\User;
  * User queries of the administration API.
  *
  * @extends ServiceEntityRepository<User>
+ *
+ * @internal
  */
 final class AdminUserRepository extends ServiceEntityRepository
 {

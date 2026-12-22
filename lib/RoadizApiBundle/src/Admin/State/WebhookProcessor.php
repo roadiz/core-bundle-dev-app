@@ -34,6 +34,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * or not, nor in a violation.
  *
  * @implements ProcessorInterface<AdminWebhookInput|AdminWebhook, AdminWebhook|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class WebhookProcessor implements ProcessorInterface
 {

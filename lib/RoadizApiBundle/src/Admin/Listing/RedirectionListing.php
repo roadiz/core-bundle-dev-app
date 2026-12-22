@@ -20,6 +20,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * restriction, as in the back-office list), sorted by id. Served by `GET /api/admin/redirections`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class RedirectionListing extends AbstractQueryBuilderListing
 {

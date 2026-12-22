@@ -15,6 +15,8 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 /**
  * `tags` usage group of a document: tags whose translations hold it (TagTranslationDocuments),
  * readable with TagVoter::READ, as `{id, label}` sorted by id.
+ *
+ * @internal
  */
 final readonly class TagTranslationDocumentsDescriber implements AdminReferrerDescriberInterface
 {

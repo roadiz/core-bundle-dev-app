@@ -28,6 +28,8 @@ use Symfony\Component\HttpFoundation\RequestMatcher\PathRequestMatcher;
  * otherwise.
  *
  * Inspects the firewall definitions built by SecurityBundle, before they are resolved.
+ *
+ * @internal
  */
 final class AdminFirewallGuardPass implements CompilerPassInterface
 {

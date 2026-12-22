@@ -35,6 +35,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * raise() throw. A recipient whose evaluation fails is logged and skipped (all the next ones once the entity manager
  * is closed); the recipients whose entry was already created are still notified, then the first failure is thrown so
  * that Messenger retries the scheduled evaluation (evaluations are idempotent: no entry is notified twice).
+ *
+ * @internal
  */
 final readonly class SignalEvaluator
 {

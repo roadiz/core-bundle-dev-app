@@ -27,6 +27,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * 201 with the new node. An unknown node-type or locale is a 422, an unreadable sibling a 404. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNodeCreationInput, AdminNode|JsonResponse>
+ *
+ * @internal
  */
 final readonly class NodeCreateProcessor implements ProcessorInterface
 {

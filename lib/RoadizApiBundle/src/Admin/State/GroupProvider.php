@@ -25,6 +25,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  *   the path: 404 unless the group is readable, 403 unless GroupVoter::EDIT_USERS).
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminGroup|AdminGroupMember>
+ *
+ * @internal
  */
 final readonly class GroupProvider implements AdminFilteredCollectionProviderInterface
 {

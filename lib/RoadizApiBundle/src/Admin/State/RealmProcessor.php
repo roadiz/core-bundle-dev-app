@@ -31,6 +31,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * without values; a violation never holds it.
  *
  * @implements ProcessorInterface<AdminRealmInput|AdminRealm, AdminRealm|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class RealmProcessor implements ProcessorInterface
 {

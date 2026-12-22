@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * Rights of the current actor (`GET /api/admin/capabilities`): subject-less ones, or rights on a
  * node with `?node={id}`, and what it may create there.
+ *
+ * @internal
  */
 final readonly class AdminCapabilities implements AdminResourceInterface
 {

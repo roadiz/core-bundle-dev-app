@@ -11,6 +11,8 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 
 /**
  * @extends ServiceEntityRepository<UserPreferences>
+ *
+ * @internal
  */
 final class UserPreferencesRepository extends ServiceEntityRepository
 {

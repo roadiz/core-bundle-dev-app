@@ -42,6 +42,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * node (else 404). See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNode|AdminNodeAttributeInput|AdminPlacementInput, AdminNode|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class NodeAttributeValueProcessor implements ProcessorInterface
 {

@@ -23,6 +23,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * An unreadable parent or sibling is a 404. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNodeMoveInput, AdminNodeMove|JsonResponse>
+ *
+ * @internal
  */
 final readonly class NodeMoveProcessor implements ProcessorInterface
 {

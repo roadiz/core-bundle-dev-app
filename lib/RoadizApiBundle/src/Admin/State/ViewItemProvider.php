@@ -20,6 +20,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * current user, then the errors of the listing (400, or 404 for a filter on an item the user cannot read).
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminViewItem>
+ *
+ * @internal
  */
 final readonly class ViewItemProvider implements AdminFilteredCollectionProviderInterface
 {

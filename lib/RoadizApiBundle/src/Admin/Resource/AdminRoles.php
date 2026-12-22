@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * Catalogue of the roles of the role hierarchy (`GET /api/admin/roles`), each with whether the current token may
  * give it: a role is only given by who holds it.
+ *
+ * @internal
  */
 final readonly class AdminRoles implements AdminResourceInterface
 {

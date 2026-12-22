@@ -14,6 +14,8 @@ use ApiPlatform\Metadata\Resource\ResourceMetadataCollection;
  *
  * Runs before API Platform's formats factory, which would otherwise fill the operation with the
  * project's patch formats (and derive the Accept-Patch header from them).
+ *
+ * @internal
  */
 final readonly class AdminPatchFormatsResourceMetadataCollectionFactory implements ResourceMetadataCollectionFactoryInterface
 {

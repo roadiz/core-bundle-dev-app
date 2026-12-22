@@ -17,6 +17,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * logs. `?dryRun=1` only votes (see AdminDryRun).
  *
  * @implements ProcessorInterface<null, AdminCacheClear|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class AdminCacheClearProcessor implements ProcessorInterface
 {

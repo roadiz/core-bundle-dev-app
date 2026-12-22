@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * A value a relation field accepts (`/api/admin/node_types/{name}/fields/{field}/candidates`):
  * the id to send and a label, as in the back-office explorers.
+ *
+ * @internal
  */
 final readonly class AdminFieldCandidate implements AdminResourceInterface
 {

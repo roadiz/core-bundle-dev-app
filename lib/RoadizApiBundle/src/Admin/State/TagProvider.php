@@ -21,6 +21,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * (tag names and translated names), `parent`, `order[…]`.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminTag>
+ *
+ * @internal
  */
 final readonly class TagProvider implements AdminFilteredCollectionProviderInterface
 {

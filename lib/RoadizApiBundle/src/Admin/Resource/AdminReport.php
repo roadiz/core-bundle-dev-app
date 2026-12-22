@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * An editorial report the current user may run (`GET /api/admin/reports`), see
  * AdminReportInterface.
+ *
+ * @internal
  */
 final readonly class AdminReport implements AdminResourceInterface
 {

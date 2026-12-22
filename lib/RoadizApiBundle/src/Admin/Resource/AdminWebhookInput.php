@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * Body of `POST /api/admin/webhooks` (WebhookManager::create, which validates the values as the back-office form).
+ *
+ * @internal
  */
 final class AdminWebhookInput
 {

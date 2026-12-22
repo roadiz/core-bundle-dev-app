@@ -21,6 +21,8 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNodeSource, AdminNodeSource|JsonResponse>
+ *
+ * @internal
  */
 final readonly class NodeSourcePatchProcessor implements ProcessorInterface
 {

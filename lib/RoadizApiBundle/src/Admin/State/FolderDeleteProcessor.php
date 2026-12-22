@@ -16,6 +16,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * 204. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminFolder, JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class FolderDeleteProcessor implements ProcessorInterface
 {

@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * Filters: `search`, `type`, `behaviour`, `order[…]`.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminRealm>
+ *
+ * @internal
  */
 final readonly class RealmProvider implements AdminFilteredCollectionProviderInterface
 {

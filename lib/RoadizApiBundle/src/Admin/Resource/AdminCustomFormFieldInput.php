@@ -10,6 +10,8 @@ use RZ\Roadiz\CoreBundle\Enum\FieldType;
 /**
  * Body of `POST /api/admin/custom_forms/{id}/fields` (CustomFormManager::createField), validated by the service as the
  * back-office form.
+ *
+ * @internal
  */
 final class AdminCustomFormFieldInput
 {

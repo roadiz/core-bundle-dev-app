@@ -20,6 +20,8 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  *   (e.g. a created child, read with its own `GET`) or when its Get fails (item no longer readable, refused query).
  *
  * @implements ProcessorInterface<mixed, mixed>
+ *
+ * @internal
  */
 final readonly class AdminEtagRespondProcessor implements ProcessorInterface
 {

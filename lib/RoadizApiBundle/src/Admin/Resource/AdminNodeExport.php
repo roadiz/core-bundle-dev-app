@@ -9,6 +9,8 @@ use ApiPlatform\Metadata\ApiProperty;
 /**
  * A node of a subtree export (`/api/admin/nodes/{id}/export`): the node item (AdminNode, with
  * its node-type fields) and its children, down to the requested depth.
+ *
+ * @internal
  */
 final readonly class AdminNodeExport extends AdminNode
 {

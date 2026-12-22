@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * A node (`/api/admin/nodes`), whatever its status, with its node-sources (one per translation).
  * Not final: AdminNodeExport adds its children.
+ *
+ * @internal
  */
 readonly class AdminNode implements AdminResourceInterface
 {

@@ -13,6 +13,8 @@ use RZ\Roadiz\CoreBundle\Entity\Realm;
  * Realm queries of the administration API.
  *
  * @extends ServiceEntityRepository<Realm>
+ *
+ * @internal
  */
 final class AdminRealmRepository extends ServiceEntityRepository
 {

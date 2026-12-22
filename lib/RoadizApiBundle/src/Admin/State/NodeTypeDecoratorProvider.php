@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * NodeTypeDecoratorVoter::READ is granted. Filters: `nodeType`, `property`, `order[…]`.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminNodeTypeDecorator>
+ *
+ * @internal
  */
 final readonly class NodeTypeDecoratorProvider implements AdminFilteredCollectionProviderInterface
 {

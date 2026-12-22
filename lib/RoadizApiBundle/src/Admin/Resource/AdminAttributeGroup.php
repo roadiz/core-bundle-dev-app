@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * An attribute group (`/api/admin/attribute_groups`); its attributes are listed by `/api/admin/attributes?group={id}`.
+ *
+ * @internal
  */
 final readonly class AdminAttributeGroup implements AdminResourceInterface
 {

@@ -17,6 +17,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * FolderManager::update, 200 with the folder. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminFolder, AdminFolder|JsonResponse>
+ *
+ * @internal
  */
 final readonly class FolderPatchProcessor implements ProcessorInterface
 {

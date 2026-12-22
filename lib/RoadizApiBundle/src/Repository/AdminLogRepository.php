@@ -19,6 +19,8 @@ use RZ\Roadiz\CoreBundle\Logger\Entity\Log;
  * Log queries of the administration API.
  *
  * @extends ServiceEntityRepository<Log>
+ *
+ * @internal
  */
 final class AdminLogRepository extends ServiceEntityRepository
 {

@@ -17,6 +17,8 @@ use RZ\Roadiz\CoreBundle\NodeType\NodeTypeClassLocator;
  * (NodeVoter::READ: ROLE_ACCESS_NODES and chroot, deleted nodes excluded as `/api/admin/nodes`),
  * in the fields it may view (NodeTypeFieldVoter::VIEW). Filters: `nodeTypes`, `locale`, `under`,
  * `statuses`.
+ *
+ * @internal
  */
 final readonly class NodesSourcesSearchContributor implements AdminSearchContributorInterface
 {

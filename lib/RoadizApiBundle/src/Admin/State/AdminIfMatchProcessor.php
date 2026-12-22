@@ -13,6 +13,8 @@ use ApiPlatform\State\ProcessorInterface;
  * `securityPostDenormalize`: an item the user may not read stays a 404, never a 412.
  *
  * @implements ProcessorInterface<mixed, mixed>
+ *
+ * @internal
  */
 final readonly class AdminIfMatchProcessor implements ProcessorInterface
 {

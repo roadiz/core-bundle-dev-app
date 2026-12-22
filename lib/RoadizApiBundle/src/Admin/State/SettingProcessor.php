@@ -30,6 +30,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * validated and reported as a change (SettingInput::$valueGiven: whether it equals the stored value is not told).
  *
  * @implements ProcessorInterface<AdminSettingInput|AdminSetting, AdminSetting|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class SettingProcessor implements ProcessorInterface
 {

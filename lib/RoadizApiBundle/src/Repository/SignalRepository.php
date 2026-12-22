@@ -13,6 +13,8 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 
 /**
  * @extends ServiceEntityRepository<Signal>
+ *
+ * @internal
  */
 final class SignalRepository extends ServiceEntityRepository
 {

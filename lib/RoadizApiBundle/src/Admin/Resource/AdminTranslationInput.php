@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * Body of `POST /api/admin/translations` (TranslationManager::create, which validates the values).
+ *
+ * @internal
  */
 final class AdminTranslationInput
 {

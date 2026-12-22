@@ -30,6 +30,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * - `GET /api/admin/custom_forms/{id}/answers/export`: the custom form to export, null (404) unless readable.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminCustomFormAnswer|AdminCustomFormAnswerExport>
+ *
+ * @internal
  */
 final readonly class CustomFormAnswerProvider implements AdminFilteredCollectionProviderInterface
 {

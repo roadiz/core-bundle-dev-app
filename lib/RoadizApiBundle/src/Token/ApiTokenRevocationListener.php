@@ -18,6 +18,8 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
  * email, disabling, locking (whatever the path writing the User entity: Rozier, password reset,
  * console, API), and activating or disabling two-factor authentication. A given password is always a change, even
  * equal to the stored one. Pending authorization codes of the browser login flow are deleted as well.
+ *
+ * @internal
  */
 #[AsDoctrineListener(event: Events::preUpdate)]
 final readonly class ApiTokenRevocationListener

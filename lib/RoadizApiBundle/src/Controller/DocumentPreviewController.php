@@ -32,6 +32,8 @@ use Symfony\Contracts\Cache\ItemInterface;
  * keyed by that hash: each image is decoded once, whatever the number of requests. Valid requests
  * are limited per IP (`roadiz_api_document_preview` limiter, 300 per minute by default): beyond,
  * a 429 with `Retry-After`.
+ *
+ * @internal
  */
 #[AsController]
 final readonly class DocumentPreviewController

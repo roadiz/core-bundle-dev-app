@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * The CSV export of the answers of a custom form (`/api/admin/custom_forms/{id}/answers/export`), voted with
  * CustomFormAnswerVoter::EXPORT_ANSWERS on the custom form. Never serialized: its processor streams the file.
+ *
+ * @internal
  */
 final readonly class AdminCustomFormAnswerExport implements AdminResourceInterface
 {

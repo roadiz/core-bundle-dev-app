@@ -8,6 +8,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Body of `POST /api/admin/nodes/{id}/transtype` (NodeTranstyperService).
+ *
+ * @internal
  */
 final readonly class AdminNodeTranstypeInput
 {

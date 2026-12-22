@@ -12,6 +12,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 /**
  * `tags` search group: tags listed by `/api/admin/tags?search=` (tag names and translated names;
  * ROLE_ACCESS_TAGS, as TagVoter::READ), as `{id, tagName, name}`, most recently updated first.
+ *
+ * @internal
  */
 final readonly class TagsSearchContributor implements AdminSearchContributorInterface
 {

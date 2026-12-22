@@ -15,6 +15,8 @@ use Symfony\Component\Uid\Uuid;
  * Webhook queries of the administration API.
  *
  * @extends ServiceEntityRepository<Webhook>
+ *
+ * @internal
  */
 final class AdminWebhookRepository extends ServiceEntityRepository
 {

@@ -21,6 +21,8 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  *   without administration).
  *
  * @extends Voter<string, ApiToken>
+ *
+ * @internal
  */
 final class ApiTokenVoter extends Voter
 {

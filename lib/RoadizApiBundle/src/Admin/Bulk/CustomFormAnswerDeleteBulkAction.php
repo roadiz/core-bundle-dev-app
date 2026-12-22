@@ -20,6 +20,8 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormAnswerVoter;
  * @extends AbstractDeleteBulkAction<CustomFormAnswer>
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class CustomFormAnswerDeleteBulkAction extends AbstractDeleteBulkAction
 {

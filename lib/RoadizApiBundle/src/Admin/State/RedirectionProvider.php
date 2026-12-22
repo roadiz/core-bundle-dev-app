@@ -21,6 +21,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * `type`, `order[…]`.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminRedirection>
+ *
+ * @internal
  */
 final readonly class RedirectionProvider implements AdminFilteredCollectionProviderInterface
 {

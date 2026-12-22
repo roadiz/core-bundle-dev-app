@@ -11,6 +11,8 @@ use Symfony\Component\Routing\RouteCollection;
 /**
  * Imported by the project routing with `type: roadiz_api`. Returns an empty collection
  * while the administration surface is disabled, so no `/api/admin` or `/api/cli` route exists.
+ *
+ * @internal
  */
 final class RoadizApiRouteLoader extends Loader
 {

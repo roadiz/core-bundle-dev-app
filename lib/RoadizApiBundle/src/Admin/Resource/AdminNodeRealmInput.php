@@ -9,6 +9,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Body of `POST /api/admin/nodes/{id}/realms` (NodeRealmManager::join()).
+ *
+ * @internal
  */
 final readonly class AdminNodeRealmInput
 {

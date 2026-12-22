@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * not readable (NodeVoter::READ, chroot included) or has no node-source in the locale.
  *
  * @implements ProviderInterface<AdminNodeSource>
+ *
+ * @internal
  */
 final readonly class NodeSourceItemProvider implements ProviderInterface
 {

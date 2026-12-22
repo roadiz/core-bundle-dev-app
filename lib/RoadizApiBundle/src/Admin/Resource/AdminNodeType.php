@@ -12,6 +12,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
  * Schema of a node-type (`/api/admin/node_types/{name}`), decorators applied, with the fields
  * the current user may view (NodeTypeFieldVoter::VIEW). Lets a client validate node-source
  * bodies at runtime.
+ *
+ * @internal
  */
 final readonly class AdminNodeType implements AdminResourceInterface
 {

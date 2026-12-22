@@ -25,6 +25,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * node-source replaced by the default translation one.
  *
  * @implements ProcessorInterface<AdminNodeTranslateInput, AdminNode|JsonResponse>
+ *
+ * @internal
  */
 final readonly class NodeTranslateProcessor implements ProcessorInterface
 {

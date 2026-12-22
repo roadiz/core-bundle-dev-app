@@ -51,6 +51,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * (NodeTypeFieldVoter::VIEW) are a 404.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminFieldCandidate>
+ *
+ * @internal
  */
 final readonly class FieldCandidateProvider implements AdminFilteredCollectionProviderInterface
 {

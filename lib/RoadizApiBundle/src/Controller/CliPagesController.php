@@ -38,6 +38,8 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
  * Both require a back-office User entity, not impersonated, fully authenticated (no remember-me)
  * less than MAX_AUTHENTICATION_AGE seconds ago; otherwise they offer to log in again. Responses
  * are never cached nor framed.
+ *
+ * @internal
  */
 final class CliPagesController extends AbstractController
 {

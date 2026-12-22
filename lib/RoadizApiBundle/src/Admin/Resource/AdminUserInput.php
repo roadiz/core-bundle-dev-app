@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * Body of `POST /api/admin/users` (UserManager::create, which validates the values and votes the groups).
+ *
+ * @internal
  */
 final class AdminUserInput
 {

@@ -23,6 +23,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * same transaction, 200 with the node. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNodeSettingsInput, AdminNode|JsonResponse>
+ *
+ * @internal
  */
 final readonly class NodeSettingsProcessor implements ProcessorInterface
 {

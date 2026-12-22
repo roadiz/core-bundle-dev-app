@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
  * Issues personal API tokens. Every issuing path (console, CLI login, browser flow) goes through
  * this service, which enforces the common condition: a User entity with ROLE_BACKEND_USER that
  * the UserChecker accepts. The owner is notified by email of every issued token.
+ *
+ * @internal
  */
 final readonly class ApiTokenIssuer
 {

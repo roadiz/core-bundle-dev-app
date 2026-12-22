@@ -21,6 +21,8 @@ use RZ\Roadiz\CoreBundle\NodeType\NodeTypeClassLocator;
  *
  * Each field is followed through the Doctrine mapping of the generated node-source class: its
  * association, or the association to its proxy entity then the proxy `relation`.
+ *
+ * @internal
  */
 final readonly class NodeTypeFieldUsageContributor implements AdminUsageContributorInterface
 {

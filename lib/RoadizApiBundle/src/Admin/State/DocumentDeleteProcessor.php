@@ -16,6 +16,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * 204. A document still used is a warning of the dry run, not a refusal. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminDocument, JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class DocumentDeleteProcessor implements ProcessorInterface
 {

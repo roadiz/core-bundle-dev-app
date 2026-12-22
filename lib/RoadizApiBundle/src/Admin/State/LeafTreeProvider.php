@@ -32,6 +32,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * `roadiz_api.admin.tree_max_nodes` items is a 422, refused before its items are loaded.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminFolderTreeNode|AdminTagTreeNode>
+ *
+ * @internal
  */
 final readonly class LeafTreeProvider implements AdminFilteredCollectionProviderInterface
 {

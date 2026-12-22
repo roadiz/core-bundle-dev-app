@@ -22,6 +22,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNodeTranstypeInput, AdminNode|JsonResponse>
+ *
+ * @internal
  */
 final readonly class NodeTranstypeProcessor implements ProcessorInterface
 {

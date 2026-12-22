@@ -11,6 +11,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 /**
  * Default handler: only logs, so that the message always has a handler. Projects add their own handlers
  * (Symfony Notifier to email, Slack, Teams…), which Messenger calls too.
+ *
+ * @internal
  */
 #[AsMessageHandler]
 final readonly class SignalRaisedMessageHandler

@@ -17,6 +17,8 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
 /**
  * Inactive tokens are kept for a while to investigate an incident. Authorization codes, valid 60 seconds and deleted by
  * their exchange, are not: the expired ones are those never exchanged.
+ *
+ * @internal
  */
 #[AsCronTask(expression: '30 3 * * *', jitter: 120, arguments: '-n -q')]
 #[AsCommand(

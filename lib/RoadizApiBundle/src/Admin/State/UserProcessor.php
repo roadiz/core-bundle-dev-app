@@ -43,6 +43,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * violation. Credential changes revoke the personal tokens of the user (ApiTokenRevocationListener). See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminUser|AdminUserInput, AdminUser|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class UserProcessor implements ProcessorInterface
 {

@@ -20,6 +20,8 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * producer no longer describes for the reader is left out of the page.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminInboxEntry>
+ *
+ * @internal
  */
 final readonly class InboxEntryCollectionProvider implements AdminFilteredCollectionProviderInterface
 {

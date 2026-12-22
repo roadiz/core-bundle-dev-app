@@ -22,6 +22,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * voted again. Served by `GET /api/admin/groups/{id}/users`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class GroupMemberListing extends AbstractQueryBuilderListing
 {

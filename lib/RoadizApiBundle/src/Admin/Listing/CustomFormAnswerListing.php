@@ -22,6 +22,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * needs, for every answer, as in the back-office list. Served by `GET /api/admin/custom_forms/{id}/answers`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class CustomFormAnswerListing extends AbstractQueryBuilderListing
 {

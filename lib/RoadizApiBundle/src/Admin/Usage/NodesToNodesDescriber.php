@@ -15,6 +15,8 @@ use RZ\Roadiz\CoreBundle\Reference\EntityReference;
  * `nodes` usage group of a node: nodes referencing it in a `nodes` field (NodesToNodes), among the
  * nodes the actor may read (chroot), in the fields it may view, as `{node, nodeName, title, field}`
  * sorted by node then field.
+ *
+ * @internal
  */
 final readonly class NodesToNodesDescriber implements AdminReferrerDescriberInterface
 {

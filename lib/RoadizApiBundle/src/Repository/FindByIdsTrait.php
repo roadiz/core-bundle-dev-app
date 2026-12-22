@@ -9,6 +9,8 @@ namespace RZ\Roadiz\ApiBundle\Repository;
  * the caller checks what the actor may read.
  *
  * @template T of object
+ *
+ * @internal
  */
 trait FindByIdsTrait
 {

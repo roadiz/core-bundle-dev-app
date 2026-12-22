@@ -19,6 +19,8 @@ use RZ\Roadiz\CoreBundle\Entity\Document;
  * page of the document listing declared by the operation (see DocumentListing).
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminDocument>
+ *
+ * @internal
  */
 final readonly class DocumentProvider implements AdminFilteredCollectionProviderInterface
 {

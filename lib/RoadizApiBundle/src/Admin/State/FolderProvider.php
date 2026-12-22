@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * FolderVoter::READ is granted. Filters: `search`, `parent`, `order[…]`.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminFolder>
+ *
+ * @internal
  */
 final readonly class FolderProvider implements AdminFilteredCollectionProviderInterface
 {

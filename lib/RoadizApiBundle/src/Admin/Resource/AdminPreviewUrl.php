@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * Preview URL of a node-source (`/api/admin/node_sources/{id}/preview-url`).
+ *
+ * @internal
  */
 final readonly class AdminPreviewUrl implements AdminResourceInterface
 {

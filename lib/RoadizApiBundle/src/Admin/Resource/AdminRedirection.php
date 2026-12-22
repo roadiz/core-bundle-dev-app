@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * An HTTP redirection (`/api/admin/redirections`), from a path to a node-source or to a URI.
+ *
+ * @internal
  */
 final readonly class AdminRedirection implements AdminResourceInterface
 {

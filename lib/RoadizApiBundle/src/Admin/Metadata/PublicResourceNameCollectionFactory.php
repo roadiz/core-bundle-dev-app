@@ -18,6 +18,8 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
  * builder (AdminJsonLdContextPass): anonymous `GET /api/contexts/{shortName}` answers 404 for an
  * admin resource, and `/api/contexts/Entrypoint` does not list it. Routing, metadata and
  * serialization keep the full collection.
+ *
+ * @internal
  */
 final readonly class PublicResourceNameCollectionFactory implements ResourceNameCollectionFactoryInterface
 {

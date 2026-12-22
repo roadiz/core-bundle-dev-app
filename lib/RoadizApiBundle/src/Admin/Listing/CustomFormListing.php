@@ -16,6 +16,8 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  * restriction), sorted by id. Served by `GET /api/admin/custom_forms`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class CustomFormListing extends AbstractQueryBuilderListing
 {

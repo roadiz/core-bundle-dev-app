@@ -14,6 +14,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
  * The signal of a saved view (`/api/admin/views/{id}/signal`), identified by the id of its view. `recipient` and
  * `muted` are the state of the current user; `count` is only set by an evaluation. `users` and `groups` are only
  * shown to whoever may edit the view (null otherwise).
+ *
+ * @internal
  */
 final readonly class AdminSignal implements AdminResourceInterface
 {

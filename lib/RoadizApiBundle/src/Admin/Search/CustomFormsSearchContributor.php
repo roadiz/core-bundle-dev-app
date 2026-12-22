@@ -12,6 +12,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * `custom_forms` search group: custom forms whose name or display name contains the searched
  * text (ROLE_ACCESS_CUSTOMFORMS, as CustomFormVoter::READ), as `{id, name, displayName}`, most
  * recently updated first. Answers are never searched.
+ *
+ * @internal
  */
 final readonly class CustomFormsSearchContributor implements AdminSearchContributorInterface
 {

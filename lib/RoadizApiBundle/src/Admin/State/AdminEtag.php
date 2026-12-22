@@ -22,6 +22,8 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
  * AdminEtagRespondProcessor sends it with the Get (200) and with the writes answering their own item (200, 201),
  * computed on the item read again through its Get; AdminIfMatchProcessor checks `If-Match` before the write. The
  * check and the write are not atomic (no lock): two simultaneous writes with the same valid ETag may both succeed.
+ *
+ * @internal
  */
 final readonly class AdminEtag
 {

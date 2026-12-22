@@ -22,6 +22,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * - `DELETE /api/admin/setting_groups/{id}`: delete, its settings kept without group, 204.
  *
  * @implements ProcessorInterface<AdminSettingGroupInput|AdminSettingGroup, AdminSettingGroup|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class SettingGroupProcessor implements ProcessorInterface
 {

@@ -24,6 +24,8 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
  * (AdminListingRegistry::EXTRA_PROPERTY) and their bulk actions.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminListing>
+ *
+ * @internal
  */
 final readonly class AdminListingProvider implements AdminFilteredCollectionProviderInterface
 {

@@ -17,6 +17,8 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  * Inbox entries of signals (SignalEvaluator): the source is the view of the signal, the label its name, the link
  * its items. Hidden from a reader who may no longer read the items of the view (ViewVoter::READ_ITEMS): the count was
  * evaluated with the recipient's roles (SignalEvaluator), which a token without administration does not hold.
+ *
+ * @internal
  */
 final readonly class SignalInboxProducer implements InboxProducerInterface
 {

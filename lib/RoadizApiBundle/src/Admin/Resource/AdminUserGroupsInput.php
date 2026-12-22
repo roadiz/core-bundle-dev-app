@@ -9,6 +9,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 /**
  * Body of `PUT /api/admin/users/{id}/groups` (UserGroupManager::setUserGroups): the groups of the user, replacing its
  * current ones.
+ *
+ * @internal
  */
 final readonly class AdminUserGroupsInput
 {

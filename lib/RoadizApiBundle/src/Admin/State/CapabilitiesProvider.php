@@ -27,6 +27,8 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
  * is a 404 (not revealed).
  *
  * @implements ProviderInterface<AdminCapabilities>
+ *
+ * @internal
  */
 final readonly class CapabilitiesProvider implements ProviderInterface
 {

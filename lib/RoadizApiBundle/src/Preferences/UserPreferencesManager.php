@@ -25,6 +25,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  *
  * The document is opaque: any JSON object whose encoded size does not exceed
  * `roadiz_api.admin.preferences_max_size` bytes.
+ *
+ * @internal
  */
 final readonly class UserPreferencesManager
 {

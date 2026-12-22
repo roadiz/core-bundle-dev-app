@@ -24,6 +24,8 @@ use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
  * project's `framework.rate_limiter` configuration.
  *
  * No limiter (surface disabled): no limit.
+ *
+ * @internal
  */
 #[AsEventListener]
 final readonly class AdminRateLimitListener

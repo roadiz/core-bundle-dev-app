@@ -9,6 +9,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Where to put an item among its siblings: `first`, `last`, or `before` or `after` the `sibling` id.
+ *
+ * @internal
  */
 final readonly class AdminPlacementInput
 {

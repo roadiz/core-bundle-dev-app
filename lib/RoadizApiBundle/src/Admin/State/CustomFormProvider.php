@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * Filters: `search`, `order[…]`.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminCustomForm>
+ *
+ * @internal
  */
 final readonly class CustomFormProvider implements AdminFilteredCollectionProviderInterface
 {

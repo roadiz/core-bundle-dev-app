@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * Item counts of a listing by value (`GET /api/admin/listings/{key}/facets`), see
  * AdminFacetedListingInterface.
+ *
+ * @internal
  */
 final readonly class AdminListingFacets implements AdminResourceInterface
 {

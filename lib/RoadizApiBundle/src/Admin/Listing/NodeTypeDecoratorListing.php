@@ -18,6 +18,8 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * sorted by id. Served by `GET /api/admin/node_type_decorators`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class NodeTypeDecoratorListing extends AbstractQueryBuilderListing
 {

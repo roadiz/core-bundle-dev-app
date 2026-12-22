@@ -18,6 +18,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * FolderManager::create, 201 with the new folder. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminFolderInput, AdminFolder|JsonResponse>
+ *
+ * @internal
  */
 final readonly class FolderCreateProcessor implements ProcessorInterface
 {

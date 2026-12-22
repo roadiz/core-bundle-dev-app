@@ -37,6 +37,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
  *   A user the actor may neither view nor change the groups of is a 404, as an unknown one.
  *
  * @implements ProcessorInterface<AdminGroupInput|AdminGroupRolesInput|AdminGroup, AdminGroup|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class GroupProcessor implements ProcessorInterface
 {

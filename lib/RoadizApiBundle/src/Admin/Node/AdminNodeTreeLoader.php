@@ -16,6 +16,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  * per level, children restricted to the actor's scope (chroot and its descendants) in the query,
  * deleted nodes excluded, sorted by position then id, with their node-sources. A tree of more
  * than `roadiz_api.admin.tree_max_nodes` nodes is a 422, refused before its nodes are loaded.
+ *
+ * @internal
  */
 final readonly class AdminNodeTreeLoader
 {

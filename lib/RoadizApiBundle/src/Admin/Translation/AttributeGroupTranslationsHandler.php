@@ -18,6 +18,8 @@ use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
  * Translated `name` of an attribute group (`/api/admin/attribute_groups/{id}/translations`), unique by locale, written
  * by AttributeManager::updateGroup(), which votes EDIT, validates, flushes and logs. A translation is deleted as in the
  * back-office, the default one excepted (AdminTranslationsProcessor).
+ *
+ * @internal
  */
 final readonly class AttributeGroupTranslationsHandler implements AdminServiceTranslationsHandlerInterface
 {

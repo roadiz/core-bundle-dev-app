@@ -16,6 +16,8 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  * by `GET /api/admin/setting_groups`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class SettingGroupListing extends AbstractQueryBuilderListing
 {

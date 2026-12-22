@@ -21,6 +21,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * (ChildTypePolicy, `allowedChildren`), and whether the actor may create at the root. Null (404) for an unknown node-type.
  *
  * @implements ProviderInterface<AdminNodeTypeParents>
+ *
+ * @internal
  */
 final readonly class NodeTypeParentsProvider implements ProviderInterface
 {

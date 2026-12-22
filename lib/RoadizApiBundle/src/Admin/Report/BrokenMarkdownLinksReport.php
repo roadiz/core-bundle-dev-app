@@ -24,6 +24,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  *
  * Links are extracted in PHP (CommonMark parser), from the node-sources whose fields hold a
  * root-relative link pattern: the items are counted and sliced after the extraction.
+ *
+ * @internal
  */
 final readonly class BrokenMarkdownLinksReport implements AdminReportInterface
 {

@@ -19,6 +19,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * unchanged.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class NodeVisibilityBulkAction implements AdminBulkActionInterface
 {

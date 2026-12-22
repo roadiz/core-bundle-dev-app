@@ -15,6 +15,8 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
 /**
  * Deleting a user keeps their shared views without owner, and leaves their personal views ownerless: no voter
  * grants these anymore, this command deletes them.
+ *
+ * @internal
  */
 #[AsCronTask(expression: '30 3 * * *', jitter: 120, arguments: '-n -q')]
 #[AsCommand(

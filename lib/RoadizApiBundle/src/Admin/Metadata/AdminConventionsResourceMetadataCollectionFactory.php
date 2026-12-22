@@ -37,6 +37,8 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
  * NotExposed operation API Platform generates for a class without item Get is never served
  * (404) and is not checked here. A `roadiz_api.behaviors` declaration left unexpanded (resource
  * declared with PHP attributes or XML, see AdminBehaviorResourceExtractor) is rejected too.
+ *
+ * @internal
  */
 final readonly class AdminConventionsResourceMetadataCollectionFactory implements ResourceMetadataCollectionFactoryInterface
 {

@@ -14,6 +14,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * An attribute (`/api/admin/attributes`), with its translations and documents; the nodes holding it are listed by
  * `/api/admin/nodes/{id}/attribute_values`.
+ *
+ * @internal
  */
 final readonly class AdminAttribute implements AdminResourceInterface
 {

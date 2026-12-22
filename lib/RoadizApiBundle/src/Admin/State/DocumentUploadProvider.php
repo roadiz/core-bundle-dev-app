@@ -19,6 +19,8 @@ use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
  * JSON). The client file name is only used for the document name and type, never as a path (DocumentFactory).
  *
  * @implements ProviderInterface<AdminDocumentUploadInput>
+ *
+ * @internal
  */
 final readonly class DocumentUploadProvider implements ProviderInterface
 {

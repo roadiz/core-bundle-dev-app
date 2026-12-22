@@ -19,6 +19,8 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * warns about the roots kept for a chroot.
  *
  * @implements ProcessorInterface<null, AdminNodeTrashEmpty|JsonResponse>
+ *
+ * @internal
  */
 final readonly class NodeTrashEmptyProcessor implements ProcessorInterface
 {

@@ -8,6 +8,8 @@ use ApiPlatform\Metadata\ApiProperty;
 
 /**
  * Response of `POST /api/admin/documents/embed`.
+ *
+ * @internal
  */
 final readonly class AdminDocumentEmbedResult
 {

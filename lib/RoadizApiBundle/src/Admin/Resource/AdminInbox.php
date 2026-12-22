@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * Inbox of the current user as a whole (`/api/admin/me/inbox/summary`, `read-all`), voted on its
  * user (InboxEntryVoter).
+ *
+ * @internal
  */
 final readonly class AdminInbox implements AdminResourceInterface
 {

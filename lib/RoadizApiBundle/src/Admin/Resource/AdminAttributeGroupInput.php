@@ -9,6 +9,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * Body of `POST /api/admin/attribute_groups` (AttributeManager::createGroup).
+ *
+ * @internal
  */
 final class AdminAttributeGroupInput
 {

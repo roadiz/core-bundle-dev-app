@@ -10,6 +10,8 @@ namespace RZ\Roadiz\ApiBundle\Token;
  * redirection) or a browser application whose redirect URI is declared in
  * `roadiz_api.admin.web_redirect_uris` (exact match). A browser application gets a token of
  * `roadiz_api.admin.web_token_lifetime` hours and cannot choose it.
+ *
+ * @internal
  */
 final readonly class AuthorizationRequest
 {

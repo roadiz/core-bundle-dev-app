@@ -16,6 +16,8 @@ use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
  * no longer describes for the reader, is not revealed.
  *
  * @implements ProviderInterface<AdminInboxEntry>
+ *
+ * @internal
  */
 final readonly class InboxEntryItemProvider implements ProviderInterface
 {

@@ -13,6 +13,8 @@ use RZ\Roadiz\CoreBundle\Entity\UserLogEntry;
  * Version (Gedmo loggable entry) queries of the administration API.
  *
  * @extends ServiceEntityRepository<UserLogEntry>
+ *
+ * @internal
  */
 final class AdminLogEntryRepository extends ServiceEntityRepository
 {

@@ -7,6 +7,8 @@ namespace RZ\Roadiz\ApiBundle\Admin\Resource;
 /**
  * Body of `POST /api/admin/nodes/{id}/move` (NodeMoverService): under `parent`, just before `before` or just after
  * `after` (children of `parent`), else at `position`, else at the current position.
+ *
+ * @internal
  */
 final readonly class AdminNodeMoveInput
 {

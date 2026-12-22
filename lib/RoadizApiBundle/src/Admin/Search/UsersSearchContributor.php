@@ -16,6 +16,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * searched text, as `{id, username, publicName}`, most recently updated first. Filtered in the
  * query as UserVoter::VIEW: ROLE_ACCESS_USERS required, super admins listed to super admins only,
  * and a chrooted actor only lists users chrooted inside its own chroot.
+ *
+ * @internal
  */
 final readonly class UsersSearchContributor implements AdminSearchContributorInterface
 {

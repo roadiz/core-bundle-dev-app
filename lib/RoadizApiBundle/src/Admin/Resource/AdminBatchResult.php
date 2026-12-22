@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * Responses of the operations of a batch (`POST /api/admin/batch`), in order. AdminBatchProcessor renders them
  * as is: this class only describes the resource.
+ *
+ * @internal
  */
 final readonly class AdminBatchResult implements AdminResourceInterface
 {

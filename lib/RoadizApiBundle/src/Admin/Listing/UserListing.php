@@ -19,6 +19,8 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
  * as the back-office list. Served by `GET /api/admin/users`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class UserListing extends AbstractQueryBuilderListing
 {

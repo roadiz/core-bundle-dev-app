@@ -15,6 +15,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * An admin item as its Get operation provides it (provider, votes and filters of the provider included), e.g. the
  * answer of a write on a sub-resource that returns its parent item. The provider reads the query parameters of the
  * current request (`filters`, e.g. `locale`) as for a read: the item is the one `GET` answers with the same query.
+ *
+ * @internal
  */
 final readonly class AdminItem
 {

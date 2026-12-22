@@ -18,6 +18,8 @@ use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
  * (`POST /api/admin/me/inbox/read-all`), through InboxManager.
  *
  * @implements ProcessorInterface<AdminInboxEntry|AdminInbox, AdminInboxEntry|AdminInbox>
+ *
+ * @internal
  */
 final readonly class InboxProcessor implements ProcessorInterface
 {

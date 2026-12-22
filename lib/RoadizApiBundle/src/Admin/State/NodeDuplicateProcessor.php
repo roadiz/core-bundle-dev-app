@@ -21,6 +21,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * is a 404. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNodeDuplicateInput, AdminNode|JsonResponse>
+ *
+ * @internal
  */
 final readonly class NodeDuplicateProcessor implements ProcessorInterface
 {

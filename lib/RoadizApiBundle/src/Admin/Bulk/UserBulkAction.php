@@ -25,6 +25,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * selection to disable or delete holding every active superadmin is a violation (422, dry run included).
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class UserBulkAction implements AdminBulkActionInterface
 {

@@ -15,6 +15,8 @@ use RZ\Roadiz\CoreBundle\Entity\Node;
  * NodeListing), for the actor of the request.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminNode>
+ *
+ * @internal
  */
 final readonly class NodeCollectionProvider implements AdminFilteredCollectionProviderInterface
 {

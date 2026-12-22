@@ -18,6 +18,8 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * `documents_without_metadata` report: documents listed by `/api/admin/documents`
  * (ROLE_ACCESS_DOCUMENTS, private ones included, raw copies excluded, custom form attachments
  * only with ROLE_ACCESS_CUSTOMFORMS) without description or copyright in `locale`.
+ *
+ * @internal
  */
 final readonly class DocumentsWithoutMetadataReport implements AdminReportInterface, AdminListingInterface
 {

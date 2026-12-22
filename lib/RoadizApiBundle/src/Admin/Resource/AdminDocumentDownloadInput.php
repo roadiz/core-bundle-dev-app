@@ -10,6 +10,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Body of `POST /api/admin/documents/download` (DocumentDownloadProcessor): the documents to archive.
+ *
+ * @internal
  */
 final readonly class AdminDocumentDownloadInput
 {

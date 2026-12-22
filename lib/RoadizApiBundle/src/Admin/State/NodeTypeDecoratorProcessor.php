@@ -30,6 +30,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * A text value is trimmed and stored as null when blank, as the back-office form does.
  *
  * @implements ProcessorInterface<AdminNodeTypeDecoratorInput|AdminNodeTypeDecorator, AdminNodeTypeDecorator|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class NodeTypeDecoratorProcessor implements ProcessorInterface
 {

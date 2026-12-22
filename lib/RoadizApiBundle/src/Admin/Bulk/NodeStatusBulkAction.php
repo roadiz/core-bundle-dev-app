@@ -20,6 +20,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * granted but left unchanged.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class NodeStatusBulkAction implements AdminBulkActionInterface
 {

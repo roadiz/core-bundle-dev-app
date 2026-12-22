@@ -30,6 +30,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * URI is null, as in the back-office form. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminRedirection|AdminRedirectionInput, AdminRedirection|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class RedirectionProcessor implements ProcessorInterface
 {

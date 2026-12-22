@@ -17,6 +17,8 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  * id. Served by `GET /api/admin/folders`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class FolderListing extends AbstractQueryBuilderListing
 {

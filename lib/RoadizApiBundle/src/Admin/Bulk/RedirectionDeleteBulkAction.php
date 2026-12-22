@@ -20,6 +20,8 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\RedirectionVoter;
  * @extends AbstractDeleteBulkAction<Redirection>
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class RedirectionDeleteBulkAction extends AbstractDeleteBulkAction
 {

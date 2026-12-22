@@ -8,6 +8,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Body of `POST /api/admin/nodes` and `POST /api/admin/nodes/{id}/children` (NodeCreator).
+ *
+ * @internal
  */
 final readonly class AdminNodeCreationInput
 {

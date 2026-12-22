@@ -12,6 +12,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * `node_types` search group: node-types whose name or display name contains the searched text
  * (ROLE_ACCESS_NODES, as `/api/admin/node_types`), as `{name, displayName, color}`, sorted by
  * name. Node-types are configuration, not rows: they are filtered and sliced in memory.
+ *
+ * @internal
  */
 final readonly class NodeTypesSearchContributor implements AdminSearchContributorInterface
 {

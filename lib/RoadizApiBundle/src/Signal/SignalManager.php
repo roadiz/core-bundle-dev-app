@@ -31,6 +31,8 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * other users or groups needs a shared view and ROLE_ACCESS_SHARED_VIEWS. Targeting grants no right: each recipient
  * is evaluated with their own rights (SignalEvaluator).
  * The views a user owns carry at most MAX_SIGNALS_PER_USER signals: creating another one is a violation.
+ *
+ * @internal
  */
 final readonly class SignalManager
 {

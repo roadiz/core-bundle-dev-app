@@ -19,6 +19,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * operation, and logs it on the user. `dryRun=1` only answers the planned change.
  *
  * @implements ProcessorInterface<AdminApiToken, JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class ApiTokenRevokeProcessor implements ProcessorInterface
 {

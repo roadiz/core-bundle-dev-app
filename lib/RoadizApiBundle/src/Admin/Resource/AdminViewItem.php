@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * An item of the listing of a saved view (`GET /api/admin/views/{id}/items`), as described by
  * AdminListingInterface::row().
+ *
+ * @internal
  */
 final readonly class AdminViewItem implements AdminResourceInterface
 {

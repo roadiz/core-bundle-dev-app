@@ -9,6 +9,8 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 /**
  * An item of an editorial report (`GET /api/admin/reports/{key}`): its values are serialized as
  * they are, by AdminReportRowNormalizer, their shape depending on the report.
+ *
+ * @internal
  */
 final readonly class AdminReportRow implements AdminResourceInterface
 {

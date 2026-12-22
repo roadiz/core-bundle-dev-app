@@ -13,6 +13,8 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
  * Usage groups of an entity class: the AdminUsageContributorInterface services, then one
  * ReferenceUsageContributor per declared reference to the class (EntityReferences) whose
  * referrers have a describer (AdminReferrerDescriberInterface), sorted by key.
+ *
+ * @internal
  */
 final readonly class AdminUsageContributors
 {

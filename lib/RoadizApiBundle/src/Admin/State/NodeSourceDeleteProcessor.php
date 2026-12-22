@@ -16,6 +16,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * node-source of a node is a 422), 204. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminNodeSource, JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class NodeSourceDeleteProcessor implements ProcessorInterface
 {

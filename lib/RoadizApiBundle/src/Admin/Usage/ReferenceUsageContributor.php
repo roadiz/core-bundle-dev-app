@@ -12,6 +12,8 @@ use RZ\Roadiz\CoreBundle\Reference\EntityReference;
  * Usage group of a declared reference (EntityReferenceProviderInterface) whose referrers have a
  * describer (AdminReferrerDescriberInterface): built by AdminUsageContributors, not a service.
  * Totals and counts are COUNT(DISTINCT item) of the restricted query, counts grouped by subject.
+ *
+ * @internal
  */
 final readonly class ReferenceUsageContributor implements AdminUsageCounterInterface
 {

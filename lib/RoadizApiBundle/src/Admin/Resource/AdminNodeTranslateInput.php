@@ -8,6 +8,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Body of `POST /api/admin/nodes/{id}/translate` (NodeTranslatorService).
+ *
+ * @internal
  */
 final readonly class AdminNodeTranslateInput
 {

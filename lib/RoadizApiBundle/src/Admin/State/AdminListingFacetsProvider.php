@@ -19,6 +19,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * the actor may not read a 403 (as its collection), an unknown or refused facet a 400.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminListingFacets>
+ *
+ * @internal
  */
 final readonly class AdminListingFacetsProvider implements AdminFilteredCollectionProviderInterface
 {

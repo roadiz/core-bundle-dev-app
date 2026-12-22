@@ -23,6 +23,8 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * ROLE_ACCESS_CUSTOMFORMS (as the documents listing), translations included. Served by `GET /api/admin/logs`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class LogListing extends AbstractQueryBuilderListing
 {

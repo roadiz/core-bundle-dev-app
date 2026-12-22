@@ -27,6 +27,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * counts as missing), else in any translation. An unknown locale is a 400.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class DocumentListing extends AbstractQueryBuilderListing
 {

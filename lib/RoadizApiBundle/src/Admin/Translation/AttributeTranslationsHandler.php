@@ -18,6 +18,8 @@ use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
  * Translated `label` and `options` of an attribute (`/api/admin/attributes/{id}/translations`), written by
  * AttributeManager::update(), which votes EDIT, validates, flushes and logs. A translation is deleted as in the
  * back-office, the default one excepted (AdminTranslationsProcessor).
+ *
+ * @internal
  */
 final readonly class AttributeTranslationsHandler implements AdminServiceTranslationsHandlerInterface
 {

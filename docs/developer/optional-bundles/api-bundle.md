@@ -2678,8 +2678,7 @@ final readonly class EventDocumentDescriber implements AdminReferrerDescriberInt
   grouped by entity for the counts, and paged by `describe()`. It returns the DQL of the item id, or `null` when the
   user may read none (empty group, total `0`).
 - `restrictToGranted()` loads every distinct item and votes on it, then restricts the query to the granted ones: keep
-  it for small groups. Restrict large groups in the query (Roadiz node groups use the chroot and the viewable fields,
-  see `AdminNodeRepository::restrictNodeReferrers()`).
+  it for small groups. Restrict large groups in the query (Roadiz node groups use the chroot and the viewable fields).
 - `describe()` selects, sorts and slices one page: `findItems()` returns the distinct items sorted by id as entities.
   An item with a `node` id gets its `page`.
 - Group keys must stay unique among the groups of the entity.
@@ -3934,6 +3933,9 @@ operation flagged `roadiz_api.admin: true` gets the surface conventions without 
 - `PATCH` operations declaring no format accept `application/merge-patch+json`, whatever your
   `api_platform.patch_formats`.
 
+Only the classes listed in [Public API for bundles](#public-api) are meant to be used by a bundle; the others are
+`@internal`.
+
 ### Registering the resources
 
 Admin resources must only exist when the surface is enabled. Add their directory to `api_platform.mapping.paths`
@@ -4379,6 +4381,30 @@ admin_events_calendar_get_collection:
 A route under `/api/admin/` or `/api/cli/` not served by API Platform states its reason in
 `options: {roadiz_api.audit: {route: '…'}}`. A missing reason, an unknown rule, or an exemption lifting a rule the
 operation already follows (or that does not apply) is itself a violation.
+
+### Public API for bundles {#public-api}
+
+A bundle may rely on the classes below. Every other class of `RZ\Roadiz\ApiBundle` is marked `@internal`: specific
+providers and processors, repositories, normalizers, controllers, resource classes, listeners and the built-in
+listings, bulk actions, reports and contributors may change in any release. The HTTP contract of the endpoints they
+serve is the one documented on this page, whatever their class. The classes below marked `@experimental` are public
+too, but their contract may still change in a later release.
+
+| Kind | Classes |
+|------|---------|
+| Bundle setup | `RoadizApiBundle`, `RoadizApiExtension::isAdminEnabled()`, `AdminResourceInterface` |
+| Contributors (autoconfigured) | `AdminUsageContributorInterface`, `AdminUsageCounterInterface`, `AdminReferrerDescriberInterface` (with `AdminReferenceRepository`), `AdminSearchContributorInterface` (with `AdminSearchQuery`), `AdminGroupContributorInterface`, `AdminLogScopeInterface`, `AdminVersionNormalizerInterface`, `AdminVersionReverterInterface`, `AdminTranslationsHandlerInterface`, `AdminServiceTranslationsHandlerInterface`, `AdminReportInterface` (with `AdminReportListingTrait`, `NodeReportScope`), `AdminExtensionInterface`, `InboxProducerInterface` (with `InboxManager`, `InboxRaise`, `InboxPriority`, `InboxEntryDescription`) |
+| Listings and bulk actions | `AdminListingInterface`, `AdminFacetedListingInterface`, `AbstractQueryBuilderListing`, `AdminListingFilter`, `AdminListingFilters`, `AdminListingQuery`, `AdminListingRegistry` (`EXTRA_PROPERTY`, `forOperation()`), `AdminBulkActionInterface`, `AbstractDeleteBulkAction`, `AdminBulkInput` |
+| Operations on generic resources | `AdminUsage`, `AdminUsageCounts`, `AdminLog`, `AdminVersion`, `AdminEntityTranslations`, `AdminBulkResult`, and the providers and processors named in their operations, by class name and `EXTRA_PROPERTY` constant: `AdminUsageProvider`, `AdminUsageCountsProvider`, `AdminLogProvider`, `AdminVersionProvider`, `AdminVersionRevertProcessor`, `AdminTranslationsProvider`, `AdminTranslationsProcessor`, `AdminBulkProcessor` |
+| Operations on a user | `AdminUser` with its provider `UserProvider`, to add an operation under `/api/admin/users/{id}`, as RoadizTwoFactorBundle does |
+| Your own providers and processors | `AdminFilteredCollectionProviderInterface`, `AdminAuthentication`, `AdminSubject`, `AdminPagination`, `AdminQueryFilters`, `AdminDryRun`, `AdminMergePatch`, `AdminReferences`, `AdminDocumentNormalizer::reference()`, `AdminDocumentReferences`, `AdminFolderReferences`, `AdminNodeReferences`, `AdminTagReferences`, `ProblemJsonResponse` |
+| Metadata constants | `ReadOnlyTokenListener::SAFE` (`roadiz_api.safe`), `ReadOnlyTokenListener::DRY_RUN` (`roadiz_api.dry_run`), and the `roadiz_api.*` extra properties documented on this page |
+| Security | `ApiTokenHandler`, `CliTokenSuccessHandler`, `CliLoginFailureHandler` (firewall configuration), `ViewVoter` attributes |
+| Entities and messages | the entities of `RZ\Roadiz\ApiBundle\Entity` (`InboxEntry`, `Signal`, `View`…) with `SignalFrequency` and `ApiTokenOrigin`, `SignalRaisedMessage`, `EvaluateSignalMessage`, `ApiTokenIssuedMessage` |
+| Tests | `AdminSurfaceAuditTestCase`, `AdminUsageContributorTestCase`, `AdminSurfaceAuditor` (with `AdminSurfaceViolation`) |
+
+The Core classes used with them, such as `Actor`, `ActorAuthorizationChecker` and `CheckResult`, belong to
+`roadiz/core-bundle` and are public.
 
 ## Configuration reference
 

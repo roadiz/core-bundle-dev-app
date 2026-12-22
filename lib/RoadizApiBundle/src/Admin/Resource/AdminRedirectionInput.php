@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * Body of `POST /api/admin/redirections` (RedirectionManager::create, which validates the values as the back-office
  * form does).
+ *
+ * @internal
  */
 final class AdminRedirectionInput
 {

@@ -8,6 +8,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 /**
  * Body of `POST /api/admin/nodes/{id}/attribute_values` (NodeAttributeManager::add()).
+ *
+ * @internal
  */
 final readonly class AdminNodeAttributeInput
 {

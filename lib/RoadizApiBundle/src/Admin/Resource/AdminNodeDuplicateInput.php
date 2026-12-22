@@ -7,6 +7,8 @@ namespace RZ\Roadiz\ApiBundle\Admin\Resource;
 /**
  * Body of `POST /api/admin/nodes/{id}/duplicate` (NodeDuplicatorService): the copy goes under `parent`, just before
  * `before` or just after `after` (children of `parent`), else last; without any of them, next to the original.
+ *
+ * @internal
  */
 final readonly class AdminNodeDuplicateInput
 {

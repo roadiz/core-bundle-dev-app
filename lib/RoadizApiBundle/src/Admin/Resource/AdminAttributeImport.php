@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * Body of `POST /api/admin/attributes/import` (AttributeManager::import): the entries of `GET
  * /api/admin/attributes/export`. Its response holds the imported attributes, in the order of the entries.
+ *
+ * @internal
  */
 final class AdminAttributeImport
 {

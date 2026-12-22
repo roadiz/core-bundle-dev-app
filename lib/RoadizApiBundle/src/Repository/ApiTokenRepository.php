@@ -13,6 +13,8 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 
 /**
  * @extends ServiceEntityRepository<ApiToken>
+ *
+ * @internal
  */
 final class ApiTokenRepository extends ServiceEntityRepository
 {

@@ -13,6 +13,8 @@ use RZ\Roadiz\CoreBundle\Reference\EntityReference;
 /**
  * `nodes` usage group of a tag: nodes tagged with it (NodesTags), among the nodes the actor may
  * read (chroot), as `{node, nodeName, title}` sorted by node.
+ *
+ * @internal
  */
 final readonly class NodesTagsDescriber implements AdminReferrerDescriberInterface
 {

@@ -26,6 +26,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * inside the chroot).
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminSearch>
+ *
+ * @internal
  */
 final readonly class AdminSearchProvider implements AdminFilteredCollectionProviderInterface
 {

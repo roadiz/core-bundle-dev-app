@@ -16,6 +16,8 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormAnswerVoter;
  * (CustomFormFieldAttribute), private or not (a public document is not an attachment for
  * DocumentVoter, but the answer still uses it), readable with CustomFormAnswerVoter::READ, as
  * `{id, customForm, label}` sorted by id.
+ *
+ * @internal
  */
 final readonly class CustomFormFieldAttributeDescriber implements AdminReferrerDescriberInterface
 {

@@ -37,6 +37,8 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
  * counted for the actor: a filter it refuses (400), or that references an item the actor cannot read (404), is a
  * violation. Filters are stored sorted by name, scalars as strings, so that a view replays as a query string.
  * A user owns at most MAX_VIEWS_PER_USER views: creating another one is a violation.
+ *
+ * @internal
  */
 final readonly class ViewManager
 {

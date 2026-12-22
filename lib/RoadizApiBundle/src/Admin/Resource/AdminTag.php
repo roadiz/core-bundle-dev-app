@@ -13,6 +13,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * A tag (`/api/admin/tags`); its tagged nodes are listed by `/api/admin/nodes?tags[]={id}`.
  * Not final: AdminTagExport adds its children.
+ *
+ * @internal
  */
 readonly class AdminTag implements AdminResourceInterface
 {

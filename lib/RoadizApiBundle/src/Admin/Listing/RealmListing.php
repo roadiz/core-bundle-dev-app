@@ -18,6 +18,8 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * by `GET /api/admin/realms`.
  *
  * @experimental the contract may still change
+ *
+ * @internal
  */
 final readonly class RealmListing extends AbstractQueryBuilderListing
 {

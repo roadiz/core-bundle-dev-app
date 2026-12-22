@@ -19,6 +19,8 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
  * Dispatches one EvaluateSignalMessage per due signal, then moves its next evaluation according to its frequency.
  * A signal whose next evaluation could not be saved is dispatched again by the next run (evaluations are idempotent).
  * Due signals are loaded by batches until none is left: a signal coming due during the run waits for the next run.
+ *
+ * @internal
  */
 #[AsCronTask(expression: '*/5 * * * *', arguments: '-n -q')]
 #[AsCommand(

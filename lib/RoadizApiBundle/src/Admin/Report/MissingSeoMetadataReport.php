@@ -19,6 +19,8 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * meta-description, as computed by NodesSourcesHead: an empty meta title falls back on the
  * title, an empty meta-description on the `metaDescriptionFallback` field, and a
  * meta-description of 20 characters or less is not used.
+ *
+ * @internal
  */
 final readonly class MissingSeoMetadataReport implements AdminReportInterface
 {

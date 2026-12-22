@@ -10,6 +10,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 /**
  * A user group (`/api/admin/groups`): its name, its roles and its member count; members are listed by
  * `/api/admin/groups/{id}/users`.
+ *
+ * @internal
  */
 final readonly class AdminGroup implements AdminResourceInterface
 {

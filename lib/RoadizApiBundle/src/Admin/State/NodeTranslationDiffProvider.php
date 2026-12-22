@@ -33,6 +33,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * node without node-source in a locale a 404.
  *
  * @implements ProviderInterface<AdminNodeTranslationDiff>
+ *
+ * @internal
  */
 final readonly class NodeTranslationDiffProvider implements ProviderInterface
 {

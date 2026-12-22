@@ -9,6 +9,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 /**
  * Body of `PUT /api/admin/documents/{id}/folders` (DocumentFolderLinker::setFolders): the folders of the document,
  * replacing the current ones.
+ *
+ * @internal
  */
 final readonly class AdminDocumentFoldersInput
 {

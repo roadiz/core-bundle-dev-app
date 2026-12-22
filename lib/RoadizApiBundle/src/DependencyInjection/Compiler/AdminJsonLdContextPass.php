@@ -14,6 +14,8 @@ use Symfony\Component\DependencyInjection\Reference;
  * and the entrypoint context of its context builder get PublicResourceNameCollectionFactory
  * instead of the full resource name collection. In the context builder, this collection only
  * feeds getEntrypointContext().
+ *
+ * @internal
  */
 final class AdminJsonLdContextPass implements CompilerPassInterface
 {

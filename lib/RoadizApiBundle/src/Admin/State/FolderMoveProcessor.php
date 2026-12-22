@@ -20,6 +20,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * 404. See AdminDryRun.
  *
  * @implements ProcessorInterface<AdminFolderMoveInput, AdminFolder|JsonResponse>
+ *
+ * @internal
  */
 final readonly class FolderMoveProcessor implements ProcessorInterface
 {

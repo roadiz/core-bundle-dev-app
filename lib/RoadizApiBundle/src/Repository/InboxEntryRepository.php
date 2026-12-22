@@ -15,6 +15,8 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 
 /**
  * @extends ServiceEntityRepository<InboxEntry>
+ *
+ * @internal
  */
 final class InboxEntryRepository extends ServiceEntityRepository
 {

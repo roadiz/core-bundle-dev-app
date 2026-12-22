@@ -16,6 +16,8 @@ use RZ\Roadiz\CoreBundle\Tag\TagTranslationVersionReverter;
 /**
  * Versions of node-sources, document translations and tag translations, restored by their Core reverter (its votes,
  * validation, events and new version; node-source values that cannot be edited any more are skipped with a warning).
+ *
+ * @internal
  */
 final readonly class CoreVersionReverter implements AdminVersionReverterInterface
 {

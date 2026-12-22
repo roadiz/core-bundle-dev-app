@@ -9,6 +9,8 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 
 /**
  * Roles of a personal token issued without administration (AdminTokenAttributesListener).
+ *
+ * @internal
  */
 final readonly class AdministrationRoleFilter
 {

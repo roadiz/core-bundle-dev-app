@@ -14,6 +14,8 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  * Serves an admin collection from the listing its operation declares
  * (`extraProperties.roadiz_api.listing`), for the actor of the request: 403 unless the listing
  * isGranted(), then one page of its items mapped to admin resources.
+ *
+ * @internal
  */
 final readonly class AdminListingCollection
 {

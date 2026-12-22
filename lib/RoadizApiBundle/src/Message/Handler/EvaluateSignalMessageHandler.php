@@ -9,6 +9,9 @@ use RZ\Roadiz\ApiBundle\Repository\SignalRepository;
 use RZ\Roadiz\ApiBundle\Signal\SignalEvaluator;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
+/**
+ * @internal
+ */
 #[AsMessageHandler]
 final readonly class EvaluateSignalMessageHandler
 {

@@ -12,6 +12,8 @@ use Symfony\Component\HttpKernel\Attribute\AsController;
  * Route of `POST /api/cli/token`, needed because the router runs before the firewall. The
  * `json_login` authenticator of the `api_cli` firewall answers every JSON request: this
  * controller is only reached by a request it does not support (no JSON content type).
+ *
+ * @internal
  */
 #[AsController]
 final readonly class CliTokenController

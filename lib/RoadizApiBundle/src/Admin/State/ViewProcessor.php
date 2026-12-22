@@ -17,6 +17,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  * `POST /api/admin/views`, `PUT|DELETE /api/admin/views/{id}` (ViewManager). See AdminDryRun.
  *
  * @implements ProcessorInterface<ViewInput|AdminView, AdminView|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class ViewProcessor implements ProcessorInterface
 {

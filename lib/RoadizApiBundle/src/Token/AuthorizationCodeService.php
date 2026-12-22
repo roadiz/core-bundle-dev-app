@@ -17,6 +17,8 @@ use Symfony\Component\Security\Core\Exception\AuthenticationException;
  * CODE_LIFETIME seconds, for a personal API token (ApiTokenIssuer). A command-line client
  * (loopback redirect URI) gets a BROWSER token of the lifetime it asked for; a browser application
  * (declared redirect URI) gets a WEB token of `roadiz_api.admin.web_token_lifetime` hours.
+ *
+ * @internal
  */
 final readonly class AuthorizationCodeService
 {

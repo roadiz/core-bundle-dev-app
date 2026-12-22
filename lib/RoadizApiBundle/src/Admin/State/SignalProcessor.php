@@ -33,6 +33,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  * tunable in `framework.rate_limiter`), `429` with `Retry-After` once exhausted. No limiter: no limit.
  *
  * @implements ProcessorInterface<SignalInput|AdminSignal, AdminSignal|JsonResponse|null>
+ *
+ * @internal
  */
 final readonly class SignalProcessor implements ProcessorInterface
 {

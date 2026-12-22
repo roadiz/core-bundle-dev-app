@@ -22,6 +22,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * unless UserVoter::VIEW is granted on the user; the operation security then requires a superadmin.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminUserApiToken>
+ *
+ * @internal
  */
 final readonly class UserApiTokenProvider implements AdminFilteredCollectionProviderInterface
 {

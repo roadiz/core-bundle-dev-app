@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
  * A webhook (`/api/admin/webhooks`). Its secret is write-only: never exposed, only `hasSecret`. No `updatedAt`: it
  * would tell whether a secret given again equals the stored one (Doctrine leaves an unchanged entity untouched), as
  * would the ETag.
+ *
+ * @internal
  */
 final readonly class AdminWebhook implements AdminResourceInterface
 {

@@ -8,6 +8,8 @@ use ApiPlatform\Metadata\ApiProperty;
 
 /**
  * Response of `POST /api/admin/nodes/{id}/move`: the moved node and the redirections from its former paths.
+ *
+ * @internal
  */
 final readonly class AdminNodeMove
 {

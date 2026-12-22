@@ -11,6 +11,8 @@ use Symfony\Component\Serializer\Attribute\Ignore;
  * A saved view of an administration listing (`/api/admin/views`). `count` and `status` are evaluated for the
  * current user by `GET /api/admin/views/{id}` only (null elsewhere). `signal` is the state of the signal of the view
  * for the current user, set by reads (collection and item), not evaluated.
+ *
+ * @internal
  */
 final readonly class AdminView implements AdminResourceInterface
 {

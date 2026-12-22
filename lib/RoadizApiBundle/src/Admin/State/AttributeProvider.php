@@ -20,6 +20,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * holds its documents (opaque when not readable). Filters: `search`, `group`, `order[…]`.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminAttribute>
+ *
+ * @internal
  */
 final readonly class AttributeProvider implements AdminFilteredCollectionProviderInterface
 {
