@@ -115,11 +115,13 @@ export default class RzFileUpload extends HTMLElement {
 
         this.insertAdjacentHTML(
             'beforeend',
-            `<div class="dz-default dz-message"><span>${this.options.dictDefaultMessage}</span></div>`,
+            `<div class="dz-default dz-message"><span></span></div>`,
         )
         const dzMessage = this.querySelector('.dz-message')
 
         if (dzMessage) {
+            dzMessage.querySelector('span')!.textContent =
+                this.options.dictDefaultMessage ?? ''
             dzMessage.insertAdjacentHTML(
                 'beforeend',
                 `

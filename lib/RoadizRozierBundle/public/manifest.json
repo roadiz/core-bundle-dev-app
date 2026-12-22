@@ -55,7 +55,7 @@
     ]
   },
   "app/custom-elements/DocumentEditDialog.js": {
-    "file": "DocumentEditDialog-CYnakWJ3.js",
+    "file": "DocumentEditDialog-CRpyrMyc.js",
     "name": "DocumentEditDialog",
     "src": "app/custom-elements/DocumentEditDialog.js",
     "isDynamicEntry": true,
@@ -76,7 +76,7 @@
     "isDynamicEntry": true
   },
   "app/custom-elements/NodeSourceEditPage.js": {
-    "file": "NodeSourceEditPage-lFx8OGCj.js",
+    "file": "NodeSourceEditPage-D5b9o7UE.js",
     "name": "NodeSourceEditPage",
     "src": "app/custom-elements/NodeSourceEditPage.js",
     "isDynamicEntry": true,
@@ -87,7 +87,7 @@
     ]
   },
   "app/custom-elements/NodeTreeContextualMenu.js": {
-    "file": "NodeTreeContextualMenu-BiJelIse.js",
+    "file": "NodeTreeContextualMenu-j7Tpz8Kt.js",
     "name": "NodeTreeContextualMenu",
     "src": "app/custom-elements/NodeTreeContextualMenu.js",
     "isDynamicEntry": true,
@@ -98,7 +98,7 @@
     ]
   },
   "app/custom-elements/RzEntityThumbnail.ts": {
-    "file": "RzEntityThumbnail-ChGiX1nH.js",
+    "file": "RzEntityThumbnail-CDRSThRT.js",
     "name": "RzEntityThumbnail",
     "src": "app/custom-elements/RzEntityThumbnail.ts",
     "isDynamicEntry": true,
@@ -107,7 +107,7 @@
     ]
   },
   "app/custom-elements/RzFileUpload.ts": {
-    "file": "RzFileUpload-D9WHXAVE.js",
+    "file": "RzFileUpload-D71bFmFp.js",
     "name": "RzFileUpload",
     "src": "app/custom-elements/RzFileUpload.ts",
     "isDynamicEntry": true,
@@ -169,7 +169,7 @@
     "isDynamicEntry": true
   },
   "app/custom-elements/TagEditPage.js": {
-    "file": "TagEditPage-B2gNtGXv.js",
+    "file": "TagEditPage-s6SYYMDw.js",
     "name": "TagEditPage",
     "src": "app/custom-elements/TagEditPage.js",
     "isDynamicEntry": true,
@@ -180,7 +180,7 @@
     ]
   },
   "app/main.js": {
-    "file": "main-Btq5hUdl.js",
+    "file": "main-bsOJ9ktc.js",
     "name": "main",
     "src": "app/main.js",
     "isEntry": true,

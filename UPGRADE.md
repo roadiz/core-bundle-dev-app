@@ -206,6 +206,13 @@ Services no longer keep request state between two requests or Messenger messages
   no longer share a name. A new field is placed after the last one, and deleting a field removes its key from the
   webhook field mapping.
 
+## Back-office messages and tooltips (since 2.7.70)
+
+- Tooltips (`data-uk-tooltip`) and notifications (`UIkit.notify`, flash messages) of the back-office show **plain text**. HTML your project puts on purpose in a `title`, a translation or a flash message is shown as text: remove it.
+- The `dashboard_iframe` setting only outputs its `<iframe>` elements, with an http(s) or local URL and presentation attributes: any other markup around them is dropped.
+- If your project overrides `base.html.twig`, `dashboard/index.html.twig` or `widgets/drawer.html.twig` of RoadizRozierBundle, report their changes: labels of `RozierConfig` use `escape('js')`.
+- Publish the back-office assets again (`bin/console assets:install`) and clear the caches of your browsers and proxies if they ignore file names.
+
 ## New custom-form webhook system
 
 - When a CustomForm is submitted, Roadiz can now dispatch the submission to external systems (CRMs or any HTTP endpoint) automatically.
