@@ -41,7 +41,7 @@ final class DownscaleImageManager
                 return;
             }
             $processImage = $this->getDownscaledImage($this->imageManager->make(
-                $this->documentsStorage->readStream($mountPath)
+                ImageHeader::assertDecodable($this->documentsStorage->readStream($mountPath))
             ));
             if (false !== $processImage) {
                 if (
@@ -79,7 +79,7 @@ final class DownscaleImageManager
                 return;
             }
 
-            $documentStream = $this->documentsStorage->readStream($documentPath);
+            $documentStream = ImageHeader::assertDecodable($this->documentsStorage->readStream($documentPath));
 
             if (false !== $processImage = $this->getDownscaledImage($this->imageManager->make($documentStream))) {
                 if (

@@ -6,6 +6,7 @@ namespace RZ\Roadiz\Documents\Console;
 
 use Intervention\Image\Exception\NotReadableException;
 use RZ\Roadiz\Documents\AverageColorResolver;
+use RZ\Roadiz\Documents\ImageHeader;
 use RZ\Roadiz\Documents\Models\AdvancedDocumentInterface;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use Symfony\Component\Console\Input\InputInterface;
@@ -43,7 +44,7 @@ class DocumentAverageColorCommand extends AbstractDocumentCommand
             }
             try {
                 $mediumColor = (new AverageColorResolver())->getAverageColor($this->imageManager->make(
-                    $this->documentsStorage->readStream($mountPath)
+                    ImageHeader::assertDecodable($this->documentsStorage->readStream($mountPath))
                 ));
                 $document->setImageAverageColor($mediumColor);
             } catch (NotReadableException $exception) {

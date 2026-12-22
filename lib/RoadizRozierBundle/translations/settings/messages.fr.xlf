@@ -116,7 +116,7 @@
             </trans-unit>
       <trans-unit xml:space="preserve" id="openid_default_roles.help">
                 <source>openid_default_roles.help</source>
-                <target state="translated">Lister les rôles, séparés par virgule, à attribuer automatiquement aux utilisateurs authentifiés via OpenID.</target>
+                <target state="translated">Lister les rôles, séparés par virgule, à attribuer automatiquement aux utilisateurs authentifiés via OpenID. Seul un super-administrateur peut modifier ce paramètre.</target>
                 <note>Setting description</note>
             </trans-unit>
       <trans-unit xml:space="preserve" id="openid_scopes">

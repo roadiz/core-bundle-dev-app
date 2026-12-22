@@ -16,6 +16,7 @@ use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
 use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializer;
 use RZ\Roadiz\CoreBundle\Form\SettingType;
 use RZ\Roadiz\CoreBundle\ListManager\SessionListFilters;
+use RZ\Roadiz\OpenId\Authentication\Provider\SettingsRoleStrategy;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
@@ -125,9 +126,12 @@ class SettingsController extends RozierApp
         foreach ($settings as $setting) {
             $form = $this->formFactory->createNamed($setting->getName(), SettingType::class, $setting, [
                 'shortEdit' => true,
+                // A disabled form ignores the submitted values.
+                'disabled' => !$this->canChange($setting),
             ]);
             $form->handleRequest($request);
             if ($form->isSubmitted()) {
+                $this->denyUnlessCanChange($setting);
                 if ($form->isValid()) {
                     try {
                         $this->resetSettingsCache();
@@ -208,6 +212,7 @@ class SettingsController extends RozierApp
         if ($setting === null) {
             throw $this->createNotFoundException();
         }
+        $this->denyUnlessCanChange($setting);
 
         $this->assignation['setting'] = $setting;
 
@@ -215,6 +220,11 @@ class SettingsController extends RozierApp
             'shortEdit' => false
         ]);
         $form->handleRequest($request);
+        if ($form->isSubmitted() && !$this->canChange($setting)) {
+            // Renamed: the submitted name must not be saved by a later flush.
+            $this->em()->refresh($setting);
+            throw $this->createAccessDeniedException();
+        }
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
@@ -238,6 +248,21 @@ class SettingsController extends RozierApp
         $this->assignation['form'] = $form->createView();
 
         return $this->render('@RoadizRozier/settings/edit.html.twig', $this->assignation);
+    }
+
+    /**
+     * The value of this setting grants roles to OpenID accounts: only superadmins change it.
+     */
+    private function canChange(Setting $setting): bool
+    {
+        return SettingsRoleStrategy::SETTING_NAME !== $setting->getName() || $this->isGranted('ROLE_SUPERADMIN');
+    }
+
+    private function denyUnlessCanChange(Setting $setting): void
+    {
+        if (!$this->canChange($setting)) {
+            throw $this->createAccessDeniedException();
+        }
     }
 
     protected function resetSettingsCache(): void
@@ -271,6 +296,7 @@ class SettingsController extends RozierApp
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            $this->denyUnlessCanChange($setting);
             try {
                 $this->dispatchEvent(new SettingCreatedEvent($setting));
                 $this->resetSettingsCache();
@@ -309,6 +335,7 @@ class SettingsController extends RozierApp
         if (null === $setting) {
             throw new ResourceNotFoundException();
         }
+        $this->denyUnlessCanChange($setting);
 
         $this->assignation['setting'] = $setting;
 

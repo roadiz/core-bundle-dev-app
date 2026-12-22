@@ -1,5 +1,40 @@
 # Upgrade to 2.3
 
+## Files and settings (since 2.3.63)
+
+- ⚠ **Web server, to copy in your project**: serve every public file a browser may display as a document with
+  `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`. With nginx, this `location` comes before the
+  one of static assets, and replaces a former rule covering `svg|html?|xml` only:
+
+  ```nginx
+  location ~* ^/files/.*\.(?:svgz?|s?htm|[a-z]*ml|xht|xslt?|xsd|wsdl|rss|atom|xspf|rdf|owl|gpx|xul|xbl|htc)$ {
+      add_header Content-Security-Policy "sandbox";
+      add_header X-Content-Type-Options "nosniff";
+      # and the other headers and try_files of your static files
+  }
+  ```
+
+  ```
+  # Caddy
+  @activeFiles path_regexp (?i)^/files/.*\.(svgz?|s?htm|[a-z]*ml|xht|xslt?|xsd|wsdl|rss|atom|xspf|rdf|owl|gpx|xul|xbl|htc)$
+  header @activeFiles {
+      Content-Security-Policy "sandbox"
+      X-Content-Type-Options "nosniff"
+  }
+  ```
+
+- **Images.** Images over 64 megapixels, or with unknown dimensions, are stored but no longer decoded: no average color
+  nor downscaled version. Image dimensions are read from the header of the file. Give your Messenger
+  workers a `memory_limit` of `768M` for the largest ones. `isProcessable()` is now false for private documents.
+- **Uploads.** Files with a `.svgz`, `.rss`, `.atom`, `.xspf`, `.xsl`, `.xslt`, `.xul`, `.xbl` or `.htc` extension can no
+  longer be uploaded nor replace a file. Stored ones are still served. Other XML files (`.xml`, `.kml`, `.gpx`…) are
+  accepted. The base name of a file is no longer taken for an extension: `rss.svg` is accepted. An SVG image is
+  recognized by its content, whatever its name and declared type: it is always sanitized, and stored with the
+  `image/svg+xml` type. One that cannot be sanitized is refused with a `DocumentTypeNotAllowedException` (still a
+  `RuntimeException`), before the previous file is deleted. The PHP `xmlreader` extension is required.
+- **`openid_default_roles` setting.** Only superadmins create, edit, rename, delete or import it; `ROLE_ACCESS_SETTINGS`
+  still reads it. A settings file holding it is refused as a whole to other users.
+
 ## Back-office messages, tooltips and settings (since 2.3.62)
 
 - Tooltips (`data-uk-tooltip`) and notifications (`UIkit.notify`, flash messages) of the back-office show **plain text**. HTML your project puts on purpose in a `title`, a translation or a flash message is shown as text: remove it.

@@ -9,6 +9,7 @@ use JMS\Serializer\SerializerInterface;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
 use RZ\Roadiz\CoreBundle\Importer\SettingsImporter;
+use RZ\Roadiz\OpenId\Authentication\Provider\SettingsRoleStrategy;
 use RZ\Roadiz\Utils\StringHandler;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
 use Symfony\Component\Form\FormError;
@@ -100,7 +101,21 @@ class SettingsUtilsController extends RozierApp
                     throw new RuntimeError('Imported file is not a string.');
                 }
 
-                if (null !== \json_decode($serializedData)) {
+                if (null !== $entries = \json_decode($serializedData, true)) {
+                    foreach (\is_array($entries) ? $entries : [] as $entry) {
+                        $name = \is_array($entry) ? $entry['name'] ?? null : null;
+                        // The value of this setting grants roles to OpenID accounts. Its name is normalized. An entry
+                        // could also reach it by its id, or among the settings of a group: exports do neither.
+                        if (
+                            !\is_string($name) ||
+                            isset($entry['setting_group']['settings']) ||
+                            SettingsRoleStrategy::SETTING_NAME === (new Setting())->setName($name)->getName() ||
+                            // The database ignores some characters when it compares names.
+                            SettingsRoleStrategy::SETTING_NAME === $this->em()->getRepository(Setting::class)->findOneByName($name)?->getName()
+                        ) {
+                            $this->denyAccessUnlessGranted('ROLE_SUPERADMIN');
+                        }
+                    }
                     if ($this->settingsImporter->import($serializedData)) {
                         $msg = $this->getTranslator()->trans('setting.imported');
                         $this->publishConfirmMessage($request, $msg);

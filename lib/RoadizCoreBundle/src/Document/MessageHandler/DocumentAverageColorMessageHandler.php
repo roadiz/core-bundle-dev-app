@@ -11,6 +11,7 @@ use League\Flysystem\FilesystemOperator;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Document\Message\AbstractDocumentMessage;
 use RZ\Roadiz\Documents\AverageColorResolver;
+use RZ\Roadiz\Documents\ImageHeader;
 use RZ\Roadiz\Documents\Models\AdvancedDocumentInterface;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 
@@ -45,8 +46,10 @@ final class DocumentAverageColorMessageHandler extends AbstractLockingDocumentMe
         if (!$document instanceof AdvancedDocumentInterface) {
             return;
         }
-        $documentStream = $this->documentsStorage->readStream($document->getMountPath());
         try {
+            $documentStream = ImageHeader::assertDecodable(
+                $this->documentsStorage->readStream($document->getMountPath())
+            );
             $mediumColor = (new AverageColorResolver())->getAverageColor($this->imageManager->make($documentStream));
             $document->setImageAverageColor($mediumColor);
         } catch (NotReadableException $exception) {

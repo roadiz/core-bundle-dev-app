@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\Documents\Console;
 
 use Intervention\Image\Exception\NotReadableException;
+use RZ\Roadiz\Documents\ImageHeader;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\Documents\Models\SizeableInterface;
 use RZ\Roadiz\Documents\SvgSizeResolver;
@@ -44,9 +45,9 @@ class DocumentSizeCommand extends AbstractDocumentCommand
         $mountPath = $document->getMountPath();
         if (null !== $mountPath && $document->isImage()) {
             try {
-                $imageProcess = $this->imageManager->make($this->documentsStorage->readStream($mountPath));
-                $document->setImageWidth($imageProcess->width());
-                $document->setImageHeight($imageProcess->height());
+                [$width, $height] = ImageHeader::readSize($this->documentsStorage->readStream($mountPath));
+                $document->setImageWidth($width);
+                $document->setImageHeight($height);
             } catch (NotReadableException $exception) {
                 /*
                  * Do nothing
