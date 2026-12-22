@@ -73,6 +73,18 @@ final class UserVoter extends Voter
     #[\Override]
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
     {
+        // Until 2.7, these actions voted USER_EDIT: every voter deciding it, the project ones included, still does.
+        // Managers of groups only (ROLE_ACCESS_GROUPS) never needed it to change group members.
+        if (
+            (\in_array($attribute, [self::EDIT_ROLES, self::EDIT_CHROOT, self::EDIT_SECURITY, self::DELETE], true)
+                || (self::EDIT_GROUPS === $attribute && $this->granted($token, 'ROLE_ACCESS_USERS')))
+            && !$this->accessDecisionManager->decide($token, [self::EDIT], $subject)
+        ) {
+            $vote?->addReason(sprintf('%s is not granted on the user.', self::EDIT));
+
+            return false;
+        }
+
         if ($this->granted($token, 'ROLE_SUPERADMIN')) {
             $vote?->addReason('Token is granted with ROLE_SUPERADMIN.');
 

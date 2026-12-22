@@ -10,6 +10,7 @@ use ApiPlatform\Doctrine\Orm\Util\QueryBuilderHelper;
 use ApiPlatform\Doctrine\Orm\Util\QueryNameGeneratorInterface;
 use ApiPlatform\Metadata\Operation;
 use Doctrine\ORM\QueryBuilder;
+use RZ\Roadiz\CoreBundle\Doctrine\ORM\PublicationWindow;
 use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Preview\PreviewChrootResolver;
@@ -84,8 +85,6 @@ final readonly class AttributeValueQueryExtension implements QueryItemExtensionI
             return;
         }
 
-        $queryBuilder
-            ->andWhere($queryBuilder->expr()->eq($joinAlias.'.status', ':status'))
-            ->setParameter(':status', NodeStatus::PUBLISHED);
+        $queryBuilder->andWhere(PublicationWindow::published($queryBuilder, $joinAlias));
     }
 }

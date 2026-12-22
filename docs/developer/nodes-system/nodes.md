@@ -114,7 +114,7 @@ AND publishedAt <= now
 AND (unpublishedAt IS NULL OR unpublishedAt > now)
 ```
 
-`unpublishedAt` is nullable and defaults to `null`, meaning *never expires* — so enabling `unpublishable` is fully backward-compatible with existing content. Both fields are applied consistently by the node-source repository, the API Platform query extensions and `NodesSources::isPublished()`. As with `publishedAt`, preview mode bypasses the date-time gate so editors can review expired or not-yet-published content.
+`unpublishedAt` is nullable and defaults to `null`, meaning *never expires* — so enabling `unpublishable` is fully backward-compatible with existing content. Both fields are applied consistently by the node-source repository, the API Platform query extensions (attribute values, and tags filtered on their nodes, need a node with at least one published node-source), redirections to a node-source in `/api/web_response_by_path` and `NodesSources::isPublished()`. `Node::isPublished()` and the node repository only know the node status. As with `publishedAt`, preview mode bypasses the date-time gate so editors can review expired or not-yet-published content.
 
 ::: warning
 Pay attention that *publication date and time* (`publishedAt`) and visibility (`node.visible`) **do not prevent** your node-source from being viewed if you do not explicitly forbid access to its controller. This field is not deeply set into Roadiz security mechanics.

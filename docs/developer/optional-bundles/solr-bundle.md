@@ -266,9 +266,9 @@ matched entity is nested under the `item` property, next to `highlighting`.
 #### Content visibility
 
 The search endpoint only returns **published** content by default. The handler
-automatically applies `node_status_i:PUBLISHED` and
-`published_at_dt:[* TO NOW/MINUTE]`, so drafts, pending and not-yet-published
-(embargoed) content stay hidden. When a valid **preview** token is present
+automatically applies `node_status_i:PUBLISHED`,
+`published_at_dt:[* TO NOW/MINUTE]` and `(*:* -unpublished_at_dt:[* TO NOW/MINUTE])`,
+so drafts, pending, not-yet-published (embargoed) and expired content stay hidden. When a valid **preview** token is present
 (see [`PreviewResolverInterface`](../../developer/security/security.md)),
 `NodesSourcesSearchController::getCriteria()` widens the query to
 `status <= PUBLISHED`, letting previewers see **draft, pending and published**
@@ -286,6 +286,16 @@ The document of a reachable node-source (a page) also holds, in `collection_txt`
 nested ones included, and of its reachable children. It stops there: the blocks of a child page are only aggregated in
 the document of that child page. Creating, editing, moving or deleting a block or a child page reindexes the page
 aggregating it (the former one too after a move), once the change is committed.
+
+The visibility filters read the dates of the page, not those of the blocks and children it aggregates. So:
+
+- a block or child page **with an end date** (`unpublishedAt`, past or future) is never aggregated, nor its own children:
+  its text could still be found and highlighted in the page after its expiration. Remove the end date to make the page
+  searchable by this text. The block keeps its own document, filtered on its dates;
+- a block or child page **to be published later** (`publishedAt` in the future) is not aggregated either. Nothing is
+  indexed when the date is reached: its text is found from the next indexing of the page, when the page or the block is
+  saved, or by the next full reindex ([nightly](#automated-indexing) by default). Run `solr:reindex` more often if
+  scheduled blocks must be found earlier.
 
 #### Realms
 

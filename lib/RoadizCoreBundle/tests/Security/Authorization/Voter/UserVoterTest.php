@@ -12,9 +12,15 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManager;
+use Symfony\Component\Security\Core\Authorization\Strategy\AccessDecisionStrategyInterface;
+use Symfony\Component\Security\Core\Authorization\Strategy\AffirmativeStrategy;
+use Symfony\Component\Security\Core\Authorization\Strategy\UnanimousStrategy;
 use Symfony\Component\Security\Core\Authorization\Voter\RoleHierarchyVoter;
+use Symfony\Component\Security\Core\Authorization\Voter\Vote;
+use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use Symfony\Component\Security\Core\Role\RoleHierarchy;
 use Symfony\Component\Security\Core\User\InMemoryUser;
@@ -39,7 +45,10 @@ final class UserVoterTest extends TestCase
         UserVoter::VIEW_HISTORY,
     ];
 
-    public static function createVoter(): UserVoter
+    /**
+     * The access decision manager also votes with the created voter, then with the project voters, as in the application.
+     */
+    public static function createVoter(?AccessDecisionStrategyInterface $strategy = null, VoterInterface ...$projectVoters): UserVoter
     {
         $hierarchy = Yaml::parseFile(__DIR__.'/../../../../config/packages/role_hierarchy.yaml')['security']['role_hierarchy'];
         $chrootResolver = new class implements NodeChrootResolver {
@@ -60,11 +69,11 @@ final class UserVoterTest extends TestCase
             }
         };
 
-        return new UserVoter(
-            new AccessDecisionManager([new RoleHierarchyVoter(new RoleHierarchy($hierarchy))]),
-            $chrootResolver,
-            $offspringResolver,
-        );
+        $voters = new \ArrayObject([new RoleHierarchyVoter(new RoleHierarchy($hierarchy)), ...$projectVoters]);
+        $voter = new UserVoter(new AccessDecisionManager($voters, $strategy), $chrootResolver, $offspringResolver);
+        $voters->append($voter);
+
+        return $voter;
     }
 
     public static function node(int $id): Node
@@ -258,6 +267,48 @@ final class UserVoterTest extends TestCase
             self::expected(self::ALL),
             $this->votes(self::user('me', ['ROLE_SUPERADMIN'], self::node(1)), self::user('other')),
         );
+    }
+
+    /**
+     * Actions voted USER_EDIT until 2.7 still consult the voters of a project deciding it.
+     *
+     * @dataProvider userEditDependentProvider
+     *
+     * @param list<string> $roles
+     */
+    public function testProjectVoterDenyingUserEditIsConsulted(array $roles, string $attribute): void
+    {
+        $denyUserEdit = new class extends Voter {
+            protected function supports(string $attribute, mixed $subject): bool
+            {
+                return UserVoter::EDIT === $attribute;
+            }
+
+            protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
+            {
+                return false;
+            }
+        };
+        $actor = self::user('me', $roles);
+        $token = new UsernamePasswordToken($actor, 'main', $actor->getRoles());
+        $vote = static fn (AccessDecisionStrategyInterface $strategy, VoterInterface ...$voters): int => self::createVoter($strategy, ...$voters)
+            ->vote($token, self::user('other'), [$attribute]);
+
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $vote(new UnanimousStrategy()), 'No project voter.');
+        self::assertSame(VoterInterface::ACCESS_DENIED, $vote(new UnanimousStrategy(), $denyUserEdit), 'Unanimous strategy.');
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $vote(new AffirmativeStrategy(), $denyUserEdit), 'Default strategy.');
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, string}>
+     */
+    public static function userEditDependentProvider(): iterable
+    {
+        foreach ([UserVoter::EDIT_ROLES, UserVoter::EDIT_GROUPS, UserVoter::EDIT_SECURITY, UserVoter::DELETE] as $attribute) {
+            yield $attribute.' as user manager' => [['ROLE_ACCESS_USERS', 'ROLE_ACCESS_USERS_DELETE'], $attribute];
+            yield $attribute.' as superadmin' => [['ROLE_SUPERADMIN'], $attribute];
+        }
+        yield UserVoter::EDIT_CHROOT.' as superadmin' => [['ROLE_SUPERADMIN'], UserVoter::EDIT_CHROOT];
     }
 
     public function testUnsupportedAttributeOrSubjectAbstains(): void

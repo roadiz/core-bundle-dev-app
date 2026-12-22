@@ -23,6 +23,9 @@ use RZ\TreeWalker\WalkerInterface;
  * the indexed node-source (blocks inherit their page realms), and a node-source in a
  * HIDE_BLOCKS realm aggregates nothing. When a node realms change, SolariumSubscriber
  * reindexes its ancestors so their documents follow.
+ * Search filter queries only know the publication dates of the indexed node-source, not those of the children it
+ * aggregates: a child with an end date is never aggregated, nor its own children, and a child to be published is
+ * aggregated by the first indexing following its publication.
  * These rules are applied here, not by the walker: it walks children whatever the realms of
  * the user running the indexing (anonymous in workers), so the document does not depend on it.
  */
@@ -90,6 +93,9 @@ final class TreeWalkerIndexingEventSubscriber extends AbstractIndexingSubscriber
     {
         $item = $walker->getItem();
         if ($item instanceof NodesSources) {
+            if (null !== $item->getUnpublishedAt() || !$item->isPublished()) {
+                return;
+            }
             foreach ($this->getProtectingRealms($item) as $realm) {
                 // Children gated by another realm, and their own children, are left out.
                 if (!\in_array($realm->getId(), $denyRealmIds, true)) {

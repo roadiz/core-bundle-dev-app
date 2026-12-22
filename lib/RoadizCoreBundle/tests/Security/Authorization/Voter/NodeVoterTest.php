@@ -14,8 +14,12 @@ use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManager;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
+use Symfony\Component\Security\Core\Authorization\Strategy\AccessDecisionStrategyInterface;
+use Symfony\Component\Security\Core\Authorization\Strategy\AffirmativeStrategy;
+use Symfony\Component\Security\Core\Authorization\Strategy\UnanimousStrategy;
 use Symfony\Component\Security\Core\Authorization\Voter\RoleHierarchyVoter;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
+use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use Symfony\Component\Security\Core\Role\RoleHierarchy;
 use Symfony\Component\Security\Core\User\InMemoryUser;
@@ -581,17 +585,28 @@ final class NodeVoterTest extends TestCase
     ];
 
     /**
+     * The access decision manager also votes with the voter under test, then with the project voter, as in the application.
+     *
      * @param list<string> $roles
      */
-    private function voteWithRoles(array $roles, string $attribute, Node $node, ?Node $chroot = null, array $offspringIds = []): int
-    {
+    private function voteWithRoles(
+        array $roles,
+        string $attribute,
+        Node $node,
+        ?Node $chroot = null,
+        array $offspringIds = [],
+        ?AccessDecisionStrategyInterface $strategy = null,
+        ?VoterInterface $projectVoter = null,
+    ): int {
         /** @var array<string, list<string>> $hierarchy */
         $hierarchy = Yaml::parseFile(__DIR__.'/../../../../config/packages/role_hierarchy.yaml')['security']['role_hierarchy'];
+        $voters = new \ArrayObject(array_filter([new RoleHierarchyVoter(new RoleHierarchy($hierarchy)), $projectVoter]));
         $voter = $this->createVoter(
             chrootResolver: $this->createChrootResolver($chroot),
             offspringResolver: $this->createOffspringResolver($offspringIds),
-            accessDecisionManager: new AccessDecisionManager([new RoleHierarchyVoter(new RoleHierarchy($hierarchy))]),
+            accessDecisionManager: new AccessDecisionManager($voters, $strategy),
         );
+        $voters->append($voter);
         $roles = ['ROLE_BACKEND_USER', ...$roles];
 
         return $voter->vote(new UsernamePasswordToken(new InMemoryUser('test', null, $roles), 'main', $roles), $node, [$attribute]);
@@ -664,6 +679,34 @@ final class NodeVoterTest extends TestCase
                 $attribute.' outside chroot'
             );
         }
+    }
+
+    /**
+     * Actions voted EDIT_SETTING until 2.7 still consult the voters of a project deciding it. Moving a node does not:
+     * ROLE_ACCESS_NODES_MOVE is enough.
+     */
+    public function testProjectVoterDenyingEditSettingIsConsulted(): void
+    {
+        $denyEditSetting = new class extends Voter {
+            protected function supports(string $attribute, mixed $subject): bool
+            {
+                return NodeVoter::EDIT_SETTING === $attribute;
+            }
+
+            protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
+            {
+                return false;
+            }
+        };
+        $vote = fn (string $attribute, AccessDecisionStrategyInterface $strategy, ?VoterInterface $projectVoter = null): int => $this
+            ->voteWithRoles(['ROLE_ACCESS_NODES_SETTING'], $attribute, $this->createNode(1), strategy: $strategy, projectVoter: $projectVoter);
+
+        foreach ([NodeVoter::TRANSTYPE, NodeVoter::EDIT_HOME] as $attribute) {
+            self::assertSame(VoterInterface::ACCESS_GRANTED, $vote($attribute, new UnanimousStrategy()), $attribute);
+            self::assertSame(VoterInterface::ACCESS_DENIED, $vote($attribute, new UnanimousStrategy(), $denyEditSetting), $attribute);
+            self::assertSame(VoterInterface::ACCESS_GRANTED, $vote($attribute, new AffirmativeStrategy(), $denyEditSetting), $attribute);
+        }
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $vote(NodeVoter::MOVE, new UnanimousStrategy(), $denyEditSetting));
     }
 
     public function testWorkflowAttributesAbstainWithoutNodeSubject(): void

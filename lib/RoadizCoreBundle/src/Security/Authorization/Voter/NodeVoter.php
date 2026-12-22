@@ -390,11 +390,25 @@ class NodeVoter extends Voter
             return false;
         }
 
-        return $this->canEditSetting($node, $token, $vote);
+        return $this->isGrantedEditSetting($node, $token, $vote);
     }
 
     protected function canTranstype(NodeInterface $node, TokenInterface $token, ?Vote $vote = null): bool
     {
-        return $this->canEditSetting($node, $token, $vote);
+        return $this->isGrantedEditSetting($node, $token, $vote);
+    }
+
+    /*
+     * Until 2.7, these actions voted EDIT_SETTING: every voter deciding it, the project ones included, still does.
+     */
+    private function isGrantedEditSetting(NodeInterface $node, TokenInterface $token, ?Vote $vote): bool
+    {
+        if (!$this->accessDecisionManager->decide($token, [self::EDIT_SETTING], $node)) {
+            $vote?->addReason(sprintf('%s is not granted on the node.', self::EDIT_SETTING));
+
+            return false;
+        }
+
+        return true;
     }
 }
