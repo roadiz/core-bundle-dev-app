@@ -1,5 +1,13 @@
 # Upgrade to 2.3
 
+## Back-office messages, tooltips and settings (since 2.3.62)
+
+- Tooltips (`data-uk-tooltip`) and notifications (`UIkit.notify`, flash messages) of the back-office show **plain text**. HTML your project puts on purpose in a `title`, a translation or a flash message is shown as text: remove it.
+- The `dashboard_iframe` setting only outputs its `<iframe>` elements, with an http(s) or local URL and presentation attributes: scripts and any markup around them are dropped.
+- `main_color` must be a CSS color without `/`, and `maps_default_location` strict JSON (`{"lat": 45.7, "lng": 4.8, "zoom": 7}`): another value is ignored.
+- If your project overrides `base.html.twig`, `dashboard/index.html.twig`, `widgets/drawer.html.twig` or the `partials/*-inject.html.twig` of Rozier, report their changes: the JavaScript bundles have new names.
+- Publish the Rozier assets again and clear the Twig cache.
+
 ## Realms (since 2.3.61)
 
 - **Inherited realm nodes are written with the node.** A node created, moved or duplicated (with placement) under a
