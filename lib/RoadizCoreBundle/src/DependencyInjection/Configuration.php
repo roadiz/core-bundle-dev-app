@@ -6,6 +6,7 @@ namespace RZ\Roadiz\CoreBundle\DependencyInjection;
 
 use RZ\Roadiz\CoreBundle\Api\Model\WebResponse;
 use RZ\Roadiz\CoreBundle\Controller\DefaultNodeSourceController;
+use RZ\Roadiz\Documents\StoredImageReader;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 use Symfony\Component\Config\Definition\Builder\NodeDefinition;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
@@ -144,6 +145,11 @@ EOD
             ->scalarNode('recaptcha_public_key')->setDeprecated('roadiz/core-bundle', '2.5.30', 'Use roadiz_core.captcha.public_key')->defaultNull()->end()
             ->scalarNode('recaptcha_verify_url')->setDeprecated('roadiz/core-bundle', '2.5.30', 'Use roadiz_core.captcha.verify_url')->defaultValue('https://www.google.com/recaptcha/api/siteverify')->end()
             ->scalarNode('ffmpeg_path')->defaultNull()->end()
+            ->integerNode('max_decoded_pixels')
+                ->defaultValue(StoredImageReader::DEFAULT_MAX_PIXELS)
+                ->min(1)
+                ->info('Largest stored image that is decoded (average color, downscaling), in pixels: width x height, all frames included. Allow about 8 bytes of memory per pixel.')
+            ->end()
             ->end();
 
         return $node;

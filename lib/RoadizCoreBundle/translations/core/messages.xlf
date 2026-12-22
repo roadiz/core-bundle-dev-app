@@ -295,6 +295,10 @@
                 <source>Apple_podcast</source>
                 <target />
             </trans-unit>
+            <trans-unit id="user.%name%.current_password.refused" xml:space="preserve">
+                <source>user.%name%.current_password.refused</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>

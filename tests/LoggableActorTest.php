@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Gedmo\Loggable\LoggableListener;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
@@ -87,6 +88,36 @@ final class LoggableActorTest extends WebTestCase
         $this->client->request('GET', '/rz-admin/login');
         self::assertResponseIsSuccessful();
         self::assertNull($this->updateTitleAndGetLoggedUsername($sourceId), 'Changes after an anonymous request are logged without username.');
+    }
+
+    /**
+     * The entries waiting for an identifier are indexed by object id: left by a failed flush, they would apply to
+     * unrelated objects of the next request or message.
+     */
+    public function testEntriesOfAFailedFlushDoNotOutliveTheRequest(): void
+    {
+        $em = $this->em();
+        $source = $em->find(NodesSources::class, $this->createSource());
+        self::assertNotNull($source);
+        $em->persist(new ($source::class)($source->getNode(), $source->getTranslation()));
+        try {
+            $em->flush();
+            self::fail('A node has one source per translation.');
+        } catch (UniqueConstraintViolationException) {
+        }
+        self::assertNotSame([], $this->pendingEntries('pendingLogEntryInserts'));
+
+        static::getContainer()->get('services_resetter')->reset();
+        self::assertSame([], $this->pendingEntries('pendingLogEntryInserts'));
+        self::assertSame([], $this->pendingEntries('pendingRelatedObjects'));
+    }
+
+    /**
+     * @return array<int, mixed>
+     */
+    private function pendingEntries(string $property): array
+    {
+        return (new \ReflectionProperty(LoggableListener::class, $property))->getValue(static::getContainer()->get(LoggableListener::class));
     }
 
     private function setToken(string $username): void

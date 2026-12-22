@@ -25,6 +25,7 @@
         "ext-zip": "*",
         "ext-simplexml": "*",
         "ext-fileinfo": "*",
+        "ext-xmlreader": "*",
         "doctrine/orm": "~2.20.0",
         "enshrined/svg-sanitize": "^1.0",
         "intervention/image": "^2.5",

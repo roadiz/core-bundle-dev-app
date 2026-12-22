@@ -285,6 +285,10 @@
                 <source>Apple_podcast</source>
                 <target state="translated">Apple Podcast</target>
             </trans-unit>
+            <trans-unit id="user.%name%.current_password.refused" xml:space="preserve" approved="yes">
+                <source>user.%name%.current_password.refused</source>
+                <target state="final">The current password given to change the account of user “%name%” was refused.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

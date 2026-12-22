@@ -14,6 +14,10 @@
                 <source>publicName</source>
                 <target state="translated">Nom public</target>
             </trans-unit>
+            <trans-unit id="current.password" xml:space="preserve" approved="yes">
+                <source>current.password</source>
+                <target state="final">Mot de passe actuel</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

@@ -12,16 +12,21 @@ use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Document\Message\AbstractDocumentMessage;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\Documents\Models\SizeableInterface;
+use RZ\Roadiz\Documents\StoredImageReader;
 
 final class DocumentSizeMessageHandler extends AbstractLockingDocumentMessageHandler
 {
+    private readonly StoredImageReader $imageReader;
+
     public function __construct(
-        private readonly ImageManager $imageManager,
+        ImageManager $imageManager,
         ManagerRegistry $managerRegistry,
         LoggerInterface $messengerLogger,
         FilesystemOperator $documentsStorage,
+        ?StoredImageReader $imageReader = null,
     ) {
         parent::__construct($managerRegistry, $messengerLogger, $documentsStorage);
+        $this->imageReader = $imageReader ?? new StoredImageReader($imageManager, $documentsStorage);
     }
 
     protected function supports(DocumentInterface $document): bool
@@ -35,9 +40,9 @@ final class DocumentSizeMessageHandler extends AbstractLockingDocumentMessageHan
             return;
         }
         try {
-            $imageProcess = $this->imageManager->make($this->documentsStorage->readStream($document->getMountPath()));
-            $document->setImageWidth($imageProcess->width());
-            $document->setImageHeight($imageProcess->height());
+            [$width, $height] = $this->imageReader->readSize($document->getMountPath());
+            $document->setImageWidth($width);
+            $document->setImageHeight($height);
         } catch (NotReadableException $exception) {
             $this->messengerLogger->warning(
                 'Document file is not a readable image.',

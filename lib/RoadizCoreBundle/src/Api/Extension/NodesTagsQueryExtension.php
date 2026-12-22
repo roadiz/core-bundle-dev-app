@@ -10,6 +10,7 @@ use ApiPlatform\Doctrine\Orm\Util\QueryBuilderHelper;
 use ApiPlatform\Doctrine\Orm\Util\QueryNameGeneratorInterface;
 use ApiPlatform\Metadata\Operation;
 use Doctrine\ORM\QueryBuilder;
+use RZ\Roadiz\CoreBundle\Doctrine\ORM\PublicationWindow;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Preview\PreviewChrootResolver;
@@ -82,8 +83,6 @@ final readonly class NodesTagsQueryExtension implements QueryItemExtensionInterf
             return;
         }
 
-        $queryBuilder
-            ->andWhere($queryBuilder->expr()->eq($existingNodeJoin->getAlias().'.status', ':status'))
-            ->setParameter(':status', NodeStatus::PUBLISHED);
+        $queryBuilder->andWhere(PublicationWindow::published($queryBuilder, $existingNodeJoin->getAlias()));
     }
 }

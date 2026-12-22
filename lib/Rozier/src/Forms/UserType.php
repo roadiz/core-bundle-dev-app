@@ -7,26 +7,33 @@ namespace Themes\Rozier\Forms;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Form\CreatePasswordType;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
+use RZ\Roadiz\RozierBundle\Security\OwnCredentialsChecker;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\EmailType;
+use Symfony\Component\Form\Extension\Core\Type\PasswordType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Security\Core\User\UserInterface;
+use Symfony\Component\Validator\Constraints\Callback;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 class UserType extends AbstractType
 {
     // Not promoted: subclasses overriding the constructor keep the previous behaviour (null).
     private ?Security $security = null;
     private ?NodeChrootResolver $chrootResolver = null;
+    private ?OwnCredentialsChecker $ownCredentialsChecker = null;
 
     public function __construct(
         ?Security $security = null,
         ?NodeChrootResolver $chrootResolver = null,
+        ?OwnCredentialsChecker $ownCredentialsChecker = null,
     ) {
         $this->security = $security;
         $this->chrootResolver = $chrootResolver;
+        $this->ownCredentialsChecker = $ownCredentialsChecker;
     }
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
@@ -48,6 +55,30 @@ class UserType extends AbstractType
                 'disabled' => $isOtherExistingUser && !$this->canSetOtherUserCredentials(),
             ])
         ;
+
+        // Without checker (a project form type not giving it to its parent constructor), nothing more is asked.
+        if ($isOwnUser && null !== $ownCredentialsChecker = $this->ownCredentialsChecker) {
+            // Changing own email, username or password requires current password, even with SSO sessions.
+            // Keep the stored values now: the submitted ones are on the entity before validation.
+            $currentHash = $user->getPassword();
+            $currentIdentifiers = [$user->getEmail(), $user->getUsername()];
+            $builder->add('currentPassword', PasswordType::class, [
+                'label' => 'current.password',
+                'mapped' => false,
+                'required' => false,
+                'constraints' => [
+                    new Callback(static function (?string $value, ExecutionContextInterface $context) use ($ownCredentialsChecker, $user, $currentHash, $currentIdentifiers): void {
+                        if (empty($user->getPlainPassword()) && $currentIdentifiers === [$user->getEmail(), $user->getUsername()]) {
+                            return;
+                        }
+                        $refusal = $ownCredentialsChecker->check($user, $currentHash, $value);
+                        if (null !== $refusal) {
+                            $context->buildViolation($refusal)->addViolation();
+                        }
+                    }),
+                ],
+            ]);
+        }
 
         if ($isOwnUser || $this->canSetOtherUserCredentials()) {
             $builder->add('plainPassword', CreatePasswordType::class, [

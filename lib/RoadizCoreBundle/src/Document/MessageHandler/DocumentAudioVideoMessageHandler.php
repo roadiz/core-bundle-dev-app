@@ -72,13 +72,12 @@ final class DocumentAudioVideoMessageHandler extends AbstractLockingDocumentMess
         \stream_copy_to_stream($this->documentsStorage->readStream($document->getMountPath()), $videoPathResource);
         \fclose($videoPathResource);
 
-        $this->extractMediaMetadata($document, $videoPath);
-        $this->extractMediaThumbnail($document, $videoPath);
-
-        /*
-         * Then delete local AV file
-         */
-        \unlink($videoPath);
+        try {
+            $this->extractMediaMetadata($document, $videoPath);
+            $this->extractMediaThumbnail($document, $videoPath);
+        } finally {
+            \unlink($videoPath);
+        }
     }
 
     protected function extractMediaMetadata(DocumentInterface $document, string $localMediaPath): void
@@ -134,6 +133,11 @@ final class DocumentAudioVideoMessageHandler extends AbstractLockingDocumentMess
             }
         } catch (ProcessFailedException $exception) {
             throw new UnrecoverableMessageHandlingException(sprintf('Cannot extract thumbnail from %s video file : %s', $localMediaPath, $exception->getMessage()));
+        } finally {
+            // Already moved once the thumbnail document is created.
+            if (\is_file($thumbnailPath)) {
+                \unlink($thumbnailPath);
+            }
         }
     }
 }

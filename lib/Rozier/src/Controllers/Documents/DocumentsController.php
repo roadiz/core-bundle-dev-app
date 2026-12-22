@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Themes\Rozier\Controllers\Documents;
 
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemException;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormAttachmentRemover;
 use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
@@ -49,6 +51,8 @@ final class DocumentsController extends AbstractController
         private readonly ManagerRegistry $managerRegistry,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly LogTrail $logTrail,
+        private readonly CustomFormAttachmentRemover $attachmentRemover,
+        private readonly EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -75,6 +79,7 @@ final class DocumentsController extends AbstractController
                 $this->eventDispatcher->dispatch(
                     new DocumentDeletedEvent($document)
                 );
+                $this->removeAttachmentThumbnails($document);
                 $this->managerRegistry->getManager()->remove($document);
                 $this->managerRegistry->getManager()->flush();
                 $msg = $this->translator->trans('document.%name%.deleted', [
@@ -123,6 +128,7 @@ final class DocumentsController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             foreach ($documents as $document) {
+                $this->removeAttachmentThumbnails($document);
                 $this->managerRegistry->getManager()->remove($document);
                 $msg = $this->translator->trans(
                     'document.%name%.deleted',
@@ -140,6 +146,14 @@ final class DocumentsController extends AbstractController
             'form' => $form->createView(),
             'action' => '?'.http_build_query(['documents' => $documentsIds]),
         ]);
+    }
+
+    private function removeAttachmentThumbnails(Document $document): void
+    {
+        // Without id: already deleted with its original, by the same bulk action.
+        if (null !== $document->getId() && $document->isCustomFormAttachment()) {
+            $this->attachmentRemover->removeThumbnails($document, $this->entityManager);
+        }
     }
 
     /**

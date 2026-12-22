@@ -40,6 +40,7 @@
         "ext-mbstring": "*",
         "ext-openssl": "*",
         "ext-simplexml": "*",
+        "ext-xmlreader": "*",
         "ext-zip": "*",
         "api-platform/core": "~3.4.17",
         "codercat/jwk-to-pem": "^1.0",

@@ -60,7 +60,10 @@ final class DocumentAdjustController extends AbstractController
         if ($fileForm->isSubmitted() && $fileForm->isValid()) {
             $em = $this->managerRegistry->getManager();
 
-            if (null !== $document->getRawDocument()) {
+            $isAttachment = $document->isCustomFormAttachment();
+            // A custom form attachment keeps no copy: it would have no link with the answer, so neither its rights nor
+            // its deletion.
+            if (null !== $document->getRawDocument() && !$isAttachment) {
                 $cloneDocument = clone $document;
 
                 // need to remove raw document BEFORE
@@ -96,6 +99,11 @@ final class DocumentAdjustController extends AbstractController
                         '%extension%' => $exception->getExtension(),
                     ])]],
                 ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+            // The raw document of an attachment is deleted with the replaced file.
+            if ($isAttachment && null !== $rawDocument = $document->getRawDocument()) {
+                $document->setRawDocument(null);
+                $em->remove($rawDocument);
             }
             $em->flush();
 

@@ -16,6 +16,7 @@ use RZ\Roadiz\CoreBundle\Api\DataTransformer\WebResponseDataTransformerInterface
 use RZ\Roadiz\CoreBundle\Api\Model\WebResponseInterface;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
+use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\NodeType\ApiResourceOperationNameGenerator;
 use RZ\Roadiz\CoreBundle\Preview\PreviewChrootResolver;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
@@ -107,8 +108,14 @@ final class GetWebResponseByPathController extends AbstractController
         }
     }
 
-    protected function normalizeResourcePath(?Request $request, string $path): PersistableInterface
+    /**
+     * @param array<string, true> $followedPaths paths of the redirections leading to this one
+     */
+    protected function normalizeResourcePath(?Request $request, string $path, array $followedPaths = []): PersistableInterface
     {
+        if (isset($followedPaths[$path])) {
+            throw new ResourceNotFoundException('Cannot resolve resource path: redirections form a cycle.');
+        }
         /*
          * Serve any PersistableInterface Resource by implementing
          * your PathResolver and tagging it "roadiz_core.path_resolver"
@@ -130,7 +137,7 @@ final class GetWebResponseByPathController extends AbstractController
          */
         if ($resource instanceof Redirection) {
             if (null !== $nodeSource = $resource->getRedirectNodeSource()) {
-                if (!$this->previewResolver->isPreview() && !$nodeSource->getNode()->isPublished()) {
+                if (!$this->isServedByItsOwnPath($nodeSource)) {
                     throw new ResourceNotFoundException('Cannot resolve resource path.');
                 }
                 $resource = $nodeSource;
@@ -142,7 +149,7 @@ final class GetWebResponseByPathController extends AbstractController
                  * Recursive call to normalize path coming from Redirection if redirected path
                  * is internal (starting with /)
                  */
-                return $this->normalizeResourcePath($request, $resource->getRedirectUri());
+                return $this->normalizeResourcePath($request, $resource->getRedirectUri(), $followedPaths + [$path => true]);
             }
         }
 
@@ -168,6 +175,24 @@ final class GetWebResponseByPathController extends AbstractController
          * Or plain entity
          */
         return $resource;
+    }
+
+    /**
+     * The target of a redirection is not served when its own path is not: same rules as NodesSourcesPathResolver,
+     * except that a target without publication date is still served.
+     */
+    private function isServedByItsOwnPath(NodesSources $nodeSource): bool
+    {
+        if (!$nodeSource->isReachable()) {
+            return false;
+        }
+        if ($this->previewResolver->isPreview()) {
+            return $nodeSource->getNode()->getStatus()->value <= NodeStatus::PUBLISHED->value;
+        }
+
+        return $nodeSource->getNode()->isPublished()
+            && (null === $nodeSource->getPublishedAt() || $nodeSource->getPublishedAt() <= new \DateTime())
+            && $nodeSource->getTranslation()->isAvailable();
     }
 
     protected function addResourceToCacheTags(?Request $request, PersistableInterface $resource): void

@@ -10,12 +10,38 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Extension\Extension;
+use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-class RoadizRozierExtension extends Extension
+class RoadizRozierExtension extends Extension implements PrependExtensionInterface
 {
+    /**
+     * Default rate limiter, so that projects have nothing to configure: one of the same name in their own
+     * configuration takes precedence.
+     */
+    #[\Override]
+    public function prepend(ContainerBuilder $container): void
+    {
+        $container->prependExtensionConfig('framework', [
+            'rate_limiter' => [
+                // Current password typed to change its own credentials, per user.
+                'current_password' => [
+                    'policy' => 'sliding_window',
+                    'limit' => 5,
+                    'interval' => '15 minutes',
+                    'cache_pool' => 'cache.current_password_limiter',
+                ],
+            ],
+            'cache' => [
+                'pools' => [
+                    'cache.current_password_limiter' => null,
+                ],
+            ],
+        ]);
+    }
+
     public function load(array $configs, ContainerBuilder $container): void
     {
         $configuration = new Configuration();

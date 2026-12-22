@@ -14,6 +14,22 @@
                 <source>field_with_same_name_already_exists_but_with_different_doctrine_type</source>
                 <target state="translated">Ce champ existe déjà avec le même nom dans un autre type de nœud, mais avec un type de donnée Doctrine différent.</target>
             </trans-unit>
+            <trans-unit id="current.password.invalid" xml:space="preserve" approved="yes">
+                <source>current.password.invalid</source>
+                <target state="final">Le mot de passe actuel est invalide.</target>
+            </trans-unit>
+            <trans-unit id="current.password.required" xml:space="preserve" approved="yes">
+                <source>current.password.required</source>
+                <target state="final">Votre mot de passe actuel est requis.</target>
+            </trans-unit>
+            <trans-unit id="user.credentials.recent_login" xml:space="preserve" approved="yes">
+                <source>user.credentials.recent_login</source>
+                <target state="final">Votre compte n’a pas de mot de passe. Pour changer son email, son identifiant ou son mot de passe, reconnectez-vous au back-office, puis faites la modification dans les 5 minutes.</target>
+            </trans-unit>
+            <trans-unit id="user.current_password.too_many_attempts" xml:space="preserve" approved="yes">
+                <source>user.current_password.too_many_attempts</source>
+                <target state="final">Trop de mots de passe actuels erronés, réessayez plus tard.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

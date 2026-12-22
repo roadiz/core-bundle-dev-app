@@ -86,11 +86,12 @@ final class RecaptchaValidator extends ConstraintValidator
         }
 
         $response = $this->client->request('POST', $verifyUrl, [
-            'query' => [
+            'body' => [
                 'secret' => $this->recaptchaPrivateKey,
                 'response' => $responseValue,
             ],
             'timeout' => 10,
+            'max_duration' => 15,
             'headers' => [
                 'Accept' => 'application/json',
             ],

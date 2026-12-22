@@ -9,6 +9,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Encoder\JWTEncoderInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
+use RZ\Roadiz\CoreBundle\Entity\Attribute;
+use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
@@ -44,6 +46,7 @@ final class PreviewChrootScopeTest extends ApiTestCase
     private ?User $unrestrictedUser = null;
     private ?Redirection $redirection = null;
     private ?Role $createdRole = null;
+    private ?Attribute $attribute = null;
 
     #[\Override]
     protected function setUp(): void
@@ -87,7 +90,7 @@ final class PreviewChrootScopeTest extends ApiTestCase
         // Start from a clean unit of work: managed references would re-persist removed entities.
         $em->clear();
 
-        foreach ([$this->redirection, $this->chrootedUser, $this->unrestrictedUser, $this->createdRole] as $entity) {
+        foreach ([$this->attribute, $this->redirection, $this->chrootedUser, $this->unrestrictedUser, $this->createdRole] as $entity) {
             if (null !== $entity && null !== $managed = $em->find($entity::class, $entity->getId())) {
                 $em->remove($managed);
             }
@@ -112,6 +115,7 @@ final class PreviewChrootScopeTest extends ApiTestCase
         }
         $container->get('cache.app')->deleteItem(RedirectionPathResolver::CACHE_KEY);
         $this->sources = [];
+        $this->attribute = null;
 
         parent::tearDown();
     }
@@ -180,6 +184,40 @@ final class PreviewChrootScopeTest extends ApiTestCase
         );
     }
 
+    /**
+     * Outside the chroot, scheduled content stays hidden however it is read, as it is without preview.
+     */
+    public function testChrootedPreviewLeavesOutScheduledContentOutsideChroot(): void
+    {
+        $scheduled = $this->createScheduledPage('outside-scheduled');
+        $insideScheduled = $this->createScheduledPage('inside-scheduled', $this->sources['chroot']->getNode());
+        $this->redirection?->setRedirectNodeSource($scheduled);
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        foreach ([$scheduled, $insideScheduled, $this->sources['outside_published']] as $source) {
+            $value = new AttributeValue();
+            $value->setNode($source->getNode());
+            $value->setAttribute($this->getAttribute());
+            $em->persist($value);
+        }
+        $em->flush();
+
+        $jwt = $this->createJwt($this->getChrootedUser());
+        self::assertSame(['chroot', 'inside', 'inside-scheduled', 'outside-published'], $this->getPreviewCollectionTitles($jwt));
+        self::assertSame(2, $this->countPreviewAttributeValues($jwt));
+        $this->requestPreviewWebResponse($jwt, $this->generatePath($insideScheduled));
+        self::assertResponseIsSuccessful();
+        $this->requestPreviewWebResponse($jwt, $this->generatePath($scheduled));
+        self::assertResponseStatusCodeSame(404);
+        $this->requestPreviewWebResponse($jwt, '/'.$this->prefix.'-redirect');
+        self::assertResponseStatusCodeSame(404);
+
+        $jwt = $this->createJwt($this->getUnrestrictedUser());
+        self::assertContains('outside-scheduled', $this->getPreviewCollectionTitles($jwt));
+        self::assertSame(3, $this->countPreviewAttributeValues($jwt));
+        $this->requestPreviewWebResponse($jwt, '/'.$this->prefix.'-redirect');
+        self::assertResponseIsSuccessful();
+    }
+
     public function testUnrestrictedPreviewWebResponseByPathIsUnchanged(): void
     {
         $jwt = $this->createJwt($this->getUnrestrictedUser());
@@ -238,6 +276,7 @@ final class PreviewChrootScopeTest extends ApiTestCase
      */
     public function testNodeRepositoryAppliesChrootedPreviewScope(): void
     {
+        $this->createScheduledPage('outside-scheduled');
         $container = static::getContainer();
         $request = new Request(server: [
             'HTTP_AUTHORIZATION' => 'Bearer '.$this->createJwt($this->getChrootedUser()),
@@ -273,6 +312,45 @@ final class PreviewChrootScopeTest extends ApiTestCase
         $em->flush();
 
         return $source;
+    }
+
+    private function createScheduledPage(string $name, ?Node $parent = null): NodesSources
+    {
+        $source = $this->createPage($name, NodeStatus::PUBLISHED, $parent);
+        $source->setPublishedAt(new \DateTime('+1 day'));
+        static::getContainer()->get(EntityManagerInterface::class)->flush();
+
+        return $this->sources[$name] = $source;
+    }
+
+    private function getAttribute(): Attribute
+    {
+        if (null === $this->attribute) {
+            $this->attribute = new Attribute();
+            $this->attribute->setCode($this->prefix);
+            static::getContainer()->get(EntityManagerInterface::class)->persist($this->attribute);
+        }
+
+        return $this->attribute;
+    }
+
+    private function countPreviewAttributeValues(string $jwt): int
+    {
+        return $this->countPreviewItems('/api/attribute_values', $jwt, ['attribute.code' => $this->getAttribute()->getCode()]);
+    }
+
+    /**
+     * @param array<string, string> $query
+     */
+    private function countPreviewItems(string $path, string $jwt, array $query): int
+    {
+        $response = static::createClient()->request('GET', $path, [
+            'query' => [...$query, '_preview' => 1],
+            'headers' => ['Authorization' => 'Bearer '.$jwt],
+        ]);
+        self::assertResponseIsSuccessful();
+
+        return $response->toArray()['hydra:totalItems'];
     }
 
     private function createUser(string $name, ?Node $chroot): User

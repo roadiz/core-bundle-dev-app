@@ -13,16 +13,21 @@ use RZ\Roadiz\CoreBundle\Document\Message\AbstractDocumentMessage;
 use RZ\Roadiz\Documents\AverageColorResolver;
 use RZ\Roadiz\Documents\Models\AdvancedDocumentInterface;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
+use RZ\Roadiz\Documents\StoredImageReader;
 
 final class DocumentAverageColorMessageHandler extends AbstractLockingDocumentMessageHandler
 {
+    private readonly StoredImageReader $imageReader;
+
     public function __construct(
-        private readonly ImageManager $imageManager,
+        ImageManager $imageManager,
         ManagerRegistry $managerRegistry,
         LoggerInterface $messengerLogger,
         FilesystemOperator $documentsStorage,
+        ?StoredImageReader $imageReader = null,
     ) {
         parent::__construct($managerRegistry, $messengerLogger, $documentsStorage);
+        $this->imageReader = $imageReader ?? new StoredImageReader($imageManager, $documentsStorage);
     }
 
     protected function supports(DocumentInterface $document): bool
@@ -38,9 +43,8 @@ final class DocumentAverageColorMessageHandler extends AbstractLockingDocumentMe
         if (!$document instanceof AdvancedDocumentInterface) {
             return;
         }
-        $documentStream = $this->documentsStorage->readStream($document->getMountPath());
         try {
-            $mediumColor = (new AverageColorResolver())->getAverageColor($this->imageManager->make($documentStream));
+            $mediumColor = (new AverageColorResolver())->getAverageColor($this->imageReader->read($document->getMountPath()));
             $document->setImageAverageColor($mediumColor);
         } catch (NotReadableException $exception) {
             $this->messengerLogger->warning(

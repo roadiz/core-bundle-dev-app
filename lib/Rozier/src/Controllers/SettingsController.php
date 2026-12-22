@@ -19,6 +19,7 @@ use RZ\Roadiz\CoreBundle\Form\SettingType;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\ListManager\SessionListFilters;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\OpenId\Authentication\Provider\SettingsRoleStrategy;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormError;
@@ -133,9 +134,12 @@ final class SettingsController extends AbstractController
     ): array|Response {
         $form = $this->formFactory->createNamed($setting->getName(), SettingType::class, $setting, [
             'shortEdit' => true,
+            // A disabled form ignores the submitted values.
+            'disabled' => !$this->canChange($setting),
         ]);
         $form->handleRequest($request);
         if ($form->isSubmitted()) {
+            $this->denyUnlessCanChange($setting);
             if ($form->isValid()) {
                 try {
                     $this->resetSettingsCache();
@@ -209,11 +213,17 @@ final class SettingsController extends AbstractController
         if (null === $setting) {
             throw $this->createNotFoundException();
         }
+        $this->denyUnlessCanChange($setting);
 
         $form = $this->createForm(SettingType::class, $setting, [
             'shortEdit' => false,
         ]);
         $form->handleRequest($request);
+        if ($form->isSubmitted() && !$this->canChange($setting)) {
+            // Renamed: the submitted name must not be saved by a later flush.
+            $this->managerRegistry->getManagerForClass(Setting::class)->refresh($setting);
+            throw $this->createAccessDeniedException();
+        }
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
@@ -236,6 +246,21 @@ final class SettingsController extends AbstractController
             'form' => $form->createView(),
             'setting' => $setting,
         ]);
+    }
+
+    /**
+     * The value of this setting grants roles to OpenID accounts: only superadmins change it.
+     */
+    private function canChange(Setting $setting): bool
+    {
+        return SettingsRoleStrategy::SETTING_NAME !== $setting->getName() || $this->isGranted('ROLE_SUPERADMIN');
+    }
+
+    private function denyUnlessCanChange(Setting $setting): void
+    {
+        if (!$this->canChange($setting)) {
+            throw $this->createAccessDeniedException();
+        }
     }
 
     protected function resetSettingsCache(): void
@@ -266,6 +291,7 @@ final class SettingsController extends AbstractController
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
+            $this->denyUnlessCanChange($setting);
             try {
                 $this->eventDispatcher->dispatch(new SettingCreatedEvent($setting));
                 $this->resetSettingsCache();
@@ -301,6 +327,7 @@ final class SettingsController extends AbstractController
         if (null === $setting) {
             throw new ResourceNotFoundException();
         }
+        $this->denyUnlessCanChange($setting);
 
         $form = $this->createForm(FormType::class, $setting);
         $form->handleRequest($request);

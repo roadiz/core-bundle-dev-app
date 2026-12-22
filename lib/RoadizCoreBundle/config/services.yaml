@@ -45,6 +45,7 @@ services:
             $useAcceptLanguageHeader: '%roadiz_core.use_accept_language_header%'
             $healthCheckToken: '%roadiz_core.health_check_token%'
             $ffmpegPath: '%roadiz_core.medias.ffmpeg_path%'
+            $maxDecodedPixels: '%roadiz_core.medias.max_decoded_pixels%'
             $useTypedNodeNames: '%roadiz_core.use_typed_node_names%'
             $maxVersionsShowed: '%roadiz_core.max_versions_showed%'
             $webResponseClass: '%roadiz_core.web_response_class%'
@@ -634,6 +635,7 @@ services:
         public: true
 
     RZ\Roadiz\Documents\DownscaleImageManager: ~
+    RZ\Roadiz\Documents\StoredImageReader: ~
     RZ\Roadiz\Documents\DocumentArchiver: ~
     #
     # Console commands

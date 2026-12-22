@@ -1,5 +1,71 @@
 # Upgrade to 2.5
 
+## Files, accounts and publication dates (since 2.5.70)
+
+To copy in your project:
+
+- ⚠ **Web server**: serve every public file a browser may display as a document with `Content-Security-Policy: sandbox`
+  and `X-Content-Type-Options: nosniff`. The former rule only covered `svg|html?|xml`: copy the new list of extensions
+  (whole rules in `docker/nginx/conf.d/default.dev.conf` and `docker/frankenphp/Caddyfile`). With nginx, this `location`
+  comes before the one of static assets:
+
+  ```nginx
+  location ~* ^/files/.*\.(?:svgz?|s?htm|[a-z]*ml|xht|xslt?|xsd|wsdl|rss|atom|xspf|rdf|owl|gpx|xul|xbl|htc)$ {
+      add_header Content-Security-Policy "sandbox";
+      add_header X-Content-Type-Options "nosniff";
+      # and the other headers and try_files of your static files
+  }
+  ```
+
+  ```
+  # Caddy
+  @activeFiles path_regexp (?i)^/files/.*\.(svgz?|s?htm|[a-z]*ml|xht|xslt?|xsd|wsdl|rss|atom|xspf|rdf|owl|gpx|xul|xbl|htc)$
+  header @activeFiles {
+      Content-Security-Policy "sandbox"
+      X-Content-Type-Options "nosniff"
+  }
+  ```
+
+- ⚠ **Logs**: in production, exclude the `http_client` channel from your Monolog handlers
+  (`channels: ["!event", "!doctrine", "!deprecation", "!http_client"]`): Symfony logs the full URL of every outgoing
+  request there.
+- **Messenger workers**: give them a `memory_limit` instead of `-1`, lower than the memory of their container (`768M`
+  suits the default `max_decoded_pixels`).
+
+What changes:
+
+- **Images.** Images over `roadiz_core.medias.max_decoded_pixels` (64 megapixels by default, all frames included with
+  the `imagick` driver), or with unknown dimensions, are stored but no longer decoded: no average color nor downscaled
+  version. Raise it if your editors upload larger images. Use `StoredImageReader::read()` rather than
+  `ImageManager::make()` to decode a stored file in your own code. `isProcessable()` is now false for private documents.
+- **Uploads.** Files with a `.svgz`, `.rss`, `.atom`, `.xspf`, `.xsl`, `.xslt`, `.xul`, `.xbl` or `.htc` extension can no
+  longer be uploaded nor replace a file. Stored ones are still served. Other XML files (`.xml`, `.kml`, `.gpx`…) are
+  accepted. An SVG image is recognized by its content, whatever its name and declared type: it is always sanitized, and
+  stored with the `image/svg+xml` type. One that cannot be sanitized is refused with a `DocumentTypeNotAllowedException`
+  (still a `RuntimeException`), before the previous file is deleted. The PHP `xmlreader` extension is required.
+- **Own account.** Changing its own email, username or password in the back-office asks for the current password. After
+  5 attempts in 15 minutes for a user, the form refuses any password; the right one resets the count. Declare a
+  `current_password` limiter in `framework.rate_limiter` to change this default. An account without password (SSO, login
+  link) needs a login less than 5 minutes old instead. A project form type extending `UserType` with its own constructor
+  works as before, without asking for the current password: give the new optional `OwnCredentialsChecker` argument to its
+  parent.
+- **`openid_default_roles` setting.** Only superadmins create, edit, rename, delete or import it; `ROLE_ACCESS_SETTINGS`
+  still reads it. A settings file holding it is refused as a whole to other users.
+- **Publication dates in the API.** `/api/web_response_by_path` answers `404` for a redirection to a node-source which
+  its own path would not serve (scheduled, unavailable translation, not reachable) and for redirections forming a cycle.
+  `/api/attribute_values`, and `/api/tags` filtered by nodes, ignore nodes having only scheduled node-sources. The same
+  applies outside the chroot of a chrooted user in preview. A node-source without publication date is read as before.
+- **Custom form attachments.** Adjusting an attached image keeps no copy of the previous file, and deleting an attachment
+  deletes its thumbnails.
+- **Archives.** `DocumentArchiver::archive()` returns the path of a unique temporary file, without `.zip` extension: name
+  the download yourself, as `archiveAndServe()` does, and delete the file.
+- **HTTP request messages.** Failed ones (webhooks, cache purges) are logged, and kept by the failure transport, with
+  their host, status code and exception class only: no URL, no error message. They last 30 seconds at most, unless they
+  have their own `max_duration` option.
+- **Workers.** The file and folder of document factories, and pending version entries, are reset between messages. A
+  subclass of `AbstractDocumentFactory` that declares its own `reset()` must keep `public function reset(): void` and
+  call `parent::reset()`.
+
 ## Back-office messages, tooltips and settings (since 2.5.69)
 
 - Tooltips (`data-uk-tooltip`) and notifications (`UIkit.notify`, flash messages) of the back-office show **plain text**. HTML your project puts on purpose in a `title`, a translation or a flash message is shown as text: remove it.

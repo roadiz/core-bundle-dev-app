@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\Documents\Console;
 
+use Doctrine\Persistence\ManagerRegistry;
 use Intervention\Image\Exception\NotReadableException;
+use Intervention\Image\ImageManager;
+use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\Documents\Models\SizeableInterface;
+use RZ\Roadiz\Documents\StoredImageReader;
 use RZ\Roadiz\Documents\SvgSizeResolver;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -15,6 +19,18 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 class DocumentSizeCommand extends AbstractDocumentCommand
 {
     protected SymfonyStyle $io;
+    private readonly StoredImageReader $imageReader;
+
+    public function __construct(
+        ManagerRegistry $managerRegistry,
+        ImageManager $imageManager,
+        FilesystemOperator $documentsStorage,
+        ?string $name = null,
+        ?StoredImageReader $imageReader = null,
+    ) {
+        parent::__construct($managerRegistry, $imageManager, $documentsStorage, $name);
+        $this->imageReader = $imageReader ?? new StoredImageReader($imageManager, $documentsStorage);
+    }
 
     protected function configure(): void
     {
@@ -53,9 +69,9 @@ class DocumentSizeCommand extends AbstractDocumentCommand
             }
         } elseif ($document->isImage()) {
             try {
-                $imageProcess = $this->imageManager->make($this->documentsStorage->readStream($mountPath));
-                $document->setImageWidth($imageProcess->width());
-                $document->setImageHeight($imageProcess->height());
+                [$width, $height] = $this->imageReader->readSize($mountPath);
+                $document->setImageWidth($width);
+                $document->setImageHeight($height);
             } catch (NotReadableException $exception) {
                 /*
                  * Do nothing

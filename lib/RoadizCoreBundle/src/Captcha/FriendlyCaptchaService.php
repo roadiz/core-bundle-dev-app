@@ -45,6 +45,7 @@ final readonly class FriendlyCaptchaService implements CaptchaServiceInterface
                 'response' => $responseValue,
             ],
             'timeout' => 10,
+            'max_duration' => 15,
             'headers' => [
                 'Accept' => 'application/json',
                 'X-API-Key' => $this->privateKey,

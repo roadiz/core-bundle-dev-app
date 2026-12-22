@@ -39,11 +39,7 @@ final readonly class CustomFormAttachmentRemover
             return false;
         }
 
-        foreach ($repository->findThumbnailsIncludingPrivate($document) as $thumbnail) {
-            if (!$this->isUsedElsewhere($thumbnail, $isAttributeDeleted, $settingIds)) {
-                $this->delete($thumbnail, $entityManager);
-            }
-        }
+        $this->removeThumbnails($document, $entityManager, $isAttributeDeleted);
         // Removed anyway with the document (cascade).
         $raw = $document->getRawDocument();
         if ($raw instanceof Document) {
@@ -52,6 +48,23 @@ final readonly class CustomFormAttachmentRemover
         $this->delete($document, $entityManager);
 
         return true;
+    }
+
+    /**
+     * Without original, thumbnails would lose their link with the answer, and its rights. Those used elsewhere are kept.
+     *
+     * @param (\Closure(CustomFormFieldAttribute): bool)|null $isAttributeDeleted whether an attribute is being deleted
+     */
+    public function removeThumbnails(Document $document, EntityManagerInterface $entityManager, ?\Closure $isAttributeDeleted = null): void
+    {
+        /** @var DocumentRepository $repository */
+        $repository = $entityManager->getRepository(Document::class);
+        $settingIds = $repository->getAllDocumentsIdUsedInSettings();
+        foreach ($repository->findThumbnailsIncludingPrivate($document) as $thumbnail) {
+            if (!$this->isUsedElsewhere($thumbnail, $isAttributeDeleted ?? static fn (): bool => false, $settingIds)) {
+                $this->delete($thumbnail, $entityManager);
+            }
+        }
     }
 
     /**

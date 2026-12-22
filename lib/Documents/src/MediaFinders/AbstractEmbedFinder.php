@@ -322,7 +322,7 @@ abstract class AbstractEmbedFinder implements EmbedFinderInterface
      */
     public function downloadFeedFromAPI(string $url): string
     {
-        $response = $this->client->request('GET', $url);
+        $response = $this->client->request('GET', $url, ['max_duration' => 15]);
 
         return $response->getContent();
     }

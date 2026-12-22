@@ -116,7 +116,7 @@
             </trans-unit>
       <trans-unit xml:space="preserve" id="openid_default_roles.help" approved="yes">
                 <source>openid_default_roles.help</source>
-                <target state="final">List user roles, comma separated, to be attributed to every authenticated user with OpenID.</target>
+                <target state="final">List user roles, comma separated, to be attributed to every authenticated user with OpenID. Only a superadmin can change this setting.</target>
                 <note>Setting description</note>
             </trans-unit>
       <trans-unit xml:space="preserve" id="openid_scopes" approved="yes">

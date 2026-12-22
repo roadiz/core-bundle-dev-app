@@ -59,12 +59,11 @@ final class DocumentPdfMessageHandler extends AbstractLockingDocumentMessageHand
         \stream_copy_to_stream($this->documentsStorage->readStream($document->getMountPath()), $pdfPathResource);
         \fclose($pdfPathResource);
 
-        $this->extractPdfThumbnail($document, $pdfPath);
-
-        /*
-         * Then delete local AV file
-         */
-        \unlink($pdfPath);
+        try {
+            $this->extractPdfThumbnail($document, $pdfPath);
+        } finally {
+            \unlink($pdfPath);
+        }
     }
 
     protected function extractPdfThumbnail(DocumentInterface $document, string $localPdfPath): void
@@ -106,6 +105,11 @@ final class DocumentPdfMessageHandler extends AbstractLockingDocumentMessageHand
                     $exception->getMessage()
                 )
             );
+        } finally {
+            // Already moved once the thumbnail document is created.
+            if (\is_file($thumbnailPath)) {
+                \unlink($thumbnailPath);
+            }
         }
     }
 }

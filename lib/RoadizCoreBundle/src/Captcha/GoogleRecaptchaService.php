@@ -40,11 +40,12 @@ final readonly class GoogleRecaptchaService implements CaptchaServiceInterface
         }
 
         $response = $this->client->request('POST', $this->verifyUrl, [
-            'query' => [
+            'body' => [
                 'secret' => $this->privateKey,
                 'response' => $responseValue,
             ],
             'timeout' => 10,
+            'max_duration' => 15,
             'headers' => [
                 'Accept' => 'application/json',
             ],

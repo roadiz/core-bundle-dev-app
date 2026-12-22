@@ -14,6 +14,22 @@
                 <source>field_with_same_name_already_exists_but_with_different_doctrine_type</source>
                 <target state="translated">This field already exists with the same name in another node type, but with a different Doctrine data type.</target>
             </trans-unit>
+            <trans-unit id="current.password.invalid" xml:space="preserve" approved="yes">
+                <source>current.password.invalid</source>
+                <target state="final">Current password is invalid.</target>
+            </trans-unit>
+            <trans-unit id="current.password.required" xml:space="preserve" approved="yes">
+                <source>current.password.required</source>
+                <target state="final">Your current password is required.</target>
+            </trans-unit>
+            <trans-unit id="user.credentials.recent_login" xml:space="preserve" approved="yes">
+                <source>user.credentials.recent_login</source>
+                <target state="final">Your account has no password. To change its email, username or password, log in to the back-office again, then make the change there within 5 minutes.</target>
+            </trans-unit>
+            <trans-unit id="user.current_password.too_many_attempts" xml:space="preserve" approved="yes">
+                <source>user.current_password.too_many_attempts</source>
+                <target state="final">Too many wrong current passwords, retry later.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

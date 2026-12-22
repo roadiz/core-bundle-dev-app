@@ -36,6 +36,7 @@ abstract class AbstractUnsplashPictureFinder extends AbstractEmbedFinder impleme
             'base_uri' => 'https://api.unsplash.com',
             // You can set any number of default request options.
             'timeout' => 3.0,
+            'max_duration' => 10.0,
             'headers' => [
                 'Authorization' => 'Client-ID '.$clientId,
             ],

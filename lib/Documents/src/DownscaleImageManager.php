@@ -6,6 +6,7 @@ namespace RZ\Roadiz\Documents;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Intervention\Image\Constraint;
+use Intervention\Image\Exception\NotReadableException;
 use Intervention\Image\Image;
 use Intervention\Image\ImageManager;
 use League\Flysystem\FilesystemOperator;
@@ -16,14 +17,18 @@ use RZ\Roadiz\Documents\Models\FileHashInterface;
 
 final readonly class DownscaleImageManager
 {
+    private StoredImageReader $imageReader;
+
     public function __construct(
         private EntityManagerInterface $em,
         private FilesystemOperator $documentsStorage,
-        private ImageManager $imageManager,
+        ImageManager $imageManager,
         private ?LoggerInterface $logger = null,
         private int $maxPixelSize = 0,
         private string $rawImageSuffix = '.raw',
+        ?StoredImageReader $imageReader = null,
     ) {
+        $this->imageReader = $imageReader ?? new StoredImageReader($imageManager, $documentsStorage);
     }
 
     /**
@@ -91,6 +96,8 @@ final readonly class DownscaleImageManager
 
     /**
      * Retrieve and process an image if necessary.
+     *
+     * @throws NotReadableException
      */
     private function getProcessedImage(?string $documentPath): ?Image
     {
@@ -98,9 +105,7 @@ final readonly class DownscaleImageManager
             return null;
         }
 
-        $documentStream = $this->documentsStorage->readStream($documentPath);
-
-        return $this->resizeImageIfNeeded($this->imageManager->make($documentStream));
+        return $this->resizeImageIfNeeded($this->imageReader->read($documentPath));
     }
 
     /**

@@ -285,10 +285,12 @@ final class UserManagementAccessTest extends WebTestCase
 
     public function testManagersKeepChangingEmailsTheyAreAllowedTo(): void
     {
-        // A chrooted manager still changes its own email.
+        // A chrooted manager still changes its own email, with its current password.
         $manager = $this->createUser(self::MANAGER_ROLES, $this->createNode());
+        $manager->setPassword(password_hash('Current-password-42', \PASSWORD_BCRYPT, ['cost' => 4]));
+        $this->em()->flush();
         $this->client->loginUser($manager, 'main');
-        $this->assertEditFormChangesEmail($manager);
+        $this->assertEditFormChangesEmail($manager, ['user[currentPassword]' => 'Current-password-42']);
 
         // An unchrooted manager changes another user's email.
         $this->client->loginUser($this->createUser(self::MANAGER_ROLES), 'main');
@@ -358,12 +360,15 @@ final class UserManagementAccessTest extends WebTestCase
         self::assertSame($chroot->getId(), $this->reload($target)?->getChroot()?->getId());
     }
 
-    private function assertEditFormChangesEmail(User $user): void
+    /**
+     * @param array<string, string> $values
+     */
+    private function assertEditFormChangesEmail(User $user, array $values = []): void
     {
         $crawler = $this->client->request('GET', '/rz-admin/users/edit/'.$user->getId());
         self::assertResponseIsSuccessful();
         $email = 'changed-'.uniqid().'@test.test';
-        $this->client->submit($crawler->filter('form#edit-user-form')->form(['user[email]' => $email]));
+        $this->client->submit($crawler->filter('form#edit-user-form')->form([...$values, 'user[email]' => $email]));
         self::assertResponseRedirects();
         self::assertSame($email, $this->reload($user)?->getEmail());
     }
