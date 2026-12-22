@@ -215,11 +215,8 @@ final class WebhookController extends AbstractAdminWithBulkController
     #[\Override]
     protected function getEntityName(PersistableInterface $item): string
     {
-        if ($item instanceof Webhook) {
-            return (string) $item;
-        }
-
-        return '';
+        // Its string value is its identifier, lost once the webhook is deleted.
+        return $item instanceof Webhook ? ($item->getDescription() ?: (string) $item) : '';
     }
 
     #[\Override]

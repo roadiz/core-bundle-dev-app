@@ -82,6 +82,7 @@ final class SettingGroupController extends AbstractAdminController
         $this->denyAccessUnlessGranted($this->getRequiredDeletionRole(), $group);
         $this->additionalAssignation($request);
         $this->denyAccessUnlessItemGranted($group);
+        $this->assignation['warnings'] = $this->settingManager->checkDeleteGroup($this->getActor(), $group)->warnings;
 
         return $this->handleDeletion(
             $request,

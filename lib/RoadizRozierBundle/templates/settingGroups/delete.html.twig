@@ -18,6 +18,9 @@
         {% form_theme form '@RoadizRozier/forms.html.twig' %}
         <form class="uk-form uk-form-stacked" action="#" method="post">
             {{ form_widget(form) }}
+            {% for warning in warnings|default([]) %}
+                <p class="uk-alert uk-alert-warning"><i class="uk-icon uk-icon-warning"></i> {{ warning }}</p>
+            {% endfor %}
             <fieldset data-uk-margin>
                 <legend class="uk-alert uk-alert-danger"><i class="uk-icon uk-icon-warning"></i> {% trans %}are_you_sure.delete.settingGroup{% endtrans %}</legend>
                 <a href="{{ path('settingGroupsHomePage') }}" class="uk-button"><i class="uk-icon-rz-back-parent"></i> {% trans %}cancel{% endtrans %}</a>

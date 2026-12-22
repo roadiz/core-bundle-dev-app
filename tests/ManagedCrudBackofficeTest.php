@@ -17,6 +17,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodeTypeDecorator;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
+use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Entity\Webhook;
@@ -69,7 +70,7 @@ final class ManagedCrudBackofficeTest extends WebTestCase
     }
 
     /**
-     * Values and names hold a {token}, unique to each test, and an {id}, the one of the created entity.
+     * Values and names hold a {token}, unique to each test.
      *
      * @return iterable<string, array{class: class-string, path: string, form: string, values: array<string, string>, edited: array<string, string>, namespace: string, names: array{string, string, string}, duplicate: bool, addQuery?: string}>
      */
@@ -87,8 +88,7 @@ final class ManagedCrudBackofficeTest extends WebTestCase
             ],
             'edited' => ['description' => 'crud-{token}-edited'],
             'namespace' => 'webhook',
-            // A webhook has no name, and loses its identifier once deleted.
-            'names' => ['{id}', '{id}', ''],
+            'names' => ['crud-{token}', 'crud-{token}-edited', 'crud-{token}-edited'],
             'duplicate' => false,
         ];
         yield 'redirection' => [
@@ -213,7 +213,7 @@ final class ManagedCrudBackofficeTest extends WebTestCase
         self::assertMatchesRegularExpression('#^'.preg_quote($path, '#').'/edit/[^/?]+$#', $location, $this->client->getCrawler()->filter('.errors')->text(''));
         $id = basename($location);
         $this->created[] = [$class, $id];
-        $names = array_map(fn (string $name): string => strtr($name, ['{token}' => $this->token, '{id}' => $id]), $names);
+        $names = array_map(fn (string $name): string => strtr($name, ['{token}' => $this->token]), $names);
         $this->assertConfirmed('%namespace%.%item%.was_created', $namespace, $names[0]);
 
         if ($duplicate) {
@@ -268,6 +268,7 @@ final class ManagedCrudBackofficeTest extends WebTestCase
         yield 'custom form holding answers' => ['custom form'];
         yield 'group holding members' => ['group'];
         yield 'realm holding nodes' => ['realm'];
+        yield 'setting group holding settings' => ['setting group'];
     }
 
     /**
@@ -282,6 +283,7 @@ final class ManagedCrudBackofficeTest extends WebTestCase
             'custom form' => '/rz-admin/custom-forms/delete/'.$this->createAnsweredCustomForm()->getId(),
             'group' => '/rz-admin/groups/delete/'.$this->createGroupWithMember()->getId(),
             'realm' => '/rz-admin/realms/delete/'.$this->createUsedRealm()->getId(),
+            'setting group' => '/rz-admin/setting-groups/delete/'.$this->createUsedSettingGroup()->getId(),
             default => throw new \LogicException($case),
         };
         $crawler = $this->client->request('GET', $url);
@@ -441,5 +443,14 @@ final class ManagedCrudBackofficeTest extends WebTestCase
         $this->save($realmNode);
 
         return $realm;
+    }
+
+    private function createUsedSettingGroup(): SettingGroup
+    {
+        $group = (new SettingGroup())->setName('crud-'.$this->token);
+        $this->save($group);
+        $this->save((new Setting())->setName('crud_'.$this->token)->setSettingGroup($group));
+
+        return $group;
     }
 }
