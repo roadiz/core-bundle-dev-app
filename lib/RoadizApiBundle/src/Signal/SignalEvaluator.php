@@ -169,6 +169,8 @@ final readonly class SignalEvaluator
             $recipientIds,
             '/api/admin/views/'.$view->getId().'/items',
         );
-        $this->deferredEffects->afterCommit(fn () => $this->messageBus->dispatch($message));
+        $send = fn () => $this->messageBus->dispatch($message);
+        // Not afterCommit(): it also runs when the outcome of the commit is unknown.
+        $this->deferredEffects->isInTransaction() ? $this->deferredEffects->defer($send) : $send();
     }
 }

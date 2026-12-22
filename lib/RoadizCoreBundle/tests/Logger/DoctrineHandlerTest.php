@@ -28,6 +28,9 @@ final class DoctrineHandlerTest extends TestCase
         $entityManager->expects(self::never())->method('flush');
         $registry = $this->createStub(ManagerRegistry::class);
         $registry->method('getManagerForClass')->willReturn($entityManager);
+        // Projects without a dedicated manager for the logs: the application manager is never reopened.
+        $registry->method('getManager')->willReturn($entityManager);
+        $registry->method('getManagers')->willReturn(['default' => $entityManager]);
 
         $handler = new DoctrineHandler(
             $registry,

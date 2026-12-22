@@ -140,6 +140,49 @@ final class DeferredEffectsTest extends TestCase
         self::assertSame(['now', 'inner'], $this->ran);
     }
 
+    /**
+     * A response computed from a former local cache must not be stored again by an HTTP cache already purged.
+     */
+    public function testInvalidationsRunBeforeHttpPurgesAndOtherEffects(): void
+    {
+        $effects = new DeferredEffects();
+        $effects->begin();
+        $effects->defer($this->effect('message'));
+        $effects->afterCommit($this->effect('http purge'), httpPurge: true);
+        $effects->afterCommit($this->effect('realms'), 'realms');
+        $effects->begin();
+        $effects->defer($this->effect('other message'));
+        $effects->afterCommit($this->effect('other http purge'), httpPurge: true);
+        $effects->afterCommit($this->effect('realms again'), 'realms');
+        $effects->commit();
+        $effects->commit();
+        $effects->drain();
+
+        self::assertSame(['realms again', 'http purge', 'other http purge', 'message', 'other message'], $this->ran);
+    }
+
+    /**
+     * The manager of the logs is closed by a failed log insertion: the changes of the application are not concerned.
+     */
+    public function testClosedLogManagerDropsNothing(): void
+    {
+        $default = $this->createStub(EntityManagerInterface::class);
+        $default->method('isOpen')->willReturn(true);
+        $logger = $this->createStub(EntityManagerInterface::class);
+        $logger->method('isOpen')->willReturn(false);
+        $registry = $this->createStub(ManagerRegistry::class);
+        $registry->method('getManager')->willReturn($default);
+        $registry->method('getManagers')->willReturn(['logger' => $logger, 'default' => $default]);
+        $registry->method('getManagerForClass')->willReturn($logger);
+
+        $effects = new DeferredEffects(managerRegistry: $registry);
+        $effects->defer($this->effect('effect'));
+        $effects->onRollback($this->effect('compensation'));
+        $effects->drain();
+
+        self::assertSame(['effect'], $this->ran);
+    }
+
     public function testFailingEffectIsLoggedAndOthersStillRun(): void
     {
         $logger = new class extends AbstractLogger {

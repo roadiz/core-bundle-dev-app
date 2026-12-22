@@ -137,6 +137,7 @@ class RoadizRozierExtension extends Extension implements PrependExtensionInterfa
                 (new Definition())
                     ->setClass(Discovery::class)
                     ->setPublic(true)
+                    ->addTag('kernel.reset', ['method' => 'reset'])
                     ->setArguments([
                         $config['open_id']['discovery_url'],
                         new Reference(CacheItemPoolInterface::class),

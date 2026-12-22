@@ -46,6 +46,20 @@ final class AdminConventionsTest extends ApiTestCase
         }
     }
 
+    /**
+     * The router and the firewall decode the path: so does the listener, or the response could be stored.
+     */
+    public function testEncodedPathIsNeverStored(): void
+    {
+        self::createClient()->request('GET', '/api/%61dmin/me', ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret']]);
+        self::assertResponseIsSuccessful();
+        self::assertResponseHeaderSame('cache-control', 'no-store, private');
+
+        self::createClient()->request('GET', '/api%2Fadmin/does-not-exist');
+        self::assertProblemJson(404);
+        self::assertResponseHeaderSame('cache-control', 'no-store, private');
+    }
+
     public function testCliTokenErrorsAreProblemJson(): void
     {
         self::createClient()->request('POST', '/api/cli/token', ['body' => 'username=x', 'headers' => ['Content-Type' => 'application/x-www-form-urlencoded']]);

@@ -10,6 +10,8 @@ use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\Exception\EntityManagerClosed;
 use Doctrine\Persistence\ManagerRegistry;
+use Monolog\Level;
+use Monolog\LogRecord;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Cache\CompactTagPurger;
 use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
@@ -18,14 +20,18 @@ use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\Webhook;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
+use RZ\Roadiz\CoreBundle\Logger\DoctrineHandler;
 use RZ\Roadiz\CoreBundle\Message\SearchRealmNodeInheritanceMessage;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Webhook\Message\GenericJsonPostMessageInterface;
 use RZ\Roadiz\CoreBundle\Webhook\WebhookDispatcher;
+use RZ\Roadiz\Documents\UrlGenerators\DocumentUrlGeneratorInterface;
 use RZ\Roadiz\SolrBundle\Message\SolrReindexMessage;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\ResetInterface;
 
@@ -196,6 +202,54 @@ final class TransactionRunnerTest extends KernelTestCase
         $this->effects()->drain();
     }
 
+    /**
+     * A failed log insertion closes the entity manager of the logs only, inside the transaction of the run.
+     */
+    public function testFailedLogInsertionDropsNoEffectAndNextLogsAreWritten(): void
+    {
+        $registry = self::getContainer()->get(ManagerRegistry::class);
+        $message = 'Deferred effects test '.uniqid();
+
+        $this->runner()->run(function () use ($registry): void {
+            $this->dispatchNodeUpdated();
+            $this->writeLog(str_repeat('c', 100), 'Its channel is too long for the column');
+            self::assertFalse($registry->getManager('logger')->isOpen());
+        });
+        self::assertSame(1, $this->sentCount(SolrReindexMessage::class));
+
+        $this->writeLog('app', $message);
+        self::assertSame(1, (int) $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM log WHERE message = ?', [$message]));
+        $this->em()->getConnection()->delete('log', ['message' => $message]);
+    }
+
+    /**
+     * Logs have their own entity manager: writing one proves nothing about the changes of the application.
+     */
+    public function testWritingALogReleasesNothing(): void
+    {
+        $compensated = false;
+        $this->dispatchNodeUpdated();
+        $this->effects()->onRollback(function () use (&$compensated): void {
+            $compensated = true;
+        });
+        $this->em()->persist((new Setting())->setName($name = 'duplicate_setting_'.uniqid()));
+        $this->em()->persist((new Setting())->setName($name));
+
+        $this->writeLog('app', $message = 'Deferred effects test '.uniqid());
+        self::assertSame([], self::sentMessages(), 'The changes are not flushed yet.');
+
+        try {
+            $this->em()->flush();
+            self::fail('The flush must fail on the duplicate setting name.');
+        } catch (\Exception) {
+        }
+        $this->writeLog('app', $message);
+        $this->effects()->drain();
+        self::assertSame([], self::sentMessages());
+        self::assertTrue($compensated);
+        self::assertSame(2, $this->em()->getConnection()->delete('log', ['message' => $message]));
+    }
+
     public function testRunRefusesATransactionOpenedElsewhere(): void
     {
         $connection = $this->em()->getConnection();
@@ -274,9 +328,18 @@ final class TransactionRunnerTest extends KernelTestCase
         self::assertSame([], self::sentMessages());
     }
 
-    /**
-     * Reopens the entity manager the way a worker runtime does between requests.
-     */
+    private function writeLog(string $channel, string $message): void
+    {
+        $container = self::getContainer();
+        $handler = new DoctrineHandler(
+            $container->get(ManagerRegistry::class),
+            new TokenStorage(),
+            new RequestStack(),
+            $container->get(DocumentUrlGeneratorInterface::class),
+        );
+        $handler->handle(new LogRecord(new \DateTimeImmutable(), $channel, Level::Info, $message));
+    }
+
     private function listenToPurges(PurgerInterface $purger): void
     {
         $container = self::getContainer();
@@ -291,6 +354,9 @@ final class TransactionRunnerTest extends KernelTestCase
         ));
     }
 
+    /**
+     * Reopens the entity manager the way a worker runtime does between requests.
+     */
     private function reloadWebhook(Webhook $webhook): Webhook
     {
         $resetter = self::getContainer()->get('services_resetter');

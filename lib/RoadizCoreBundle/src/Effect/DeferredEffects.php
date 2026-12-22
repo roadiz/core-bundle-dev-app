@@ -9,8 +9,10 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Events;
 use Doctrine\Persistence\ManagerRegistry;
+use Doctrine\Persistence\ObjectManager;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use RZ\Roadiz\CoreBundle\Logger\Entity\Log;
 use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -27,7 +29,12 @@ use Symfony\Contracts\Service\ResetInterface;
  * dropped on rollback. Elsewhere, they run on the next flush that is not inside a
  * database transaction or, failing that, at the end of the request, console
  * command or worker message. A closed entity manager means a flush or a run failed
- * and its changes were rolled back: the pending effects are then dropped.
+ * and its changes were rolled back: the pending effects are then dropped. The
+ * dedicated entity manager of the logs tells nothing about these changes: it neither
+ * releases nor drops anything.
+ *
+ * Effects run in this order: local cache invalidations, HTTP cache purges
+ * ($httpPurge), then the others.
  *
  * Effects are not stored across requests: a worker runtime resets this service,
  * dropping anything no drain claimed.
@@ -44,17 +51,22 @@ use Symfony\Contracts\Service\ResetInterface;
 #[AsDoctrineListener(event: Events::postFlush, priority: -1024)]
 final class DeferredEffects implements EventSubscriberInterface, ResetInterface
 {
+    /** Order of the effects. Invalidations also run when the outcome of the commit is unknown. */
+    private const int INVALIDATION = 0;
+    private const int HTTP_PURGE = 1;
+    private const int EFFECT = 2;
+
     /**
      * Effects waiting for the next commit.
      *
-     * @var array<string, \Closure(): mixed>
+     * @var array<string, array{\Closure(): mixed, self::*}>
      */
     private array $pending = [];
 
     /**
      * One buffer per open TransactionRunner::run(), innermost last.
      *
-     * @var list<array<string, \Closure(): mixed>>
+     * @var list<array<string, array{\Closure(): mixed, self::*}>>
      */
     private array $frames = [];
 
@@ -103,20 +115,27 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
      *
      * Build messages and read entity identifiers before deferring: the closure
      * runs later, possibly after the entity manager was cleared.
+     *
+     * @param bool $httpPurge whether $effect purges an HTTP cache: it then runs before the other effects, and also when
+     *                        the outcome of the commit is unknown, as those of afterCommit()
      */
-    public function defer(\Closure $effect, ?string $key = null): void
+    public function defer(\Closure $effect, ?string $key = null, bool $httpPurge = false): void
     {
-        $this->push([$key ?? '#'.spl_object_id($effect) => $effect]);
+        $this->push([$key ?? '#'.spl_object_id($effect) => [$effect, $httpPurge ? self::HTTP_PURGE : self::EFFECT]]);
     }
 
     /**
      * Runs $effect once the current TransactionRunner::run() commits, or right away when none is open.
      *
-     * For local cache invalidations: run before the commit, a concurrent request would cache the state the
-     * transaction is replacing again; run at the end of the request, the current request would read a stale cache.
-     * Effects sharing the same $key are deduplicated as with defer(). Dropped on rollback.
+     * For cache invalidations: run before the commit, a concurrent request would cache the state the transaction is
+     * replacing again; run at the end of the request, the current request would read a stale cache. Effects sharing
+     * the same $key are deduplicated as with defer(). Dropped on rollback, but run when the outcome of the commit is
+     * unknown: clearing a cache for nothing is harmless.
+     *
+     * @param bool $httpPurge whether $effect purges an HTTP cache: it then runs after every local invalidation, or a
+     *                        response computed from a former local cache could be stored again
      */
-    public function afterCommit(\Closure $effect, ?string $key = null): void
+    public function afterCommit(\Closure $effect, ?string $key = null, bool $httpPurge = false): void
     {
         if ([] === $this->frames) {
             $effect();
@@ -124,7 +143,7 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
             return;
         }
         $this->uncommittedWrites = true;
-        $this->defer($effect, $key);
+        $this->push([$key ?? '#'.spl_object_id($effect) => [$effect, $httpPurge ? self::HTTP_PURGE : self::INVALIDATION]]);
     }
 
     /**
@@ -161,7 +180,7 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     }
 
     /**
-     * @internal tells TransactionRunner whether one of its runs is open
+     * @internal tells whether a TransactionRunner::run() is open
      */
     public function isInTransaction(): bool
     {
@@ -213,6 +232,9 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
      */
     public function postFlush(PostFlushEventArgs $args): void
     {
+        if (([] !== $this->pending || [] !== $this->pendingCompensations) && $this->isLogManager($args->getObjectManager())) {
+            return;
+        }
         // This flush succeeded: what it would have to undo is now kept.
         $this->pendingCompensations = [];
         if ([] !== $this->frames) {
@@ -228,23 +250,25 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     }
 
     /**
-     * Drops the effects and the compensations registered since the matching begin(), without running them.
+     * Drops the effects and the compensations registered since the matching begin(), without running them, except the
+     * cache invalidations (afterCommit()) and the HTTP purges.
      *
      * For a COMMIT that failed with an unknown outcome: the server may have committed before the error reached
      * the client, so undoing (deleting a file the database may reference) is not safe, and neither is running
-     * the effects of changes that may not exist.
+     * the effects of changes that may not exist. Caches may hold the replaced state: clearing them is always safe.
      *
      * @internal called by TransactionRunner when its outermost commit fails
      */
     public function abandon(\Throwable $exception): void
     {
-        array_pop($this->frames);
+        $invalidations = array_filter(array_pop($this->frames) ?? [], fn (array $effect) => self::EFFECT !== $effect[1]);
         $this->endFrame();
         $compensations = array_pop($this->compensationFrames) ?? [];
         $this->logger->error('Commit failed with an unknown outcome: deferred effects and rollback compensations dropped.', [
             'compensations' => array_keys($compensations),
             'exception' => $exception,
         ]);
+        $this->runEffects($invalidations);
     }
 
     /**
@@ -269,22 +293,45 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
 
             return;
         }
+        $this->drainCommitted();
+    }
+
+    /**
+     * Runs pending effects whatever the state of the entity managers: the changes of the run are committed.
+     *
+     * @internal called by TransactionRunner after its outermost commit
+     */
+    public function drainCommitted(): void
+    {
+        if ([] !== $this->frames) {
+            return;
+        }
         // No failed flush: nothing is proven rolled back.
         $this->pendingCompensations = [];
         // Effects may defer new effects: run them too.
         while ([] !== $this->pending) {
             $effects = $this->pending;
             $this->pending = [];
-            foreach ($effects as $key => $effect) {
-                try {
-                    $effect();
-                } catch (\Throwable $exception) {
-                    $this->logger->error('Deferred effect failed: {message}', [
-                        'message' => $exception->getMessage(),
-                        'key' => $key,
-                        'exception' => $exception,
-                    ]);
-                }
+            $this->runEffects($effects);
+        }
+    }
+
+    /**
+     * @param array<string, array{\Closure(): mixed, self::*}> $effects
+     */
+    private function runEffects(array $effects): void
+    {
+        // Stable: effects of the same kind keep their order.
+        uasort($effects, fn (array $a, array $b) => $a[1] <=> $b[1]);
+        foreach ($effects as $key => [$effect]) {
+            try {
+                $effect();
+            } catch (\Throwable $exception) {
+                $this->logger->error('Deferred effect failed: {message}', [
+                    'message' => $exception->getMessage(),
+                    'key' => $key,
+                    'exception' => $exception,
+                ]);
             }
         }
     }
@@ -323,7 +370,7 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     private function hasClosedEntityManager(): bool
     {
         foreach ($this->managerRegistry?->getManagers() ?? [] as $manager) {
-            if ($manager instanceof EntityManagerInterface && !$manager->isOpen()) {
+            if ($manager instanceof EntityManagerInterface && !$manager->isOpen() && !$this->isLogManager($manager)) {
                 return true;
             }
         }
@@ -332,9 +379,18 @@ final class DeferredEffects implements EventSubscriberInterface, ResetInterface
     }
 
     /**
+     * Whether $manager only stores logs (DoctrineHandler). Projects may store them with the default manager.
+     */
+    private function isLogManager(ObjectManager $manager): bool
+    {
+        return $manager === $this->managerRegistry?->getManagerForClass(Log::class)
+            && $manager !== $this->managerRegistry->getManager();
+    }
+
+    /**
      * Appends effects to the innermost open buffer, or to the pending effects.
      *
-     * @param array<string, \Closure(): mixed> $effects
+     * @param array<string, array{\Closure(): mixed, self::*}> $effects
      */
     private function push(array $effects): void
     {

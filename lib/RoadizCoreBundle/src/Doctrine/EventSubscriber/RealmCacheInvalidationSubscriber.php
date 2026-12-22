@@ -251,7 +251,7 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
             if (null === $this->deferredEffects) {
                 $purge();
             } else {
-                $this->deferredEffects->defer($purge);
+                $this->deferredEffects->defer($purge, httpPurge: true);
             }
         }
     }

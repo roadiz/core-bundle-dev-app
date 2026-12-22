@@ -835,7 +835,7 @@ final readonly class CustomFormManager
      */
     private function purgeHttpCache(): void
     {
-        $this->deferredEffects->afterCommit(fn () => $this->eventDispatcher->dispatch(new CachePurgeRequestEvent()), self::class);
+        $this->deferredEffects->afterCommit(fn () => $this->eventDispatcher->dispatch(new CachePurgeRequestEvent()), CachePurgeRequestEvent::class, httpPurge: true);
     }
 
     /**

@@ -45,10 +45,11 @@ final readonly class SettingSubscriber implements EventSubscriberInterface
         $this->settingsBag->reset();
         $this->deferredEffects->onRollback(fn () => $this->settingsBag->reset(), self::class);
         // After the commit: a concurrent request would otherwise cache the settings being replaced.
-        $this->deferredEffects->afterCommit(fn () => $this->purge($dispatcher), self::class);
+        $this->deferredEffects->afterCommit($this->clear(...), self::class);
+        $this->deferredEffects->afterCommit(fn () => $dispatcher->dispatch(new CachePurgeRequestEvent()), CachePurgeRequestEvent::class, httpPurge: true);
     }
 
-    private function purge(EventDispatcherInterface $dispatcher): void
+    private function clear(): void
     {
         $this->settingsBag->reset();
 
@@ -60,7 +61,5 @@ final readonly class SettingSubscriber implements EventSubscriberInterface
                 $resultCache->reset();
             }
         }
-
-        $dispatcher->dispatch(new CachePurgeRequestEvent());
     }
 }

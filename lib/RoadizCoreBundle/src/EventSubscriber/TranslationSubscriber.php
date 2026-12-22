@@ -42,17 +42,19 @@ final readonly class TranslationSubscriber implements EventSubscriberInterface
      */
     public function purgeCache(Event $event, string $eventName, EventDispatcherInterface $dispatcher): void
     {
-        $purge = fn () => $this->purge($dispatcher);
+        $purge = fn () => $dispatcher->dispatch(new CachePurgeRequestEvent());
         if (null === $this->deferredEffects) {
+            $this->clear();
             $purge();
 
             return;
         }
         // After the commit: a concurrent request would otherwise cache the translations being replaced.
-        $this->deferredEffects->afterCommit($purge, self::class);
+        $this->deferredEffects->afterCommit($this->clear(...), self::class);
+        $this->deferredEffects->afterCommit($purge, CachePurgeRequestEvent::class, httpPurge: true);
     }
 
-    private function purge(EventDispatcherInterface $dispatcher): void
+    private function clear(): void
     {
         $manager = $this->managerRegistry->getManager();
 
@@ -66,7 +68,5 @@ final readonly class TranslationSubscriber implements EventSubscriberInterface
                 $resultCache->reset();
             }
         }
-
-        $dispatcher->dispatch(new CachePurgeRequestEvent());
     }
 }

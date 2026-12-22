@@ -20,7 +20,8 @@ use Doctrine\Persistence\ManagerRegistry;
  * between requests.
  *
  * A failed outermost COMMIT has an unknown outcome (the connection may drop after the server committed): its
- * deferred effects and its rollback compensations are dropped and logged, none of them runs.
+ * deferred effects and its rollback compensations are dropped and logged, none of them runs. Only its cache
+ * invalidations do: they are harmless.
  *
  * The outermost run must open the transaction itself: it refuses to start
  * inside a transaction opened elsewhere, whose later rollback could not drop the
@@ -85,7 +86,7 @@ final readonly class TransactionRunner
         $this->deferredEffects->commit();
         // Still inside an outer run: wait for its commit.
         if (!$connection->isTransactionActive()) {
-            $this->deferredEffects->drain();
+            $this->deferredEffects->drainCommitted();
         }
 
         return $result;

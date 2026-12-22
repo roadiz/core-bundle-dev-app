@@ -131,7 +131,7 @@ final readonly class ReverseProxyCacheEventSubscriber implements EventSubscriber
 
             return;
         }
-        $this->deferredEffects->defer($send, null === $nodeSourceId ? null : PurgeReverseProxyCacheMessage::class.':'.$nodeSourceId);
+        $this->deferredEffects->defer($send, null === $nodeSourceId ? null : PurgeReverseProxyCacheMessage::class.':'.$nodeSourceId, httpPurge: true);
     }
 
     private function sendRequest(CachePurgeHttpRequestMessage $requestMessage): void

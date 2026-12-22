@@ -14,7 +14,7 @@ use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 
 /**
  * A failure before the COMMIT is a proven rollback: compensations run. A failed COMMIT has an unknown outcome:
- * the server may have committed, so nothing is compensated and the failure is logged.
+ * the server may have committed, so nothing is compensated, the caches are invalidated and the failure is logged.
  */
 final class TransactionRunnerTest extends TestCase
 {
@@ -42,8 +42,26 @@ final class TransactionRunnerTest extends TestCase
 
         $this->runFailing($runner, fn () => null);
 
-        self::assertSame([], $this->ran, 'Neither the effect nor the compensation may run.');
+        self::assertSame(['invalidation', 'http purge', 'deferred http purge'], $this->ran, 'Only the invalidations are harmless whatever the outcome.');
         self::assertCount(1, $this->errors);
+    }
+
+    /**
+     * Another entity manager closed by its own failure (here, every manager reports it is closed) proves nothing about
+     * the changes of the run.
+     */
+    public function testEffectsOfACommittedRunAlwaysLeave(): void
+    {
+        $runner = $this->createRunner(failingCommit: false);
+
+        $runner->run(function (): void {
+            $this->effects->defer(function (): void {
+                $this->ran[] = 'effect';
+            });
+        });
+
+        self::assertSame(['effect'], $this->ran);
+        self::assertSame([], $this->errors);
     }
 
     private function runFailing(TransactionRunner $runner, \Closure $operation): void
@@ -52,6 +70,15 @@ final class TransactionRunnerTest extends TestCase
             $runner->run(function () use ($operation) {
                 $this->effects->defer(function (): void {
                     $this->ran[] = 'effect';
+                });
+                $this->effects->afterCommit(function (): void {
+                    $this->ran[] = 'http purge';
+                }, httpPurge: true);
+                $this->effects->defer(function (): void {
+                    $this->ran[] = 'deferred http purge';
+                }, httpPurge: true);
+                $this->effects->afterCommit(function (): void {
+                    $this->ran[] = 'invalidation';
                 });
                 $this->effects->onRollback(function (): void {
                     $this->ran[] = 'compensation';

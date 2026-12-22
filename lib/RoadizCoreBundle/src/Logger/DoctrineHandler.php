@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Logger;
 
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
+use Doctrine\Persistence\ObjectManager;
 use Monolog\Handler\AbstractProcessingHandler;
 use Monolog\Logger;
 use Monolog\LogRecord;
@@ -111,12 +113,29 @@ final class DoctrineHandler extends AbstractProcessingHandler
         }
     }
 
+    /**
+     * A failed log insertion closes the entity manager dedicated to the logs: it is reopened, or no log would be
+     * written until the end of the request or command. Shared with the application, it is left closed.
+     */
+    private function getOpenManager(): ?ObjectManager
+    {
+        $manager = $this->managerRegistry->getManagerForClass(Log::class);
+        if (!$manager instanceof EntityManagerInterface || $manager->isOpen()) {
+            return $manager;
+        }
+        $name = array_search($manager, $this->managerRegistry->getManagers(), true);
+
+        return false === $name || $manager === $this->managerRegistry->getManager()
+            ? null
+            : $this->managerRegistry->resetManager($name);
+    }
+
     #[\Override]
     protected function write(LogRecord $record): void
     {
         try {
-            $manager = $this->managerRegistry->getManagerForClass(Log::class);
-            if (null === $manager || !$manager->isOpen()) {
+            $manager = $this->getOpenManager();
+            if (null === $manager) {
                 return;
             }
 

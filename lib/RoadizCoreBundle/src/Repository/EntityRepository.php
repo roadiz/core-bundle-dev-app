@@ -86,6 +86,8 @@ abstract class EntityRepository extends ServiceEntityRepository
         'secret',
         'secretHash',
         'codeHash',
+        'backupCodes',
+        'webhookExtraConfig',
     ];
 
     /**

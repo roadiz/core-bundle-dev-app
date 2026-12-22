@@ -102,7 +102,7 @@ final readonly class CloudflareCacheEventSubscriber implements EventSubscriberIn
             if (null === $this->deferredEffects) {
                 $this->sendRequest($purgeRequest);
             } else {
-                $this->deferredEffects->defer(fn () => $this->sendRequest($purgeRequest), 'cloudflare_purge:'.$url);
+                $this->deferredEffects->defer(fn () => $this->sendRequest($purgeRequest), 'cloudflare_purge:'.$url, httpPurge: true);
             }
         } catch (ExceptionInterface) {
             // do nothing

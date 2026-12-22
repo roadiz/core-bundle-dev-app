@@ -36,7 +36,8 @@ final readonly class AdminResponseHeadersListener
     public function __invoke(ResponseEvent $event): void
     {
         // Disabled surface: these paths may belong to the project.
-        if (!$this->adminEnabled || 1 !== preg_match('#^/api/(admin|cli)/#', $event->getRequest()->getPathInfo())) {
+        // Decoded as the router and the firewall do: /api/%61dmin/ is the same surface.
+        if (!$this->adminEnabled || 1 !== preg_match('#^/api/(admin|cli)/#', rawurldecode($event->getRequest()->getPathInfo()))) {
             return;
         }
 

@@ -349,7 +349,10 @@ services:
 
 Clear your own caches with `DeferredEffects::afterCommit()`. The HTTP cache purges of API Platform
 (`CompactTagPurger`) also leave after the commit, never on rollback; a purge that fails is logged and does not fail the
-request.
+request. Pass `httpPurge: true` to `afterCommit()` or `defer()` for your own HTTP cache purges: they leave once every
+local cache is cleared, so that no response computed from a former local cache is stored again. When the outcome of the
+commit is unknown (connection lost during the `COMMIT`), caches are cleared and purged, and the other effects of
+`defer()` are dropped.
 
 ## Back-office forms {#back-office-forms}
 

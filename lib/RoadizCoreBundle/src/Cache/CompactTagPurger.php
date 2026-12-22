@@ -21,7 +21,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *
  * API Platform purges during the flush. Inside TransactionRunner::run() that is before the commit: a concurrent
  * request would cache the replaced state again, and an unreachable proxy would roll the changes back. Purges thus
- * wait for the commit, and one that fails is logged: the changes are saved already.
+ * wait for the commit, after the invalidations of local caches, and one that fails is logged: the changes are saved
+ * already.
  */
 #[AsDecorator(
     decorates: 'api_platform.http_cache.purger',
@@ -55,7 +56,7 @@ final readonly class CompactTagPurger implements PurgerInterface
 
             return;
         }
-        $this->deferredEffects->afterCommit($purge);
+        $this->deferredEffects->afterCommit($purge, httpPurge: true);
     }
 
     public function getResponseHeaders(array $iris): array
