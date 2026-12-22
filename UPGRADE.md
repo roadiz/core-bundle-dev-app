@@ -294,6 +294,12 @@ What changes:
   picture finder, OpenID keys and pending version entries are reset between requests. Set the file and the folder of a
   document factory in the same request as the document creation. A subclass of one of these classes that declares its own
   `reset()` must keep `public function reset(): void` and call `parent::reset()`.
+## Back-office messages and tooltips (since 2.7.70)
+
+- Tooltips (`data-uk-tooltip`) and notifications (`UIkit.notify`, flash messages) of the back-office show **plain text**. HTML your project puts on purpose in a `title`, a translation or a flash message is shown as text: remove it.
+- The `dashboard_iframe` setting only outputs its `<iframe>` elements, with an http(s) or local URL and presentation attributes: any other markup around them is dropped.
+- If your project overrides `base.html.twig`, `dashboard/index.html.twig` or `widgets/drawer.html.twig` of RoadizRozierBundle, report their changes: labels of `RozierConfig` use `escape('js')`.
+- Publish the back-office assets again (`bin/console assets:install`) and clear the caches of your browsers and proxies if they ignore file names.
 
 ## New custom-form webhook system
 
