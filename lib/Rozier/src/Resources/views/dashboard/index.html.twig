@@ -18,7 +18,7 @@
     <article class="content content-dashboard">
         {% if bags.settings.get('dashboard_iframe') %}
             <div class="dashboard-iframe">
-                {{- bags.settings.get('dashboard_iframe')|striptags(['iframe','script'])|raw -}}
+                {{- bags.settings.get('dashboard_iframe')|iframes_only -}}
             </div>
         {% endif %}
         {% if latestLogs %}

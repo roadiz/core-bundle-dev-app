@@ -26,8 +26,19 @@ final class RoadizExtension extends AbstractExtension implements GlobalsInterfac
     ) {
     }
 
+    /**
+     * `main_color` is printed as is in stylesheets: only accept the characters used by
+     * hexadecimal colors, named colors and CSS color functions.
+     */
+    public static function isSafeCssColorValue(mixed $value): bool
+    {
+        return \is_string($value) && 1 === preg_match('/^[a-zA-Z0-9#(),.%\s-]+$/', $value);
+    }
+
     public function getGlobals(): array
     {
+        $mainColor = $this->settingsBag->get('main_color');
+
         return [
             'cms_version' => !$this->hideRoadizVersion ? $this->cmsVersion : null,
             'cms_prefix' => !$this->hideRoadizVersion ? $this->cmsVersionPrefix : null,
@@ -39,7 +50,7 @@ final class RoadizExtension extends AbstractExtension implements GlobalsInterfac
                 'nodeTypes' => $this->nodeTypesBag,
             ],
             'chroot_resolver' => $this->chrootResolver,
-            'main_color' => $this->settingsBag->get('main_color'),
+            'main_color' => self::isSafeCssColorValue($mainColor) ? $mainColor : null,
             'meta' => [
                 'siteName' => $this->settingsBag->get('site_name'),
                 'backofficeName' => $this->settingsBag->get('site_name').' backstage',
