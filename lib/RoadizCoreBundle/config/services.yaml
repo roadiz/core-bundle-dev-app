@@ -151,9 +151,12 @@ services:
             { name: 'api_platform.doctrine.orm.query_extension.collection', priority: -40 },
             { name: 'api_platform.doctrine.orm.query_extension.item', priority: -40 },
         ]
+    # `Tag::$nodesTags` is multi-valued: FilterExtension (-16) must have joined the nodes a request filters on, but
+    # FilterEagerLoadingExtension (-17) must not have moved these filters to a subquery with its own joins yet.
+    # Not -16: the order of services with the same priority depends on the bundles order.
     RZ\Roadiz\CoreBundle\Api\Extension\NodesTagsQueryExtension:
         tags: [
-            { name: 'api_platform.doctrine.orm.query_extension.collection', priority: -40 },
+            { name: 'api_platform.doctrine.orm.query_extension.collection', priority: -16.5 },
             { name: 'api_platform.doctrine.orm.query_extension.item', priority: -40 },
         ]
 

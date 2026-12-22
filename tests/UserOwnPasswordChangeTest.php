@@ -56,7 +56,10 @@ final class UserOwnPasswordChangeTest extends KernelTestCase
         self::assertEmailAddressContains($email, 'To', (string) $user->getEmail());
     }
 
-    public function testSamePasswordIsNotChangedNorNotified(): void
+    /**
+     * Whether a given password equals the stored one is never observable.
+     */
+    public function testSamePasswordIsAChangeLikeAnyOther(): void
     {
         $user = $this->createUser();
         $hash = $user->getPassword();
@@ -64,8 +67,9 @@ final class UserOwnPasswordChangeTest extends KernelTestCase
         $this->em()->flush();
         $this->em()->refresh($user);
 
-        self::assertSame($hash, $user->getPassword());
-        self::assertEmailCount(0);
+        self::assertNotSame($hash, $user->getPassword());
+        self::assertTrue(password_verify('OldPassword123!', $user->getPassword()));
+        self::assertEmailCount(1);
     }
 
     private function createUser(): User

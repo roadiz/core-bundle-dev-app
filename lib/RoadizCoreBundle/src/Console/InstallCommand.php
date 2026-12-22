@@ -81,6 +81,9 @@ final class InstallCommand extends Command
             foreach ($data['importFiles']['groups'] as $filename) {
                 $filePath = $fixturesRoot.'/'.$filename;
                 $fileContents = $filesystem->readFile($filePath);
+                foreach ($this->groupsImporter->getWarnings($fileContents) as $warning) {
+                    $io->warning($warning);
+                }
                 $this->groupsImporter->import($fileContents);
                 $io->success('Fixture file “'.$filePath.'” has been imported.');
             }

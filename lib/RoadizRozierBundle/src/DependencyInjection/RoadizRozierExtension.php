@@ -23,7 +23,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 class RoadizRozierExtension extends Extension implements PrependExtensionInterface
 {
     /**
-     * Provide sensible defaults for the admin login-request/reset/login-link rate limiters
+     * Provide sensible defaults for the admin login-request/reset/login-link/current-password rate limiters
      * (and their dedicated cache pools) so projects don't have to configure them themselves.
      * A project declaring its own limiter or cache pool of the same name takes precedence
      * over these defaults (Symfony merges config sources for the same key, and this is
@@ -64,6 +64,13 @@ class RoadizRozierExtension extends Extension implements PrependExtensionInterfa
                     'interval' => '1 hour',
                     'cache_pool' => 'cache.login_link_request_email_limiter',
                 ],
+                // Current password typed to change its own credentials, per user.
+                'current_password' => [
+                    'policy' => 'sliding_window',
+                    'limit' => 5,
+                    'interval' => '15 minutes',
+                    'cache_pool' => 'cache.current_password_limiter',
+                ],
             ],
             'cache' => [
                 'pools' => [
@@ -72,6 +79,7 @@ class RoadizRozierExtension extends Extension implements PrependExtensionInterfa
                     'cache.login_reset_limiter' => null,
                     'cache.login_link_request_limiter' => null,
                     'cache.login_link_request_email_limiter' => null,
+                    'cache.current_password_limiter' => null,
                 ],
             ],
         ]);

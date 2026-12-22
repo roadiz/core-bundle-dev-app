@@ -51,6 +51,22 @@
                 <source>current.password.invalid</source>
                 <target />
             </trans-unit>
+            <trans-unit id="current.password.required" xml:space="preserve">
+                <source>current.password.required</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="user.credentials.recent_login" xml:space="preserve">
+                <source>user.credentials.recent_login</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="user.current_password.too_many_attempts" xml:space="preserve">
+                <source>user.current_password.too_many_attempts</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="redirection.query.path_of_another_page" xml:space="preserve">
+                <source>redirection.query.path_of_another_page</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>

@@ -6,6 +6,7 @@ namespace RZ\Roadiz\CoreBundle\Preview;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
+use RZ\Roadiz\CoreBundle\Doctrine\ORM\PublicationWindow;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
@@ -66,10 +67,11 @@ final readonly class PreviewChrootResolver
     }
 
     /**
-     * Call it after the preview status condition.
+     * Same rule as isPreviewable(). Call it after the preview status condition.
      *
      * @param string      $nodeAlias        alias of the Node entity in the query
-     * @param string|null $publishedAtField NodesSources publication date field, if joined
+     * @param string|null $publishedAtField publication date field of the NodesSources entity the query reads; without
+     *                                      it, nodes outside the chroot need at least one published node-source
      */
     public function restrictQueryBuilder(QueryBuilder $qb, string $nodeAlias, ?string $publishedAtField = null): void
     {
@@ -78,11 +80,15 @@ final readonly class PreviewChrootResolver
             return;
         }
 
-        $published = $qb->expr()->andX($qb->expr()->eq($nodeAlias.'.status', ':preview_chroot_status'));
-        $qb->setParameter('preview_chroot_status', NodeStatus::PUBLISHED);
-        if (null !== $publishedAtField) {
-            $published->add($qb->expr()->lte($publishedAtField, ':preview_chroot_now'));
-            $qb->setParameter('preview_chroot_now', new \DateTime());
+        if (null === $publishedAtField) {
+            $published = PublicationWindow::published($qb, $nodeAlias);
+        } else {
+            $published = $qb->expr()->andX(
+                $qb->expr()->eq($nodeAlias.'.status', ':preview_chroot_status'),
+                $qb->expr()->lte($publishedAtField, ':preview_chroot_now')
+            );
+            $qb->setParameter('preview_chroot_status', NodeStatus::PUBLISHED)
+                ->setParameter('preview_chroot_now', new \DateTime());
         }
 
         // ponytail: IN list of every chroot descendant, a nested-set or ancestors index if chroots grow very large

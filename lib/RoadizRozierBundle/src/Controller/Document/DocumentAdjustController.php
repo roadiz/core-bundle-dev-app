@@ -60,7 +60,9 @@ final class DocumentAdjustController extends AbstractController
         if ($fileForm->isSubmitted() && $fileForm->isValid()) {
             $em = $this->managerRegistry->getManager();
 
-            if (null !== $document->getRawDocument()) {
+            // A custom form attachment keeps no copy: it would have no link with the answer, so neither its rights nor
+            // its deletion. The raw document is then deleted with the replaced file.
+            if (null !== $document->getRawDocument() && !$document->isCustomFormAttachment()) {
                 $cloneDocument = clone $document;
 
                 // need to remove raw document BEFORE

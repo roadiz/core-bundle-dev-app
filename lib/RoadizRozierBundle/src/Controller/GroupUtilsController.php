@@ -119,7 +119,8 @@ final class GroupUtilsController extends AbstractController
                         ['%roles%' => implode(', ', $deniedRoles)]
                     )));
                 } else {
-                    $this->groupsImporter->import($serializedData);
+                    // Only a superadmin gets here with ROLE_SUPERADMIN: see getDeniedRoles().
+                    $this->groupsImporter->import($serializedData, grantSuperAdmin: true);
                     $this->managerRegistry->getManager()->flush();
 
                     $msg = $this->translator->trans('group.imported.updated');

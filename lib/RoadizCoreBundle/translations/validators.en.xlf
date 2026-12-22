@@ -58,6 +58,22 @@
                 <source>node_type_field.name.%name%.is.reserved.for.node.source</source>
                 <target state="final">The "%name%" field name is reserved: it collides with a built-in node-source property. Please choose another name.</target>
             </trans-unit>
+            <trans-unit id="current.password.required" xml:space="preserve" approved="yes">
+                <source>current.password.required</source>
+                <target state="final">Your current password is required.</target>
+            </trans-unit>
+            <trans-unit id="user.credentials.recent_login" xml:space="preserve" approved="yes">
+                <source>user.credentials.recent_login</source>
+                <target state="final">Your account has no password. To change its email, username or password, log in to the back-office again, then make the change there within 5 minutes.</target>
+            </trans-unit>
+            <trans-unit id="user.current_password.too_many_attempts" xml:space="preserve" approved="yes">
+                <source>user.current_password.too_many_attempts</source>
+                <target state="final">Too many wrong current passwords, retry later.</target>
+            </trans-unit>
+            <trans-unit id="redirection.query.path_of_another_page" xml:space="preserve" approved="yes">
+                <source>redirection.query.path_of_another_page</source>
+                <target state="final">This path is the address of a page you cannot edit.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

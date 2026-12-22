@@ -322,6 +322,14 @@
                 <source>Apple_podcast</source>
                 <target />
             </trans-unit>
+            <trans-unit id="user.%name%.current_password.refused" xml:space="preserve">
+                <source>user.%name%.current_password.refused</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="group.%group%.import.superadmin_skipped" xml:space="preserve">
+                <source>group.%group%.import.superadmin_skipped</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>

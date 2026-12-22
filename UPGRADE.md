@@ -206,6 +206,36 @@ Services no longer keep request state between two requests or Messenger messages
   no longer share a name. A new field is placed after the last one, and deleting a field removes its key from the
   webhook field mapping.
 
+## Accounts, publication dates and access (since 2.7.71)
+
+No configuration is required.
+
+- **Own account.** Changing its own email or username in the back-office asks for the current password, as changing the
+  password does. After 5 attempts in 15 minutes for a user, the form refuses any password; the right one resets the
+  count. Declare a `current_password` limiter in `framework.rate_limiter` to change this default. An account without
+  password (SSO, login link) needs a login less than 5 minutes old instead, and can now set a password this way. A
+  project form type extending `UserType` with its own constructor should give the new optional `OwnCredentialsChecker`
+  argument to its parent, else attempts are neither limited nor logged.
+- **Same password.** Giving a password equal to the stored one is now a change like any other: new hash,
+  `UserPasswordChangedEvent`, email to the user, session of the user closed elsewhere.
+- **Impersonation.** `switch_user` answers `403` when the target holds a role, or a node scope, the current user does not
+  (`UserVoter::IMPERSONATE`, voted on every firewall). Superadmins are not concerned. If other users impersonate website
+  accounts, give them the roles of these accounts (e.g. `ROLE_PUBLIC_USER`, `ROLE_EMAIL_VALIDATED`), directly or in your
+  role hierarchy. In an override of `users/user_row.html.twig`, vote `USER_IMPERSONATE` before showing the link.
+- **Group import.** `install`, `app:install` and any call to `GroupsImporter::import()` no longer give `ROLE_SUPERADMIN`
+  to an existing group having members who are not superadmins: they show or log a warning and import its other roles. The
+  back-office import by a superadmin is unchanged.
+- **`openid_default_roles` setting.** Only superadmins create, edit, rename, delete or import it; `ROLE_ACCESS_SETTINGS`
+  still reads it. A settings file holding it is refused as a whole to other users.
+- **Redirections from the SEO page of a node.** Without `ROLE_ACCESS_REDIRECTIONS`, a redirection cannot take the path of
+  a published page the user may not edit.
+- **Custom form attachments.** Adjusting an attached image keeps no copy of the previous file, and deleting an attachment
+  deletes its thumbnails.
+- **Publication dates in the API.** `/api/web_response_by_path` answers `404` for a redirection to a node-source which
+  its own path would not serve (scheduled, unavailable translation, not reachable) and for redirections forming a cycle.
+  `/api/attribute_values`, and `/api/tags` filtered by nodes, ignore nodes without any node-source already published; a
+  tag is only found by a node filter if that very node is published. The same applies outside the chroot of a chrooted
+  user in preview.
 ## Files, webhooks and workers (since 2.7.71)
 
 To copy in your project:

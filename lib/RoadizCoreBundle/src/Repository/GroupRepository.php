@@ -6,6 +6,7 @@ namespace RZ\Roadiz\CoreBundle\Repository;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Group;
+use RZ\Roadiz\CoreBundle\Entity\User;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -24,5 +25,25 @@ final class GroupRepository extends EntityRepository
         EventDispatcherInterface $dispatcher,
     ) {
         parent::__construct($registry, Group::class, $dispatcher);
+    }
+
+    /**
+     * Members as stored, whatever the loaded state of Group::$users (its inverse side).
+     *
+     * @return list<User>
+     */
+    public function findMembers(Group $group): array
+    {
+        /** @var list<User> $members */
+        $members = $this->getEntityManager()->createQueryBuilder()
+            ->select('u')
+            ->from(User::class, 'u')
+            ->innerJoin('u.groups', 'g')
+            ->andWhere('g.id = :group')
+            ->setParameter('group', $group->getId())
+            ->getQuery()
+            ->getResult();
+
+        return $members;
     }
 }

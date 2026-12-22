@@ -13,6 +13,7 @@ use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\EntityHandler\DocumentHandler;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemFactoryInterface;
+use RZ\Roadiz\CoreBundle\Repository\DocumentRepository;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
@@ -76,6 +77,7 @@ final class DocumentController extends AbstractController
                 $this->eventDispatcher->dispatch(
                     new DocumentDeletedEvent($document)
                 );
+                $this->removeAttachmentThumbnails($document);
                 $this->managerRegistry->getManager()->remove($document);
                 $this->managerRegistry->getManager()->flush();
                 $msg = $this->translator->trans('document.%name%.deleted', [
@@ -129,6 +131,7 @@ final class DocumentController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             foreach ($documents as $document) {
+                $this->removeAttachmentThumbnails($document);
                 $this->managerRegistry->getManager()->remove($document);
                 $msg = $this->translator->trans(
                     'document.%name%.deleted',
@@ -146,6 +149,23 @@ final class DocumentController extends AbstractController
             'form' => $form->createView(),
             'action' => '?'.http_build_query(['documents' => $documentsIds]),
         ]);
+    }
+
+    /**
+     * Without original, the thumbnails of a custom form attachment would lose their link with the answer, and its rights.
+     */
+    private function removeAttachmentThumbnails(Document $document): void
+    {
+        // Without id: already deleted with its original, by the same bulk action.
+        if (null === $document->getId() || !$document->isCustomFormAttachment()) {
+            return;
+        }
+        /** @var DocumentRepository $repository */
+        $repository = $this->managerRegistry->getRepository(Document::class);
+        foreach ($repository->findThumbnailsIncludingPrivate($document) as $thumbnail) {
+            $this->eventDispatcher->dispatch(new DocumentDeletedEvent($thumbnail));
+            $this->managerRegistry->getManager()->remove($thumbnail);
+        }
     }
 
     /**
