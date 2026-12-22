@@ -2,6 +2,13 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.7.70](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.69...v2.7.70) - 2026-12-22
+
+### Bug Fixes
+
+- **(rozier)** show messages as plain text - ([41105d2](https://github.com/roadiz/core-bundle-dev-app/commit/41105d27cef8f339c7e4120aaa922a82e700c946))
+
+
 ## [2.7.69](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.68...v2.7.69) - 2026-12-20
 
 ### Bug Fixes
