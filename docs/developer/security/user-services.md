@@ -54,8 +54,13 @@ nothing: every item is processed in the same transaction.
   compromised.
 - **Identifiers**: email and username are unique, and a username cannot be another account's email, nor an email
   another account's username.
-- **Own account**: changing your own email, username or password requires `currentPassword`, unless the account has
-  no password (SSO accounts). The own account is recognized by id, or by username or email for a token user that is
+- **Own account**: changing your own email, username or password requires `currentPassword`. `checkUpdate()` only
+  reports a missing one; `update()` verifies it: a wrong one is a `ValidationFailedException` on `currentPassword`, is
+  logged, and counts towards the `roadiz_api_sudo` limiter when `roadiz/api-bundle` enables the administration API
+  (`TooManyRequestsHttpException` beyond). Catch both when you call `update()` for a user on its own account.
+- **Own account without password** (SSO accounts): the same change requires a login less than 5 minutes old in the
+  session of the current request (`RZ\Roadiz\CoreBundle\Security\RecentAuthentication`), else a violation on
+  `currentPassword`. An API token, a JWT, a message handler or an impersonated session never qualifies. The own account is recognized by id, or by username or email for a token user that is
   not a `User` entity (OpenID).
 - **Invitations**: a user created without password is invited by email to set its own (a warning says so).
 - **Chrooted managers**: a user created by a chrooted manager (not a superadmin) inherits its chroot, and a chrooted
@@ -70,21 +75,27 @@ nothing: every item is processed in the same transaction.
 ```php
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\User\UserInput;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 $input = UserInput::fromUser($user);
 $input->email = 'new@example.com';
 $input->currentPassword = $submittedCurrentPassword; // own account only
 
-$check = $userManager->checkUpdate(Actor::fromToken($token), $user, $input);
-if ($check->isValid()) {
-    $userManager->update(Actor::fromToken($token), $user, $input);
+$violations = $userManager->checkUpdate(Actor::fromToken($token), $user, $input)->violations;
+if (0 === \count($violations)) {
+    try {
+        $userManager->update(Actor::fromToken($token), $user, $input);
+    } catch (ValidationFailedException $exception) {
+        $violations = $exception->getViolations(); // wrong current password
+    }
 }
 ```
 
 **Events and emails**: user events (`UserCreatedEvent`, `UserUpdatedEvent`, `UserDeletedEvent`, `UserEnabledEvent`,
 `UserDisabledEvent`, `UserPasswordChangedEvent`, `UserUsernameChangedEvent`) are still dispatched by the Doctrine
 listeners during the flush. `create()` dispatches `UserJoinedGroupEvent` for each group given. Invitation, welcome,
-email changed and password changed emails are sent after the commit, never for a rolled-back change.
+email changed and password changed emails are sent after the commit, never for a rolled-back change. A given password
+is always a change (new hash, event, email, tokens revoked), even when it equals the stored one.
 
 ## Groups {#groups}
 
@@ -111,7 +122,9 @@ email changed and password changed emails are sent after the commit, never for a
 - **Import and export**: the JSON list `[{"name": "…", "roles": ["…"]}]`. Groups are matched by name: a new group is
   created with its roles, an existing one gains the roles it lacks, none is taken away. Roles unknown to the role
   hierarchy are imported (exports carry project roles). The whole file is imported in one transaction, or nothing
-  (violation paths start with the group index, e.g. `[2][name]`). `GroupsImporter` imports with the system actor.
+  (violation paths start with the group index, e.g. `[2][name]`). `GroupsImporter` imports with the system actor, which
+  never gives `ROLE_SUPERADMIN` to an existing group having members who are not superadmins: the role is skipped with a
+  warning, shown by `install` and `app:install`.
 - Every membership change dispatches `UserJoinedGroupEvent` or `UserLeavedGroupEvent`, from the user pages, the group
   pages, the group deletion and `users:roles` alike. Do not dispatch them again after calling the service.
 

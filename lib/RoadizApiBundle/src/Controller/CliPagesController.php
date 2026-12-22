@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Controller;
 
-use RZ\Roadiz\ApiBundle\Security\RecentAuthentication;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
 use RZ\Roadiz\ApiBundle\Token\AuthorizationCodeService;
 use RZ\Roadiz\ApiBundle\Token\AuthorizationRequest;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Security\RecentAuthentication;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -33,7 +33,7 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
  *   once.
  *
  * Both issue a token only with the password typed again (or, for an account without password, a
- * login of less than SUDO_AUTHENTICATION_AGE seconds): a session alone never turns into a token.
+ * login of less than RecentAuthentication::SUDO_MAX_AGE seconds): a session alone never turns into a token.
  *
  * Both require a back-office User entity, not impersonated, fully authenticated (no remember-me)
  * less than MAX_AUTHENTICATION_AGE seconds ago; otherwise they offer to log in again. Responses
@@ -42,7 +42,7 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 final class CliPagesController extends AbstractController
 {
     public const int MAX_AUTHENTICATION_AGE = 900;
-    public const int SUDO_AUTHENTICATION_AGE = 300;
+    /** Shared with UserManager, which checks the current password of an account changing its credentials. */
     public const string SUDO_LIMITER = 'roadiz_api_sudo';
 
     private const string AUTHORIZE_CSRF = 'roadiz_api_cli_authorize';
@@ -217,7 +217,7 @@ final class CliPagesController extends AbstractController
     {
         // No password to type again (e.g. single sign-on account): a very recent login instead.
         if ('' === $user->getPassword()) {
-            return $this->recentAuthentication->isRecent($request, self::SUDO_AUTHENTICATION_AGE)
+            return $this->recentAuthentication->isRecent($request, RecentAuthentication::SUDO_MAX_AGE)
                 ? null
                 : ['api_token.cli.error.recent_login', Response::HTTP_FORBIDDEN];
         }

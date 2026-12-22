@@ -198,8 +198,8 @@ When the surface is enabled, the bundle checks these firewalls while the contain
 Every issued token sends an email to its owner (asynchronous `ApiTokenIssuedMessage`, never carrying the secret).
 Run a worker on your `async` transport so these notifications are delivered.
 
-The bundle also schedules `inbox:purge` (daily), `api:views:purge` (daily) and `api:signals:evaluate` (every 5
-minutes) with Symfony Scheduler: run a Scheduler worker (`messenger:consume scheduler_default`) too.
+The bundle also schedules `inbox:purge`, `api:views:purge` and `api:tokens:purge` (daily), and `api:signals:evaluate`
+(every 5 minutes) with Symfony Scheduler: run a Scheduler worker (`messenger:consume scheduler_default`) too.
 
 ### Step 4: Declare the shared views role
 
@@ -283,7 +283,8 @@ curl -X POST https://example.com/api/cli/token \
 The response is a `201 Created`. Errors:
 
 - `401`: every credential or account failure (wrong password, unknown, disabled, locked or expired account) gets the
-  same `Invalid credentials.` problem document, so the endpoint does not reveal which accounts exist. Only two other
+  same `Invalid credentials.` problem document, for the same cost (accounts without password included), so the endpoint
+  does not reveal which accounts exist. Only two other
   messages are exposed: `Two-factor authentication code required.` (right password on a usable account, missing or
   wrong code), and the throttling message after 3 failed attempts (`login_throttling`).
 - `403`: the user is not a back-office user (front-office account).
@@ -418,11 +419,11 @@ A token issued without administration (`"administration": false`, `administratio
 checkbox, `--no-admin`) never holds the roles listed in `roadiz_api.admin.administration_roles`, whatever its user's
 roles. Give one to an agent or a script that edits content: even a superadmin's token then cannot manage users,
 groups, settings, webhooks, realms, translations or node-types, nor read the global history, change the privacy of a
-document, set the retention time of custom form answers or impersonate a user. Sharing saved views
+document or the realms of a node, set the retention time of custom form answers or impersonate a user. Sharing saved views
 (`ROLE_ACCESS_SHARED_VIEWS`) is editorial and stays granted.
 
 ```yaml
-# config/packages/roadiz_api.yaml (default list; replace it to change it)
+# config/packages/roadiz_api.yaml (default list)
 roadiz_api:
     admin:
         administration_roles:
@@ -434,6 +435,7 @@ roadiz_api:
             - ROLE_ACCESS_WEBHOOKS
             - ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS
             - ROLE_ACCESS_REALMS
+            - ROLE_ACCESS_REALM_NODES
             - ROLE_ACCESS_TRANSLATIONS
             - ROLE_ACCESS_NODETYPES
             - ROLE_ACCESS_DOCTRINE_CACHE_DELETE
@@ -441,6 +443,17 @@ roadiz_api:
             - ROLE_ACCESS_DOCUMENTS_PRIVACY
             - ROLE_ACCESS_CUSTOMFORMS_RETENTION
             - ROLE_ALLOWED_TO_SWITCH
+```
+
+To add the administration roles of your project, list them in `extra_administration_roles`: they complete the list
+above. Setting `administration_roles` **replaces** it: every default role you do not copy is granted again to these
+tokens, and roles added to the default list by later versions are not taken into account. The list cannot be empty, and
+`ROLE_SUPERADMIN` is always part of it.
+
+```yaml
+roadiz_api:
+    admin:
+        extra_administration_roles: [ROLE_PROJECT_ACCOUNTING]
 ```
 
 - **Enforced once, at authentication**: the security token of the request holds the user's roles with the role
@@ -464,6 +477,9 @@ Every token expires. Its lifetime is requested in days (`expiresIn`, `--expires`
 `roadiz_api.admin.token_default_lifetime` (30 days) and cannot exceed `roadiz_api.admin.token_max_lifetime`
 (90 days). An expired token gets a `401`. Each token records when it was last used (`lastUsedAt`, updated at most once
 every 5 minutes).
+
+`api:tokens:purge`, scheduled daily, deletes tokens expired or revoked for more than
+`roadiz_api.admin.token_retention_days` days (90 by default), and the expired authorization codes of the browser login.
 
 ### Listing and revoking your tokens
 
@@ -506,7 +522,8 @@ Without `If-Match`, writes are last-write-wins: two tabs saving at the same time
 ### Automatic revocation
 
 Every token of a user is revoked when the `User` entity's **password**, **email**, `enabled` (disabling) or `locked`
-(locking) changes, whatever writes it (back-office, password reset, `users:password` command, API), and when
+(locking) changes, whatever writes it (back-office, password reset, `users:password` command, API; a given password is
+always a change, even equal to the stored one), and when
 two-factor authentication is **activated or disabled** (Core event `UserTwoFactorChangedEvent`, dispatched by
 `roadiz/two-factor-bundle`).
 
@@ -1408,6 +1425,8 @@ curl -X DELETE 'https://example.com/api/admin/nodes/12/realms/57' -H "Authorizat
 - `DELETE …/realms/{realmNode}` makes the node leave the realm of one of its `realms` (`204`), one of another node being
   a `404`. The realm nodes its descendants inherited are removed asynchronously.
 - Realms protect the public website only: they change nothing to the administration API.
+- Leaving a realm may make a protected content public: `ROLE_ACCESS_REALM_NODES` is an administration role by default,
+  never granted to a [token without administration](#tokens-without-administration).
 - `If-Match` is the `ETag` of the node item. Dry run changes are keyed `nodes/{id}/realms/{realmId}`.
 
 ### Node-sources
@@ -2391,8 +2410,16 @@ Users are written through `UserManager` and `UserGroupManager`, as in the back-o
   details (`publicName`, `firstName`, `lastName`, `company`, `pictureUrl`). Each part is only voted when one of its
   properties is sent, and both are saved in one transaction. Strings are trimmed (passwords excepted) and empty
   details are `null`, as in the back-office forms.
-- On its own account, changing the email, the username or the password requires `currentPassword`, unless the account
-  has no password. A chrooted user may not choose the password, email or username of another user (`422`): they are
+- On its own account, changing the email, the username or the password requires `currentPassword` (`422` on
+  `currentPassword`). Only the write verifies it: a dry run, alone or in a [batch](#batch), requires it but never tells
+  whether it is right. Wrong ones are written to the application logs (not to the history: it is rolled back with the
+  refused write) and limited by the `roadiz_api_sudo` limiter, shared with the
+  [token creation page](#token-creation-page) and the back-office: `429` with `Retry-After` beyond 5 per 15 minutes and
+  user, reset by the right one.
+- An account without password (single sign-on, `hasPassword: false`) cannot change its own email, username nor password
+  through the API (`422` on `currentPassword`): its user does it from the back-office, less than 5 minutes after
+  logging in.
+- A chrooted user may not choose the password, email or username of another user (`422`): they are
   invited instead.
 - `locale` is `en`, `fr` or `null` (the site default), as in the back-office form, and only checked when it changes.
   An invalid or already used email or username, a weak password, deleting its own account, or disabling, locking,
@@ -4356,7 +4383,9 @@ roadiz_api:
         tree_max_nodes: 1000
         preferences_max_size: 65536
         batch_max_operations: 50
+        token_retention_days: 90
         administration_roles: [ROLE_SUPERADMIN, ROLE_ACCESS_USERS, …] # see Tokens without administration
+        extra_administration_roles: []
         download_max_documents: 100
         download_max_size: 268435456
         cors_allow_origins: []
@@ -4372,10 +4401,12 @@ roadiz_api:
 | `roadiz_api.admin.enabled`                 | `false` | Enables the administration surface (`/api/admin/*`, `/api/cli/*`). Static value, read when the container is built: environment variables are not supported |
 | `roadiz_api.admin.token_default_lifetime`  | `30`    | Lifetime of a personal token, in days, when none is requested. Cannot exceed `token_max_lifetime`                                     |
 | `roadiz_api.admin.token_max_lifetime`      | `90`    | Maximum lifetime of a personal token, in days                                                                                        |
+| `roadiz_api.admin.token_retention_days`    | `90`    | Personal tokens expired or revoked for longer than this number of days are deleted by `api:tokens:purge` |
 | `roadiz_api.admin.tree_max_nodes`          | `1000`  | Maximum number of loaded items of a tree response (`/tree`, `/nodes/{id}/tree`, `/nodes/{id}/children` with `depth`, `/nodes/{id}/export`, folder and tag trees, `/tags/{id}/export`, `/folders/{id}/export` with its documents): beyond, `422` |
 | `roadiz_api.admin.preferences_max_size`    | `65536` | Maximum size, in bytes, of the JSON preferences of a user (`/api/admin/me/preferences`): beyond, `422` |
 | `roadiz_api.admin.batch_max_operations`    | `50`    | Maximum number of operations of a [batch](#batch) (`/api/admin/batch`): beyond, `422` |
-| `roadiz_api.admin.administration_roles`    | see [Tokens without administration](#tokens-without-administration) | Roles never granted to a token issued without administration, nor any role reaching one of them. Replaces the default list |
+| `roadiz_api.admin.administration_roles`    | see [Tokens without administration](#tokens-without-administration) | Roles never granted to a token issued without administration, nor any role reaching one of them. Replaces the default list; never empty, `ROLE_SUPERADMIN` is always added |
+| `roadiz_api.admin.extra_administration_roles` | `[]` | Roles added to `administration_roles`, default or not |
 | `roadiz_api.admin.download_max_documents`  | `100`   | Maximum number of documents of a zip archive (`POST /api/admin/documents/download`): beyond, `422` |
 | `roadiz_api.admin.download_max_size`       | `268435456` | Maximum size, in bytes, of the files of a zip archive (256 MiB): beyond, `422` |
 | `roadiz_api.admin.cors_allow_origins`      | `[]`    | Exact origins of browser applications allowed to call `/api/admin/*` and `/api/cli/*` from another origin, see [Browser applications (CORS)](#cors). Static value |

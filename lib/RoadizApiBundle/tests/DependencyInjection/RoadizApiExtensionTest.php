@@ -205,18 +205,43 @@ final class RoadizApiExtensionTest extends TestCase
         self::assertIsArray($defaults);
         self::assertContains('ROLE_SUPERADMIN', $defaults);
         self::assertContains('ROLE_ACCESS_SETTINGS', $defaults);
+        // Detaching a node from its realm makes it public, as changing the privacy of a document.
+        self::assertContains('ROLE_ACCESS_REALM_NODES', $defaults);
 
-        // A configured list replaces the default one.
-        $container = new ContainerBuilder();
-        (new RoadizApiExtension())->load([['admin' => ['administration_roles' => ['ROLE_SUPERADMIN', 'ROLE_PROJECT_ADMIN']]]], $container);
-        self::assertSame(['ROLE_SUPERADMIN', 'ROLE_PROJECT_ADMIN'], $container->getParameter('roadiz_api.admin.administration_roles'));
-
-        foreach (['ACCESS_USERS', 'ROLE_BACKEND_USER', 'ROLE_USER'] as $invalid) {
-            try {
-                (new RoadizApiExtension())->load([['admin' => ['administration_roles' => [$invalid]]]], new ContainerBuilder());
-                self::fail($invalid.' must be refused.');
-            } catch (InvalidConfigurationException) {
-            }
+        // A configured list replaces the default one, ROLE_SUPERADMIN excepted.
+        foreach ([['ROLE_SUPERADMIN', 'ROLE_PROJECT_ADMIN'], ['ROLE_PROJECT_ADMIN']] as $roles) {
+            $container = new ContainerBuilder();
+            (new RoadizApiExtension())->load([['admin' => ['administration_roles' => $roles]]], $container);
+            self::assertSame(['ROLE_SUPERADMIN', 'ROLE_PROJECT_ADMIN'], $container->getParameter('roadiz_api.admin.administration_roles'));
         }
+
+        // Extra roles complete the list, default or not.
+        $container = new ContainerBuilder();
+        (new RoadizApiExtension())->load([['admin' => ['extra_administration_roles' => ['ROLE_PROJECT_ADMIN', 'ROLE_ACCESS_SETTINGS']]]], $container);
+        self::assertSame([...$defaults, 'ROLE_PROJECT_ADMIN'], $container->getParameter('roadiz_api.admin.administration_roles'));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, list<string>>}>
+     */
+    public static function invalidAdministrationRolesProvider(): iterable
+    {
+        yield 'empty list' => [['administration_roles' => []]];
+        foreach (['ACCESS_USERS', 'ROLE_BACKEND_USER', 'ROLE_USER'] as $invalid) {
+            yield $invalid => [['administration_roles' => [$invalid]]];
+            yield 'extra '.$invalid => [['extra_administration_roles' => [$invalid]]];
+        }
+    }
+
+    /**
+     * @param array<string, list<string>> $admin
+     *
+     * @dataProvider invalidAdministrationRolesProvider
+     */
+    public function testInvalidAdministrationRolesAreRejected(array $admin): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        (new RoadizApiExtension())->load([['admin' => $admin]], new ContainerBuilder());
     }
 }

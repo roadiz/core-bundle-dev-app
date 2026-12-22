@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\User;
 
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Security\Actor;
@@ -18,9 +19,11 @@ use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
 use RZ\Roadiz\RozierBundle\Form\UserDetailsType;
 use RZ\Roadiz\RozierBundle\Form\UserType;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
@@ -241,21 +244,30 @@ class UserController extends AbstractAdminWithBulkController
         $input = UserInput::fromUser($user);
         $form = $this->createForm($this->getFormTypeFromRequest($request), $input, ['user' => $user]);
         $form->handleRequest($request);
+        $status = Response::HTTP_OK;
         if (
             $form->isSubmitted()
             && $form->isValid()
             && $this->addViolations($form, $this->userManager()->checkUpdate($this->getActor(), $user, $input))
         ) {
-            $this->userManager()->update($this->getActor(), $user, $input);
-            $this->addConfirmFlash('%namespace%.%item%.was_updated', $user);
+            try {
+                $this->userManager()->update($this->getActor(), $user, $input);
+                $this->addConfirmFlash('%namespace%.%item%.was_updated', $user);
 
-            return $this->getPostSubmitResponse($user, false, $request);
+                return $this->getPostSubmitResponse($user, false, $request);
+            } catch (ValidationFailedException $exception) {
+                // The current password is only verified by the write.
+                $this->addViolations($form, new CheckResult($exception->getViolations()));
+            } catch (TooManyRequestsHttpException $exception) {
+                $form->addError(new FormError($exception->getMessage()));
+                $status = Response::HTTP_TOO_MANY_REQUESTS;
+            }
         }
 
         $this->assignation['form'] = $form->createView();
         $this->assignation['item'] = $user;
 
-        return $this->render($this->getTemplateFolder().'/edit.html.twig', $this->assignation);
+        return $this->render($this->getTemplateFolder().'/edit.html.twig', $this->assignation, new Response(status: $status));
     }
 
     public function editDetailsAction(Request $request, int $id): Response

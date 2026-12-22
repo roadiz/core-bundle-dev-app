@@ -115,7 +115,7 @@ final readonly class AdminBatchProcessor implements ProcessorInterface
                     $status = $response->getStatusCode();
                     $body = self::decode($response);
                     if ($status >= 400) {
-                        $rollback = $this->failure($index, $status, $body);
+                        $rollback = $this->failure($index, $status, $body, $response->headers->get('Retry-After'));
                         throw new \RuntimeException('Batch operation failed.');
                     }
                     $bodies[$index] = $body;
@@ -378,14 +378,14 @@ final readonly class AdminBatchProcessor implements ProcessorInterface
         return $value;
     }
 
-    private function failure(int $index, int $status, mixed $problem): ProblemJsonResponse
+    private function failure(int $index, int $status, mixed $problem, ?string $retryAfter): ProblemJsonResponse
     {
         $detail = $problem instanceof \stdClass && \is_string($problem->detail ?? null) ? $problem->detail : (Response::$statusTexts[$status] ?? 'Error');
 
         return new ProblemJsonResponse(
             $status,
             \sprintf('Operation %d failed, the batch was rolled back: %s', $index, $detail),
-            [],
+            null !== $retryAfter ? ['Retry-After' => $retryAfter] : [],
             ['operationIndex' => $index, 'problem' => $problem],
         );
     }

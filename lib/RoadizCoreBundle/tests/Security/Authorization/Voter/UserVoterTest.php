@@ -270,6 +270,34 @@ final class UserVoterTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{User, User, bool}> actor, target, whether it may be impersonated
+     */
+    public static function impersonationProvider(): iterable
+    {
+        $actor = self::user('me', ['ROLE_ALLOWED_TO_SWITCH', 'ROLE_ACCESS_NODES']);
+
+        yield 'fewer roles' => [$actor, self::user('other', ['ROLE_ACCESS_NODES']), true];
+        yield 'a role the actor lacks' => [$actor, self::user('other', ['ROLE_ACCESS_SETTINGS']), false];
+        yield 'superadmin' => [$actor, self::user('other', ['ROLE_SUPERADMIN']), false];
+        yield 'superadmin by superadmin' => [self::user('me', ['ROLE_SUPERADMIN']), self::user('other', ['ROLE_SUPERADMIN']), true];
+        yield 'outside the chroot of the actor' => [self::user('me', [], self::node(1)), self::user('other'), false];
+        yield 'inside the chroot of the actor' => [self::user('me', [], self::node(1)), self::user('other', [], self::node(2)), true];
+    }
+
+    /**
+     * @dataProvider impersonationProvider
+     */
+    public function testImpersonationNeverGivesMoreThanTheActorHolds(User $actor, User $target, bool $granted): void
+    {
+        $token = new UsernamePasswordToken($actor, 'main', $actor->getRoles());
+
+        self::assertSame(
+            $granted ? VoterInterface::ACCESS_GRANTED : VoterInterface::ACCESS_DENIED,
+            self::createVoter()->vote($token, $target, ['USER_IMPERSONATE']),
+        );
+    }
+
+    /**
      * Actions voted USER_EDIT until 2.7 still consult the voters of a project deciding it.
      *
      * @dataProvider userEditDependentProvider

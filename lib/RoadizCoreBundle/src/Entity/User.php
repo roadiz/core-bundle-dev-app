@@ -109,12 +109,6 @@ class User extends AbstractHuman implements UserInterface, AdvancedUserInterface
     private ?array $userRoles = [];
 
     /**
-     * @var array<string>|null temporary roles computed from User and Groups
-     */
-    #[Serializer\Ignore]
-    private ?array $roles = null;
-
-    /**
      * @var Collection<int, Group>
      */
     #[ORM\JoinTable(name: 'users_groups')]
@@ -348,7 +342,6 @@ class User extends AbstractHuman implements UserInterface, AdvancedUserInterface
     public function setUserRoles(array $userRoles): User
     {
         $this->userRoles = array_values(array_unique(array_filter($userRoles)));
-        $this->roles = null; // reset roles cache
 
         return $this;
     }
@@ -371,7 +364,6 @@ class User extends AbstractHuman implements UserInterface, AdvancedUserInterface
     {
         if (!$this->getGroups()->contains($group)) {
             $this->getGroups()->add($group);
-            $this->roles = null; // reset roles cache
         }
 
         return $this;
@@ -391,7 +383,6 @@ class User extends AbstractHuman implements UserInterface, AdvancedUserInterface
     {
         if ($this->getGroups()->contains($group)) {
             $this->getGroups()->removeElement($group);
-            $this->roles = null; // reset roles cache
         }
 
         return $this;
@@ -578,6 +569,8 @@ class User extends AbstractHuman implements UserInterface, AdvancedUserInterface
     /**
      * Get roles names as a simple array, combining groups roles.
      *
+     * Never memoized: the roles of a loaded group may change during the request.
+     *
      * @return array<string>
      */
     #[Serializer\SerializedName('roles')]
@@ -585,25 +578,16 @@ class User extends AbstractHuman implements UserInterface, AdvancedUserInterface
     #[\Override]
     public function getRoles(): array
     {
-        if (null === $this->roles) {
-            $this->roles = $this->getUserRoles();
-
-            foreach ($this->getGroups() as $group) {
-                if ($group instanceof Group) {
-                    // User roles > Groups roles
-                    $this->roles = [
-                        ...$this->roles,
-                        ...$group->getRoles(),
-                    ];
-                }
+        $roles = $this->getUserRoles();
+        foreach ($this->getGroups() as $group) {
+            if ($group instanceof Group) {
+                // User roles > Groups roles
+                $roles = [...$roles, ...$group->getRoles()];
             }
-
-            // we need to make sure to have at least one role
-            $this->roles[] = 'ROLE_DEFAULT';
-            $this->roles = array_values(array_unique($this->roles));
         }
 
-        return $this->roles;
+        // we need to make sure to have at least one role
+        return array_values(array_unique([...$roles, 'ROLE_DEFAULT']));
     }
 
     public function getLocale(): ?string

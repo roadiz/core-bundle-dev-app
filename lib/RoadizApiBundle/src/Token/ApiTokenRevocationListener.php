@@ -16,19 +16,12 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 /**
  * Revokes every personal token of a user whose credentials or account state change: password,
  * email, disabling, locking (whatever the path writing the User entity: Rozier, password reset,
- * console, API), and activating or disabling two-factor authentication. Pending authorization
- * codes of the browser login flow are deleted as well.
+ * console, API), and activating or disabling two-factor authentication. A given password is always a change, even
+ * equal to the stored one. Pending authorization codes of the browser login flow are deleted as well.
  */
-#[AsDoctrineListener(event: Events::preUpdate, priority: self::PRIORITY)]
+#[AsDoctrineListener(event: Events::preUpdate)]
 final readonly class ApiTokenRevocationListener
 {
-    /**
-     * After UserLifeCycleSubscriber (priority 0), which hashes the plain password or restores the
-     * stored hash when the submitted password is unchanged: the entity then holds the final hash,
-     * while the change set still holds the stored one.
-     */
-    public const int PRIORITY = -100;
-
     public function __construct(
         private ApiTokenRepository $apiTokenRepository,
         private ApiAuthorizationCodeRepository $authorizationCodeRepository,
@@ -66,7 +59,7 @@ final readonly class ApiTokenRevocationListener
 
     private static function credentialsChanged(User $user, PreUpdateEventArgs $args): bool
     {
-        return ($args->hasChangedField('password') && $args->getOldValue('password') !== $user->getPassword())
+        return $args->hasChangedField('password')
             || $args->hasChangedField('email')
             || ($args->hasChangedField('enabled') && !$user->isEnabled())
             || ($args->hasChangedField('locked') && $user->isLocked());

@@ -22,7 +22,12 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\GroupVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
+use RZ\Roadiz\CoreBundle\Security\RecentAuthentication;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\PasswordHasher\Hasher\PasswordHasherFactoryInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
+use Symfony\Component\Security\Core\Authentication\Token\SwitchUserToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationInterface;
@@ -39,9 +44,14 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Votes ROLE_ACCESS_USERS and GroupVoter::ASSIGN on each group given at creation, UserVoter (EDIT, EDIT_DETAIL,
  * EDIT_SECURITY, EDIT_CHROOT, DELETE) on the user, and NodeVoter::READ on a new chroot, which a chrooted actor never
  * removes. A user created by a chrooted manager inherits its chroot, and a chrooted manager never sets the password,
- * email or username of another user: new users without password are invited by email. Changing the email, username or password of its own account requires
- * its current password, unless the account has none (SSO). An operation leaving no active superadmin account (enabled,
- * not locked, not expired) is refused, whoever the actor, and only the system deletes the account of the actor itself.
+ * email or username of another user: new users without password are invited by email. An operation leaving no active
+ * superadmin account (enabled, not locked, not expired) is refused, whoever the actor, and only the system deletes the
+ * account of the actor itself.
+ *
+ * Changing the email, username or password of its own account requires its current password. checkUpdate() only asks for
+ * it; update() alone verifies it, logs and limits the wrong ones: a check, dry runs included, never tells whether it is
+ * right. An account without password (SSO) requires a recent login in the session of the request instead: an API token or
+ * an impersonated user never has one.
  *
  * Values are validated on a detached copy; passwords are never part of a check result nor of a violation. Changes are
  * saved in one transaction; user events are dispatched by the Doctrine listeners during the flush, personal tokens are
@@ -61,7 +71,10 @@ final readonly class UserManager
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
         private EventDispatcherInterface $eventDispatcher,
+        private RecentAuthentication $recentAuthentication,
+        private RequestStack $requestStack,
         private bool $useGravatar = false,
+        private ?RateLimiterFactoryInterface $currentPasswordLimiter = null,
     ) {
     }
 
@@ -135,24 +148,17 @@ final readonly class UserManager
 
         $violations = $this->validateIdentity($user, $input);
         $changes = self::identityChanges($user, $input);
-        $credentialsChanged = $input->hasPlainPassword()
-            || \array_key_exists(self::path($user).'email', $changes)
-            || \array_key_exists(self::path($user).'username', $changes);
-        if ($credentialsChanged) {
+        if (self::changesCredentials($user, $changes)) {
             if (!self::isOwnAccount($actor, $user)) {
                 if (!$this->canSetCredentialsOfOthers($actor)) {
                     $violations->add($this->violation('user.credentials.invitation_only', $user));
                 }
-            } elseif (!$actor->isSystem() && '' !== $user->getPassword() && !$this->isCurrentPassword($user, $input->currentPassword)) {
-                // Accounts without password (SSO) cannot prove it.
-                $violations->add(new ConstraintViolation(
-                    $this->translator->trans('current.password.invalid', domain: 'validators'),
-                    'current.password.invalid',
-                    [],
-                    $user,
-                    'currentPassword',
-                    null,
-                ));
+            } elseif ('' === $user->getPassword()) {
+                if (!$this->hasRecentLogin($actor)) {
+                    $violations->add($this->violation('user.credentials.recent_login', $user, 'currentPassword'));
+                }
+            } elseif (null === $input->currentPassword || '' === $input->currentPassword) {
+                $violations->add(new ConstraintViolation($this->translator->trans('current.password.required', domain: 'validators'), 'current.password.required', [], $user, 'currentPassword', null));
             }
         }
         $warnings = \array_key_exists(self::path($user).'email', $changes)
@@ -163,9 +169,10 @@ final readonly class UserManager
     }
 
     /**
-     * @throws ReadOnlyActorException    when the actor is read-only
-     * @throws AccessDeniedException     when the actor may not edit the user
-     * @throws ValidationFailedException when a value is invalid, or the current password is missing or wrong
+     * @throws ReadOnlyActorException       when the actor is read-only
+     * @throws AccessDeniedException        when the actor may not edit the user
+     * @throws ValidationFailedException    when a value is invalid, or the current password is missing or wrong
+     * @throws TooManyRequestsHttpException after too many wrong current passwords
      */
     public function update(Actor $actor, User $user, UserInput $input): User
     {
@@ -174,6 +181,9 @@ final readonly class UserManager
         $result->throwIfInvalid($user);
         if ([] === $result->changes) {
             return $user;
+        }
+        if ('' !== $user->getPassword() && self::isOwnAccount($actor, $user) && self::changesCredentials($user, $result->changes)) {
+            $this->verifyCurrentPassword($actor, $user, (string) $input->currentPassword);
         }
 
         return $this->transactionRunner->run(function () use ($actor, $user, $input): User {
@@ -398,10 +408,49 @@ final readonly class UserManager
         );
     }
 
-    private function isCurrentPassword(User $user, #[\SensitiveParameter] ?string $password): bool
+    /**
+     * @param array<string, array{from: mixed, to: mixed}> $changes
+     */
+    private static function changesCredentials(User $user, array $changes): bool
     {
-        return null !== $password && '' !== $password
-            && $this->passwordHasherFactory->getPasswordHasher($user)->verify($user->getPassword(), $password);
+        return [] !== array_intersect_key($changes, array_flip([self::path($user).'password', self::path($user).'email', self::path($user).'username']));
+    }
+
+    /**
+     * Wrong passwords are logged, as failed logins, and count towards the limit; the right one resets it.
+     *
+     * @throws ValidationFailedException    when the password is wrong
+     * @throws TooManyRequestsHttpException after too many wrong ones
+     */
+    private function verifyCurrentPassword(Actor $actor, User $user, #[\SensitiveParameter] string $password): void
+    {
+        $limiter = $this->currentPasswordLimiter?->create('user_'.$user->getUserIdentifier());
+        $limit = $limiter?->consume();
+        $accepted = null === $limit || $limit->isAccepted();
+        if ($accepted && $this->passwordHasherFactory->getPasswordHasher($user)->verify($user->getPassword(), $password)) {
+            $limiter?->reset();
+
+            return;
+        }
+
+        $this->logger->warning($this->translator->trans('user.%name%.current_password.refused', ['%name%' => $user->getUsername()]), $actor->logContext($user));
+        if (!$accepted) {
+            throw new TooManyRequestsHttpException(max(1, $limit->getRetryAfter()->getTimestamp() - time()), $this->translator->trans('user.current_password.too_many_attempts'));
+        }
+        throw new ValidationFailedException($user, new ConstraintViolationList([new ConstraintViolation($this->translator->trans('current.password.invalid', domain: 'validators'), 'current.password.invalid', [], $user, 'currentPassword', null)]));
+    }
+
+    /**
+     * The user of the actor logged in recently, in the session of the current request.
+     */
+    private function hasRecentLogin(Actor $actor): bool
+    {
+        $request = $this->requestStack->getMainRequest();
+
+        return null !== $request
+            // The login of an impersonated session is the one of the original user.
+            && !$actor->token instanceof SwitchUserToken
+            && $this->recentAuthentication->isRecent($request, RecentAuthentication::SUDO_MAX_AGE);
     }
 
     /**

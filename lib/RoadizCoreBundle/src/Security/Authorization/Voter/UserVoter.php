@@ -18,6 +18,8 @@ use Symfony\Component\Security\Core\User\UserInterface;
  * a superadmin, changes a chroot, or changes the security, roles or groups of its own account.
  * CREATE, voted on the user to create (not persisted), only needs ROLE_ACCESS_USERS: the groups
  * given at creation are voted GroupVoter::ASSIGN by UserManager.
+ * IMPERSONATE only compares the roles and scopes: the role allowing to impersonate is the one of the `switch_user`
+ * option of the firewall, checked by Symfony before ImpersonationListener votes this attribute.
  */
 final class UserVoter extends Voter
 {
@@ -31,6 +33,7 @@ final class UserVoter extends Voter
     public const string EDIT_SECURITY = 'USER_EDIT_SECURITY';
     public const string DELETE = 'USER_DELETE';
     public const string VIEW_HISTORY = 'USER_VIEW_HISTORY';
+    public const string IMPERSONATE = 'USER_IMPERSONATE';
 
     private const array ATTRIBUTES = [
         self::VIEW,
@@ -43,6 +46,7 @@ final class UserVoter extends Voter
         self::EDIT_SECURITY,
         self::DELETE,
         self::VIEW_HISTORY,
+        self::IMPERSONATE,
     ];
 
     public function __construct(
@@ -130,6 +134,7 @@ final class UserVoter extends Voter
                 && $this->isWithinReach($subject, $token, $vote),
             self::DELETE => $this->granted($token, 'ROLE_ACCESS_USERS_DELETE')
                 && ($isOwnUser || $this->canManage($subject, $token, $vote)),
+            self::IMPERSONATE => $this->isWithinReach($subject, $token, $vote),
             self::VIEW_HISTORY => $this->canViewHistory($isOwnUser, $token, $vote),
             // EDIT_CHROOT: only superadmins change a chroot.
             default => false,

@@ -65,7 +65,7 @@ A **read-only** token gets a `403` on every `POST`, `PUT`, `PATCH` and `DELETE`,
 on the operations that support a dry run (see [Read-only tokens](./api-bundle.md#read-only-tokens)).
 
 A token **without administration** (`token.administration: false` in `GET /api/admin/me`) never holds the
-administration roles (users, groups, settings, webhooks, realms, translations, node-types, global history, document
+administration roles (users, groups, settings, webhooks, realms and their nodes, translations, node-types, global history, document
 privacy…), even for a superadmin: `roles` and capabilities already reflect it, so hide these sections from `roles` as
 usual. Offer the
 option when the client requests a token (`administration=0` on the authorization URL) for agents and scripts that
@@ -216,7 +216,7 @@ Every write is voted with the rights of the user, as in the back-office:
 | Settings                        | `POST /settings`, `PATCH` and `DELETE /settings/{id}`, `/setting_groups` alike, `GET /settings/export[?group=]`, `POST /settings/import` with `{"settings": <export>}`; a secret value is write-only: leave its field empty and send `value` only when the user types a new one ([Settings](./api-bundle.md#settings)) |
 | Languages                       | `POST /translations`, `PATCH` and `DELETE /translations/{id}`, `POST /translations/{id}/make_default`; dry run a deletion first to show the node-sources and translations it deletes ([Translations](./api-bundle.md#translations)) |
 | Realms                          | `POST /realms`, `PATCH` and `DELETE /realms/{id}`; the password is write-only: leave its field empty and send `plainPassword` only when the user types a new one; only superadmins change `serializationGroup` ([Realms](./api-bundle.md#realms)) |
-| Users                           | `POST /users`, `PATCH` and `DELETE /users/{id}`, `PATCH /users/{id}/security`; never send back a password field you did not change, and ask for `currentPassword` when the user changes its own email, username or password and `hasPassword` is `true` ([Users](./api-bundle.md#users)) |
+| Users                           | `POST /users`, `PATCH` and `DELETE /users/{id}`, `PATCH /users/{id}/security`; never send back a password field you did not change, and ask for `currentPassword` when the user changes its own email, username or password and `hasPassword` is `true` (`422` when wrong, on the write only; `429` after too many attempts); when it is `false`, send the user to the back-office instead ([Users](./api-bundle.md#users)) |
 | User roles, groups and chroot   | `PUT /users/{id}/roles`, `…/groups` and `…/chroot`: offer only the `assignable` roles of `GET /roles`; `chroot` is required, `null` removing it (superadmins) ([Users](./api-bundle.md#users)) |
 | Users, in bulk                  | `POST /users/bulk/{action}`: `enable`, `disable`, `delete` ([Bulk actions](./api-bundle.md#bulk-actions))                                              |
 | Webhooks                        | `POST /webhooks`, `PATCH` and `DELETE /webhooks/{id}`, `POST /webhooks/{id}/trigger` (`422` while throttled); the secret is write-only: leave its field empty and send `secret` only when the user types a new one, `null` to remove it ([Webhooks](./api-bundle.md#webhooks)) |

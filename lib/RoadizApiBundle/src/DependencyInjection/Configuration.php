@@ -20,6 +20,7 @@ final class Configuration implements ConfigurationInterface
      * An allowed origin followed by an absolute path: no query, fragment nor user info.
      */
     private const string WEB_REDIRECT_URI_PATTERN = '#^('.self::ORIGIN.')/[A-Za-z0-9._~!$&\'()*+,;=:@%/-]*$#D';
+    private const string INVALID_ADMINISTRATION_ROLE = '%s is not an administration role: expected a ROLE_* name other than ROLE_USER and ROLE_BACKEND_USER.';
 
     #[\Override]
     public function getConfigTreeBuilder(): TreeBuilder
@@ -47,6 +48,11 @@ EOT)
                             ->defaultValue(90)
                             ->min(1)
                             ->info('Maximum lifetime of a personal API token, in days.')
+                        ->end()
+                        ->integerNode('token_retention_days')
+                            ->defaultValue(90)
+                            ->min(1)
+                            ->info('Personal API tokens expired or revoked for longer than this number of days are deleted by api:tokens:purge.')
                         ->end()
                         ->integerNode('tree_max_nodes')
                             ->defaultValue(1000)
@@ -106,7 +112,8 @@ EOT)
 Roles never granted to a personal token issued without administration (`administration: false`,
 `--no-admin`), nor any role that reaches one of them through the role hierarchy (e.g. a project
 role grouping ROLE_ACCESS_NODES and ROLE_ACCESS_SETTINGS). The roles they reach that are not listed
-are kept: a superadmin token without administration keeps ROLE_ACCESS_NODES. Replaces the default list.
+are kept: a superadmin token without administration keeps ROLE_ACCESS_NODES. Replaces the default list:
+use extra_administration_roles to complete it. Never empty; ROLE_SUPERADMIN is always added.
 EOT)
                             ->defaultValue([
                                 'ROLE_SUPERADMIN',
@@ -117,6 +124,7 @@ EOT)
                                 'ROLE_ACCESS_WEBHOOKS',
                                 'ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS',
                                 'ROLE_ACCESS_REALMS',
+                                'ROLE_ACCESS_REALM_NODES',
                                 'ROLE_ACCESS_TRANSLATIONS',
                                 'ROLE_ACCESS_NODETYPES',
                                 'ROLE_ACCESS_DOCTRINE_CACHE_DELETE',
@@ -125,10 +133,20 @@ EOT)
                                 'ROLE_ACCESS_CUSTOMFORMS_RETENTION',
                                 'ROLE_ALLOWED_TO_SWITCH',
                             ])
+                            ->requiresAtLeastOneElement()
                             ->scalarPrototype()
                                 ->validate()
-                                    ->ifTrue(fn (mixed $role) => !\is_string($role) || !str_starts_with($role, 'ROLE_') || \in_array($role, ['ROLE_USER', 'ROLE_BACKEND_USER'], true))
-                                    ->thenInvalid('%s is not an administration role: expected a ROLE_* name other than ROLE_USER and ROLE_BACKEND_USER.')
+                                    ->ifTrue(self::isNotAdministrationRole(...))
+                                    ->thenInvalid(self::INVALID_ADMINISTRATION_ROLE)
+                                ->end()
+                            ->end()
+                        ->end()
+                        ->arrayNode('extra_administration_roles')
+                            ->info('Administration roles of the project, added to administration_roles.')
+                            ->scalarPrototype()
+                                ->validate()
+                                    ->ifTrue(self::isNotAdministrationRole(...))
+                                    ->thenInvalid(self::INVALID_ADMINISTRATION_ROLE)
                                 ->end()
                             ->end()
                         ->end()
@@ -169,5 +187,10 @@ EOT)
             ->end();
 
         return $builder;
+    }
+
+    private static function isNotAdministrationRole(mixed $role): bool
+    {
+        return !\is_string($role) || !str_starts_with($role, 'ROLE_') || \in_array($role, ['ROLE_USER', 'ROLE_BACKEND_USER'], true);
     }
 }

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace RZ\Roadiz\ApiBundle\Tests\Security;
+namespace RZ\Roadiz\CoreBundle\Tests\Security;
 
 use PHPUnit\Framework\TestCase;
-use RZ\Roadiz\ApiBundle\Security\RecentAuthentication;
+use RZ\Roadiz\CoreBundle\Security\RecentAuthentication;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Bundle\SecurityBundle\Security\FirewallConfig;
 use Symfony\Component\HttpFoundation\Request;
@@ -79,5 +79,9 @@ final class RecentAuthenticationTest extends TestCase
         $request->getSession()->set(RecentAuthentication::SESSION_KEY, (string) time());
         self::assertFalse($recent->isRecent($request, 3600));
         self::assertFalse($recent->isRecent(new Request(), 3600));
+
+        $request->getSession()->set(RecentAuthentication::SESSION_KEY, time());
+        self::assertTrue($recent->isRecent($request, 60));
+        self::assertFalse($this->recentAuthentication(stateless: true)->isRecent($request, 60));
     }
 }

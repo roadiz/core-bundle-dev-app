@@ -84,7 +84,7 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
                     'limit' => 10,
                     'interval' => '1 minute',
                 ],
-                // Password typed again on the token creation page, per user.
+                // Password typed again on the token pages, or to change its own credentials (UserManager), per user.
                 CliPagesController::SUDO_LIMITER => [
                     'policy' => 'sliding_window',
                     'limit' => 5,
@@ -140,7 +140,13 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
         $container->setParameter('roadiz_api.admin.web_token_lifetime', $config['admin']['web_token_lifetime']);
         $container->setParameter('roadiz_api.admin.preferences_max_size', $config['admin']['preferences_max_size']);
         $container->setParameter('roadiz_api.admin.batch_max_operations', $config['admin']['batch_max_operations']);
-        $container->setParameter('roadiz_api.admin.administration_roles', array_values(array_unique($config['admin']['administration_roles'])));
+        // ROLE_SUPERADMIN grants everything: no configuration leaves it to a token without administration.
+        $container->setParameter('roadiz_api.admin.administration_roles', array_values(array_unique([
+            'ROLE_SUPERADMIN',
+            ...$config['admin']['administration_roles'],
+            ...$config['admin']['extra_administration_roles'],
+        ])));
+        $container->setParameter('roadiz_api.admin.token_retention_days', $config['admin']['token_retention_days']);
         $container->setParameter('roadiz_api.admin.download_max_documents', $config['admin']['download_max_documents']);
         $container->setParameter('roadiz_api.admin.download_max_size', $config['admin']['download_max_size']);
         $container->setParameter('roadiz_api.inbox.retention_days', $config['inbox']['retention_days']);

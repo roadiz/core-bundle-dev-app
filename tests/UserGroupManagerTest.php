@@ -13,6 +13,8 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use RZ\Roadiz\CoreBundle\User\GroupInput;
 use RZ\Roadiz\CoreBundle\User\UserGroupManager;
+use RZ\Roadiz\CoreBundle\User\UserManager;
+use RZ\Roadiz\CoreBundle\User\UserSecurityInput;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
@@ -252,6 +254,63 @@ final class UserGroupManagerTest extends WebTestCase
         foreach (['not json', '{"name": "x"}', '[{"roles": []}]', (string) json_encode([['name' => 'a-'.$newName], ['name' => 'A-'.$newName]]), (string) json_encode([['name' => 'É-'.$newName], ['name' => 'e-'.$newName.' ']])] as $invalid) {
             self::assertFalse($this->manager()->checkImport($actor, $invalid)->isValid(), $invalid);
         }
+    }
+
+    /**
+     * Imports run by the system (installation fixtures) are not voted: the members of an existing group do not become
+     * superadmins with them.
+     */
+    public function testSystemImportNeverMakesMembersSuperAdmins(): void
+    {
+        $withMember = $this->createGroup(['ROLE_BACKEND_USER']);
+        $member = $this->createUser(['ROLE_BACKEND_USER'], $withMember);
+        $superAdmins = $this->createGroup(['ROLE_BACKEND_USER']);
+        $this->createUser(['ROLE_SUPERADMIN'], $superAdmins);
+        $empty = $this->createGroup(['ROLE_BACKEND_USER']);
+        $newName = 'user-group-manager-new-'.uniqid();
+        $json = (string) json_encode(array_map(
+            fn (string $name) => ['name' => $name, 'roles' => ['ROLE_SUPERADMIN', 'ROLE_ACCESS_NODES']],
+            [$withMember->getName(), $superAdmins->getName(), $empty->getName(), $newName],
+        ));
+
+        $check = $this->manager()->checkImport(Actor::system(), $json);
+        self::assertTrue($check->isValid());
+        self::assertCount(1, $check->warnings);
+        self::assertStringContainsString($withMember->getName(), $check->warnings[0]);
+        self::assertSame(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES'], $check->changes['groups/'.$withMember->getId().'/roles']['to']);
+
+        $groups = $this->manager()->import(Actor::system(), $json);
+        $this->created[] = [Group::class, (int) $groups[3]->getId()];
+        self::assertSame(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES'], $this->reload($withMember)?->getRoles());
+        self::assertFalse($this->em()->find(User::class, $member->getId())?->isSuperAdmin());
+        foreach ([$superAdmins, $empty, $groups[3]] as $group) {
+            self::assertContains('ROLE_SUPERADMIN', $this->reload($group)?->getRoles() ?? []);
+        }
+
+        // A superadmin importing the same file decides for itself.
+        $check = $this->manager()->checkImport($this->actor(['ROLE_SUPERADMIN']), $json);
+        self::assertSame([], $check->warnings);
+        self::assertContains('ROLE_SUPERADMIN', $check->changes['groups/'.$withMember->getId().'/roles']['to']);
+    }
+
+    /**
+     * The roles of a loaded user follow the changes of its groups in the same request (batch).
+     */
+    public function testUserRolesFollowTheirGroups(): void
+    {
+        $group = $this->createGroup(['ROLE_BACKEND_USER']);
+        $member = $this->createUser([], $group);
+        self::assertFalse($member->isSuperAdmin());
+
+        $this->withOnlyActiveUsers([$member], function () use ($group, $member): void {
+            $this->manager()->setGroupRoles(Actor::system(), $group, ['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN']);
+            self::assertTrue($member->isSuperAdmin());
+
+            $input = UserSecurityInput::fromUser($member);
+            $input->enabled = false;
+            $check = static::getContainer()->get(UserManager::class)->checkUpdateSecurity(Actor::system(), $member, $input);
+            self::assertFalse($check->isValid(), 'the last active superadmin stays enabled');
+        });
     }
 
     public function testExportIsReadByImport(): void

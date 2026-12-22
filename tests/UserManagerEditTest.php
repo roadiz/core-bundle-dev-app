@@ -6,6 +6,7 @@ namespace App\Tests;
 
 use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
+use App\Tests\Helper\PersonaClientTrait;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
@@ -25,6 +26,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Security\Core\Authentication\Token\SwitchUserToken;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
@@ -40,6 +42,7 @@ final class UserManagerEditTest extends WebTestCase
     use DoctrineTrait;
     use EffectsCollectorTrait;
     use MailerAssertionsTrait;
+    use PersonaClientTrait;
 
     private const string PASSWORD = 'Kv7#pQ2!mZx9Lw4$';
     private const string NEW_PASSWORD = 'Rt5&hN8@cYb3Qe6!';
@@ -197,17 +200,96 @@ final class UserManagerEditTest extends WebTestCase
             $input = UserInput::fromUser($user);
             $input->{$field} = $value;
             self::assertSame(['currentPassword'], $this->paths($this->manager()->checkUpdate($actor, $user, $input)->violations), $field);
+            // Only the write compares the password: a check has no effect, so it cannot count attempts.
             $input->currentPassword = 'wrong';
-            self::assertSame(['currentPassword'], $this->paths($this->manager()->checkUpdate($actor, $user, $input)->violations), $field);
-            $input->currentPassword = self::PASSWORD;
             self::assertTrue($this->manager()->checkUpdate($actor, $user, $input)->isValid(), $field);
+            try {
+                $this->manager()->update($actor, $user, $input);
+                self::fail('A wrong current password is refused.');
+            } catch (ValidationFailedException $exception) {
+                self::assertSame(['currentPassword'], $this->paths($exception->getViolations()), $field);
+            }
         }
+        self::assertTrue($this->logs->hasWarningThatContains($user->getUsername()));
 
-        // Accounts without password (SSO) cannot prove it.
+        $input = UserInput::fromUser($user);
+        $input->username = 'renamed-'.uniqid();
+        $input->currentPassword = self::PASSWORD;
+        $this->manager()->update($actor, $user, $input);
+        $this->em()->clear();
+        self::assertSame($input->username, $this->em()->find(User::class, $user->getId())?->getUsername());
+    }
+
+    /**
+     * Accounts without password (single sign-on) cannot prove it: they need a recent login in the current session,
+     * never the one of who impersonates them.
+     */
+    public function testOwnCredentialsWithoutPasswordNeedARecentLogin(): void
+    {
         $sso = $this->createUser(['ROLE_BACKEND_USER'], password: '');
         $input = UserInput::fromUser($sso);
-        $input->email = $this->uniqueEmail();
-        self::assertTrue($this->manager()->checkUpdate($this->actorFor($sso), $sso, $input)->isValid());
+        $input->plainPassword = self::NEW_PASSWORD;
+        $actor = $this->actorFor($sso);
+
+        self::assertSame(['currentPassword'], $this->paths($this->manager()->checkUpdate($actor, $sso, $input)->violations), 'no request');
+        self::assertTrue($this->manager()->checkUpdate(Actor::system(), $sso, $input)->isValid());
+
+        $uri = '/rz-admin/users/edit/'.$sso->getId();
+        $change = function () use ($uri): void {
+            $crawler = $this->client->request('GET', $uri);
+            self::assertResponseIsSuccessful();
+            $this->client->submit($crawler->filter('form#edit-user-form')->form([
+                'user[plainPassword][first]' => self::NEW_PASSWORD,
+                'user[plainPassword][second]' => self::NEW_PASSWORD,
+            ]));
+        };
+
+        self::loginRecently($this->client, $sso, time() - 6 * 60);
+        $change();
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('form#edit-user-form .uk-alert-danger');
+
+        $superAdmin = $this->createUser(['ROLE_SUPERADMIN']);
+        self::loginRecently($this->client, $sso, token: new SwitchUserToken($sso, 'main', $sso->getRoles(), new UsernamePasswordToken($superAdmin, 'main', $superAdmin->getRoles())));
+        $change();
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('form#edit-user-form .uk-alert-danger');
+        self::assertSame('', $this->storedPassword($sso));
+
+        self::loginRecently($this->client, $sso);
+        $change();
+        self::assertResponseRedirects();
+        self::assertTrue(password_verify(self::NEW_PASSWORD, $this->storedPassword($sso)));
+    }
+
+    public function testRozierShowsAndLimitsWrongCurrentPasswords(): void
+    {
+        $user = $this->createUser(['ROLE_BACKEND_USER'], password: self::PASSWORD);
+        $this->client->loginUser($user, 'main');
+        $submit = function (string $password) use ($user): void {
+            $crawler = $this->client->request('GET', '/rz-admin/users/edit/'.$user->getId());
+            self::assertResponseIsSuccessful();
+            $this->client->submit($crawler->filter('form#edit-user-form')->form([
+                'user[currentPassword]' => $password,
+                'user[plainPassword][first]' => self::NEW_PASSWORD,
+                'user[plainPassword][second]' => self::NEW_PASSWORD,
+            ]));
+        };
+
+        for ($i = 0; $i < 5; ++$i) {
+            $submit('wrong');
+            self::assertResponseIsSuccessful();
+            self::assertSelectorTextContains('form#edit-user-form .uk-alert-danger', 'password');
+        }
+        $submit(self::PASSWORD);
+        self::assertResponseStatusCodeSame(429);
+        self::assertSelectorExists('form#edit-user-form .uk-alert-danger');
+        self::assertTrue(password_verify(self::PASSWORD, $this->storedPassword($user)));
+    }
+
+    private function storedPassword(User $user): string
+    {
+        return (string) $this->em()->getConnection()->fetchOne('SELECT password FROM users WHERE id = ?', [$user->getId()]);
     }
 
     public function testThirdPartyPasswordChangeIsNotifiedAndNeverEchoed(): void

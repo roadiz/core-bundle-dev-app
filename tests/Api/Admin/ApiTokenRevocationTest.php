@@ -46,6 +46,7 @@ final class ApiTokenRevocationTest extends ApiTestCase
     public static function revokingChangeProvider(): iterable
     {
         yield 'password' => [static fn (User $user) => $user->setPlainPassword(self::NEW_PASSWORD)];
+        yield 'same password typed again' => [static fn (User $user) => $user->setPlainPassword(self::PASSWORD)];
         yield 'email' => [static fn (User $user) => $user->setEmail('changed_'.$user->getEmail())];
         yield 'disabled then enabled' => [static function (User $user, EntityManagerInterface $em): void {
             $user->setEnabled(false);
@@ -83,7 +84,6 @@ final class ApiTokenRevocationTest extends ApiTestCase
      */
     public static function nonRevokingChangeProvider(): iterable
     {
-        yield 'same password typed again' => [static fn (User $user) => $user->setPlainPassword(self::PASSWORD)];
         yield 'empty password' => [static fn (User $user) => $user->setPlainPassword('')];
         yield 'other fields' => [static function (User $user): void {
             $user->setFirstName('First');

@@ -581,6 +581,22 @@
                 <source>user.credentials.invitation_only</source>
                 <target state="final">Un gestionnaire d’utilisateurs restreint à une arborescence ne peut pas définir le mot de passe, l’email ou l’identifiant d’un autre utilisateur : les nouveaux utilisateurs sont invités par email.</target>
             </trans-unit>
+            <trans-unit id="user.credentials.recent_login" xml:space="preserve" approved="yes">
+                <source>user.credentials.recent_login</source>
+                <target state="final">Votre compte n’a pas de mot de passe. Pour changer son email, son identifiant ou son mot de passe, reconnectez-vous au back-office, puis faites la modification dans les 5 minutes.</target>
+            </trans-unit>
+            <trans-unit id="user.current_password.too_many_attempts" xml:space="preserve" approved="yes">
+                <source>user.current_password.too_many_attempts</source>
+                <target state="final">Trop de mots de passe actuels erronés, réessayez plus tard.</target>
+            </trans-unit>
+            <trans-unit id="user.%name%.current_password.refused" xml:space="preserve" approved="yes">
+                <source>user.%name%.current_password.refused</source>
+                <target state="final">Le mot de passe actuel saisi pour modifier le compte de l’utilisateur « %name% » a été refusé.</target>
+            </trans-unit>
+            <trans-unit id="group.%group%.import.superadmin_skipped" xml:space="preserve" approved="yes">
+                <source>group.%group%.import.superadmin_skipped</source>
+                <target state="final">ROLE_SUPERADMIN n’a pas été donné au groupe existant « %group% » : certains de ses membres ne sont pas super-administrateurs. Donnez-le depuis le back-office si c’est voulu.</target>
+            </trans-unit>
             <trans-unit id="custom_form.delete.answers_deleted" xml:space="preserve" approved="yes">
                 <source>custom_form.delete.answers_deleted</source>
                 <target state="final">%count% réponse(s) et %documents% document(s) joint(s) seront supprimés avec ce formulaire.</target>

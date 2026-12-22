@@ -17,6 +17,7 @@ use Monolog\Handler\TestHandler;
 use RZ\Roadiz\ApiBundle\Entity\ApiToken;
 use RZ\Roadiz\ApiBundle\Message\ApiTokenIssuedMessage;
 use RZ\Roadiz\ApiBundle\Message\Handler\ApiTokenIssuedMessageHandler;
+use RZ\Roadiz\ApiBundle\Security\CliLoginFailureHandler;
 use RZ\Roadiz\ApiBundle\Security\CliTokenSuccessHandler;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -24,6 +25,7 @@ use RZ\Roadiz\TwoFactorBundle\Entity\TwoFactorUser;
 use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Security\Http\Event\LoginFailureEvent;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -268,6 +270,28 @@ final class CliTokenTest extends ApiTestCase
             self::assertNoStore();
         }
         self::assertSame($count, self::tokenCount());
+    }
+
+    /**
+     * An account without password (single sign-on) fails like any other one, for the same cost: the failure listener,
+     * which adds the missing password hash, is called by the firewall.
+     */
+    public function testAccountWithoutPasswordFailsLikeAnyOther(): void
+    {
+        $user = $this->createUser('sso', fn (User $user) => $user->setPlainPassword(null)->setPassword(''));
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+
+        foreach (['', PersonaStory::TEST_PASSWORD] as $password) {
+            $response = self::login(['username' => $user->getUsername(), 'password' => $password]);
+            self::assertSame(401, $response->getStatusCode());
+            self::assertSame(self::unauthorizedProblem(self::INVALID_CREDENTIALS), $response->toArray(false));
+        }
+
+        $listeners = array_filter(
+            self::getContainer()->get('security.event_dispatcher.api_cli')->getListeners(LoginFailureEvent::class),
+            fn (mixed $listener) => \is_array($listener) && $listener[0] instanceof CliLoginFailureHandler,
+        );
+        self::assertCount(1, $listeners);
     }
 
     public function testLoginIsThrottled(): void

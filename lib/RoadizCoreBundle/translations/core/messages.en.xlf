@@ -581,6 +581,22 @@
                 <source>user.credentials.invitation_only</source>
                 <target state="final">A chrooted user manager cannot set the password, email or username of another user: new users are invited by email.</target>
             </trans-unit>
+            <trans-unit id="user.credentials.recent_login" xml:space="preserve" approved="yes">
+                <source>user.credentials.recent_login</source>
+                <target state="final">Your account has no password. To change its email, username or password, log in to the back-office again, then make the change there within 5 minutes.</target>
+            </trans-unit>
+            <trans-unit id="user.current_password.too_many_attempts" xml:space="preserve" approved="yes">
+                <source>user.current_password.too_many_attempts</source>
+                <target state="final">Too many wrong current passwords, retry later.</target>
+            </trans-unit>
+            <trans-unit id="user.%name%.current_password.refused" xml:space="preserve" approved="yes">
+                <source>user.%name%.current_password.refused</source>
+                <target state="final">The current password given to change the account of user “%name%” was refused.</target>
+            </trans-unit>
+            <trans-unit id="group.%group%.import.superadmin_skipped" xml:space="preserve" approved="yes">
+                <source>group.%group%.import.superadmin_skipped</source>
+                <target state="final">ROLE_SUPERADMIN was not given to the existing group “%group%”: some of its members are not superadmins. Give it from the back-office if intended.</target>
+            </trans-unit>
             <trans-unit id="custom_form.delete.answers_deleted" xml:space="preserve" approved="yes">
                 <source>custom_form.delete.answers_deleted</source>
                 <target state="final">%count% answer(s) and %documents% attached document(s) will be deleted with this custom form.</target>

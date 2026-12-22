@@ -239,6 +239,9 @@ final readonly class UserGroupManager
      * requires GroupVoter::EDIT_ROLES. Roles unknown to the role hierarchy are imported: exports carry project roles.
      * Violation paths start with the index of the group, e.g. "[2][name]".
      *
+     * An import run by the system, which nobody votes, never gives ROLE_SUPERADMIN to an existing group having members
+     * who are not superadmins: the role is skipped, with a warning.
+     *
      * @throws AccessDeniedException when the actor may not manage groups, or change the roles of an existing group
      */
     public function checkImport(Actor $actor, string $json): CheckResult
@@ -261,7 +264,7 @@ final readonly class UserGroupManager
         [$result, $writes, $groups] = $this->planImport($actor, $json);
         $result->throwIfInvalid(null);
 
-        return $this->transactionRunner->run(function () use ($actor, $writes, $groups): array {
+        return $this->transactionRunner->run(function () use ($actor, $result, $writes, $groups): array {
             foreach ($writes as [$stored, $group, $roles]) {
                 $group->setRoles([...$group->getRoles(), ...$roles]);
                 if (null === $stored) {
@@ -269,6 +272,9 @@ final readonly class UserGroupManager
                 }
             }
             $this->manager()->flush();
+            foreach ($result->warnings as $warning) {
+                $this->logger->warning($warning, $actor->logContext());
+            }
             foreach ($writes as [$stored, $group]) {
                 $this->log($actor, null === $stored ? '%namespace%.%item%.was_created' : '%namespace%.%item%.was_updated', $group);
             }
@@ -460,6 +466,7 @@ final readonly class UserGroupManager
         /** @var list<array{name: string, roles?: array<string>}> $entries */
         $violations = new ConstraintViolationList();
         $changes = [];
+        $warnings = [];
         $denied = [];
         $writes = [];
         $groups = [];
@@ -480,6 +487,10 @@ final readonly class UserGroupManager
             $stored = $this->groupRepository->findOneByName($entry['name']);
             $group = $stored ?? (new Group())->setName($entry['name']);
             $added = array_values(array_diff($roles, $group->getRoles()));
+            if ($actor->isSystem() && null !== $stored && \in_array('ROLE_SUPERADMIN', $added, true) && $this->hasMemberNotSuperAdmin($stored)) {
+                $added = array_values(array_diff($added, ['ROLE_SUPERADMIN']));
+                $warnings[] = $this->translator->trans('group.%group%.import.superadmin_skipped', ['%group%' => $stored->getName()]);
+            }
             if (null === $stored) {
                 foreach ($this->planName(null, new GroupInput($entry['name']))->violations as $violation) {
                     $violations->add(ImportViolation::atPath($violation, sprintf('[%d]', $i)));
@@ -498,7 +509,18 @@ final readonly class UserGroupManager
             $violations->add($this->violation('group.import.roles_not_granted.%roles%', null, '', ['%roles%' => implode(', ', $denied)]));
         }
 
-        return [new CheckResult($violations, $changes), $writes, $groups];
+        return [new CheckResult($violations, $changes, $warnings), $writes, $groups];
+    }
+
+    private function hasMemberNotSuperAdmin(Group $group): bool
+    {
+        foreach ($this->groupRepository->findMembers($group) as $member) {
+            if (!$member->isSuperAdmin()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function importConstraints(): Constraint

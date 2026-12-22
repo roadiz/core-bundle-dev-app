@@ -18,7 +18,8 @@ use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * Importing groups from the back-office may only grant roles the importing
- * user already holds (super-admins excepted). Console imports are unrestricted.
+ * user already holds (super-admins excepted). Console imports are unrestricted, except that they never make the
+ * members of an existing group superadmins.
  */
 final class GroupImportTest extends WebTestCase
 {
@@ -84,15 +85,44 @@ final class GroupImportTest extends WebTestCase
     public function testAppInstallImportsGroupsWithTheirRoles(): void
     {
         self::bootKernel();
+        $groupName = 'group-import-cli-'.uniqid();
+
+        $tester = $this->appInstall([['name' => $groupName, 'roles' => ['ROLE_SUPERADMIN', 'ROLE_ACCESS_NODES_SHARE']]]);
+
+        $tester->assertCommandIsSuccessful();
+        self::assertStringNotContainsString('[WARNING]', $tester->getDisplay());
+        self::assertSame(
+            ['ROLE_SUPERADMIN', 'ROLE_ACCESS_NODES_SHARE'],
+            $this->em()->getRepository(Group::class)->findOneByName($groupName)?->getRoles()
+        );
+    }
+
+    public function testAppInstallWarnsWhenAGroupKeepsItsMembersFromSuperAdmin(): void
+    {
+        self::bootKernel();
+        $group = $this->createGroup(['ROLE_BACKEND_USER']);
+        $this->createUser([], $group);
+
+        $tester = $this->appInstall([['name' => $group->getName(), 'roles' => ['ROLE_SUPERADMIN', 'ROLE_ACCESS_NODES']]]);
+
+        $tester->assertCommandIsSuccessful();
+        self::assertStringContainsString('[WARNING]', $tester->getDisplay());
+        self::assertStringContainsString('ROLE_SUPERADMIN', $tester->getDisplay());
+        $this->em()->clear();
+        self::assertSame(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES'], $this->em()->find(Group::class, $group->getId())?->getRoles());
+    }
+
+    /**
+     * @param list<array{name: string, roles: list<string>}> $groups
+     */
+    private function appInstall(array $groups): CommandTester
+    {
         $container = self::getContainer();
         $filesystem = new Filesystem();
         $projectDir = $filesystem->tempnam(sys_get_temp_dir(), 'group-import-');
         $filesystem->remove($projectDir);
-        $groupName = 'group-import-cli-'.uniqid();
         $groupsFile = $projectDir.'/groups.json';
-        $filesystem->dumpFile($groupsFile, (string) json_encode([
-            ['name' => $groupName, 'roles' => ['ROLE_SUPERADMIN', 'ROLE_ACCESS_NODES_SHARE']],
-        ]));
+        $filesystem->dumpFile($groupsFile, (string) json_encode($groups));
         $filesystem->dumpFile($projectDir.'/src/Resources/config.yml', "importFiles:\n    groups:\n        - ".$groupsFile."\n");
 
         try {
@@ -107,11 +137,7 @@ final class GroupImportTest extends WebTestCase
             $filesystem->remove($projectDir);
         }
 
-        $tester->assertCommandIsSuccessful();
-        self::assertSame(
-            ['ROLE_SUPERADMIN', 'ROLE_ACCESS_NODES_SHARE'],
-            $this->em()->getRepository(Group::class)->findOneByName($groupName)?->getRoles()
-        );
+        return $tester;
     }
 
     /**

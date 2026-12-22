@@ -14,7 +14,8 @@ final class UserInput
 {
     /**
      * @param string|null $plainPassword   new password; null or empty keeps the current one, or invites a new user
-     * @param string|null $currentPassword required to change the identifiers or the password of its own account
+     * @param string|null $currentPassword required to change the identifiers or the password of its own account, unless it
+     *                                     has none
      */
     public function __construct(
         public string $email = '',

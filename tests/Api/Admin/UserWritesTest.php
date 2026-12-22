@@ -191,7 +191,7 @@ final class UserWritesTest extends ApiTestCase
         $this->send('PATCH', '/api/admin/users/'.$id, $secret, ['email' => $this->token.'-new@example.test']);
         self::assertSame(['currentPassword'], array_column(self::assertProblemJson(422)['violations'], 'propertyPath'));
         $this->send('PATCH', '/api/admin/users/'.$id, $secret, ['email' => $this->token.'-new@example.test', 'currentPassword' => 'wrong']);
-        self::assertProblemJson(422);
+        self::assertSame(['currentPassword'], array_column(self::assertProblemJson(422)['violations'], 'propertyPath'));
         $this->send('PATCH', '/api/admin/users/'.$id, $secret, ['email' => $this->token.'-new@example.test', 'currentPassword' => self::PASSWORD]);
         self::assertResponseStatusCodeSame(200);
         $this->send('GET', '/api/admin/me', $secret);
@@ -206,6 +206,138 @@ final class UserWritesTest extends ApiTestCase
 
         $secret = $this->issueToken($id);
         $this->send('PATCH', '/api/admin/users/'.$id.'/security', Persona::ADMIN, ['enabled' => false]);
+        self::assertResponseStatusCodeSame(200);
+        $this->send('GET', '/api/admin/me', $secret);
+        self::assertResponseStatusCodeSame(401);
+    }
+
+    /**
+     * An account without password (single sign-on) has nothing to prove its owner: its credentials only change from the
+     * back-office, after a recent login.
+     */
+    public function testOwnAccountWithoutPasswordKeepsItsCredentials(): void
+    {
+        $id = $this->createUser('sso', '');
+        $uri = '/api/admin/users/'.$id;
+
+        foreach ([true, false] as $administration) {
+            $secret = $this->issueToken($id, administration: $administration);
+            foreach ([
+                ['plainPassword' => self::NEW_PASSWORD],
+                ['email' => $this->token.'-new@example.test'],
+                ['username' => $this->token.'-renamed'],
+                ['plainPassword' => self::NEW_PASSWORD, 'currentPassword' => 'anything'],
+            ] as $body) {
+                foreach ([$uri, $uri.'?dryRun=1'] as $target) {
+                    $this->send('PATCH', $target, $secret, $body);
+                    $violations = self::assertProblemJson(422)['violations'];
+                    self::assertSame(['currentPassword'], array_column($violations, 'propertyPath'));
+                    self::assertStringContainsString('back-office', $violations[0]['message']);
+                }
+                $this->send('POST', '/api/admin/batch', $secret, ['operations' => [['method' => 'PATCH', 'path' => $uri, 'body' => $body]]]);
+                self::assertProblemJson(422);
+            }
+            // The rest of the account stays editable.
+            $this->send('PATCH', $uri, $secret, ['publicName' => 'Owner', 'locale' => 'fr']);
+            self::assertResponseStatusCodeSame(200);
+        }
+
+        $this->em()->clear();
+        $user = $this->em()->find(User::class, $id);
+        self::assertSame(['', $this->token.'-sso', $this->token.'-sso@example.test'], [$user?->getPassword(), $user?->getUsername(), $user?->getEmail()]);
+
+        // A user manager still sets the password of another account.
+        $this->send('PATCH', $uri, Persona::ADMIN, ['plainPassword' => self::NEW_PASSWORD]);
+        self::assertResponseStatusCodeSame(200);
+    }
+
+    /**
+     * A dry run only tells that the current password is required: it never compares the given one.
+     */
+    public function testDryRunNeverChecksTheCurrentPassword(): void
+    {
+        $id = $this->createUser('dry', self::PASSWORD);
+        $uri = '/api/admin/users/'.$id.'?dryRun=1';
+        $secret = $this->issueToken($id, readOnly: true);
+
+        $this->send('PATCH', $uri, $secret, ['email' => $this->token.'-new@example.test']);
+        self::assertSame(['currentPassword'], array_column(self::assertProblemJson(422)['violations'], 'propertyPath'));
+        $answers = [];
+        foreach (['wrong', self::PASSWORD] as $password) {
+            $answers[] = $this->send('PATCH', $uri, $secret, ['email' => $this->token.'-new@example.test', 'currentPassword' => $password])->toArray();
+            $answers[] = $this->send('POST', '/api/admin/batch?dryRun=1', $secret, ['operations' => [
+                ['method' => 'PATCH', 'path' => '/api/admin/users/'.$id, 'body' => ['email' => $this->token.'-new@example.test', 'currentPassword' => $password]],
+            ]])->toArray();
+        }
+        self::assertSame([$answers[0], $answers[1]], [$answers[2], $answers[3]]);
+
+        $this->em()->clear();
+        self::assertSame($this->token.'-dry@example.test', $this->em()->find(User::class, $id)?->getEmail());
+    }
+
+    /**
+     * Failed attempts share the budget of the token pages (`roadiz_api_sudo`, 5 per 15 minutes and user), are logged,
+     * and a success resets it.
+     */
+    public function testCurrentPasswordAttemptsAreLimited(): void
+    {
+        $id = $this->createUser('limited', self::PASSWORD);
+        $uri = '/api/admin/users/'.$id;
+        $secret = $this->issueToken($id);
+        $body = fn (string $password): array => ['username' => $this->token.'-limited', 'plainPassword' => self::NEW_PASSWORD, 'currentPassword' => $password];
+        $batch = fn (string $password): array => ['operations' => [['method' => 'PATCH', 'path' => $uri, 'body' => $body($password)]]];
+
+        for ($i = 0; $i < 4; ++$i) {
+            $this->send('PATCH', $uri, $secret, $body('wrong-'.$i));
+            self::assertProblemJson(422);
+        }
+        $handler = self::getContainer()->get('monolog.handler.test');
+        self::assertInstanceOf(TestHandler::class, $handler);
+        self::assertTrue($handler->hasWarningThatContains($this->token.'-limited'));
+        self::assertStringNotContainsString('wrong-3', implode("\n", array_map(fn ($record) => $record->message.json_encode($record->context), $handler->getRecords())));
+
+        // The right password resets the budget.
+        $this->send('PATCH', $uri, $secret, ['plainPassword' => self::PASSWORD, 'currentPassword' => self::PASSWORD]);
+        self::assertResponseStatusCodeSame(200);
+        $secret = $this->issueToken($id);
+        for ($i = 0; $i < 5; ++$i) {
+            $this->send(0 === $i % 2 ? 'PATCH' : 'POST', 0 === $i % 2 ? $uri : '/api/admin/batch', $secret, 0 === $i % 2 ? $body('wrong') : $batch('wrong'));
+            self::assertProblemJson(422);
+        }
+
+        // Even the right password, once the limit is reached.
+        foreach ([['PATCH', $uri, $body(self::PASSWORD)], ['POST', '/api/admin/batch', $batch(self::PASSWORD)]] as [$method, $target, $sent]) {
+            $response = $this->send($method, $target, $secret, $sent);
+            self::assertProblemJson(429);
+            self::assertGreaterThanOrEqual(1, (int) ($response->getHeaders(false)['retry-after'][0] ?? 0), $target);
+        }
+        // Changes that need no password are not limited.
+        $this->send('PATCH', $uri, $secret, ['locale' => 'fr']);
+        self::assertResponseStatusCodeSame(200);
+    }
+
+    /**
+     * A given password is always a change: the rest of a batch goes the same way whether it equals the stored one.
+     */
+    public function testGivenPasswordAlwaysRevokesTokens(): void
+    {
+        $id = $this->createUser('same', self::PASSWORD);
+        $answers = [];
+        foreach ([self::PASSWORD, self::NEW_PASSWORD] as $password) {
+            $this->issueToken($id);
+            $token = (int) $this->em()->getConnection()->fetchOne('SELECT MAX(id) FROM api_tokens WHERE user_id = ?', [$id]);
+            $this->send('POST', '/api/admin/batch', Persona::SUPERADMIN, ['operations' => [
+                ['method' => 'PATCH', 'path' => '/api/admin/users/'.$id, 'body' => ['plainPassword' => $password]],
+                ['method' => 'DELETE', 'path' => '/api/admin/users/'.$id.'/tokens/'.$token],
+            ]]);
+            $problem = self::assertProblemJson(404);
+            unset($problem['trace']);
+            $answers[] = $problem;
+        }
+        self::assertSame($answers[0], $answers[1]);
+
+        $secret = $this->issueToken($id);
+        $this->send('PATCH', '/api/admin/users/'.$id, Persona::ADMIN, ['plainPassword' => self::PASSWORD]);
         self::assertResponseStatusCodeSame(200);
         $this->send('GET', '/api/admin/me', $secret);
         self::assertResponseStatusCodeSame(401);
@@ -303,13 +435,13 @@ final class UserWritesTest extends ApiTestCase
     /**
      * @return string personal token secret of the user, issued by the current kernel
      */
-    private function issueToken(int $id): string
+    private function issueToken(int $id, bool $readOnly = false, bool $administration = true): string
     {
         $this->em()->clear();
         $user = $this->em()->find(User::class, $id);
         self::assertInstanceOf(User::class, $user);
 
-        return static::getContainer()->get(ApiTokenIssuer::class)->issue($user, 'user writes test', ApiTokenOrigin::CONSOLE, false)['secret'];
+        return static::getContainer()->get(ApiTokenIssuer::class)->issue($user, 'user writes test', ApiTokenOrigin::CONSOLE, $readOnly, administration: $administration)['secret'];
     }
 
     private function etag(string $uri): string
@@ -334,10 +466,11 @@ final class UserWritesTest extends ApiTestCase
         $user = new User();
         $user->setUsername($this->token.'-'.$name);
         $user->setEmail($user->getUsername().'@example.test');
-        if (null !== $password) {
+        if (null !== $password && '' !== $password) {
             $user->setPlainPassword($password);
         } else {
-            $user->setPassword('not-used');
+            // Empty: an account without password (single sign-on).
+            $user->setPassword($password ?? 'not-used');
         }
         $user->setUserRoles(['ROLE_BACKEND_USER']);
         $user->setChroot(null);

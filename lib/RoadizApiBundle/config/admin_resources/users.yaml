@@ -74,8 +74,9 @@ resources:
                     identity (`email`, `username`, `locale`, `plainPassword`, `currentPassword`; UserVoter::EDIT)
                     and details (`publicName`, `firstName`, `lastName`, `company`, `pictureUrl`;
                     UserVoter::EDIT_DETAIL), each voted only when one of its properties is sent, saved together. On
-                    its own account, changing the email, username or password requires `currentPassword` (unless
-                    the account has no password); a chrooted user may not change them on another account (422).
+                    its own account, changing the email, username or password requires `currentPassword` (422 when
+                    missing or, on the write only, wrong; 429 after too many wrong ones), and is refused to an
+                    account without password (422, from the back-office only); a chrooted user may not change them on another account (422).
                     Changing the password or the email revokes the personal tokens of the user. An
                     absent property is unchanged, an unknown one ignored. 200 with the user; `dryRun=1` checks only.
                 security: "is_granted('USER_EDIT', object.getEntity())"

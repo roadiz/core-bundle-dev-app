@@ -56,7 +56,7 @@
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.no_administration.help" approved="yes">
                 <source>api_token.no_administration.help</source>
-                <target state="final">Ne jamais accorder de droits d’administration à ce jeton (utilisateurs, groupes, paramètres, webhooks, domaines sécurisés, traductions, types de nœuds, historique, confidentialité des documents, conservation des réponses, usurpation d’identité), même si votre compte les possède.</target>
+                <target state="final">Ne jamais accorder de droits d’administration à ce jeton (utilisateurs, groupes, paramètres, webhooks, domaines sécurisés et leurs nœuds, traductions, types de nœuds, historique, confidentialité des documents, conservation des réponses, usurpation d’identité), même si votre compte les possède.</target>
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.created_at" approved="yes">
                 <source>api_token.created_at</source>

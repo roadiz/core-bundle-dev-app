@@ -69,6 +69,20 @@ final class ApiTokenRepository extends ServiceEntityRepository
     }
 
     /**
+     * @return int number of deleted tokens, expired or revoked before $before
+     */
+    public function deleteInactiveSince(\DateTimeImmutable $before): int
+    {
+        return (int) $this->createQueryBuilder('t')
+            ->delete()
+            ->where('t.expiresAt < :before')
+            ->orWhere('t.revokedAt < :before')
+            ->setParameter('before', $before, Types::DATETIME_IMMUTABLE)
+            ->getQuery()
+            ->execute();
+    }
+
+    /**
      * Direct DBAL update, never a flush of the shared entity manager: a flush here would also
      * write any other managed entity changed later in the request (e.g. during a dry run).
      */

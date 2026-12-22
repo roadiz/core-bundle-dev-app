@@ -25,6 +25,16 @@ final readonly class GroupsImporter implements EntityImporterInterface
     }
 
     /**
+     * What import() skips, to show before running it.
+     *
+     * @return list<string> translated messages
+     */
+    public function getWarnings(string $serializedData): array
+    {
+        return $this->userGroupManager->checkImport(Actor::system(), $serializedData)->warnings;
+    }
+
+    /**
      * @throws ValidationFailedException when the file or one of its groups is invalid: nothing is imported
      */
     #[\Override]
