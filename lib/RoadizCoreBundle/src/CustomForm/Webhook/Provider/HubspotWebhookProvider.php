@@ -80,6 +80,7 @@ final readonly class HubspotWebhookProvider extends AbstractCustomFormWebhookPro
         try {
             // Use HubSpot CRM v3 API to create or update contact
             $response = $this->httpClient->request('POST', 'https://api.hubapi.com/crm/v3/objects/contacts', [
+                ...self::REQUEST_LIMITS,
                 'headers' => [
                     'Authorization' => 'Bearer '.$this->apiKey,
                     'Content-Type' => 'application/json',
@@ -98,7 +99,7 @@ final readonly class HubspotWebhookProvider extends AbstractCustomFormWebhookPro
 
             return false;
         } catch (\Throwable $e) {
-            $this->logError($answer, 'Failed to send webhook to HubSpot: '.$e->getMessage(), $e);
+            $this->logError($answer, 'Failed to send webhook to HubSpot', $e);
             throw $e;
         }
     }

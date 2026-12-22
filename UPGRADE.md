@@ -206,6 +206,65 @@ Services no longer keep request state between two requests or Messenger messages
   no longer share a name. A new field is placed after the last one, and deleting a field removes its key from the
   webhook field mapping.
 
+## Files, webhooks and workers (since 2.7.71)
+
+To copy in your project:
+
+- ⚠ **Web server**: serve every public file a browser may display as a document with `Content-Security-Policy: sandbox`
+  and `X-Content-Type-Options: nosniff`. The former rule only covered `svg|html?|xml`: copy the new list of extensions
+  (whole rules in `docker/nginx/conf.d/default.dev.conf` and `docker/frankenphp/Caddyfile`). With nginx, this `location`
+  comes before the one of static assets:
+
+  ```nginx
+  location ~* ^/files/.*\.(?:svgz?|s?htm|[a-z]*ml|xht|xslt?|xsd|wsdl|rss|atom|xspf|rdf|owl|gpx|xul|xbl|htc)$ {
+      add_header Content-Security-Policy "sandbox";
+      add_header X-Content-Type-Options "nosniff";
+      # and the other headers and try_files of your static files
+  }
+  ```
+
+  ```
+  # Caddy
+  @activeFiles path_regexp (?i)^/files/.*\.(svgz?|s?htm|[a-z]*ml|xht|xslt?|xsd|wsdl|rss|atom|xspf|rdf|owl|gpx|xul|xbl|htc)$
+  header @activeFiles {
+      Content-Security-Policy "sandbox"
+      X-Content-Type-Options "nosniff"
+  }
+  ```
+
+- ⚠ **Logs**: in production, exclude the `http_client` channel from your Monolog handlers
+  (`channels: ["!event", "!doctrine", "!deprecation", "!http_client"]`): Symfony logs the full URL of every outgoing
+  request there.
+- **Messenger workers**: give them a `memory_limit` instead of `-1`, lower than the memory of their container (`768M`
+  suits the default `max_decoded_pixels`).
+
+What changes:
+
+- Images over `roadiz_core.medias.max_decoded_pixels` (64 megapixels by default, all frames included), or with unknown
+  dimensions, are stored but no longer decoded: no average color nor downscaled version, and no size except for
+  animations. Raise it if your editors upload larger images
+  ([details](https://docs.roadiz.io/developer/first-steps/manual_config.html#largest-decoded-image)). Use
+  `StoredImageReader::read()` rather than `ImageManager::read()` to decode a stored file in your own code.
+- Files with a `.svgz`, `.rss`, `.atom`, `.xspf`, `.xsl`, `.xslt`, `.xul`, `.xbl` or `.htc` extension can no longer be
+  uploaded nor replace a file. Stored ones are still served. Other XML files (`.xml`, `.kml`, `.gpx`…) are accepted.
+- An SVG image is recognized by its content, whatever its name and declared type: it is always sanitized, and stored
+  with the `image/svg+xml` type. One that cannot be sanitized is refused with a `DocumentTypeNotAllowedException` (still
+  a `RuntimeException`), before the previous file is deleted.
+- `DocumentArchiver::archive()` returns the path of a unique temporary file, without `.zip` extension: name the download
+  yourself, as `archiveAndServe()` does, and delete the file.
+- Custom-form webhooks: the back-office no longer displays the authorization header of the generic HTTP provider. An
+  empty field keeps it, a checkbox removes it, and it is forgotten when the provider or the URL changes, unless it is
+  given again. Flag a credential of your own `getConfigSchema()` with `'secret' => true` to get the same behaviour.
+- `CustomFormWebhookMessage` no longer carries the field mapping nor the extra configuration: the handler reads them
+  from the custom form, and sends nothing when its webhook has been disabled since. Messages already queued are handled
+  as before, and the constructor still accepts both arguments.
+- Failed webhooks and HTTP request messages are logged, and kept by the failure transport, with their host, status code
+  and exception class only: no URL, no error message.
+- In a long-running worker, document factories (file and folder), `TranslationViewer`, `NodeSourceApi`, the random
+  picture finder, OpenID keys and pending version entries are reset between requests. Set the file and the folder of a
+  document factory in the same request as the document creation. A subclass of one of these classes that declares its own
+  `reset()` must keep `public function reset(): void` and call `parent::reset()`.
+
 ## New custom-form webhook system
 
 - When a CustomForm is submitted, Roadiz can now dispatch the submission to external systems (CRMs or any HTTP endpoint) automatically.

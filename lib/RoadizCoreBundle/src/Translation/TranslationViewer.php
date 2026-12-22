@@ -17,11 +17,12 @@ use Symfony\Cmf\Component\Routing\RouteObjectInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * @deprecated translationViewer is no longer used and will be removed in future versions
  */
-final class TranslationViewer
+final class TranslationViewer implements ResetInterface
 {
     private ?TranslationInterface $translation = null;
 
@@ -211,6 +212,15 @@ final class TranslationViewer
         }
 
         return $return;
+    }
+
+    /**
+     * The current translation is the one of a request.
+     */
+    #[\Override]
+    public function reset(): void
+    {
+        $this->translation = null;
     }
 
     public function getTranslation(): ?TranslationInterface

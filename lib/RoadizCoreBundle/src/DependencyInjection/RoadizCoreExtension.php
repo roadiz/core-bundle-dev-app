@@ -106,6 +106,10 @@ class RoadizCoreExtension extends Extension
             $config['medias']['ffmpeg_path'] ?? null
         );
         $container->setParameter(
+            'roadiz_core.medias.max_decoded_pixels',
+            $config['medias']['max_decoded_pixels']
+        );
+        $container->setParameter(
             'roadiz_core.medias.unsplash_client_id',
             $config['medias']['unsplash_client_id'] ?? ''
         );

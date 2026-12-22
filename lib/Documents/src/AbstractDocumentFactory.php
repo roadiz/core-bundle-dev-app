@@ -19,13 +19,14 @@ use RZ\Roadiz\Documents\Models\TimeableInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Create documents from UploadedFile.
  *
  * Factory methods do not flush, only persist in order to use it in loops.
  */
-abstract class AbstractDocumentFactory
+abstract class AbstractDocumentFactory implements ResetInterface
 {
     private ?File $file = null;
     private ?FolderInterface $folder = null;
@@ -75,6 +76,16 @@ abstract class AbstractDocumentFactory
     }
 
     /**
+     * The file and folder set by a request never outlive it: the next document would be stored with them.
+     */
+    #[\Override]
+    public function reset(): void
+    {
+        $this->file = null;
+        $this->folder = null;
+    }
+
+    /**
      * Special case for SVG without XML statement.
      */
     protected function parseSvgMimeType(DocumentInterface $document): void
@@ -100,6 +111,8 @@ abstract class AbstractDocumentFactory
     /**
      * Web-executable file extensions that must never be stored, whatever their declared MIME type.
      *
+     * Other XML files (.xml, .kml, .gpx, .rdf…) are data files: they are stored, and the web server must sandbox them.
+     *
      * SVG is intentionally excluded: it is a legitimate image type. Its content is
      * sanitized synchronously by sanitizeSvgFileIfNeeded() before storage, and reprocessed
      * asynchronously by DocumentSvgMessageHandler afterward.
@@ -118,6 +131,7 @@ abstract class AbstractDocumentFactory
             'htaccess', 'htpasswd',
             // Browser-executable
             'html', 'htm', 'xhtml', 'xht', 'hta', 'mht', 'mhtml', 'js', 'mjs', 'swf',
+            'svgz', 'rss', 'atom', 'xspf', 'xsl', 'xslt', 'xul', 'xbl', 'htc',
         ];
     }
 
@@ -167,24 +181,29 @@ abstract class AbstractDocumentFactory
      * Sanitize SVG file content on disk before it is moved to its final storage location.
      *
      * SVG cannot be denylisted by extension (legitimate image type), but it can carry
-     * inline <script>/event-handler XSS. Declared MIME is attacker-controlled, so this
-     * also triggers on a ".svg" filename regardless of the declared MIME type. This runs
+     * inline <script>/event-handler XSS. Declared MIME and file name are chosen by the sender, so
+     * this also triggers on an SVG content regardless of both. This runs
      * synchronously (unlike the async DocumentSvgMessageHandler triggered after storage)
      * so no unsanitized SVG is ever servable, even briefly.
+     *
+     * @return string|null the sanitized content, null when the file is not an SVG
+     *
+     * @throws DocumentTypeNotAllowedException when it cannot be sanitized
      */
-    private function sanitizeSvgFileIfNeeded(File $file, DocumentInterface $document): void
+    private function getSanitizedSvg(File $file, ?string $mimeType): ?string
     {
-        $isSvg = 'image/svg+xml' === $document->getMimeType()
+        $isSvg = 'image/svg+xml' === $mimeType
             // Stored name (transliterated to ASCII): look-alike characters cannot hide ".svg"
-            || 'svg' === pathinfo(DownloadedFile::sanitizeFilename($this->getFileName()), PATHINFO_EXTENSION);
+            || 'svg' === pathinfo(DownloadedFile::sanitizeFilename($this->getFileName()), PATHINFO_EXTENSION)
+            || $this->hasSvgContent($file);
 
         if (!$isSvg) {
-            return;
+            return null;
         }
 
         $dirtySvg = file_get_contents($file->getPathname());
         if (false === $dirtySvg) {
-            return;
+            return null;
         }
 
         $sanitizer = new Sanitizer();
@@ -192,11 +211,41 @@ abstract class AbstractDocumentFactory
         $cleanSvg = $sanitizer->sanitize($dirtySvg);
 
         if (false === $cleanSvg) {
-            throw new \RuntimeException(sprintf('SVG file "%s" could not be sanitized.', $this->getFileName()));
+            $this->logger->warning('SVG file could not be sanitized.', ['filename' => $this->getFileName()]);
+
+            throw new DocumentTypeNotAllowedException($this->getFileName(), 'svg');
         }
 
-        file_put_contents($file->getPathname(), $cleanSvg);
-        $document->setMimeType('image/svg+xml');
+        return $cleanSvg;
+    }
+
+    private function writeSanitizedSvg(File $file, DocumentInterface $document, ?string $cleanSvg): void
+    {
+        if (null !== $cleanSvg) {
+            file_put_contents($file->getPathname(), $cleanSvg);
+            $document->setMimeType('image/svg+xml');
+        }
+    }
+
+    /**
+     * Whether the root element of the file is an SVG one.
+     */
+    private function hasSvgContent(File $file): bool
+    {
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $reader = \XMLReader::open($file->getPathname(), null, \LIBXML_NONET);
+            while ($reader instanceof \XMLReader && $reader->read()) {
+                if (\XMLReader::ELEMENT === $reader->nodeType) {
+                    return 'svg' === strtolower($reader->localName);
+                }
+            }
+
+            return false;
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
     }
 
     /**
@@ -280,7 +329,7 @@ abstract class AbstractDocumentFactory
             $document->setFileHashAlgorithm($this->getHashAlgorithm());
         }
 
-        $this->sanitizeSvgFileIfNeeded($file, $document);
+        $this->writeSanitizedSvg($file, $document, $this->getSanitizedSvg($file, $document->getMimeType()));
         $this->moveFile($file, $document);
         $this->persistDocument($document);
 
@@ -310,6 +359,8 @@ abstract class AbstractDocumentFactory
         }
 
         $this->assertFileTypeIsAllowed($this->getFileName());
+        // Before the previous file is deleted: an SVG may be refused.
+        $cleanSvg = $this->getSanitizedSvg($file, $file instanceof UploadedFile ? $file->getClientMimeType() : $file->getMimeType());
 
         if ($document->isLocal() && null !== $mountPath = $document->getMountPath()) {
             /*
@@ -352,7 +403,7 @@ abstract class AbstractDocumentFactory
         }
         $this->parseSvgMimeType($document);
         $this->refreshFileMetadata($file, $document);
-        $this->sanitizeSvgFileIfNeeded($file, $document);
+        $this->writeSanitizedSvg($file, $document, $cleanSvg);
         $this->moveFile($file, $document);
 
         return $document;

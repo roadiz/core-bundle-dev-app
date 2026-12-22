@@ -54,6 +54,7 @@ final readonly class CapCaptchaService implements CaptchaServiceInterface
                 'response' => $responseValue,
             ],
             'timeout' => 10,
+            'max_duration' => 15,
         ]);
         $jsonResponse = json_decode($response->getContent(false), true);
 
