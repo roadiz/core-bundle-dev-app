@@ -180,6 +180,9 @@ final class SettingManagerTest extends KernelTestCase
             $input->value = $value;
             $check = $this->manager()->checkCreate($actor, $input);
             self::assertSame('value', $check->violations[0]?->getPropertyPath(), $label);
+            if (FieldType::YAML_T === $type) {
+                self::assertSame('yaml.is.not.valid.{{ error }}', $check->violations[0]->getMessageTemplate());
+            }
             try {
                 $this->manager()->create($actor, $input);
                 self::fail($label.' must be refused.');

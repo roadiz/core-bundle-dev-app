@@ -74,7 +74,6 @@ export default {
                 filters,
                 maxLength,
                 minLength,
-                entityName: this.entityName,
             })
         })
     },

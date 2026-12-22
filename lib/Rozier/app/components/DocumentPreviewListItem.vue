@@ -8,7 +8,7 @@
             @mouseleave="onMouseleave"
             @mouseover="onMouseover"
         >
-            <div class="preview-zoom" @click.prevent="onPreviewClick">
+            <div v-if="!document.isPlaceholder" class="preview-zoom" @click.prevent="onPreviewClick">
                 <i class="uk-icon-search-plus"></i>
             </div>
 
@@ -55,7 +55,7 @@
                                 src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="
                             />
                             <div class="document-platform-icon">
-                                <i :class="'uk-icon-file-' + document.icon + '-o'"></i>
+                                <i :class="document.icon ? `uk-icon-file-${document.icon}-o` : 'uk-icon-file-o'"></i>
                             </div>
                         </template>
                     </template>
@@ -65,12 +65,14 @@
                         <input
                             type="hidden"
                             :name="drawerName + '[' + index + '][hotspot]'"
-                            :value="JSON.stringify(hotspot)"
+                            :value="typeof hotspot === 'string' ? hotspot : JSON.stringify(hotspot)"
+                            @change="$set(item, 'hotspot', $event.target.value)"
                         />
                         <input
                             type="hidden"
                             :name="drawerName + '[' + index + '][imageCropAlignment]'"
                             :value="imageCropAlignment"
+                            @change="$set(item, 'imageCropAlignment', $event.target.value)"
                         />
                     </template>
                     <template v-else-if="drawerName">
@@ -79,6 +81,7 @@
 
                     <div class="document-links">
                         <component
+                            v-if="!document.isPlaceholder"
                             :is="document.processable ? 'button' : 'a'"
                             :id="`edit-${drawerName}[${index}]`"
                             :type="document.processable ? 'button' : null"
@@ -141,7 +144,7 @@ export default {
             return centralTruncate(this.document.shortMimeType, 13)
         },
         filename: function () {
-            return centralTruncate(this.document.classname, 12)
+            return centralTruncate(this.document.classname || this.document.displayable, 12)
         },
         name: function () {
             return centralTruncate(this.document.displayable, 12)
@@ -158,6 +161,10 @@ export default {
         imageCropAlignment: function () {
             return this.item.imageCropAlignment ? this.item.imageCropAlignment : null
         },
+    },
+    beforeDestroy() {
+        // Do not submit a removed item while its leave transition is running
+        this.$el.querySelectorAll?.('input').forEach((input) => (input.disabled = true))
     },
     methods: {
         ...mapActions(['documentPreviewInit', 'documentPreviewOpen', 'documentPreviewDestroy']),

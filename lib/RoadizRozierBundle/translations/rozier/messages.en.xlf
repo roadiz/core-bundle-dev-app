@@ -5202,6 +5202,14 @@
         <source>node.outside_of_chroot</source>
         <target state="final">Node outside of your access scope</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="drawer.loading_error" approved="yes">
+        <source>drawer.loading_error</source>
+        <target state="final">Linked items could not be loaded. They are kept when you save.</target>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="drawer.unavailable_item" approved="yes">
+        <source>drawer.unavailable_item</source>
+        <target state="final">Unavailable item</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -651,7 +651,7 @@
             </trans-unit>
             <trans-unit id="node.%name%.status_changed_to.%status%" xml:space="preserve" approved="yes">
                 <source>node.%name%.status_changed_to.%status%</source>
-                <target state="final">Le statut du nœud « %name% »a été changé à : %status%.</target>
+                <target state="final">Le statut du nœud « %name% » a été changé à : %status%.</target>
             </trans-unit>
             <trans-unit id="node.%name%.undeleted" xml:space="preserve" approved="yes">
                 <source>node.%name%.undeleted</source>

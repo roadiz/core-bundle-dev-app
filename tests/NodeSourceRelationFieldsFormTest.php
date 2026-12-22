@@ -113,6 +113,52 @@ final class NodeSourceRelationFieldsFormTest extends WebTestCase
         );
     }
 
+    /**
+     * The page holds the current values before Vue.js renders the drawers (script not loaded yet, or failed).
+     */
+    public function testFormSubmittedBeforeDrawersAreRenderedKeepsRelations(): void
+    {
+        $source = $this->createArticle();
+        $related = $this->createArticle()->getNode();
+        $docA = $this->createDocument('a');
+        $docB = $this->createDocument('b');
+        $nodeType = self::getContainer()->get(NodeTypes::class)->get('Article');
+        $imagesField = $nodeType?->getFieldByName('images');
+        $relatedField = $nodeType?->getFieldByName('related_article');
+        self::assertNotNull($imagesField);
+        self::assertNotNull($relatedField);
+        $source->addDocumentsByFields((new NodesSourcesDocuments($source, $docB, $imagesField))
+            ->setPosition(1)
+            ->setHotspot(['x' => 0.25, 'y' => 0.75])
+            ->setImageCropAlignment('top-left'));
+        $source->addDocumentsByFields((new NodesSourcesDocuments($source, $docA, $imagesField))->setPosition(2));
+        $source->getNode()->addBNode(new NodesToNodes($source->getNode(), $related, $relatedField));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $this->login();
+        $crawler = $this->client->request('GET', '/rz-admin/nodes/edit/'.$source->getNode()->getId().'/source/'.$source->getTranslation()->getId());
+        self::assertResponseIsSuccessful();
+        $values = $crawler->filter('#edit-node-source-form')->form()->getPhpValues()['source'];
+        self::assertSame([
+            ['document' => (string) $docB->getId(), 'hotspot' => '{"x":0.25,"y":0.75}', 'imageCropAlignment' => 'top-left'],
+            ['document' => (string) $docA->getId(), 'hotspot' => 'null', 'imageCropAlignment' => ''],
+        ], $values['images']);
+        self::assertSame([(string) $related->getId()], $values['relatedArticle']);
+
+        $this->client->submit($crawler->filter('#edit-node-source-form')->form());
+        self::assertResponseRedirects();
+        $this->em()->clear();
+        self::assertSame(
+            [[$docB->getId(), ['x' => 0.25, 'y' => 0.75], 'top-left'], [$docA->getId(), null, null]],
+            array_map(
+                fn (NodesSourcesDocuments $nsd) => [$nsd->getDocument()->getId(), $nsd->getHotspot(), $nsd->getImageCropAlignment()],
+                $this->em()->getRepository(NodesSourcesDocuments::class)->findBy(['nodeSource' => $source->getId(), 'fieldName' => 'images'], ['position' => 'ASC']),
+            ),
+        );
+        self::assertCount(1, $this->em()->getRepository(NodesToNodes::class)->findBy(['nodeA' => $source->getNode()->getId(), 'nodeB' => $related->getId()]));
+    }
+
     private function createArticle(): NodesSources
     {
         $container = self::getContainer();

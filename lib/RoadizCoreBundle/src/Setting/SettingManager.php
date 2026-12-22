@@ -18,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Event\Setting\SettingCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Setting\SettingDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Setting\SettingUpdatedEvent;
+use RZ\Roadiz\CoreBundle\Form\Constraint\ValidYaml;
 use RZ\Roadiz\CoreBundle\Repository\DocumentRepository;
 use RZ\Roadiz\CoreBundle\Repository\SettingGroupRepository;
 use RZ\Roadiz\CoreBundle\Repository\SettingRepository;
@@ -532,7 +533,7 @@ final readonly class SettingManager
             FieldType::DECIMAL_T, FieldType::DOCUMENTS_T => [new Assert\Type('numeric')],
             FieldType::DATETIME_T => [new Assert\DateTime(\DateTimeInterface::ATOM)],
             FieldType::JSON_T => [new Assert\Json()],
-            FieldType::YAML_T => [new Assert\Yaml()],
+            FieldType::YAML_T => [new ValidYaml()],
             FieldType::ENUM_T => [new Assert\Choice(choices: array_map(trim(...), explode(',', $setting->getDefaultValues() ?? '')))],
             default => [],
         };
