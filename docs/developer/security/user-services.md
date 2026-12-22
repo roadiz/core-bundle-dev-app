@@ -56,8 +56,8 @@ nothing: every item is processed in the same transaction.
   another account's username.
 - **Own account**: changing your own email, username or password requires `currentPassword`. `checkUpdate()` only
   reports a missing one; `update()` verifies it: a wrong one is a `ValidationFailedException` on `currentPassword`, is
-  logged, and counts towards the `roadiz_api_sudo` limiter when `roadiz/api-bundle` enables the administration API
-  (`TooManyRequestsHttpException` beyond). Catch both when you call `update()` for a user on its own account.
+  logged, and counts towards the `current_password` limiter, 5 attempts per 15 minutes and user by default
+  (`TooManyRequestsHttpException` beyond). `RoadizRozierBundle` and the administration API declare it. Catch both when you call `update()` for a user on its own account.
 - **Own account without password** (SSO accounts): the same change requires a login less than 5 minutes old in the
   session of the current request (`RZ\Roadiz\CoreBundle\Security\RecentAuthentication`), else a violation on
   `currentPassword`. An API token, a JWT, a message handler or an impersonated session never qualifies. The own account is recognized by id, or by username or email for a token user that is

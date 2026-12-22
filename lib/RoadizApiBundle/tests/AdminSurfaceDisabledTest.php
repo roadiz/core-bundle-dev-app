@@ -31,6 +31,8 @@ final class AdminSurfaceDisabledTest extends KernelTestCase
         self::assertFalse($container->has('limiter.roadiz_api_admin_read'));
         self::assertFalse($container->has('limiter.roadiz_api_admin_write'));
         self::assertFalse($container->has('limiter.roadiz_api_signal_evaluate'));
+        // The back-office still limits the current password typed to change its own credentials (UserManager).
+        self::assertTrue($container->has('limiter.current_password'));
 
         $directories = $container->getParameter('api_platform.resource_class_directories');
         self::assertIsArray($directories);

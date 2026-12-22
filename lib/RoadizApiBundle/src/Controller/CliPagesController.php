@@ -45,7 +45,7 @@ final class CliPagesController extends AbstractController
 {
     public const int MAX_AUTHENTICATION_AGE = 900;
     /** Shared with UserManager, which checks the current password of an account changing its credentials. */
-    public const string SUDO_LIMITER = 'roadiz_api_sudo';
+    public const string SUDO_LIMITER = 'current_password';
 
     private const string AUTHORIZE_CSRF = 'roadiz_api_cli_authorize';
     private const string TOKENS_CSRF = 'roadiz_api_cli_tokens';

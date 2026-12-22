@@ -65,7 +65,7 @@ services:
 
     RZ\Roadiz\ApiBundle\Controller\CliPagesController:
         arguments:
-            $sudoLimiter: '@?limiter.roadiz_api_sudo'
+            $sudoLimiter: '@?limiter.current_password'
 
     RZ\Roadiz\ApiBundle\Admin\Metadata\AdminBehaviorResourceExtractor:
         # Expands roadiz_api.behaviors before API Platform builds the metadata of YAML resources.

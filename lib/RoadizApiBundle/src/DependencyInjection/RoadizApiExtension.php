@@ -84,7 +84,7 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
                     'limit' => 10,
                     'interval' => '1 minute',
                 ],
-                // Password typed again on the token pages, or to change its own credentials (UserManager), per user.
+                // Password typed again on the token pages, or to change its own credentials (UserManager), per user. Same as RoadizRozierBundle.
                 CliPagesController::SUDO_LIMITER => [
                     'policy' => 'sliding_window',
                     'limit' => 5,

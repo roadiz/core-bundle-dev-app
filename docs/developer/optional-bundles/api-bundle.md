@@ -325,7 +325,7 @@ authorization code flow for native applications (RFC 8252) with PKCE `S256` (RFC
    user may restrict the token, never grant back what the client refused. The page requires a back-office session that
    is not impersonated and whose login (password or single sign-on, two-factor authentication included) is less than 15
    minutes old; a remembered (`remember_me`) or older session is offered to log out and log in again. Approving requires
-   the current password again, like the [token creation page](#token-creation-page) (`roadiz_api_sudo` limiter); an
+   the current password again, like the [token creation page](#token-creation-page) (`current_password` limiter); an
    account without password (single sign-on) must have logged in less than 5 minutes ago instead. Denying requires
    nothing. An invalid request is never redirected.
 3. The browser is redirected to `redirect_uri?code=…&state=…` (or `?error=access_denied&state=…` when denied). The
@@ -380,7 +380,7 @@ roadiz_api:
 
 `/rz-admin/cli/tokens` issues a token from the back-office, for a client or an agent that cannot open a browser on
 the user's computer: it applies the same rules as the authorization page, including the current password typed again
-(`roadiz_api_sudo` limiter, shared by both pages: 5 failed attempts per 15 minutes per user by default). An account
+(`current_password` limiter, shared by both pages: 5 failed attempts per 15 minutes per user by default). An account
 without password (single sign-on) must have logged in less than 5 minutes ago instead. The secret is shown once, the
 form cannot be submitted twice, and the token is recorded with `"createdFrom": "backoffice"`. The form offers the
 read-only and "Without administration" options.
@@ -2419,7 +2419,7 @@ Users are written through `UserManager` and `UserGroupManager`, as in the back-o
 - On its own account, changing the email, the username or the password requires `currentPassword` (`422` on
   `currentPassword`). Only the write verifies it: a dry run, alone or in a [batch](#batch), requires it but never tells
   whether it is right. Wrong ones are written to the application logs (not to the history: it is rolled back with the
-  refused write) and limited by the `roadiz_api_sudo` limiter, shared with the
+  refused write) and limited by the `current_password` limiter, shared with the
   [token creation page](#token-creation-page) and the back-office: `429` with `Retry-After` beyond 5 per 15 minutes and
   user, reset by the right one.
 - An account without password (single sign-on, `hasPassword: false`) cannot change its own email, username nor password

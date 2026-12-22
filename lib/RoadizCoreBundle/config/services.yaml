@@ -118,10 +118,10 @@ services:
         decorates: doctrine.orm.default_result_cache
         arguments: ['@.inner', '@RZ\Roadiz\CoreBundle\Effect\DeferredEffects']
 
-    # Limiter of RoadizApiBundle, shared with its token pages: no limit without it.
+    # Declared by RoadizRozierBundle and RoadizApiBundle, which shares it with its token pages.
     RZ\Roadiz\CoreBundle\User\UserManager:
         arguments:
-            $currentPasswordLimiter: '@?limiter.roadiz_api_sudo'
+            $currentPasswordLimiter: '@?limiter.current_password'
 
     RZ\Roadiz\CoreBundle\EntityHandler\:
         resource: '../src/EntityHandler/'

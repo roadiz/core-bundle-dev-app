@@ -276,7 +276,7 @@ final class UserWritesTest extends ApiTestCase
     }
 
     /**
-     * Failed attempts share the budget of the token pages (`roadiz_api_sudo`, 5 per 15 minutes and user), are logged,
+     * Failed attempts share the budget of the token pages (`current_password`, 5 per 15 minutes and user), are logged,
      * and a success resets it.
      */
     public function testCurrentPasswordAttemptsAreLimited(): void
