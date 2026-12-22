@@ -163,22 +163,25 @@ export default class RzEntityThumbnail extends RoadizElement {
             return
         }
 
-        const alt = this.thumbnailData.alt || ''
         const title = this.thumbnailData.title || ''
 
-        this.innerHTML = `
-            <figure class="rz-entity-thumbnail ${sizeClass}">
-                <img
-                    data-uk-tooltip="{animation:true}"
-                    class="uk-thumbnail rz-entity-thumbnail__image"
-                    src="${this.thumbnailData.url}"
-                    alt="${alt}"
-                    width="${this.thumbnailData.width || ''}"
-                    height="${this.thumbnailData.height || ''}"
-                    loading="lazy"
-                />
-            </figure>
-        `
+        const image = document.createElement('img')
+        image.setAttribute('data-uk-tooltip', '{animation:true}')
+        image.className = 'uk-thumbnail rz-entity-thumbnail__image'
+        image.loading = 'lazy'
+        image.alt = this.thumbnailData.alt || ''
+        if (this.thumbnailData.width) {
+            image.width = this.thumbnailData.width
+        }
+        if (this.thumbnailData.height) {
+            image.height = this.thumbnailData.height
+        }
+        image.src = this.thumbnailData.url
+
+        const figure = document.createElement('figure')
+        figure.className = `rz-entity-thumbnail ${sizeClass}`
+        figure.append(image)
+        this.replaceChildren(figure)
 
         if (title) {
             this.setAttribute('title', title)
