@@ -30,6 +30,8 @@ abstract class RoadizAuthenticator extends AbstractLoginFormAuthenticator
 {
     use TargetPathTrait;
 
+    private const int LOGGED_USERNAME_MAX_LENGTH = 200;
+
     public function __construct(
         protected readonly UrlGeneratorInterface $urlGenerator,
         private readonly ManagerRegistry $managerRegistry,
@@ -79,11 +81,21 @@ abstract class RoadizAuthenticator extends AbstractLoginFormAuthenticator
         $credentials = $this->getCredentials($request);
         $ipAddress = $request->getClientIp();
         $this->logger->error($exception->getMessage(), [
-            'username' => $credentials['username'],
+            'username' => $this->getLoggableUsername($credentials['username']),
             'ipAddress' => $ipAddress,
         ]);
 
         return parent::onAuthenticationFailure($request, $exception);
+    }
+
+    /**
+     * Submitted user names are free text: keep one readable line, no longer than a real user name.
+     */
+    private function getLoggableUsername(string $username): string
+    {
+        $username = preg_replace('/[\p{C}\p{Z}]+/u', ' ', mb_scrub($username, 'UTF-8')) ?? '';
+
+        return mb_strimwidth(trim($username), 0, self::LOGGED_USERNAME_MAX_LENGTH, '…', 'UTF-8');
     }
 
     /**
