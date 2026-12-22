@@ -272,24 +272,34 @@ final class DocumentsTest extends ApiTestCase
     }
 
     /**
-     * Private images are not downscaled at upload: a too large one is refused before decoding
-     * (the file itself is a valid 1×1 PNG, a decoded one would answer 200).
+     * Private images are not downscaled at upload: a too large one is refused from the header of its file, before
+     * decoding, whatever the dimensions stored in database (writable with PATCH).
      */
     public function testTooLargePrivateImageHasNoPreview(): void
     {
         $tooManyPixels = $this->createDocument('huge.png', mimeType: 'image/png', private: true);
-        $tooManyPixels->setImageWidth(10000)->setImageHeight(5000);
-        $tooHeavy = $this->createDocument('heavy.png', mimeType: 'image/png', private: true);
-        $tooHeavy->setFilesize(50_000_000);
+        $tooManyPixels->setImageWidth(1)->setImageHeight(1);
+        $unknownDimensions = $this->createDocument('unknown.png', mimeType: 'image/png', private: true);
+        $wrongDimensions = $this->createDocument('wrong.png', mimeType: 'image/png', private: true);
+        $wrongDimensions->setImageWidth(10000)->setImageHeight(5000);
         $this->em()->flush();
         $signer = self::getContainer()->get(UriSigner::class);
         self::assertInstanceOf(UriSigner::class, $signer);
 
-        foreach ([$tooManyPixels, $tooHeavy] as $document) {
-            $this->writeFile($document, self::png());
+        foreach ([
+            // The header of a PNG of 10000x5000 pixels, without image data.
+            [$tooManyPixels, "\x89PNG\r\n\x1a\n".pack('N', 13).'IHDR'.pack('NNC5', 10000, 5000, 8, 2, 0, 0, 0).pack('N', 0), 404],
+            [$unknownDimensions, 'not an image', 404],
+            [$wrongDimensions, self::png(), 200],
+        ] as [$document, $content, $status]) {
+            $this->writeFile($document, $content);
             $url = $this->get('/api/admin/documents/'.$document->getId(), Persona::EDITOR)['thumbnailUrl'];
             self::assertIsString($url);
             self::createClient()->request('GET', $url);
+            if (200 === $status) {
+                self::assertResponseStatusCodeSame(200);
+                continue;
+            }
             self::assertProblemJson(404);
             self::assertStringContainsString('no-store', (string) self::getClient()->getResponse()?->headers->get('Cache-Control'));
         }

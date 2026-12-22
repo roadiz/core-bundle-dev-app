@@ -17,7 +17,9 @@ final class CustomFormWebhookInput
      * @param array<string, mixed>       $extraConfig
      * @param list<string>               $givenKeys    `extraConfig` keys given by the request rather than read from the
      *                                                 stored configuration: always a change, equal to the stored value
-     *                                                 or not, so that a credential cannot be guessed
+     *                                                 or not, so that a credential cannot be guessed. A credential
+     *                                                 equal to the stored one is only kept with another URL when it
+     *                                                 is one of them
      */
     public function __construct(
         public bool $enabled = false,

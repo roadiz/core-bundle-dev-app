@@ -166,6 +166,12 @@ final class CustomFormsTest extends ApiTestCase
         $this->send('PATCH', $uri.'/webhook', Persona::ADMIN, ['enabled' => false], readOnly: true);
         self::assertProblemJson(403);
 
+        // The stored credential is never sent to another URL.
+        self::assertSame(['url'], $this->send('PATCH', $uri.'/webhook', Persona::ADMIN, ['extraConfig' => ['url' => 'https://other.test/']])->toArray()['webhook']['configuredKeys']);
+        self::assertSame(['url', 'auth_header'], $this->send('PATCH', $uri.'/webhook', Persona::ADMIN, [
+            'extraConfig' => ['url' => 'https://crm.test/', 'auth_header' => $secret],
+        ])->toArray()['webhook']['configuredKeys']);
+
         // Merged key by key; a new provider starts from an empty configuration.
         self::assertSame(['url'], $this->send('PATCH', $uri.'/webhook', Persona::ADMIN, ['extraConfig' => ['auth_header' => null]])->toArray()['webhook']['configuredKeys']);
         $webhook = $this->send('PATCH', $uri.'/webhook', Persona::ADMIN, ['provider' => 'brevo', 'extraConfig' => ['list_id' => '12']])->toArray()['webhook'];

@@ -28,9 +28,9 @@
 
 	root * /app/public
 
-	# Public documents able to run scripts (SVG, HTML, XML) are sandboxed,
+	# Public documents able to run scripts (SVG, HTML, any XML format) are sandboxed,
 	# so that they never run on the site origin.
-	@activeFiles path_regexp (?i)^/files/.*\.(svg|html?|xml)$
+	@activeFiles path_regexp (?i)^/files/.*\.(svgz?|s?htm|[a-z]*ml|xht|xslt?|xsd|wsdl|rss|atom|xspf|rdf|owl|gpx|xul|xbl|htc)$
 	header @activeFiles {
 		Content-Security-Policy "sandbox"
 		X-Content-Type-Options "nosniff"

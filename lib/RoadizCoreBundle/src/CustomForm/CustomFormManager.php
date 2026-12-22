@@ -245,6 +245,7 @@ final readonly class CustomFormManager
         $this->authorizationChecker->denyAccessUnlessGranted($actor, CustomFormVoter::EDIT_WEBHOOK, $customForm);
         $violations = new ConstraintViolationList();
         $provider = null !== $input->provider ? $this->webhookProviderRegistry->getProvider($input->provider) : null;
+        $toConfig = $this->currentExtraConfig($customForm, $input) ?? [];
         if (null !== $input->provider && null === $provider) {
             $violations->add($this->violation('The value you selected is not a valid choice.', $input, 'provider'));
         }
@@ -265,7 +266,7 @@ final readonly class CustomFormManager
         }
         if ($input->enabled && null !== $provider) {
             foreach ($provider->getConfigSchema() as $key => $field) {
-                if (($field['required'] ?? false) && \in_array($input->extraConfig[$key] ?? null, [null, ''], true)) {
+                if (($field['required'] ?? false) && \in_array($toConfig[$key] ?? null, [null, ''], true)) {
                     $violations->add($this->violation('This value should not be blank.', $input, sprintf('extraConfig[%s]', $key)));
                 }
             }
@@ -284,7 +285,6 @@ final readonly class CustomFormManager
         // The configuration may hold provider credentials: only the changed keys are reported, a given one always being
         // a change.
         $fromConfig = $customForm->getWebhookExtraConfig() ?? [];
-        $toConfig = $input->extraConfig ?? [];
         foreach (array_keys([...$fromConfig, ...$toConfig]) as $key) {
             if (\in_array((string) $key, $input->givenKeys, true) || ($fromConfig[$key] ?? null) !== ($toConfig[$key] ?? null)) {
                 $changes[self::path($customForm).'webhookExtraConfig/'.$key] = ['from' => null, 'to' => null];
@@ -309,10 +309,12 @@ final readonly class CustomFormManager
         }
 
         return $this->transactionRunner->run(function () use ($actor, $customForm, $input): CustomForm {
+            // Compared with the stored provider and configuration: before any change.
+            $extraConfig = $this->currentExtraConfig($customForm, $input);
             $customForm->setWebhookEnabled($input->enabled)
                 ->setWebhookProvider($input->provider)
                 ->setWebhookFieldMapping(self::currentFieldMapping($customForm, $input))
-                ->setWebhookExtraConfig($input->extraConfig);
+                ->setWebhookExtraConfig($extraConfig);
             if ([] !== $input->givenKeys) {
                 // Doctrine would leave the date unchanged when a given credential equals the stored one, which tells it.
                 $customForm->setUpdatedAt(new \DateTime());
@@ -333,6 +335,37 @@ final readonly class CustomFormManager
         }
 
         return array_intersect_key($input->fieldMapping, array_flip($customForm->getFieldsNames()));
+    }
+
+    /**
+     * A stored value the input only repeats, without giving it (CustomFormWebhookInput::$givenKeys), is forgotten when
+     * the provider changes, and a credential also when a URL changes or is given: a credential is only ever sent where
+     * it was meant to go.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function currentExtraConfig(CustomForm $customForm, #[\SensitiveParameter] CustomFormWebhookInput $input): ?array
+    {
+        if (null === $input->extraConfig) {
+            return null;
+        }
+        $stored = $customForm->getWebhookExtraConfig() ?? [];
+        $schema = null !== $input->provider ? $this->webhookProviderRegistry->getProvider($input->provider)?->getConfigSchema() ?? [] : [];
+        $isGiven = static fn (int|string $key): bool => \in_array((string) $key, $input->givenKeys, true)
+            || ($input->extraConfig[$key] ?? null) !== ($stored[$key] ?? null);
+        $otherProvider = $input->provider !== $customForm->getWebhookProvider();
+        $otherUrl = [] !== array_filter(
+            array_keys(array_filter($schema, static fn (array $field) => 'url' === ($field['type'] ?? null))),
+            $isGiven,
+        );
+
+        return array_filter(
+            $input->extraConfig,
+            static fn (int|string $key): bool => $isGiven($key) || !(
+                ($schema[$key]['secret'] ?? false) ? $otherProvider || $otherUrl : $otherProvider && !isset($schema[$key])
+            ),
+            \ARRAY_FILTER_USE_KEY,
+        );
     }
 
     /**

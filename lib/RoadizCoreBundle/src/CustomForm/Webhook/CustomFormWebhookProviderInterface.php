@@ -47,7 +47,10 @@ interface CustomFormWebhookProviderInterface
      * Get the configuration schema for this provider.
      * Returns an array describing the additional configuration fields needed.
      *
-     * @return array<string, array{type: string, label: string, required: bool, help?: string}>
+     * A `secret` field is a credential: its stored value is never displayed, and is forgotten when a field of `url`
+     * type changes, unless it is given again.
+     *
+     * @return array<string, array{type: string, label: string, required: bool, help?: string, choices?: array<string, string>, secret?: bool}>
      */
     public function getConfigSchema(): array;
 }

@@ -130,6 +130,8 @@ abstract class AbstractDocumentFactory
     /**
      * Web-executable file extensions that must never be stored, whatever their declared MIME type.
      *
+     * Other XML files (.xml, .kml, .gpx, .rdf…) are data files: they are stored, and the web server must sandbox them.
+     *
      * SVG is intentionally excluded: it is a legitimate image type. Its content is
      * sanitized synchronously by sanitizeSvgFileIfNeeded() before storage, and reprocessed
      * asynchronously by DocumentSvgMessageHandler afterward.
@@ -148,11 +150,12 @@ abstract class AbstractDocumentFactory
             'htaccess', 'htpasswd',
             // Browser-executable
             'html', 'htm', 'xhtml', 'xht', 'hta', 'mht', 'mhtml', 'js', 'mjs', 'swf',
+            'svgz', 'rss', 'atom', 'xspf', 'xsl', 'xslt', 'xul', 'xbl', 'htc',
         ];
     }
 
     /**
-     * Checks every dot-separated segment of the filename against the forbidden extensions,
+     * Checks every extension of the filename (what follows its first dot) against the forbidden ones,
      * so double extensions (e.g. "shell.php.jpg") and leading-dot files (e.g. ".htaccess") are caught.
      */
     public function isFilenameAllowed(string $filename): bool
@@ -169,8 +172,8 @@ abstract class AbstractDocumentFactory
         // Also check the name as it is stored (transliterated to ASCII), so look-alike
         // characters cannot spell a forbidden extension.
         $segments = [
-            ...explode('.', strtolower($filename)),
-            ...explode('.', DownloadedFile::sanitizeFilename($filename)),
+            ...\array_slice(explode('.', strtolower($filename)), 1),
+            ...\array_slice(explode('.', DownloadedFile::sanitizeFilename($filename)), 1),
         ];
 
         foreach ($segments as $segment) {
@@ -197,8 +200,8 @@ abstract class AbstractDocumentFactory
      * Sanitize SVG file content on disk before it is moved to its final storage location.
      *
      * SVG cannot be denylisted by extension (legitimate image type), but it can carry
-     * inline <script>/event-handler XSS. Declared MIME is attacker-controlled, so this
-     * also triggers on a ".svg" filename regardless of the declared MIME type. This runs
+     * inline <script>/event-handler XSS. Declared MIME and file name are chosen by the sender, so
+     * this also triggers on an SVG content regardless of both. This runs
      * synchronously (unlike the async DocumentSvgMessageHandler triggered after storage)
      * so no unsanitized SVG is ever servable, even briefly.
      */
@@ -206,7 +209,8 @@ abstract class AbstractDocumentFactory
     {
         $isSvg = 'image/svg+xml' === $document->getMimeType()
             // Stored name (transliterated to ASCII): look-alike characters cannot hide ".svg"
-            || 'svg' === pathinfo(DownloadedFile::sanitizeFilename($this->getFileNameOf($file)), PATHINFO_EXTENSION);
+            || 'svg' === pathinfo(DownloadedFile::sanitizeFilename($this->getFileNameOf($file)), PATHINFO_EXTENSION)
+            || $this->hasSvgContent($file);
 
         if (!$isSvg) {
             return;
@@ -222,11 +226,34 @@ abstract class AbstractDocumentFactory
         $cleanSvg = $sanitizer->sanitize($dirtySvg);
 
         if (false === $cleanSvg) {
-            throw new \RuntimeException(sprintf('SVG file "%s" could not be sanitized.', $this->getFileNameOf($file)));
+            $this->logger->warning('SVG file could not be sanitized.', ['filename' => $this->getFileNameOf($file)]);
+
+            throw new DocumentTypeNotAllowedException($this->getFileNameOf($file), 'svg');
         }
 
         file_put_contents($file->getPathname(), $cleanSvg);
         $document->setMimeType('image/svg+xml');
+    }
+
+    /**
+     * Whether the root element of the file is an SVG one.
+     */
+    private function hasSvgContent(File $file): bool
+    {
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $reader = \XMLReader::open($file->getPathname(), null, \LIBXML_NONET);
+            while ($reader instanceof \XMLReader && $reader->read()) {
+                if (\XMLReader::ELEMENT === $reader->nodeType) {
+                    return 'svg' === strtolower($reader->localName);
+                }
+            }
+
+            return false;
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
     }
 
     /**

@@ -1597,7 +1597,8 @@ order. Each row is a node-source with its fields, URLs, tags and documents, as t
   left out. Cells starting with `=`, `+`, `-` or `@` are prefixed with `'`, so that spreadsheets do not run them as
   formulas. The delimiter is a comma, whatever the back-office `csv_encoder_options`.
 - A costly read (see [Costly operations](#costly-operations)): every node-source is loaded before the file is written,
-  as in the back-office; narrow the filters on large sites.
+  as in the back-office. Beyond `roadiz_api.admin.csv_export_max_sources` node-sources (5000), a `422`: narrow the
+  filters, or export one language or node-type at a time.
 
 ```bash
 curl 'https://example.com/api/admin/nodes/export/csv?parent=12&locale=fr' -H "Authorization: Bearer $API_TOKEN" -o nodes.csv
@@ -1703,9 +1704,9 @@ A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageW
   and is only issued in the resource of a document you may read. Fetch the document again for a fresh URL. The
   response is cached by the browser only, until the URL expires (`ETag` on the file hash); the server keeps the
   rendered preview in the application cache for an hour, by file hash (a deleted or replaced file is not purged from it
-  before), so each image is decoded once per hour. An image above 40 megapixels (or, with unknown dimensions, a file
-  above 10 MB) has no preview (`404`). Requests with a valid URL are limited per IP by the `roadiz_api_document_preview`
-  limiter (300 per minute by default): beyond, a `429` with `Retry-After`.
+  before), so each image is decoded once per hour. An image above 40 megapixels (every frame included, read from the
+  header of the file), or with unknown dimensions, has no preview (`404`). Requests with a valid URL are limited per IP
+  by the `roadiz_api_document_preview` limiter (300 per minute by default): beyond, a `429` with `Retry-After`.
 - Raw copies (the full-size original of a downscaled image) are never listed and answer `404`.
 
 ```json
@@ -1991,9 +1992,10 @@ Every right needs `ROLE_ACCESS_CUSTOMFORMS`:
 - The webhook `extraConfig` may hold provider credentials: it is **write-only**. The item only lists
   `webhook.configuredKeys`, a dry run only which keys change. It is merged key by key (`null` removes a key,
   `"extraConfig": null` clears it), starting from an empty configuration when `provider` changes, so that no credential
-  of a previous provider is kept. A key must be a configuration field of the provider, with a value of its type (a
-  string, an integer, or one of its choices); a missing required one is a `422` once enabled. Prefer a provider reading
-  its credentials from the environment over credentials stored in the configuration (see
+  of a previous provider is kept. Giving the `url` of the generic HTTP provider without its `auth_header` also forgets
+  the stored header. A key must be a configuration field of the provider, with a value of its type (a string, an
+  integer, or one of its choices); a missing required one is a `422` once enabled. Prefer a provider reading its
+  credentials from the environment over credentials stored in the configuration (see
   [Passing secrets to a provider](../../extensions/webhook-system.md#passing-secrets-to-a-provider)).
 - The custom form item lists its `fields` by position, as summaries (`id`, `name`, `label`, `type`, `groupName`,
   `required`); a field is read and written at `/custom_form_fields/{id}`, with its own `ETag` and `/logs`.
@@ -4388,6 +4390,7 @@ roadiz_api:
         extra_administration_roles: []
         download_max_documents: 100
         download_max_size: 268435456
+        csv_export_max_sources: 5000
         cors_allow_origins: []
         web_redirect_uris: []
         web_token_lifetime: 8
@@ -4409,6 +4412,7 @@ roadiz_api:
 | `roadiz_api.admin.extra_administration_roles` | `[]` | Roles added to `administration_roles`, default or not |
 | `roadiz_api.admin.download_max_documents`  | `100`   | Maximum number of documents of a zip archive (`POST /api/admin/documents/download`): beyond, `422` |
 | `roadiz_api.admin.download_max_size`       | `268435456` | Maximum size, in bytes, of the files of a zip archive (256 MiB): beyond, `422` |
+| `roadiz_api.admin.csv_export_max_sources`  | `5000`  | Maximum number of node-sources of a CSV export (`GET /api/admin/nodes/export/csv`), all loaded in memory: beyond, `422` |
 | `roadiz_api.admin.cors_allow_origins`      | `[]`    | Exact origins of browser applications allowed to call `/api/admin/*` and `/api/cli/*` from another origin, see [Browser applications (CORS)](#cors). Static value |
 | `roadiz_api.admin.web_redirect_uris`       | `[]`    | Exact redirect URIs of browser applications using the [browser application login](#web-login); their origins must be listed in `cors_allow_origins`. Static value |
 | `roadiz_api.admin.web_token_lifetime`      | `8`     | Lifetime, in hours (1 to 24), of a token issued to a browser application |

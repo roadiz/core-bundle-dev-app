@@ -133,6 +133,16 @@ final class NodeCsvExportTest extends ApiTestCase
     }
 
     /**
+     * More node-sources than `roadiz_api.admin.csv_export_max_sources` (lowered in the test environment) are refused.
+     */
+    public function testTooLargeExportIs422(): void
+    {
+        $this->export(Persona::EDITOR);
+
+        self::assertStringContainsString('20', (string) (self::assertProblemJson(422)['detail'] ?? ''));
+    }
+
+    /**
      * A chrooted user exports its chroot subtree only; a parent out of it is a 404.
      */
     public function testChrootIsRespected(): void

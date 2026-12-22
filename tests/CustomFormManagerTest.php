@@ -31,12 +31,15 @@ use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use RZ\Roadiz\Documents\DocumentFolderGenerator;
+use RZ\Roadiz\RozierBundle\Form\CustomFormWebhookType;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
+use Twig\Environment;
 
 /**
  * CustomFormManager votes CustomFormVoter for an explicit actor, checks without any effect, keeps the technical name
@@ -529,6 +532,79 @@ final class CustomFormManagerTest extends WebTestCase
         self::assertSame('brevo', $customForm->getWebhookProvider());
         self::assertSame(['list_id' => '12'], $customForm->getWebhookExtraConfig(), 'no credential of the previous provider is kept');
         self::assertSame(['email' => 'email'], $customForm->getWebhookFieldMapping());
+    }
+
+    public function testChangingTheWebhookUrlForgetsItsCredential(): void
+    {
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $actor = $this->actor([...self::ROLES, 'ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS']);
+        $stored = ['url' => 'https://crm.test/hook', 'method' => 'PUT', 'auth_header' => 'Bearer secret-token'];
+        $moved = ['url' => 'https://other.test/hook'] + $stored;
+        $configurations = [
+            'nothing changes' => [$stored, [], $stored],
+            'another method' => [['method' => 'POST'] + $stored, [], ['method' => 'POST'] + $stored],
+            'another URL' => [$moved, [], ['url' => 'https://other.test/hook', 'method' => 'PUT']],
+            // As a dry run would otherwise tell whether a URL is the stored one.
+            'stored URL given again' => [$stored, ['url'], ['url' => 'https://crm.test/hook', 'method' => 'PUT']],
+            'another credential' => [['auth_header' => 'Bearer new'] + $moved, [], ['auth_header' => 'Bearer new'] + $moved],
+            'stored credential given again' => [$moved, ['url', 'auth_header'], $moved],
+        ];
+
+        foreach ($configurations as $case => [$given, $givenKeys, $expected]) {
+            $entity = $this->reload($customForm);
+            $entity->setWebhookProvider('generic_http')->setWebhookExtraConfig($stored);
+            $this->em()->flush();
+            $input = new CustomFormWebhookInput(true, 'generic_http', [], $given, $givenKeys);
+            $changes = $this->manager()->checkUpdateWebhook($actor, $entity, $input)->changes;
+            self::assertSame(
+                isset($expected['auth_header']) && 'Bearer new' !== $expected['auth_header'] && !\in_array('auth_header', $givenKeys, true),
+                !isset($changes['custom_forms/'.$customForm->getId().'/webhookExtraConfig/auth_header']),
+                $case,
+            );
+            $this->manager()->updateWebhook($actor, $entity, $input);
+            self::assertEquals($expected, $this->reload($customForm)->getWebhookExtraConfig(), $case);
+        }
+
+        // Nor is it kept for another provider, or none.
+        $entity = $this->reload($customForm);
+        $entity->setWebhookExtraConfig($stored);
+        $this->em()->flush();
+        $this->manager()->updateWebhook($actor, $entity, new CustomFormWebhookInput(true, 'brevo', [], ['list_id' => '12'] + $stored));
+        self::assertSame(['list_id' => '12'], $this->reload($customForm)->getWebhookExtraConfig());
+    }
+
+    /**
+     * The back-office form never shows a stored credential: an empty field keeps it.
+     */
+    public function testWebhookFormHidesTheCredential(): void
+    {
+        $customForm = $this->manager()->create($this->actor(self::ROLES), $this->input());
+        $actor = $this->actor([...self::ROLES, 'ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS']);
+        $stored = ['url' => 'https://crm.test/hook', 'method' => null, 'auth_header' => 'Bearer secret-token'];
+        $submit = function (array $extraConfig) use ($customForm, $actor, $stored): ?array {
+            $entity = $this->reload($customForm);
+            $entity->setWebhookProvider('generic_http')->setWebhookExtraConfig($stored);
+            $this->em()->flush();
+            $input = CustomFormWebhookInput::fromCustomForm($entity);
+            $form = static::getContainer()->get(FormFactoryInterface::class)->create(CustomFormWebhookType::class, $input, [
+                'custom_form' => $entity,
+                'csrf_protection' => false,
+            ]);
+            self::assertStringNotContainsString('secret-token', static::getContainer()->get(Environment::class)->createTemplate('{{ form(form) }}')->render(['form' => $form->createView()]));
+            $form->submit(['webhookProvider' => 'generic_http', 'webhookExtraConfig' => $extraConfig]);
+            self::assertTrue($form->isValid(), (string) $form->getErrors(true));
+            $this->manager()->updateWebhook($actor, $entity, $input);
+
+            return array_filter($this->reload($customForm)->getWebhookExtraConfig() ?? []);
+        };
+
+        self::assertSame(array_filter($stored), $submit(['url' => 'https://crm.test/hook', 'auth_header' => '']));
+        self::assertSame(['url' => 'https://other.test'], $submit(['url' => 'https://other.test', 'auth_header' => '']));
+        self::assertSame(
+            ['url' => 'https://other.test', 'auth_header' => 'Bearer secret-token'],
+            $submit(['url' => 'https://other.test', 'auth_header' => 'Bearer secret-token']),
+        );
+        self::assertSame(['url' => 'https://crm.test/hook'], $submit(['url' => 'https://crm.test/hook', 'auth_header' => '', 'remove_auth_header' => '1']));
     }
 
     public function testPrivateAttachmentsAreKeptWhenTheDeletionIsRolledBack(): void

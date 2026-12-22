@@ -15,6 +15,7 @@ use RZ\Roadiz\Documents\Models\FolderInterface;
 use RZ\Roadiz\Documents\Models\SimpleDocument;
 use Symfony\Bridge\PhpUnit\ExpectDeprecationTrait;
 use Symfony\Component\HttpFoundation\File\File;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class AbstractDocumentFactoryTest extends TestCase
 {
@@ -152,6 +153,13 @@ final class AbstractDocumentFactoryTest extends TestCase
             ['.htaccess'],
             ['x.PHP'],
             ['evil.PHP'],
+            ['image.svgz'],
+            ['feed.rss'],
+            ['feed.Atom'],
+            ['playlist.xspf'],
+            ['style.xsl'],
+            ['style.xslt'],
+            ['window.xul'],
             ["evil.ph\u{1E57}"],
             ["evil.\u{FF50}\u{FF48}\u{FF50}"],
         ];
@@ -172,6 +180,11 @@ final class AbstractDocumentFactoryTest extends TestCase
             ['report.pdf'],
             ['noext'],
             ['logo.svg'],
+            ['rss.svg'],
+            ['atom.min.png'],
+            ['data.xml'],
+            ['track.gpx'],
+            ['map.kml'],
         ];
     }
 
@@ -190,25 +203,28 @@ final class AbstractDocumentFactoryTest extends TestCase
         }
     }
 
-    public function svgExtensionProvider(): array
+    public function svgProvider(): array
     {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="1" height="1"/></svg>';
+
         return [
-            ['svg'],
-            ["\u{017F}vg"],
+            ['svg', $svg],
+            ["\u{017F}vg", $svg],
+            // Recognized by its content, whatever its name and declared type.
+            ['png', $svg],
+            ['xml', '<?xml version="1.0"?><!-- '.str_repeat('comment ', 1000).'-->'.$svg],
+            ['bin', "\xFF\xFE".mb_convert_encoding('<?xml version="1.0" encoding="UTF-16"?>'.$svg, 'UTF-16LE', 'UTF-8')],
         ];
     }
 
     /**
-     * @dataProvider svgExtensionProvider
+     * @dataProvider svgProvider
      */
-    public function testGetDocumentSanitizesSvgContentBeforeStorage(string $extension): void
+    public function testGetDocumentSanitizesSvgContentBeforeStorage(string $extension, string $svg): void
     {
         $tempnam = (string) tempnam(sys_get_temp_dir(), 'roadiz_test_');
         $path = $tempnam.'.'.$extension;
-        file_put_contents(
-            $path,
-            '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="1" height="1"/></svg>'
-        );
+        file_put_contents($path, $svg);
 
         $storage = $this->createMock(MountManager::class);
         $written = null;
@@ -242,7 +258,7 @@ final class AbstractDocumentFactoryTest extends TestCase
         };
 
         try {
-            $factory->createFromFile(new File($path));
+            $factory->createFromFile(new UploadedFile($path, 'evil.'.$extension, 'image/png', test: true));
         } finally {
             foreach ([$path, $tempnam] as $file) {
                 if (file_exists($file)) {
@@ -252,7 +268,38 @@ final class AbstractDocumentFactoryTest extends TestCase
         }
 
         $this->assertNotNull($written);
-        $this->assertStringNotContainsString('<script', $written);
-        $this->assertStringContainsString('<svg', $written);
+        $this->assertStringNotContainsString('script', $written);
+        $this->assertStringContainsString('svg', $written);
+        $this->assertStringContainsString('rect', $written);
+    }
+
+    public function testAnSvgThatCannotBeSanitizedIsRefused(): void
+    {
+        $file = $this->createTempFile();
+        file_put_contents($file->getPathname(), '<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></s:svg>');
+        $storage = $this->createMock(MountManager::class);
+        $storage->expects($this->never())->method('writeStream');
+
+        $this->expectException(DocumentTypeNotAllowedException::class);
+        $this->createFactory($storage)->createFromFile($file);
+    }
+
+    public function testOtherXmlFilesAreStoredUnchanged(): void
+    {
+        $file = $this->createTempFile('xml');
+        $content = '<?xml version="1.0"?><page><svg xmlns="http://www.w3.org/2000/svg"><script/></svg></page>';
+        file_put_contents($file->getPathname(), $content);
+        $written = null;
+        $storage = $this->createMock(MountManager::class);
+        $storage->method('writeStream')->willReturnCallback(function (string $path, $stream) use (&$written): void {
+            $written = stream_get_contents($stream);
+        });
+
+        $document = $this->createFactory($storage)->createFromFile(
+            new UploadedFile($file->getPathname(), 'page.xml', 'text/xml', test: true)
+        );
+
+        $this->assertSame($content, $written);
+        $this->assertSame('text/xml', $document?->getMimeType());
     }
 }

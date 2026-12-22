@@ -48,6 +48,7 @@ final readonly class TurnstileCaptchaService implements CaptchaServiceInterface
                 'response' => $responseValue,
             ],
             'timeout' => 10,
+            'max_duration' => 15,
             'headers' => [
                 'Accept' => 'application/json',
             ],

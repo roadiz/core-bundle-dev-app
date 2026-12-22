@@ -101,7 +101,8 @@ final class DocumentUploaderTest extends WebTestCase
         self::assertStringNotContainsString('script', $this->storage()->read((string) $document->getMountPath()));
 
         $document = $this->upload(Actor::system(), $this->file('fake.png', $svg.' ', 'image/png'));
-        self::assertNotSame('image/svg+xml', $document->getMimeType(), 'An unsanitized SVG never gets the SVG type.');
+        self::assertSame('image/svg+xml', $document->getMimeType(), 'Recognized by its content.');
+        self::assertStringNotContainsString('script', $this->storage()->read((string) $document->getMountPath()));
     }
 
     public function testCheckHasNoEffectAndRefusesForbiddenTypes(): void

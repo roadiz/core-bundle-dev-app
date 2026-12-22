@@ -16,10 +16,12 @@ use RZ\Roadiz\CoreBundle\Node\NodesSourcesCsvExporter;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeFieldVoter;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Serializer\Encoder\CsvEncoder;
 use Symfony\Component\Serializer\Normalizer\AbstractNormalizer;
 
@@ -28,7 +30,7 @@ use Symfony\Component\Serializer\Normalizer\AbstractNormalizer;
  * filters, chroot included: the back-office node and search exports), in `locale` or in every language, as a CSV
  * attachment written by NodesSourcesCsvExporter, in the listing order. Fields the actor may not view
  * (NodeTypeFieldVoter::VIEW) are left out; cells a spreadsheet would read as formulas (`=`, `+`, `-`, `@`…) are
- * prefixed with `'`.
+ * prefixed with `'`. At most `roadiz_api.admin.csv_export_max_sources` node-sources: beyond, 422.
  *
  * @implements AdminFilteredCollectionProviderInterface<StreamedResponse>
  */
@@ -43,6 +45,8 @@ final readonly class NodeCsvExportProvider implements AdminFilteredCollectionPro
         private DecoratedNodeTypes $nodeTypes,
         private ActorAuthorizationChecker $authorizationChecker,
         private NodesSourcesCsvExporter $exporter,
+        #[Autowire(param: 'roadiz_api.admin.csv_export_max_sources')]
+        private int $maxSources,
     ) {
     }
 
@@ -59,8 +63,8 @@ final readonly class NodeCsvExportProvider implements AdminFilteredCollectionPro
         // The listing refuses an unknown locale (400) and a parent out of the chroot (404) before anything is read.
         $locale = AdminQueryFilters::string($filters, 'locale');
 
-        // ponytail: every node-source is held in memory, as the back-office export; stream by node-type if large
-        // sites run out of memory.
+        // ponytail: every node-source is held in memory, as the back-office export, hence the maximum; stream by
+        // node-type if large sites need more.
         $sources = [];
         $offset = 0;
         do {
@@ -72,6 +76,9 @@ final readonly class NodeCsvExportProvider implements AdminFilteredCollectionPro
             }
             foreach ($nodes as $node) {
                 array_push($sources, ...$byNode[$node->getId()] ?? []);
+            }
+            if (\count($sources) > $this->maxSources) {
+                throw new UnprocessableEntityHttpException(\sprintf('The export holds more than the maximum of %d node-sources: narrow the filters.', $this->maxSources));
             }
             $offset += self::PAGE_SIZE;
         } while ($offset < $total);

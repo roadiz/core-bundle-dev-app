@@ -69,8 +69,8 @@ final readonly class DocumentFileRules
 
     /**
      * The MIME type detected from the content (read it before the factory moves the file), the type set by the
-     * factory being a fallback when the detection says nothing or would turn a file into an SVG the factory did not
-     * sanitize.
+     * factory being a fallback when the detection says nothing, or an SVG: the factory sets this type itself, once the
+     * file is sanitized.
      */
     public static function mimeType(?string $detected, string $declared): string
     {

@@ -616,6 +616,9 @@ services:
         public: true
 
     RZ\Roadiz\Documents\DownscaleImageManager: ~
+    RZ\Roadiz\Documents\StoredImageReader:
+        arguments:
+            $maxDecodedPixels: '%roadiz_core.medias.max_decoded_pixels%'
     RZ\Roadiz\Documents\DocumentArchiver: ~
     #
     # Console commands

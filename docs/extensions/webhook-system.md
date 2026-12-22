@@ -190,6 +190,7 @@ final readonly class MyCustomProvider extends AbstractCustomFormWebhookProvider
         // Implement your webhook logic here
         try {
             $response = $this->httpClient->request('POST', 'https://api.example.com/webhook', [
+                ...self::REQUEST_LIMITS, // timeout and max_duration
                 'json' => $mappedData,
                 'headers' => [
                     'Authorization' => 'Bearer ' . $this->apiKey,
@@ -206,7 +207,8 @@ final readonly class MyCustomProvider extends AbstractCustomFormWebhookProvider
             $this->logError($answer, sprintf('API returned status code: %d', $statusCode));
             return false;
         } catch (\Throwable $e) {
-            $this->logError($answer, 'Failed to send webhook: ' . $e->getMessage(), $e);
+            // Never log the message of the exception: it holds the URL of the request.
+            $this->logError($answer, 'Failed to send webhook', $e);
             throw $e;
         }
     }
@@ -240,12 +242,18 @@ APP_CUSTOM_API_KEY=
 ## Security
 
 - **Access Control**: Webhook configuration requires `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS` role
+- **Credentials of the configuration**: a `getConfigSchema()` field with `'secret' => true`, as the `auth_header` of the
+  generic HTTP provider, is never displayed (an empty field keeps the stored value). It is forgotten when the provider
+  changes, or when a field of `url` type changes, unless it is given again
+- **Logs**: failures are logged, and kept by the failure transport, with the host, the status code and the class of the
+  exception. Only the message of an `\InvalidArgumentException` thrown by a provider is kept: never put a credential in
+  it. Exclude the `http_client` channel from your production Monolog handlers: Symfony logs full URLs there
 
 ### Passing secrets to a provider
 
 The field mapping and the **Extra Configuration** are stored in clear in the database (`webhookExtraConfig` column of
-the custom form): they are readable by every user granted `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS`, copied into each queued
-webhook message and present in every database dump. Never put an API key, a token or an `auth_header` there: keep the extra
+the custom form): except for `secret` fields, they are readable by every user granted
+`ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS`, and they are present in every database dump. Never put an API key, a token or an `auth_header` there: keep the extra
 configuration for non-secret settings such as a list or audience ID.
 
 To send a secret, develop your own provider (see [Creating custom webhook providers](#creating-custom-webhook-providers))

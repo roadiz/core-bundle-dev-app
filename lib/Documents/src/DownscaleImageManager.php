@@ -6,7 +6,7 @@ namespace RZ\Roadiz\Documents;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Intervention\Image\Encoders\AutoEncoder;
-use Intervention\Image\ImageManager;
+use Intervention\Image\Exceptions\RuntimeException as ImageException;
 use Intervention\Image\Interfaces\ImageInterface;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\FilesystemOperator;
@@ -20,7 +20,7 @@ final readonly class DownscaleImageManager
     public function __construct(
         private EntityManagerInterface $em,
         private FilesystemOperator $documentsStorage,
-        private ImageManager $imageManager,
+        private StoredImageReader $imageReader,
         private ?LoggerInterface $logger = null,
         private int $maxPixelSize = 0,
         private string $rawImageSuffix = '.raw',
@@ -98,6 +98,7 @@ final readonly class DownscaleImageManager
      * Retrieve and process an image if necessary.
      *
      * @throws FilesystemException
+     * @throws ImageException
      */
     private function getProcessedImage(?string $documentPath): ?ImageInterface
     {
@@ -105,9 +106,7 @@ final readonly class DownscaleImageManager
             return null;
         }
 
-        $documentStream = $this->documentsStorage->readStream($documentPath);
-
-        return $this->resizeImageIfNeeded($this->imageManager->read($documentStream));
+        return $this->resizeImageIfNeeded($this->imageReader->read($documentPath));
     }
 
     /**

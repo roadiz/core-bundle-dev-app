@@ -455,7 +455,8 @@ resources:
                     node, `nodeType` and `fields.{field}` a search). Fields the user may not view are left out. Cells
                     starting with `=`, `+`, `-` or `@` are prefixed with `'` so that spreadsheets do not run them as
                     formulas. 403 without NodeVoter::SEARCH, 404 for a `parent` out of the chroot, 400 for an
-                    invalid filter.
+                    invalid filter, 422 for more than `roadiz_api.admin.csv_export_max_sources` node-sources (5000
+                    by default).
                 # `Accept: text/csv` is accepted; errors stay problem+json.
                 outputFormats:
                     csv: ['text/csv']

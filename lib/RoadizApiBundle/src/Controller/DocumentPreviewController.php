@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Controller;
 
-use Intervention\Image\ImageManager;
 use League\Flysystem\FilesystemException;
-use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\ApiBundle\Admin\Document\AdminDocumentNormalizer;
 use RZ\Roadiz\ApiBundle\Repository\AdminDocumentRepository;
-use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\Documents\StoredImageReader;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\UriSigner;
@@ -27,8 +25,8 @@ use Symfony\Contracts\Cache\ItemInterface;
  * carries a signature and an expiration (UriSigner), and is only issued by AdminDocumentNormalizer
  * in the resource of a document the actor may read. The image is re-encoded, never the file itself.
  *
- * Private images are never downscaled at upload: an image above MAX_PIXELS (or, with unknown
- * dimensions, a file above MAX_FILESIZE) is refused before decoding. The response is cached by
+ * Private images are never downscaled at upload: an image above MAX_PIXELS, or
+ * with unknown dimensions, is refused before decoding: StoredImageReader reads them from the file. The response is cached by
  * the browser only (`private`) until the signature expires, with an ETag on the file hash. The
  * rendered preview of a document with a file hash is kept in the application cache for CACHE_TTL,
  * keyed by that hash: each image is decoded once, whatever the number of requests. Valid requests
@@ -38,10 +36,8 @@ use Symfony\Contracts\Cache\ItemInterface;
 #[AsController]
 final readonly class DocumentPreviewController
 {
-    /** Largest image decoded for a preview, in pixels. */
+    /** Largest image decoded for a preview, in pixels, all frames included. */
     public const int MAX_PIXELS = 40_000_000;
-    /** Largest file decoded for a preview when its dimensions are unknown, in bytes. */
-    public const int MAX_FILESIZE = 10_000_000;
     public const string LIMITER = 'roadiz_api_document_preview';
     /** Lifetime of a rendered preview in the application cache, in seconds: short, as a deleted or replaced file is not purged from it. */
     public const int CACHE_TTL = 3600;
@@ -49,8 +45,7 @@ final readonly class DocumentPreviewController
     public function __construct(
         private UriSigner $uriSigner,
         private AdminDocumentRepository $documentRepository,
-        private FilesystemOperator $documentsStorage,
-        private ImageManager $imageManager,
+        private StoredImageReader $imageReader,
         private CacheInterface $cache,
         private ?RateLimiterFactoryInterface $previewLimiter = null,
     ) {
@@ -85,14 +80,14 @@ final readonly class DocumentPreviewController
         $fileHash = $document->getFileHash();
         try {
             $content = null === $fileHash
-                ? $this->render($document, $mountPath)
-                : $this->cache->get('roadiz_api.document_preview.'.hash('xxh128', $fileHash), function (ItemInterface $item) use ($document, $mountPath): string {
+                ? $this->render($mountPath)
+                : $this->cache->get('roadiz_api.document_preview.'.hash('xxh128', $fileHash), function (ItemInterface $item) use ($mountPath): string {
                     $item->expiresAfter(self::CACHE_TTL);
 
-                    return $this->render($document, $mountPath);
+                    return $this->render($mountPath);
                 });
         } catch (FilesystemException|\RuntimeException) {
-            // Missing file, or a format the image driver cannot decode.
+            // Missing file, image too large, or a format the image driver cannot decode.
             throw new NotFoundHttpException('No preview for this document.');
         }
 
@@ -106,26 +101,10 @@ final readonly class DocumentPreviewController
     /**
      * @throws FilesystemException
      */
-    private function render(Document $document, string $mountPath): string
+    private function render(string $mountPath): string
     {
-        if (!$this->isDecodable($document, $mountPath)) {
-            throw new NotFoundHttpException('No preview for this document.');
-        }
-
-        return (string) $this->imageManager->read($this->documentsStorage->read($mountPath))
+        return (string) $this->imageReader->read($mountPath, self::MAX_PIXELS)
             ->scaleDown(AdminDocumentNormalizer::THUMBNAIL_SIZE, AdminDocumentNormalizer::THUMBNAIL_SIZE)
             ->toWebp(80);
-    }
-
-    /**
-     * @throws FilesystemException
-     */
-    private function isDecodable(Document $document, string $mountPath): bool
-    {
-        if ($document->getImageWidth() > 0 && $document->getImageHeight() > 0) {
-            return $document->getImageWidth() * $document->getImageHeight() <= self::MAX_PIXELS;
-        }
-
-        return ($document->getFilesize() ?? $this->documentsStorage->fileSize($mountPath)) <= self::MAX_FILESIZE;
     }
 }

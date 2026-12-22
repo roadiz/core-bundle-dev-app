@@ -18,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Document\DocumentSizeReader;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentSizeMessage;
 use RZ\Roadiz\CoreBundle\Document\MessageHandler\DocumentSizeMessageHandler;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\Documents\StoredImageReader;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 
@@ -64,8 +65,9 @@ final class DocumentSizeReaderTest extends TestCase
         $driver->method('config')->willReturn(new Config());
         $driver->expects($this->never())->method('handleInput');
         $document = $this->document($extension);
+        $storage = $this->storage($content);
 
-        (new DocumentSizeReader(new ImageManager($driver), $this->storage($content), new NullLogger(), maxPixelSize: 10))->readFromHeader($document);
+        (new DocumentSizeReader(new StoredImageReader(new ImageManager($driver), $storage), $storage, new NullLogger(), maxPixelSize: 10))->readFromHeader($document);
 
         self::assertSame($expected, [$document->getImageWidth(), $document->getImageHeight()]);
     }
@@ -90,11 +92,26 @@ final class DocumentSizeReaderTest extends TestCase
             self::markTestSkipped('Imagick is not available.');
         }
         $document = $this->document($extension);
+        $storage = $this->storage($content);
 
-        (new DocumentSizeReader(ImageManager::imagick(), $this->storage($content), new NullLogger(), maxPixelSize: 10))->read($document);
+        (new DocumentSizeReader(new StoredImageReader(ImageManager::imagick(), $storage), $storage, new NullLogger(), maxPixelSize: 10))->read($document);
 
         // A 2x1 image with orientation 6 is displayed as 1x2.
         self::assertSame([1, 2], [$document->getImageWidth(), $document->getImageHeight()]);
+    }
+
+    public function testAnimationWithTooManyPixelsKeepsTheSizeOfItsHeader(): void
+    {
+        if (!\function_exists('imagegif')) {
+            self::markTestSkipped('GD is not available.');
+        }
+        $document = $this->document('gif');
+        $storage = $this->storage(self::animatedGif());
+        $reader = new StoredImageReader(new ImageManager(Driver::class), $storage, maxDecodedPixels: 10);
+
+        (new DocumentSizeReader($reader, $storage, new NullLogger(), maxPixelSize: 10))->read($document);
+
+        self::assertSame([3, 2], [$document->getImageWidth(), $document->getImageHeight()]);
     }
 
     public function testHandlerCorrectsAWrongSize(): void
@@ -108,7 +125,7 @@ final class DocumentSizeReaderTest extends TestCase
         $managerRegistry->method('getManager')->willReturn($this->createMock(ObjectManager::class));
         $storage = $this->storage(self::png());
         $handler = new DocumentSizeMessageHandler(
-            new DocumentSizeReader(new ImageManager(Driver::class), $storage, new NullLogger(), maxPixelSize: 10),
+            new DocumentSizeReader(new StoredImageReader(new ImageManager(Driver::class), $storage), $storage, new NullLogger(), maxPixelSize: 10),
             new LockFactory(new InMemoryStore()),
             $managerRegistry,
             new NullLogger(),
@@ -133,7 +150,7 @@ final class DocumentSizeReaderTest extends TestCase
         $managerRegistry->method('getManager')->willReturn($this->createMock(ObjectManager::class));
         $storage = $this->storage(self::png());
         $handler = new DocumentSizeMessageHandler(
-            new DocumentSizeReader(new ImageManager(Driver::class), $storage, new NullLogger(), maxPixelSize: 10),
+            new DocumentSizeReader(new StoredImageReader(new ImageManager(Driver::class), $storage), $storage, new NullLogger(), maxPixelSize: 10),
             new LockFactory(new InMemoryStore()),
             $managerRegistry,
             new NullLogger(),

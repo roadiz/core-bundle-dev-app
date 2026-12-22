@@ -73,6 +73,34 @@ final class CustomFormWebhookType extends AbstractType
             $provider = $event->getData()['webhookProvider'] ?? null;
             $addExtraConfig($event->getForm(), \is_string($provider) && '' !== $provider ? $provider : null);
         });
+        $builder->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) use ($customForm): void {
+            $input = $event->getData();
+            if ($input instanceof CustomFormWebhookInput) {
+                $this->applySecrets($input, $customForm, $event->getForm()->get('webhookExtraConfig'));
+            }
+        });
+    }
+
+    /**
+     * A credential left empty is unchanged, and removed with its checkbox.
+     */
+    private function applySecrets(CustomFormWebhookInput $input, CustomForm $customForm, FormInterface $form): void
+    {
+        $provider = null !== $input->provider ? $this->providerRegistry->getProvider($input->provider) : null;
+        $stored = $input->provider === $customForm->getWebhookProvider() ? $customForm->getWebhookExtraConfig() ?? [] : [];
+        foreach ($provider?->getConfigSchema() ?? [] as $key => $field) {
+            if (!($field['secret'] ?? false) || !$form->has($key)) {
+                continue;
+            }
+            $remove = CustomFormWebhookExtraConfigType::REMOVE_PREFIX.$key;
+            if ($form->has($remove) && true === $form->get($remove)->getData()) {
+                unset($input->extraConfig[$key]);
+            } elseif (\in_array($form->get($key)->getData(), [null, ''], true)) {
+                $input->extraConfig[$key] = $stored[$key] ?? null;
+            } else {
+                $input->givenKeys[] = $key;
+            }
+        }
     }
 
     #[\Override]

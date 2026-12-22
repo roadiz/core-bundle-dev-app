@@ -8,6 +8,7 @@ use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\Message\CustomFormWebhookMessage;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\CustomFormWebhookProviderRegistry;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Message\HttpFailure;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormAnswerRepository;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\Exception\RecoverableMessageHandlingException;
@@ -67,26 +68,28 @@ final readonly class CustomFormWebhookMessageHandler
                 $customForm->getWebhookFieldMapping() ?? [],
                 $customForm->getWebhookExtraConfig() ?? []
             );
-
-            if (!$success) {
-                throw new RecoverableMessageHandlingException(sprintf('Webhook provider "%s" returned false', $providerName));
-            }
-
-            $this->messengerLogger->info('CustomForm webhook sent successfully', [
-                'answer_id' => $message->getCustomFormAnswerId(),
-                'provider' => $providerName,
-            ]);
         } catch (UnrecoverableMessageHandlingException $e) {
             throw $e;
         } catch (\Throwable $e) {
-            // Log the error and throw a recoverable exception so the message can be retried
+            // Log the error and throw a recoverable exception so the message can be retried. It is kept with the
+            // failed message: without the original exception, which may hold a credential.
+            $error = HttpFailure::describe($e);
             $this->messengerLogger->error('Failed to send CustomForm webhook', [
                 'answer_id' => $message->getCustomFormAnswerId(),
                 'provider' => $providerName,
-                'error' => $e->getMessage(),
+                'error' => $error,
             ]);
 
-            throw new RecoverableMessageHandlingException(sprintf('Failed to send webhook: %s', $e->getMessage()), 0, $e);
+            throw new RecoverableMessageHandlingException(sprintf('Failed to send webhook: %s', $error));
         }
+
+        if (!$success) {
+            throw new RecoverableMessageHandlingException(sprintf('Webhook provider "%s" returned false', $providerName));
+        }
+
+        $this->messengerLogger->info('CustomForm webhook sent successfully', [
+            'answer_id' => $message->getCustomFormAnswerId(),
+            'provider' => $providerName,
+        ]);
     }
 }

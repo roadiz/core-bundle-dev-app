@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Document\MessageHandler;
 
 use Doctrine\Persistence\ManagerRegistry;
+use Intervention\Image\Exceptions\RuntimeException as ImageException;
 use League\Flysystem\FilesystemOperator;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Document\Message\AbstractDocumentMessage;
@@ -48,6 +49,14 @@ final class DocumentRawMessageHandler extends AbstractLockingDocumentMessageHand
     #[\Override]
     protected function processMessage(AbstractDocumentMessage $message, DocumentInterface $document): void
     {
-        $this->downscaleImageManager->processAndOverrideDocument($document);
+        try {
+            $this->downscaleImageManager->processAndOverrideDocument($document);
+        } catch (ImageException $exception) {
+            // Handling the message again would fail the same way.
+            $this->messengerLogger->warning('Document file is not a readable image.', [
+                'path' => $document->getMountPath(),
+                'message' => $exception->getMessage(),
+            ]);
+        }
     }
 }

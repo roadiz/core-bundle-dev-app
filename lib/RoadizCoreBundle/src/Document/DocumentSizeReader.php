@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Document;
 
 use Intervention\Image\Exceptions\RuntimeException as ImageException;
-use Intervention\Image\ImageManager;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\FilesystemOperator;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\Documents\Models\SizeableInterface;
+use RZ\Roadiz\Documents\StoredImageReader;
 
 /**
  * Reads the size of a stored raster image, auto-oriented as the configured image driver does: decoded by
@@ -22,7 +22,7 @@ final readonly class DocumentSizeReader
     private const int HEADER_LENGTH = 1048576;
 
     public function __construct(
-        private ImageManager $imageManager,
+        private StoredImageReader $imageReader,
         private FilesystemOperator $documentsStorage,
         private LoggerInterface $logger,
         private int $maxPixelSize,
@@ -128,7 +128,8 @@ final readonly class DocumentSizeReader
 
     /**
      * Sets the size of the document image, or leaves it unchanged when the document is not supported or its file
-     * is not a readable image.
+     * is not a readable image. An image with too many pixels to be decoded (StoredImageReader), e.g. a long animation,
+     * gets the size of its header, when certain.
      */
     public function read(DocumentInterface $document): void
     {
@@ -138,7 +139,7 @@ final readonly class DocumentSizeReader
         }
 
         try {
-            $image = $this->imageManager->read($this->documentsStorage->readStream($mountPath));
+            $image = $this->imageReader->read($mountPath);
             $document->setImageWidth($image->width());
             $document->setImageHeight($image->height());
         } catch (ImageException|FilesystemException $exception) {
@@ -146,6 +147,7 @@ final readonly class DocumentSizeReader
                 'path' => $mountPath,
                 'message' => $exception->getMessage(),
             ]);
+            $this->readFromHeader($document);
         }
     }
 }

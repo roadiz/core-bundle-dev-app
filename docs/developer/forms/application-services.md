@@ -97,6 +97,9 @@ field name) and the `extraConfig` of the provider, which may hold credentials (a
   underscores, at most 255 characters.
 - `givenKeys` lists the `extraConfig` keys the user gives, rather than those read from the stored configuration: the
   check result always reports them as `{from: null, to: null}` changes, equal to the stored value or not.
+- A credential (`secret` field of the provider schema) is forgotten when a field of `url` type changes or is one of the
+  `givenKeys`, unless the credential is given too: another value, or one of the `givenKeys`. Values of a previous
+  provider are forgotten in the same way.
 
 The webhook message itself is sent when an answer is submitted: see [Answers](#answers) and
 [custom forms webhooks](../../extensions/webhook-system.md).
