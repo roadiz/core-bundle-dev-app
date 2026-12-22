@@ -18,7 +18,7 @@ the operations to perform. Why, diffs and edge cases: [Upgrading to 2.8: details
 
 ## Requirements
 
-- **PHP 8.4** or newer, 8.5 supported ([details][u28-php]).
+- **PHP 8.4** or newer, 8.5 supported, with the `xmlreader` extension ([details][u28-php]).
 - **Doctrine ORM 3**, DBAL 4 and Persistence 4: every third-party bundle must support ORM 3 ([details][u28-orm]).
 - `roadiz/nodetype-contracts` `^4.0.0` if you implement `NodeTypeInterface` yourself ([details][u28-every]).
 
@@ -62,15 +62,18 @@ the operations to perform. Why, diffs and edge cases: [Upgrading to 2.8: details
    ```
 8. **Review your overrides** against the breaking changes below: services redefined with explicit arguments, copied
    controllers, reused form types, template overrides.
-9. **Check your scripts and deployment steps**: `translations:*` and `users:*` commands fail on unsafe operations,
-   imports save everything or nothing ([details][u28-deploy]).
-10. **Clear the caches and the Redis sessions, restart the workers**: `bin/console cache:clear`,
-    `bin/console cache:pool:clear --all`, `bin/console messenger:stop-workers`.
-11. **Coming from 2.7.66 or older**: run `bin/console realms:inheritance:rebuild` and `bin/console documents:size`
+9. **Copy the server settings**, unless you did for 2.7.71 ([details][u28-server]): the nginx or Caddy rule sandboxing
+   public files, the `http_client` channel excluded from the production Monolog handlers, a `memory_limit` for the
+   Messenger workers.
+10. **Check your scripts and deployment steps**: `translations:*` and `users:*` commands fail on unsafe operations,
+    imports save everything or nothing ([details][u28-deploy]).
+11. **Publish the assets, clear the caches and the Redis sessions, restart the workers**: `bin/console assets:install`,
+    `bin/console cache:clear`, `bin/console cache:pool:clear --all`, `bin/console messenger:stop-workers`.
+12. **Coming from 2.7.66 or older**: run `bin/console realms:inheritance:rebuild` and `bin/console documents:size`
     ([2.7 notes](#search-and-realms-since-2764)).
-12. **With the Solr bundle**: run `bin/console solr:reindex`, even from the latest 2.7: the indexed text of pages
+13. **With the Solr bundle**: run `bin/console solr:reindex`, even from the latest 2.7: the indexed text of pages
     changes ([details][u28-deploy]).
-13. **Run `bin/console users:duplicates`**, and rename one account of each pair it lists ([details][u28-deploy]).
+14. **Run `bin/console users:duplicates`**, and rename one account of each pair it lists ([details][u28-deploy]).
 
 ## Breaking changes to check in your code
 
@@ -90,11 +93,12 @@ Each link says who is concerned and what to do.
   form webhooks need an `async` worker ([details][u28-cfa]).
 - **Rules**: [node-source field votes][u28-votes]; [document attachments][u28-attach]; [chroot nodes][u28-chroot];
   [validation constraints][u28-constraints]; [node-type rules][u28-nt-rules]; [translating with offspring][u28-translate];
-  [attribute values][u28-attributes]; [translations][u28-config]; [users and groups][u28-user-voters];
-  [custom form names][u28-cfa].
+  [attribute values][u28-attributes]; [translations and `openid_default_roles` setting][u28-config];
+  [users and groups][u28-user-voters]; [own credentials and impersonation][u28-users];
+  [refused file types and largest image][u28-documents]; [custom form names and webhook credentials][u28-cfa].
 - **Messages and routes**: [`TranslateNodeMessage` user id][u28-assistant]; removed routes `foldersExportPage`
   ([details][u28-documents]) and `translationsSetDefaultPage` ([details][u28-config]);
-  [translated violations][u28-messages]; [other changes][u28-other].
+  [translated violations][u28-messages]; [plain text back-office messages][u28-plain-text]; [other changes][u28-other].
 - ⚠ **Solr**: node-sources in content-hiding realms are indexed with their full text: query Solr through
   `NodeSourceSearchHandler` or add the realm filters ([details](https://docs.roadiz.io/developer/optional-bundles/solr-bundle.html#realms)).
 
@@ -123,7 +127,8 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
   paths of each listing, and tokens without administration (`--no-admin`, `roadiz_api.admin.administration_roles`):
   check that your voters read the token roles, not the `User` entity. `findReadable()` of a bulk action may receive UUID
   strings, `?dryRun=1` on the revocation of your own token no longer revokes it, and the dry run of a custom form
-  webhook no longer tells whether a configuration key is set ([details][u28-api-30]).
+  webhook no longer tells whether a configuration key is set. New `roadiz_api.admin` options: `token_retention_days`
+  (`api:tokens:purge`, daily), `csv_export_max_sources` and `extra_administration_roles` ([details][u28-api-30]).
 
 [u28-php]: https://docs.roadiz.io/developer/upgrade/2.8.html#php-8-4-minimum
 [u28-orm]: https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-orm-3
@@ -135,6 +140,7 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
 [u28-roles]: https://docs.roadiz.io/developer/upgrade/2.8.html#roles
 [u28-schema]: https://docs.roadiz.io/developer/upgrade/2.8.html#checking-the-schema
 [u28-deploy]: https://docs.roadiz.io/developer/upgrade/2.8.html#deployment
+[u28-server]: https://docs.roadiz.io/developer/upgrade/2.8.html#web-server-logs-and-workers
 [u28-services]: https://docs.roadiz.io/developer/upgrade/2.8.html#voters-and-services-in-your-php-code
 [u28-node-form]: https://docs.roadiz.io/developer/upgrade/2.8.html#custom-node-form-bound-to-nodesettingsinput
 [u28-ns-form]: https://docs.roadiz.io/developer/upgrade/2.8.html#nodesourcetype-and-nodesourceseotype-bound-to-nodessourcesinput
@@ -159,6 +165,7 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
 [u28-user-voters]: https://docs.roadiz.io/developer/upgrade/2.8.html#users-and-groups-voters
 [u28-assistant]: https://docs.roadiz.io/developer/upgrade/2.8.html#translation-assistant-messages
 [u28-messages]: https://docs.roadiz.io/developer/upgrade/2.8.html#translated-service-messages
+[u28-plain-text]: https://docs.roadiz.io/developer/upgrade/2.8.html#back-office-messages-and-tooltips
 [u28-other]: https://docs.roadiz.io/developer/upgrade/2.8.html#other-changes
 [u28-behaviour]: https://docs.roadiz.io/developer/upgrade/2.8.html#behaviour-changes
 [u28-deprecations]: https://docs.roadiz.io/developer/upgrade/2.8.html#deprecations
