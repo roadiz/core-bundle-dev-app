@@ -560,6 +560,31 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         }
     }
 
+    /**
+     * @testWith ["/rz-admin/documents/delete/%d"]
+     *           ["/rz-admin/documents/bulk-delete?documents=%%5B%d%%5D"]
+     */
+    public function testDeletingAnAttachmentKeepsAThumbnailUsedByAPage(string $uri): void
+    {
+        $attachment = $this->createAttachment();
+        $thumbnail = $this->createPublicDocument('<p>thumbnail '.uniqid().'</p>');
+        $source = $this->createSource();
+        $thumbnail = $this->em()->find(Document::class, $thumbnail->getId());
+        self::assertInstanceOf(Document::class, $thumbnail);
+        $thumbnail->setOriginal($this->em()->find(Document::class, $attachment->getId()));
+        $source->addDocumentsByFields((new NodesSourcesDocuments($source, $thumbnail))->setFieldName('images'));
+        $this->em()->flush();
+        $this->em()->clear();
+        $this->client->loginUser($this->createUser([...self::DOCUMENTS_ROLES, 'ROLE_ACCESS_DOCUMENTS_DELETE', 'ROLE_ACCESS_CUSTOMFORMS']), 'main');
+
+        $this->client->submit($this->client->request('GET', sprintf($uri, $attachment->getId()))->filter('#main-content form')->form());
+
+        self::assertResponseRedirects();
+        self::assertFalse($this->documentExists((int) $attachment->getId()));
+        self::assertTrue($this->documentExists((int) $thumbnail->getId()));
+        self::assertTrue($this->storage()->fileExists((string) $thumbnail->getMountPath()));
+    }
+
     public function testDeletingAnOrdinaryDocumentKeepsItsThumbnail(): void
     {
         $document = $this->createPrivateDocument();

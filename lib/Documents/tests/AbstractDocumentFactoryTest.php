@@ -76,6 +76,8 @@ final class AbstractDocumentFactoryTest extends TestCase
             ['report.pdf'],
             ['noext'],
             ['logo.svg'],
+            ['rss.svg'],
+            ['atom.min.png'],
             ['data.xml'],
             ['track.gpx'],
             ['map.kml'],

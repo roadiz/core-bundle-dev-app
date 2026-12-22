@@ -136,7 +136,7 @@ abstract class AbstractDocumentFactory implements ResetInterface
     }
 
     /**
-     * Checks every dot-separated segment of the filename against the forbidden extensions,
+     * Checks every extension of the filename (what follows its first dot) against the forbidden ones,
      * so double extensions (e.g. "shell.php.jpg") and leading-dot files (e.g. ".htaccess") are caught.
      */
     public function isFilenameAllowed(string $filename): bool
@@ -153,8 +153,8 @@ abstract class AbstractDocumentFactory implements ResetInterface
         // Also check the name as it is stored (transliterated to ASCII), so look-alike
         // characters cannot spell a forbidden extension.
         $segments = [
-            ...explode('.', strtolower($filename)),
-            ...explode('.', DownloadedFile::sanitizeFilename($filename)),
+            ...\array_slice(explode('.', strtolower($filename)), 1),
+            ...\array_slice(explode('.', DownloadedFile::sanitizeFilename($filename)), 1),
         ];
 
         foreach ($segments as $segment) {
