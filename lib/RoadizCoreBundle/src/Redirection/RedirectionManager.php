@@ -10,16 +10,21 @@ use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Effect\UniqueViolations;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostCreatedRedirectionEvent;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostDeletedRedirectionEvent;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostUpdatedRedirectionEvent;
+use RZ\Roadiz\CoreBundle\Routing\PathResolverInterface;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\RedirectionVoter;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -30,7 +35,13 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * Every redirection is voted by RedirectionVoter (CREATE, EDIT, DELETE). A redirection to a node-source also requires
  * NodeVoter::READ on that node-source, unless the actor is granted NodeVoter::EDIT_BASE_CONTENT on it, which is
- * enough on its own as its URL is base content. An update is voted on the redirection before and after the change. Values are validated on a detached copy (unique query, type 301 or 302).
+ * enough on its own as its URL is base content. An update is voted on the redirection before and after the change.
+ *
+ * Redirections are matched before pages: an actor who is not granted by RedirectionVoter may not give a redirection the
+ * path of a page whose node-source it may not edit (a violation on "query"). The path is resolved as a request for it
+ * would be (case, trailing slash, parent segments, locale prefix), published pages and home page included.
+ *
+ * Values are validated on a detached copy (unique query, type 301 or 302).
  * Changes are saved in one transaction; the Post*RedirectionEvent are dispatched after the flush, inside the
  * transaction.
  */
@@ -44,6 +55,8 @@ final readonly class RedirectionManager
         private EventDispatcherInterface $eventDispatcher,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
+        #[Autowire(service: 'roadiz_core.path_resolvers.nodes_sources')]
+        private PathResolverInterface $nodesSourcesPathResolver,
     ) {
     }
 
@@ -153,6 +166,20 @@ final readonly class RedirectionManager
         }
 
         $violations = UniqueViolations::withoutOwnDuplicates($this->validator->validate($copy), $redirection);
+        if (
+            $copy->getQuery() !== $redirection?->getQuery()
+            && !$this->authorizationChecker->isGranted($actor, null === $redirection ? RedirectionVoter::CREATE : RedirectionVoter::EDIT, $copy)
+            && $this->isPathOfAnotherPage($actor, $copy->getQuery())
+        ) {
+            $violations->add(new ConstraintViolation(
+                $this->translator->trans('redirection.query.path_of_another_page', [], 'validators'),
+                'redirection.query.path_of_another_page',
+                [],
+                $copy,
+                'query',
+                $copy->getQuery(),
+            ));
+        }
 
         $from = null !== $redirection ? self::values($redirection) : [];
         $changes = CheckResult::diff(self::path($redirection), $from, self::values($copy));
@@ -170,6 +197,21 @@ final readonly class RedirectionManager
         if (null !== $target) {
             $this->authorizationChecker->denyAccessUnlessGranted($actor, NodeVoter::READ, $target);
         }
+    }
+
+    /**
+     * Whether the path is the address of a page the actor may not edit.
+     */
+    private function isPathOfAnotherPage(Actor $actor, string $path): bool
+    {
+        try {
+            // Same formats and same path as NodeUrlMatcher: both match the decoded path of the request.
+            $source = $this->nodesSourcesPathResolver->resolvePath($path, ['xml', 'json', 'pdf', 'html'], allowRootPaths: true, allowNonReachableNodes: false)->getResource();
+        } catch (ResourceNotFoundException) {
+            return false;
+        }
+
+        return $source instanceof NodesSources && !$this->authorizationChecker->isGranted($actor, NodeVoter::EDIT_BASE_CONTENT, $source);
     }
 
     private static function apply(Redirection $redirection, RedirectionInput $input): Redirection

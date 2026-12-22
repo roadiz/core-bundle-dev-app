@@ -212,6 +212,12 @@ final readonly class WebhookManager
 
         $from = null !== $webhook ? self::values($webhook) : [];
         $changes = CheckResult::diff(self::path($webhook), $from, self::values($copy));
+        // A stored root node the actor may not read is replaced or removed without telling its id.
+        $storedRootNode = $webhook?->getRootNode();
+        $rootNodePath = self::path($webhook).'rootNode';
+        if (isset($changes[$rootNodePath]) && null !== $storedRootNode && !$this->authorizationChecker->isGranted($actor, NodeVoter::READ, $storedRootNode)) {
+            $changes[$rootNodePath]['from'] = null;
+        }
         // The secret is never part of a check result, nor whether one is stored: a given secret is always a change,
         // without values, so whether it equals the stored one is never told.
         if (null !== $input->secret || $copy->getSecret() !== $webhook?->getSecret()) {

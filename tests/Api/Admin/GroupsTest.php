@@ -193,10 +193,14 @@ final class GroupsTest extends ApiTestCase
             $members,
         ));
 
-        // An unknown user, a superadmin (out of reach of an admin), a group out of reach.
+        // An unknown user, a superadmin an admin may not view (same answer), a user it may view (itself), a group out of reach.
         $this->send('POST', $uri.'999999999', Persona::ADMIN);
         self::assertProblemJson(404);
-        $this->send('POST', $uri.self::persona(Persona::SUPERADMIN)->getId(), Persona::ADMIN);
+        foreach (['POST', 'DELETE'] as $method) {
+            $this->send($method, $uri.self::persona(Persona::SUPERADMIN)->getId(), Persona::ADMIN);
+            self::assertProblemJson(404);
+        }
+        $this->send('POST', $uri.self::persona(Persona::ADMIN)->getId(), Persona::ADMIN);
         self::assertProblemJson(403);
         $this->send('POST', '/api/admin/groups/999999999/users/'.$editor, Persona::ADMIN);
         self::assertProblemJson(404);

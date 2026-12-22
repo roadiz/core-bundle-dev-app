@@ -205,6 +205,14 @@ final class WebhookManagerTest extends WebTestCase
         $edit = WebhookInput::fromWebhook($webhook);
         $edit->description = $this->prefix.'-kept-root';
         self::assertTrue($this->manager()->checkUpdate($this->actor(self::ROLES), $webhook, $edit)->isValid());
+
+        // Removed without telling its id to an actor who may not read it.
+        $edit->rootNode = null;
+        $path = 'webhooks/'.$webhook->getId().'/rootNode';
+        self::assertSame(['from' => null, 'to' => null], $this->manager()->checkUpdate($this->actor(self::ROLES), $webhook, $edit)->changes[$path] ?? 'unchanged');
+        self::assertSame(['from' => $node->getId(), 'to' => null], $this->manager()->checkUpdate($this->actor([...self::ROLES, 'ROLE_ACCESS_NODES']), $webhook, $edit)->changes[$path] ?? 'unchanged');
+        $this->manager()->update($this->actor(self::ROLES), $webhook, $edit);
+        self::assertNull($webhook->getRootNode());
     }
 
     public function testTriggerSendsTheMessageAfterTheCommit(): void

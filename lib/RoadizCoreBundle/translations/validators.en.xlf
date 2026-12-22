@@ -414,6 +414,14 @@
                 <source>node_type_decorator.property.needs_node_type</source>
                 <target state="final">This property applies to a node-type: remove the field name from the path.</target>
             </trans-unit>
+            <trans-unit id="document.custom_form_attachment.cannot_keep_previous" xml:space="preserve" approved="yes">
+                <source>document.custom_form_attachment.cannot_keep_previous</source>
+                <target state="final">The previous file of a custom form attachment cannot be kept: its copy would no longer be linked to the answer.</target>
+            </trans-unit>
+            <trans-unit id="redirection.query.path_of_another_page" xml:space="preserve" approved="yes">
+                <source>redirection.query.path_of_another_page</source>
+                <target state="final">This path is the address of a page you cannot edit.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

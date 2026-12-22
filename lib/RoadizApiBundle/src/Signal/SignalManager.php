@@ -62,16 +62,18 @@ final readonly class SignalManager
     }
 
     /**
-     * State of the signal of each view for $user, without evaluating it: whether they receive it or muted it, and
-     * their open inbox entry and its count. One query per kind of state, whatever the number of views.
+     * State of the signal of each view for the actor's user, without evaluating it: whether they receive it or muted
+     * it, and their open inbox entry and its count, told only when the actor may read the items of the view
+     * (ViewVoter::READ_ITEMS, as SignalInboxProducer). One query per kind of state, whatever the number of views.
      *
      * @param list<View> $views
      *
      * @return array<int, array{recipient: bool, muted: bool, open: bool, count: int|null}> by view id, views without
      *                                                                                      signal left out
      */
-    public function readerStates(User $user, array $views): array
+    public function readerStates(Actor $actor, array $views): array
     {
+        $user = self::user($actor);
         $signals = $this->signalRepository->findByViews($views);
         if ([] === $signals) {
             return [];
@@ -88,11 +90,13 @@ final readonly class SignalManager
 
         $states = [];
         foreach ($signals as $viewId => $signal) {
+            $open = \array_key_exists((string) $viewId, $counts)
+                && $this->authorizationChecker->isGranted($actor, ViewVoter::READ_ITEMS, $signal->getView());
             $states[$viewId] = [
                 'recipient' => isset($received[(int) $signal->getId()]),
                 'muted' => isset($muted[(int) $signal->getId()]),
-                'open' => \array_key_exists((string) $viewId, $counts),
-                'count' => $counts[(string) $viewId] ?? null,
+                'open' => $open,
+                'count' => $open ? $counts[(string) $viewId] : null,
             ];
         }
 
@@ -257,7 +261,7 @@ final readonly class SignalManager
     {
         $user = $actor->token?->getUser();
         if (!$user instanceof User || null === $user->getId()) {
-            throw new \LogicException('A signal is edited by a user.');
+            throw new \LogicException('A signal is read or edited by a user.');
         }
 
         return $user;

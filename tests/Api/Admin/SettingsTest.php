@@ -231,6 +231,21 @@ final class SettingsTest extends ApiTestCase
         self::assertNull($this->connection()->fetchOne('SELECT value FROM settings WHERE id = ?', [$setting['id']]));
     }
 
+    /**
+     * The value of this setting grants roles: ROLE_ACCESS_SETTINGS is not enough.
+     */
+    public function testSettingGrantingRolesNeedsASuperadmin(): void
+    {
+        $body = ['name' => 'openid_default_roles', 'type' => 0, 'value' => 'ROLE_ACCESS_NODES'];
+
+        $this->send('POST', '/api/admin/settings?dryRun=1', Persona::ADMIN, $body);
+        self::assertProblemJson(403);
+        $this->send('POST', '/api/admin/settings/import?dryRun=1', Persona::ADMIN, ['settings' => [$body]]);
+        self::assertProblemJson(403);
+        $this->send('POST', '/api/admin/settings?dryRun=1', Persona::SUPERADMIN, $body);
+        self::assertResponseIsSuccessful();
+    }
+
     public function testDocumentValue(): void
     {
         $em = $this->em();

@@ -87,6 +87,7 @@ final class DocumentController extends AbstractController
 
         return $this->render('@RoadizRozier/documents/delete.html.twig', [
             'document' => $document,
+            'warnings' => $documentDeleter->check($actor, $document)->warnings,
             'form' => $form->createView(),
         ]);
     }
@@ -137,6 +138,7 @@ final class DocumentController extends AbstractController
 
         return $this->render('@RoadizRozier/documents/bulkDelete.html.twig', [
             'documents' => $documents,
+            'warnings' => $documentDeleter->checkMany($actor, $documents)->warnings,
             'form' => $form->createView(),
             'action' => '?'.http_build_query(['documents' => $documentsIds]),
         ]);

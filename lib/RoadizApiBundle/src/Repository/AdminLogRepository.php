@@ -10,6 +10,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Entity\DocumentTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Logger\Entity\Log;
@@ -33,8 +34,8 @@ final class AdminLogRepository extends ServiceEntityRepository
      * the actor may not read:
      * - nodes and node-sources (any node-source class): only those of `$readableNodeIds` when
      *   given (a chroot), so also none of a deleted node, as LogVoter;
-     * - documents: none of the documents AdminDocumentRepository leaves out (raw copies, custom
-     *   form attachments unless `$withAttachments`).
+     * - documents and their translations: none of the documents AdminDocumentRepository leaves out
+     *   (raw copies, custom form attachments unless `$withAttachments`).
      * Every other entry only needs ROLE_ACCESS_LOGS, as LogVoter.
      *
      * @param list<int>|null $readableNodeIds null for every node
@@ -61,9 +62,12 @@ final class AdminLogRepository extends ServiceEntityRepository
         $qb->andWhere('l.entityClass IS NULL OR l.entityClass NOT LIKE :proxyClass')->setParameter('proxyClass', 'Proxies%');
         $qb->andWhere('l.entityClass IS NULL OR l.entityClass <> :documentClass OR l.entityId NOT IN ('.$this->documentRepository->hiddenIdsDql($withAttachments).')')
             ->setParameter('documentClass', Document::class);
+        $qb->andWhere('l.entityClass IS NULL OR l.entityClass <> :documentTranslationClass OR l.entityId NOT IN ('.$this->documentRepository->hiddenTranslationIdsDql($withAttachments).')')
+            ->setParameter('documentTranslationClass', DocumentTranslation::class);
         if (!$withAttachments) {
             // A deleted document may have been a custom form attachment: its entries stay hidden.
-            $qb->andWhere('l.entityClass IS NULL OR l.entityClass <> :documentClass OR l.entityId IN (SELECT CONCAT(ed.id, \'\') FROM '.Document::class.' ed)');
+            $qb->andWhere('l.entityClass IS NULL OR l.entityClass <> :documentClass OR l.entityId IN (SELECT CONCAT(ed.id, \'\') FROM '.Document::class.' ed)')
+                ->andWhere('l.entityClass IS NULL OR l.entityClass <> :documentTranslationClass OR l.entityId IN (SELECT CONCAT(et.id, \'\') FROM '.DocumentTranslation::class.' et)');
         }
 
         if (null !== $readableNodeIds) {

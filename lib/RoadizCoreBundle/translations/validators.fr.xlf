@@ -414,6 +414,14 @@
                 <source>node_type_decorator.property.needs_node_type</source>
                 <target state="final">Cette propriété s’applique à un type de nœud : retirez le nom du champ du chemin.</target>
             </trans-unit>
+            <trans-unit id="document.custom_form_attachment.cannot_keep_previous" xml:space="preserve" approved="yes">
+                <source>document.custom_form_attachment.cannot_keep_previous</source>
+                <target state="final">Le fichier précédent d’une pièce jointe de formulaire ne peut pas être conservé : sa copie ne serait plus liée à la réponse.</target>
+            </trans-unit>
+            <trans-unit id="redirection.query.path_of_another_page" xml:space="preserve" approved="yes">
+                <source>redirection.query.path_of_another_page</source>
+                <target state="final">Ce chemin est l’adresse d’une page que vous ne pouvez pas modifier.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

@@ -20,7 +20,7 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * entity the actor may not read are left out and not counted, filtered in the query: nodes and
  * node-sources outside the chroot or on the chroot node itself (NodeVoter::READ_LOGS), those of a
  * deleted node for a chrooted actor (LogVoter), raw documents and custom form attachments without
- * ROLE_ACCESS_CUSTOMFORMS (as the documents listing). Served by `GET /api/admin/logs`.
+ * ROLE_ACCESS_CUSTOMFORMS (as the documents listing), translations included. Served by `GET /api/admin/logs`.
  *
  * @experimental the contract may still change
  */

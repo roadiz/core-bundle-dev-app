@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Signal;
 
-use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
 use RZ\Roadiz\ApiBundle\Entity\InboxEntry;
 use RZ\Roadiz\ApiBundle\Entity\View;
 use RZ\Roadiz\ApiBundle\Inbox\InboxEntryDescription;
@@ -16,8 +15,8 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 
 /**
  * Inbox entries of signals (SignalEvaluator): the source is the view of the signal, the label its name, the link
- * its items. Hidden from a reader who may no longer read the view or its listing: the count was evaluated with the
- * recipient's roles (SignalEvaluator), which a token without administration does not hold.
+ * its items. Hidden from a reader who may no longer read the items of the view (ViewVoter::READ_ITEMS): the count was
+ * evaluated with the recipient's roles (SignalEvaluator), which a token without administration does not hold.
  */
 final readonly class SignalInboxProducer implements InboxProducerInterface
 {
@@ -26,7 +25,6 @@ final readonly class SignalInboxProducer implements InboxProducerInterface
     public function __construct(
         private ViewRepository $viewRepository,
         private ActorAuthorizationChecker $authorizationChecker,
-        private AdminListingRegistry $listings,
     ) {
     }
 
@@ -46,11 +44,7 @@ final readonly class SignalInboxProducer implements InboxProducerInterface
     public function describe(Actor $actor, InboxEntry $entry): ?InboxEntryDescription
     {
         $view = $this->viewRepository->find((int) $entry->getSourceId());
-        if (
-            null === $view
-            || !$this->authorizationChecker->isGranted($actor, ViewVoter::READ, $view)
-            || true !== $this->listings->get($view->getResourceClass(), $view->getOperation())?->isGranted($actor)
-        ) {
+        if (null === $view || !$this->authorizationChecker->isGranted($actor, ViewVoter::READ_ITEMS, $view)) {
             return null;
         }
 

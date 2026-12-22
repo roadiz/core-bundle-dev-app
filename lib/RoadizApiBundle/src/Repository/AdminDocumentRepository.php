@@ -296,11 +296,20 @@ final class AdminDocumentRepository extends ServiceEntityRepository
      */
     public function hiddenIdsDql(bool $withAttachments): string
     {
-        return \sprintf(
-            "SELECT CONCAT(hd.id, '') FROM %s hd WHERE hd.raw = true%s",
-            Document::class,
-            $withAttachments ? '' : ' OR NOT '.$this->notAttachmentCondition('hd', 'ha'),
-        );
+        return \sprintf("SELECT CONCAT(hd.id, '') FROM %s hd WHERE %s", Document::class, $this->hiddenCondition($withAttachments, 'hd', 'ha'));
+    }
+
+    /**
+     * Like hiddenIdsDql(), for the ids of the translations of these documents.
+     */
+    public function hiddenTranslationIdsDql(bool $withAttachments): string
+    {
+        return \sprintf("SELECT CONCAT(ht.id, '') FROM %s ht JOIN ht.document htd WHERE %s", DocumentTranslation::class, $this->hiddenCondition($withAttachments, 'htd', 'hta'));
+    }
+
+    private function hiddenCondition(bool $withAttachments, string $alias, string $prefix): string
+    {
+        return $alias.'.raw = true'.($withAttachments ? '' : ' OR NOT '.$this->notAttachmentCondition($alias, $prefix));
     }
 
     /**

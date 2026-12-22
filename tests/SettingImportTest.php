@@ -240,11 +240,9 @@ final class SettingImportTest extends KernelTestCase
 
         $check = $this->manager()->checkImport($this->actor(self::ROLES), $this->json([[...$entry, 'value' => 999999999]]));
         self::assertSame(['[0][value]'], $this->paths($check->violations));
-        try {
-            $this->manager()->checkImport($this->actor(self::ROLES), $this->json([[...$entry, 'value' => $document->getId()]]));
-            self::fail('Importing a document value without the documents role must be denied.');
-        } catch (AccessDeniedException) {
-        }
+        // Same answer for a document the actor may not attach.
+        $check = $this->manager()->checkImport($this->actor(self::ROLES), $this->json([[...$entry, 'value' => $document->getId()]]));
+        self::assertSame(['[0][value]'], $this->paths($check->violations));
         self::assertNull($this->findSetting($this->prefix.'_document'));
 
         $this->manager()->import($this->actor([...self::ROLES, 'ROLE_ACCESS_DOCUMENTS']), $this->json([[...$entry, 'value' => $document->getId()]]));

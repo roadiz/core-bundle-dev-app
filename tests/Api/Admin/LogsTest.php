@@ -21,6 +21,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Entity\DocumentTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
@@ -174,7 +175,7 @@ final class LogsTest extends ApiTestCase
 
     /**
      * Entries of raw documents are never listed, those of custom form attachments only with
-     * ROLE_ACCESS_CUSTOMFORMS, as the documents listing.
+     * ROLE_ACCESS_CUSTOMFORMS, as the documents listing. Same for the entries of their translations.
      */
     public function testDocumentEntriesFollowTheDocumentsListing(): void
     {
@@ -185,15 +186,20 @@ final class LogsTest extends ApiTestCase
         $rawLog = $this->insertLog(Document::class, (int) $raw->getId(), 'Raw', '2001-02-03 10:00:01');
         $attachmentLog = $this->insertLog(Document::class, (int) $attachment->getId(), 'Attachment', '2001-02-03 10:00:02');
         $deletedLog = $this->insertLog(Document::class, \PHP_INT_MAX, 'Deleted', '2001-02-03 10:00:03');
+        $translationLogs = [];
+        foreach (['public' => $public, 'raw' => $raw, 'attachment' => $attachment] as $label => $document) {
+            $translationLogs[$label] = $this->insertLog(DocumentTranslation::class, $this->translateDocument($document), 'Translation', '2001-02-03 10:00:05');
+        }
+        $deletedTranslationLog = $this->insertLog(DocumentTranslation::class, \PHP_INT_MAX, 'Deleted translation', '2001-02-03 10:00:06');
         // Written with a proxy class by a process still running the previous code: hidden, whatever the document.
         $proxyLog = $this->insertLog('Proxies\\__CG__\\'.Document::class, (int) $attachment->getId(), 'Proxy', '2001-02-03 10:00:04');
 
-        self::assertEqualsCanonicalizing([$publicLog, $attachmentLog, $deletedLog], array_column($this->get($this->uri(''), Persona::ADMIN)['hydra:member'], 'id'));
+        self::assertEqualsCanonicalizing([$publicLog, $attachmentLog, $deletedLog, $translationLogs['public'], $translationLogs['attachment'], $deletedTranslationLog], array_column($this->get($this->uri(''), Persona::ADMIN)['hydra:member'], 'id'));
         $withoutCustomForms = $this->createUser(['ROLE_ACCESS_LOGS', 'ROLE_ACCESS_DOCUMENTS'], null);
         $logs = self::createClient()->request('GET', $this->uri(''), ['auth_bearer' => $withoutCustomForms])->toArray();
         // A deleted document may have been an attachment: hidden without ROLE_ACCESS_CUSTOMFORMS.
-        self::assertSame(1, $logs['hydra:totalItems']);
-        self::assertEqualsCanonicalizing([$publicLog], array_column($logs['hydra:member'], 'id'));
+        self::assertSame(2, $logs['hydra:totalItems']);
+        self::assertEqualsCanonicalizing([$publicLog, $translationLogs['public']], array_column($logs['hydra:member'], 'id'));
         self::assertNotContains($rawLog, array_column($logs['hydra:member'], 'id'));
         self::assertNotContains($proxyLog, array_column($logs['hydra:member'], 'id'));
     }
@@ -284,6 +290,18 @@ final class LogsTest extends ApiTestCase
         $this->created['documents'][] = (int) $document->getId();
 
         return $document;
+    }
+
+    private function translateDocument(Document $document): int
+    {
+        $translation = static::getContainer()->get(TranslationRepository::class)->findDefault();
+        self::assertNotNull($translation);
+        $documentTranslation = (new DocumentTranslation())->setTranslation($translation);
+        $documentTranslation->setDocument($document);
+        $this->em()->persist($documentTranslation);
+        $this->em()->flush();
+
+        return (int) $documentTranslation->getId();
     }
 
     private function attachToAnswer(Document $document): Document

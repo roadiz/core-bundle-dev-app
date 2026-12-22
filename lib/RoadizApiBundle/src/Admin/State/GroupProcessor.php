@@ -16,6 +16,8 @@ use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Repository\GroupRepository;
 use RZ\Roadiz\CoreBundle\Repository\UserRepository;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use RZ\Roadiz\CoreBundle\User\GroupInput;
 use RZ\Roadiz\CoreBundle\User\UserGroupManager;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -32,6 +34,7 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * - `DELETE /api/admin/groups/{id}`: delete, its members lose its roles, 204;
  * - `PUT /api/admin/groups/{id}/roles` `{roles}`: replace its roles, 200 with the group;
  * - `POST`, `DELETE /api/admin/groups/{id}/users/{userId}`: add a member (200 with the group) or remove one (204).
+ *   A user the actor may neither view nor change the groups of is a 404, as an unknown one.
  *
  * @implements ProcessorInterface<AdminGroupInput|AdminGroupRolesInput|AdminGroup, AdminGroup|JsonResponse|null>
  */
@@ -43,6 +46,7 @@ final readonly class GroupProcessor implements ProcessorInterface
         private GroupRepository $groupRepository,
         private UserRepository $userRepository,
         private AdminMergePatch $mergePatch,
+        private ActorAuthorizationChecker $authorizationChecker,
     ) {
     }
 
@@ -82,7 +86,11 @@ final readonly class GroupProcessor implements ProcessorInterface
         $userId = $request instanceof Request ? $request->attributes->get('userId') : null;
         if (null !== $userId) {
             $user = $this->userRepository->find(AdminQueryFilters::itemId($userId) ?? 0);
-            if (!$user instanceof User) {
+            // An out of reach user is only told (403) to an actor who may view it.
+            if (
+                !$user instanceof User
+                || (!$this->authorizationChecker->isGranted($actor, UserVoter::EDIT_GROUPS, $user) && !$this->authorizationChecker->isGranted($actor, UserVoter::VIEW, $user))
+            ) {
                 throw new NotFoundHttpException('User not found.');
             }
 

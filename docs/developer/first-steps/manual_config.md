@@ -343,6 +343,13 @@ roadiz_rozier:
             - ROLE_BACKEND_USER
 ```
 
+With `requires_local_user: false`, an OpenID user without local account gets a virtual account, whose roles are
+`granted_roles` and those of the `openid_default_roles` setting, a comma separated list
+(`ROLE_BACKEND_USER, ROLE_ACCESS_NODES`; names not starting with `ROLE_` are ignored). As its value grants roles, only a
+superadmin creates, edits, renames, imports or deletes this setting (`SettingVoter`), in the back-office and in the
+administration API: `ROLE_ACCESS_SETTINGS` only reads it. Importing a settings file holding it needs a superadmin too;
+the installation commands are not concerned.
+
 ### Authentik SSO
 
 [Authentik documentation](https://docs.goauthentik.io/docs/)

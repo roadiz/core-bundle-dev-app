@@ -22,6 +22,7 @@ use RZ\Roadiz\Documents\Events\DocumentUpdatedEvent;
 use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -35,6 +36,10 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * its raw again); a raw document which is not kept is deleted. DocumentFileUpdatedEvent and DocumentUpdatedEvent are
  * dispatched after the flush, inside the transaction. The file hash is recomputed, the image size read from the file
  * header. New files are deleted if the transaction rolls back.
+ *
+ * The previous file of a custom form attachment (Document::isCustomFormAttachment()) is never kept: the copy would
+ * have no link with the answer, so it would neither be read with its rights nor deleted with it. Asking for it is a
+ * violation on "keepPrevious".
  */
 final readonly class DocumentFileReplacer
 {
@@ -61,6 +66,16 @@ final readonly class DocumentFileReplacer
         $this->authorizationChecker->denyAccessUnlessGranted($actor, DocumentVoter::EDIT, $document);
         $this->authorizationChecker->denyAccessUnlessGranted($actor, DocumentVoter::READ, $document);
         $violations = $this->documentFileRules->validate($file);
+        if ($keepPrevious && $document->isCustomFormAttachment()) {
+            $violations->add(new ConstraintViolation(
+                $this->translator->trans('document.custom_form_attachment.cannot_keep_previous', [], 'validators'),
+                'document.custom_form_attachment.cannot_keep_previous',
+                [],
+                $document,
+                'keepPrevious',
+                $keepPrevious,
+            ));
+        }
         $changes = [
             sprintf('documents/%s/filename', $document->getId()) => [
                 'from' => $document->getFilename(),
@@ -80,7 +95,8 @@ final readonly class DocumentFileReplacer
      *
      * @throws ReadOnlyActorException          when the actor is read-only
      * @throws AccessDeniedException           when the actor may not edit or read the document
-     * @throws ValidationFailedException       when the file is invalid or its type not allowed
+     * @throws ValidationFailedException       when the file is invalid, its type not allowed, or $keepPrevious set for a
+     *                                         custom form attachment
      * @throws FilesystemException
      * @throws DocumentTypeNotAllowedException
      */

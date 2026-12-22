@@ -23,6 +23,7 @@ use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use RZ\Roadiz\CoreBundle\Setting\SettingGroupInput;
 use RZ\Roadiz\CoreBundle\Setting\SettingInput;
 use RZ\Roadiz\CoreBundle\Setting\SettingManager;
+use RZ\Roadiz\OpenId\Authentication\Provider\SettingsRoleStrategy;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -221,11 +222,17 @@ final class SettingManagerTest extends KernelTestCase
         $input->type = FieldType::DOCUMENTS_T;
         $input->value = $document->getId();
 
-        try {
-            $this->manager()->checkCreate($this->actor(self::ROLES), $input);
-            self::fail('Setting a document without the documents role must be denied.');
-        } catch (AccessDeniedException) {
+        // Same answer as for an unknown document.
+        $unknown = clone $input;
+        $unknown->value = 999999999;
+        $answers = [];
+        foreach ([$input, $unknown] as $refused) {
+            $check = $this->manager()->checkCreate($this->actor(self::ROLES), $refused);
+            self::assertCount(1, $check->violations);
+            $answers[] = [$check->violations[0]?->getPropertyPath(), $check->violations[0]?->getMessage()];
         }
+        self::assertSame('value', $answers[0][0]);
+        self::assertSame($answers[1], $answers[0]);
         $setting = $this->manager()->create($this->actor([...self::ROLES, 'ROLE_ACCESS_DOCUMENTS']), $input);
         self::assertSame((string) $document->getId(), $setting->getRawValue());
 
@@ -233,6 +240,53 @@ final class SettingManagerTest extends KernelTestCase
         $edit = SettingInput::fromSetting($setting);
         $edit->description = 'described';
         self::assertTrue($this->manager()->checkUpdate($this->actor(self::ROLES), $setting, $edit)->isValid());
+    }
+
+    /**
+     * The value of this setting grants roles: only a superadmin creates, edits, renames, imports or deletes it.
+     */
+    public function testSettingGrantingRolesIsChangedBySuperadminOnly(): void
+    {
+        $name = SettingsRoleStrategy::SETTING_NAME;
+        self::assertNull($this->findSetting($name), 'Not part of the fixtures.');
+        $named = new SettingInput();
+        $named->name = 'OpenID default roles';
+        $named->value = 'ROLE_ACCESS_NODES';
+        $other = $this->createSetting();
+        $renamedTo = SettingInput::fromSetting($other);
+        $renamedTo->name = $name;
+        $json = json_encode([['name' => $name, 'value' => 'ROLE_ACCESS_NODES']], \JSON_THROW_ON_ERROR);
+
+        $superadmin = $this->actor(['ROLE_SUPERADMIN']);
+        self::assertTrue($this->manager()->checkUpdate($superadmin, $other, $renamedTo)->isValid());
+        self::assertTrue($this->manager()->checkImport($superadmin, $json)->isValid());
+        $setting = $this->manager()->create($superadmin, $named);
+        $this->created[] = [Setting::class, (int) $setting->getId()];
+        self::assertSame($name, $setting->getName());
+        $edited = SettingInput::fromSetting($setting);
+        $edited->value = 'ROLE_ACCESS_TAGS';
+        $renamedFrom = SettingInput::fromSetting($setting);
+        $renamedFrom->name = $this->prefix.'_renamed';
+        self::assertTrue($this->manager()->checkUpdate($superadmin, $setting, $edited)->isValid());
+
+        $actor = $this->actor(self::ROLES);
+        foreach ([
+            'create' => fn () => $this->manager()->checkCreate($actor, $named),
+            'edit' => fn () => $this->manager()->checkUpdate($actor, $setting, $edited),
+            'rename from' => fn () => $this->manager()->checkUpdate($actor, $setting, $renamedFrom),
+            'rename to' => fn () => $this->manager()->checkUpdate($actor, $other, $renamedTo),
+            'import' => fn () => $this->manager()->checkImport($actor, $json),
+            'delete' => fn () => $this->manager()->checkDelete($actor, $setting),
+        ] as $label => $check) {
+            try {
+                $check();
+                self::fail($label.' must be denied.');
+            } catch (AccessDeniedException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->manager()->delete($superadmin, $setting);
+        self::assertNull($this->findSetting($name));
     }
 
     public function testEventsAfterFlushAndPurgeAfterCommit(): void

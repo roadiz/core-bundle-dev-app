@@ -111,7 +111,8 @@ DocumentFileReplacer::replace(Actor $actor, Document $document, File $file, bool
   its content and its hash is recomputed: uploading the previous file again no longer reuses the replaced document.
 - **`$keepPrevious`**: the previous file is copied to a new `original_…` document, which takes over the raw document
   (the back-office "Adjust" action uses it). This copy dispatches no `DocumentCreatedEvent`, which would process its raw
-  document again.
+  document again. The previous file of a custom form attachment is never kept, as its copy would lose its link with the
+  answer: `$keepPrevious` is then a violation on `keepPrevious`.
 - **Events**: `DocumentFileUpdatedEvent` then `DocumentUpdatedEvent`, after the flush, inside the transaction.
 - **Files**: the previous file is deleted once the change is committed; the new files are deleted on rollback (see
   [Stored files and transactions](#stored-files-and-transactions)).
@@ -186,7 +187,8 @@ DocumentDeleter::checkMany(Actor $actor, array $documents): CheckResult
 DocumentDeleter::deleteMany(Actor $actor, array $documents): void
 ```
 
-- **Votes**: `DocumentVoter::DELETE` on each document and on its raw document, which is deleted too.
+- **Votes**: `DocumentVoter::DELETE` on each document and on its raw document, which is deleted too. Thumbnails are
+  kept, without original, except those of a custom form attachment, deleted (and voted) with it.
 - **Warnings**: a document still used by a [declared reference](#declaring-entity-references) (bundles and projects
   included) or by a setting.
 - **Events**: `DocumentDeletedEvent` for each deleted document, raw documents and bulk deletions included, before the

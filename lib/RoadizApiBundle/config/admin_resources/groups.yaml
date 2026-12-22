@@ -117,7 +117,8 @@ resources:
                 description: |
                     Adds the user to the group (GroupVoter::READ, else 404, then EDIT_USERS: every role the group
                     reaches). An unknown user is a 404; a user the user may not change the groups of (its own account,
-                    a user holding a role it lacks, or out of its chroot) a 403. A member already in the group changes
+                    a user holding a role it lacks, or out of its chroot) a 403 when it may be viewed, else a 404. A
+                    member already in the group changes
                     nothing. 200 with the group; `dryRun=1` checks only.
                 throwOnNotFound: true
                 security: "is_granted('GROUP_EDIT_USERS', object.getEntity())"

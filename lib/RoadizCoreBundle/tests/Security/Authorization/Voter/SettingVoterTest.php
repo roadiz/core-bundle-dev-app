@@ -67,6 +67,24 @@ final class SettingVoterTest extends TestCase
         }
     }
 
+    /**
+     * The value of this setting grants roles to OpenID accounts: readable as any other, changed by superadmins only.
+     */
+    public function testSettingGrantingRolesIsChangedBySuperadminOnly(): void
+    {
+        $setting = (new Setting())->setName('OpenID default roles');
+        self::assertSame('openid_default_roles', $setting->getName());
+
+        foreach (self::ALL as $attribute) {
+            self::assertSame(
+                SettingVoter::READ === $attribute ? VoterInterface::ACCESS_GRANTED : VoterInterface::ACCESS_DENIED,
+                $this->vote(['ROLE_ACCESS_SETTINGS'], $attribute, $setting),
+                $attribute
+            );
+            self::assertSame(VoterInterface::ACCESS_GRANTED, $this->vote(['ROLE_SUPERADMIN'], $attribute, $setting), $attribute);
+        }
+    }
+
     public function testAbstainsOnUnsupportedSubject(): void
     {
         foreach (self::ALL as $attribute) {

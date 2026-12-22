@@ -41,14 +41,15 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Creates, updates and deletes settings and setting groups on behalf of an actor.
  *
  * Votes SettingVoter (CREATE on the new setting or group, EDIT on the setting or group before and after the change,
- * DELETE), READ on a newly set setting group, and DocumentVoter::ATTACH on a newly set document value. Values are
- * validated on a detached copy (entity constraints, a type among Setting::$availableTypes, and a new value matching
- * its type: email, integer, decimal, date-time, JSON, YAML, one of the default values of an enumeration, an existing
- * document). Setting values are never logged, and the value of a secret setting (before or after the change) is
- * reported as a change without its values. Secret values are write-only, and a check never tells anything about a
- * stored one: it is never validated, a value given to a secret setting (SettingInput::$valueGiven, or a value other
- * than the stored one) is always validated and reported as a change, and a secret setting made non-secret or given
- * another type loses its value, unless the same change gives one (update and import alike).
+ * DELETE), READ on a newly set setting group, and DocumentVoter::ATTACH on a newly set document value (a violation,
+ * as for an unknown document). Values are validated on a detached copy (entity constraints, a type among
+ * Setting::$availableTypes, and a new value matching its type: email, integer, decimal, date-time, JSON, YAML, one of
+ * the default values of an enumeration, an existing document the actor may attach). Setting values are never logged,
+ * and the value of a secret setting (before or after the change) is reported as a change without its values. Secret
+ * values are write-only, and a check never tells anything about a stored one: it is never validated, a value given to
+ * a secret setting (SettingInput::$valueGiven, or a value other than the stored one) is always validated and reported
+ * as a change, and a secret setting made non-secret or given another type loses its value, unless the same change
+ * gives one (update and import alike).
  *
  * Changes are saved in one transaction. SettingCreatedEvent and SettingUpdatedEvent are dispatched after the flush;
  * SettingDeletedEvent before the removal is flushed, while the setting still has its id; all inside the transaction.
@@ -75,7 +76,7 @@ final readonly class SettingManager
     }
 
     /**
-     * @throws AccessDeniedException when the actor may not create the setting, read its group or attach its document
+     * @throws AccessDeniedException when the actor may not create the setting or read its group
      */
     public function checkCreate(Actor $actor, SettingInput $input): CheckResult
     {
@@ -84,7 +85,7 @@ final readonly class SettingManager
 
     /**
      * @throws ReadOnlyActorException    when the actor is read-only
-     * @throws AccessDeniedException     when the actor may not create the setting, read its group or attach its document
+     * @throws AccessDeniedException     when the actor may not create the setting or read its group
      * @throws ValidationFailedException when a value is invalid or the name already used
      */
     public function create(Actor $actor, SettingInput $input): Setting
@@ -105,7 +106,7 @@ final readonly class SettingManager
     }
 
     /**
-     * @throws AccessDeniedException when the actor may not change the setting, read its new group or attach its new document
+     * @throws AccessDeniedException when the actor may not change the setting or read its new group
      */
     public function checkUpdate(Actor $actor, Setting $setting, SettingInput $input): CheckResult
     {
@@ -114,7 +115,7 @@ final readonly class SettingManager
 
     /**
      * @throws ReadOnlyActorException    when the actor is read-only
-     * @throws AccessDeniedException     when the actor may not change the setting, read its new group or attach its new document
+     * @throws AccessDeniedException     when the actor may not change the setting or read its new group
      * @throws ValidationFailedException when a value is invalid or the name already used
      */
     public function update(Actor $actor, Setting $setting, SettingInput $input): Setting
@@ -479,10 +480,9 @@ final readonly class SettingManager
             $violations->addAll($this->validator->startContext()->atPath('value')->validate($value, $this->valueConstraints($copy))->getViolations());
             if ($copy->isDocuments()) {
                 $document = $this->documentRepository->find((int) $value);
-                if (null === $document) {
+                // Same answer for a document the actor may not attach: its existence is not told.
+                if (null === $document || !$this->authorizationChecker->isGranted($actor, DocumentVoter::ATTACH, $document)) {
                     $violations->add($this->violation($copy, 'This document does not exist.', 'value', $value));
-                } else {
-                    $this->authorizationChecker->denyAccessUnlessGranted($actor, DocumentVoter::ATTACH, $document);
                 }
             }
         }

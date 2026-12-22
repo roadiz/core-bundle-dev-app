@@ -1742,7 +1742,8 @@ A document is edited with the rights of the back-office, `DocumentVoter::EDIT` b
   `EDIT_LIMITATIONS` for the copyright dates. A refused change is a `403`. A dry run warns when the file URL
   changes (rename, privacy).
 - `POST /api/admin/documents/{id}/file` (`multipart/form-data`) replaces the file with `file`; `keepPrevious=1`
-  keeps the previous file as a new `original_…` document. The new file goes through the back-office validation:
+  keeps the previous file as a new `original_…` document (`422` on `keepPrevious` for a custom form attachment,
+  whose copy would lose its link with the answer). The new file goes through the back-office validation:
   a failed upload or a file type that is never stored is a `422` on `file`. Its MIME type is detected from its
   content, and it is stored in a new folder, so the file URL changes. This operation cannot be [batched](#batch)
   (JSON only).
@@ -1762,10 +1763,10 @@ curl -X POST 'https://example.com/api/admin/documents/12/file' -H "Authorization
 
 `DELETE /api/admin/documents/{id}` deletes the document and its raw copy, as the back-office, with
 `DocumentVoter::DELETE` (`ROLE_ACCESS_DOCUMENTS_DELETE`, see [Writes](#writes)). Its thumbnails are kept, without
-original, and its files are deleted once the deletion is committed. A document still used is deleted too: dry run it
-first (`?dryRun=1`) to show the `document.delete.still_used` warning, raised by any node-source, tag, attribute, custom
-form answer, setting or reference declared by a bundle. Delete many documents with the `delete`
-[bulk action](#bulk-actions).
+original (those of a custom form attachment are deleted with it), and its files are deleted once the deletion is
+committed. A document still used is deleted too: dry run it first (`?dryRun=1`) to show the
+`document.delete.still_used` warning, raised by any node-source, tag, attribute, custom form answer, setting or
+reference declared by a bundle. Delete many documents with the `delete` [bulk action](#bulk-actions).
 
 ```bash
 curl -X DELETE 'https://example.com/api/admin/documents/12?dryRun=1' -H "Authorization: Bearer $API_TOKEN"
@@ -2144,7 +2145,8 @@ the group and uses its `ETag`. Every right needs `ROLE_ACCESS_GROUPS`:
 - A role is only given or taken away by who holds it (superadmins hold them all): `PUT /groups/{id}/roles` lists the
   others in a `422` on `roles`. A new role must be in the role hierarchy (`422`). The same list again changes nothing.
 - An unknown user is a `404`. A user whose groups the user may not change (its own account, a superadmin, a user
-  holding a role it lacks, or outside its chroot) is a `403`. Adding a member already in the group, or removing a user
+  holding a role it lacks, or outside its chroot) is a `403` when it may be viewed (`UserVoter::VIEW`), else the same
+  `404`. Adding a member already in the group, or removing a user
   out of it, changes nothing.
 - Removing `ROLE_SUPERADMIN` from the last active superadmin, by its roles, its membership or the deletion of its group,
   is a `422`.
@@ -2281,8 +2283,10 @@ Settings and groups are written through `SettingManager`, as in the back-office 
   `description` or `defaultValues` is stored as `null`.
 - `value` is a scalar or `null`, validated against the type as in the back-office: an email, an integer, a decimal, an
   ISO 8601 date-time, valid JSON or YAML, one of the `defaultValues` of an enumeration, or the id of an existing
-  document (`DocumentVoter::ATTACH`, else `403`). A stored value is only checked when it or the type changes. An
-  absent `value` keeps the stored one.
+  document the user may attach (`DocumentVoter::ATTACH`; refused or unknown: the same `422`). A stored value is only
+  checked when it or the type changes. An absent `value` keeps the stored one.
+- The `openid_default_roles` setting [grants roles](../first-steps/manual_config.md#openid-sso-authentication): only a
+  superadmin creates, changes, renames, imports or deletes it (`403`).
 - The export is the back-office JSON file, `?group={id}` for the settings of a group (unknown: `404`): a list of
   settings with their `settingGroup` and `secret` flag, never a value. The import takes these entries as `settings`: a
   setting is matched by its name and its group by name, created when new, else updated with the values of the entry.
@@ -2495,7 +2499,8 @@ Webhooks are written and triggered through `WebhookManager`, as in the back-offi
 
 - A blank `description`, a `uri` that is not a URL, an unknown `messageType`, a `throttleSeconds` below 1, or a secret
   longer than 255 characters is a `422`. `payload` is a JSON object or `null`, sent as is with the message.
-- `rootNode` is the id of a node the user may read, else a `404`.
+- `rootNode` is the id of a node the user may read, else a `404`. The dry run of a change replacing or removing a root
+  node the user may not read reports it with a `null` `from`.
 - A webhook triggered less than `throttleSeconds` ago, or refused by the rate limiter, is a `422`; its dry run only
   checks the delay. A trigger sets `lastTriggeredAt`.
 - `/api/admin/webhooks/{id}/logs` needs `ROLE_ACCESS_LOGS` too.
@@ -2919,7 +2924,8 @@ curl 'https://example.com/api/admin/nodes/12/logs?itemsPerPage=20' \
 
 - nodes and node-sources (whatever their class) outside the user's chroot or on the chroot node itself
   (`NodeVoter::READ_LOGS`), and those of a deleted node for a chrooted user;
-- raw documents, and custom form attachments without `ROLE_ACCESS_CUSTOMFORMS` (as `/api/admin/documents`).
+- raw documents, and custom form attachments without `ROLE_ACCESS_CUSTOMFORMS` (as `/api/admin/documents`), and their
+  translations.
 
 Entries have the shape of the entity logs, `clientIp` being always `null`. Filters:
 
@@ -3556,8 +3562,9 @@ Content-Type: application/json
 - **Signal state.** The collection and the item carry `signal`, the state of the [signal](#signals) of the view for
   the current user, as of its last evaluation (nothing is counted): `null` without signal, else
   `{"recipient": true, "muted": false, "open": true, "count": 3}`, `open` telling whether their inbox entry is open
-  and `count` its count (`null` when not open). Filter the collection with `?signal=true` (views with a signal),
-  `?signal=false` (without) or `?signal=open` (the current user's entry is open).
+  and `count` its count (`null` when not open). A token that may not read the listing of the view (e.g. without
+  administration) always gets `"open": false, "count": null`. Filter the collection with `?signal=true` (views with a
+  signal), `?signal=false` (without) or `?signal=open` (the current user's entry is open).
 - **Items.** `GET /api/admin/views/{id}/items` returns one page (`page`, `itemsPerPage`) of the listing with the
   filters of the view, evaluated for the current user as the collection of the listing would be, each item as its
   `id` and `label` (`{"id": 12, "label": "About us"}`): open the item with the collection of the listing (e.g.

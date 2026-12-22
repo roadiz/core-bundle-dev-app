@@ -39,7 +39,9 @@ keyed `settings/{id}/value`, `translations/new/locale`…
 | `checkImport()`, `import()` | `string $json` | `ROLE_ACCESS_SETTINGS`, then as `create()` / `update()` and the group methods for each entry | As `create()` / `update()` |
 | `export()` | `?SettingGroup` | `ROLE_ACCESS_SETTINGS`, `READ` on the group | None |
 
-`SettingVoter` grants these attributes with `ROLE_ACCESS_SETTINGS`, hidden settings included.
+`SettingVoter` grants these attributes with `ROLE_ACCESS_SETTINGS`, hidden settings included. Only a superadmin creates,
+edits, renames (to or from), imports or deletes the `openid_default_roles` setting, whose value
+[grants roles](../first-steps/manual_config.md#openid-sso-authentication) to OpenID accounts.
 
 ### Setting values {#setting-values}
 
@@ -89,7 +91,8 @@ $settingManager->update($actor, $setting, $input);
 ### Document settings {#document-settings}
 
 A document setting stores a document id. `SettingManager` checks that the document exists and votes
-`DocumentVoter::ATTACH` on it; it does not upload files. Upload the file with
+`DocumentVoter::ATTACH` on it: an unknown document and a refused one are the same violation on `value`. It does not
+upload files. Upload the file with
 [`DocumentUploader`](../documents-system/application-services.md), which requires `ROLE_ACCESS_DOCUMENTS`, then save
 its id, in the same transaction:
 
@@ -264,6 +267,11 @@ The query is unique.
 - **Redirections to a node-source**: `NodeVoter::EDIT_BASE_CONTENT` on the target node-source is enough on its own, as
   its URL is base content. Otherwise the actor needs the `RedirectionVoter` attribute **and** `NodeVoter::READ` on the
   target node-source.
+- **Path of another page**: redirections are matched before pages. Without the `RedirectionVoter` attribute, a new query
+  which is the path of a published page the actor may not edit (`EDIT_BASE_CONTENT`), home page included, is a
+  violation on `query`. The path is resolved as a request would be: the last segment is the node name or alias, in any
+  case, with or without trailing slash, locale prefix or parent segments. A query is stored and compared as is, to the
+  decoded path of the request.
 - **Deletion**: `PostDeletedRedirectionEvent` is dispatched after the flush: the redirection no longer has an id.
 
 ```php

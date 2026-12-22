@@ -235,6 +235,17 @@ final class SignalsTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         self::assertNull($evaluated->toArray()['count'] ?? null);
         self::assertSame([null], array_column($inbox(true), 'resolvedAt'));
+
+        // Nor does the signal state of the view, in the collection, its "open" filter and the item.
+        $get = fn (bool $administration, string $url) => self::createClient()->request('GET', $url, [
+            'auth_bearer' => self::personaApiToken(Persona::SUPERADMIN, administration: $administration)['secret'],
+        ])->toArray();
+        self::assertTrue($get(true, $view['@id'])['signal']['open']);
+        self::assertSame([$view['id']], array_column($get(true, '/api/admin/views?signal=open')['hydra:member'], 'id'));
+        $hidden = ['recipient' => true, 'muted' => false, 'open' => false, 'count' => null];
+        self::assertSame($hidden, $get(false, $view['@id'])['signal']);
+        self::assertSame([$hidden], array_column($get(false, '/api/admin/views?signal=true')['hydra:member'], 'signal'));
+        self::assertSame([], $get(false, '/api/admin/views?signal=open')['hydra:member']);
     }
 
     public function testScheduledEvaluation(): void

@@ -63,12 +63,8 @@ final class DocumentAdjustController extends AbstractController
             $keepPrevious = null !== $document->getRawDocument();
             $check = $documentFileReplacer->check($actor, $document, $uploadedFile, $keepPrevious);
             if (!$check->isValid()) {
-                $violation = $check->violations->get(0);
-
                 return new JsonResponse([
-                    'errors' => ['attachment' => ['' !== $violation->getMessageTemplate()
-                        ? $this->translator->trans($violation->getMessageTemplate(), $violation->getParameters())
-                        : (string) $violation->getMessage()]],
+                    'errors' => ['attachment' => [(string) $check->violations->get(0)->getMessage()]],
                 ], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
             $documentFileReplacer->replace($actor, $document, $uploadedFile, $keepPrevious);

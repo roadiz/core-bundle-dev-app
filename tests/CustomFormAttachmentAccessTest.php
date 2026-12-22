@@ -9,7 +9,9 @@ use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Captcha\CaptchaServiceInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormHelperFactory;
+use RZ\Roadiz\CoreBundle\Document\DocumentDeleter;
 use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
+use RZ\Roadiz\CoreBundle\Document\DocumentFileReplacer;
 use RZ\Roadiz\CoreBundle\Document\Message\AbstractDocumentMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentAudioVideoMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentFilesizeMessage;
@@ -31,6 +33,7 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\Documents\DocumentFolderGenerator;
 use RZ\Roadiz\Documents\DownscaleImageManager;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -43,6 +46,8 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
+use Symfony\Component\Validator\ConstraintViolationInterface;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * Documents attached to a custom form answer are only readable from the back-office
@@ -474,6 +479,95 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         self::assertNull($this->em()->find(Document::class, $attachment->getId()));
         self::assertNull($this->em()->find(Document::class, $thumbnail->getId()));
         self::assertFalse($this->storage()->fileExists($path));
+    }
+
+    /**
+     * A copy of the previous file would have no link with the answer: neither its rights nor its deletion.
+     */
+    public function testPreviousFileOfAttachmentIsNeverKept(): void
+    {
+        $attachment = $this->em()->find(Document::class, $this->createAttachment()->getId());
+        self::assertInstanceOf(Document::class, $attachment);
+        $replacer = static::getContainer()->get(DocumentFileReplacer::class);
+        $countDocuments = fn (): int => (int) $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM documents');
+        $count = $countDocuments();
+        $file = fn (): UploadedFile => $this->uploadedFile('%PDF-1.4 '.uniqid());
+
+        self::assertSame(['keepPrevious'], array_map(
+            fn (ConstraintViolationInterface $violation) => $violation->getPropertyPath(),
+            iterator_to_array($replacer->check(Actor::system(), $attachment, $file(), true)->violations),
+        ));
+        try {
+            $replacer->replace(Actor::system(), $attachment, $file(), true);
+            self::fail('The previous file must not be kept.');
+        } catch (ValidationFailedException) {
+        }
+        self::assertSame($count, $countDocuments());
+
+        $replacer->replace(Actor::system(), $attachment, $file());
+        $this->folders[] = (string) $attachment->getFolder();
+        self::assertSame($count, $countDocuments());
+        self::assertTrue($attachment->isCustomFormAttachment());
+    }
+
+    /**
+     * The adjust page keeps the previous file of an image which has a raw document.
+     */
+    public function testAdjustingAnAttachmentWithRawDocumentIsRefused(): void
+    {
+        $attachment = $this->em()->find(Document::class, $this->createAttachment()->getId());
+        self::assertInstanceOf(Document::class, $attachment);
+        $raw = $this->createPrivateDocument();
+        $attachment->setMimeType('image/png')->setImageWidth(800)->setImageHeight(600)
+            ->setRawDocument($this->em()->find(Document::class, $raw->getId())?->setRaw(true));
+        $this->em()->flush();
+        $path = (string) $attachment->getMountPath();
+        $this->client->loginUser($this->createUser([...self::DOCUMENTS_ROLES, 'ROLE_ACCESS_CUSTOMFORMS']), 'main');
+
+        // The adjust page needs the public URL of its image: its form is taken from a public one.
+        $public = $this->em()->find(Document::class, $this->createPublicDocument('%PDF-1.4 '.uniqid())->getId());
+        $public?->setMimeType('image/png')->setImageWidth(800)->setImageHeight(600);
+        $this->em()->flush();
+        $form = $this->client->request('GET', '/rz-admin/documents/adjust/'.$public?->getId())->filter('form[name="form"]')->form();
+        $form['form[editDocument]']->upload($this->uploadedFile('%PDF-1.4 adjusted')->getPathname());
+        $this->client->request('POST', '/rz-admin/documents/adjust/'.$attachment->getId(), $form->getPhpValues(), $form->getPhpFiles());
+
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('attachment', (string) $this->client->getResponse()->getContent());
+        $this->em()->clear();
+        $stored = $this->em()->find(Document::class, $attachment->getId());
+        self::assertSame($path, $stored?->getMountPath());
+        self::assertNotNull($stored->getRawDocument());
+    }
+
+    /**
+     * A kept thumbnail would lose its original, so its link with the answer.
+     */
+    public function testDeletingAnAttachmentDeletesItsThumbnail(): void
+    {
+        $attachment = $this->em()->find(Document::class, $this->createAttachment()->getId());
+        self::assertInstanceOf(Document::class, $attachment);
+        $thumbnail = $this->em()->find(Document::class, $this->createPrivateDocument()->getId());
+        self::assertInstanceOf(Document::class, $thumbnail);
+        $thumbnail->setOriginal($attachment);
+        $this->em()->flush();
+        $ids = [(int) $attachment->getId(), (int) $thumbnail->getId()];
+        $deleter = static::getContainer()->get(DocumentDeleter::class);
+
+        self::assertSame(['documents/'.$ids[0], 'documents/'.$ids[1]], array_keys($deleter->check(Actor::system(), $attachment)->changes));
+        $deleter->delete(Actor::system(), $attachment);
+        $this->em()->clear();
+
+        self::assertNull($this->em()->find(Document::class, $ids[0]));
+        self::assertNull($this->em()->find(Document::class, $ids[1]));
+    }
+
+    private function uploadedFile(string $content): UploadedFile
+    {
+        $path = sys_get_temp_dir().'/'.uniqid('cf_replace_').'.pdf';
+        file_put_contents($path, $content);
+
+        return new UploadedFile($path, basename($path), 'application/pdf', null, true);
     }
 
     public function testPruneKeepsDocumentsStillUsedByRecentAnswers(): void

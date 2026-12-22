@@ -20,6 +20,7 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  *
  * - CREATE (on a ViewInput, the definition to save): listing granted, and ROLE_ACCESS_SHARED_VIEWS when shared;
  * - READ: the owner, or a shared view whose listing is granted;
+ * - READ_ITEMS: READ, and the listing granted (the owner may read an unavailable view, not its items nor their count);
  * - EDIT, DELETE: the owner (even when the listing is no longer registered or granted: an unavailable view can
  *   still be fixed or deleted), or, on a shared view whose listing is granted, ROLE_ACCESS_SHARED_VIEWS.
  *
@@ -31,6 +32,7 @@ final class ViewVoter extends Voter
 {
     public const string CREATE = 'CREATE';
     public const string READ = 'READ';
+    public const string READ_ITEMS = 'READ_ITEMS';
     public const string EDIT = 'EDIT';
     public const string DELETE = 'DELETE';
     public const string SHARED_VIEWS_ROLE = 'ROLE_ACCESS_SHARED_VIEWS';
@@ -45,7 +47,7 @@ final class ViewVoter extends Voter
     protected function supports(string $attribute, mixed $subject): bool
     {
         return ($subject instanceof ViewInput && self::CREATE === $attribute)
-            || ($subject instanceof View && \in_array($attribute, [self::READ, self::EDIT, self::DELETE], true));
+            || ($subject instanceof View && \in_array($attribute, [self::READ, self::READ_ITEMS, self::EDIT, self::DELETE], true));
     }
 
     #[\Override]
@@ -66,6 +68,9 @@ final class ViewVoter extends Voter
         $listingGranted = $this->isListingGranted($actor, $subject->getResourceClass(), $subject->getOperation());
         if (self::READ === $attribute) {
             return $owned || ($subject->isShared() && true === $listingGranted);
+        }
+        if (self::READ_ITEMS === $attribute) {
+            return true === $listingGranted && ($owned || $subject->isShared());
         }
 
         return $owned || (

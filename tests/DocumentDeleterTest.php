@@ -247,6 +247,7 @@ final class DocumentDeleterTest extends WebTestCase
 
         $crawler = $this->client->request('GET', '/rz-admin/documents/bulk-delete?'.http_build_query(['documents' => json_encode($ids)]));
         self::assertResponseIsSuccessful();
+        self::assertSelectorNotExists('.uk-alert-warning');
         $this->client->submit($crawler->filter('form[name="form"]')->form());
 
         self::assertResponseRedirects();
@@ -276,8 +277,11 @@ final class DocumentDeleterTest extends WebTestCase
         [$id, $filename] = $this->createUsedDocument();
         $this->login(self::ROLES);
 
+        $bulk = $this->client->request('GET', '/rz-admin/documents/bulk-delete?'.http_build_query(['documents' => json_encode([$id])]));
+        self::assertStringContainsString($filename, $bulk->filter('.uk-alert-warning')->text());
         $crawler = $this->client->request('GET', '/rz-admin/documents/delete/'.$id);
         self::assertResponseIsSuccessful();
+        self::assertStringContainsString($filename, $crawler->filter('.uk-alert-warning')->text());
         $this->client->submit($crawler->filter('#main-content form')->form());
 
         self::assertResponseRedirects();

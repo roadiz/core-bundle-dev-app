@@ -415,6 +415,14 @@
                 <source>node_type_decorator.property.needs_node_type</source>
                 <target />
             </trans-unit>
+            <trans-unit id="document.custom_form_attachment.cannot_keep_previous" xml:space="preserve">
+                <source>document.custom_form_attachment.cannot_keep_previous</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="redirection.query.path_of_another_page" xml:space="preserve">
+                <source>redirection.query.path_of_another_page</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>

@@ -18,6 +18,8 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  * a creation form has no subject and requires ROLE_ACCESS_SETTINGS.
  * Hidden settings (Setting::isVisible() false) follow the same rule.
  *
+ * CREATE, EDIT and DELETE on a setting of SUPERADMIN_SETTINGS require ROLE_SUPERADMIN: its value grants roles.
+ *
  * @extends Voter<'READ'|'CREATE'|'EDIT'|'DELETE', Setting|SettingGroup>
  */
 final class SettingVoter extends Voter
@@ -32,6 +34,13 @@ final class SettingVoter extends Voter
         self::CREATE,
         self::EDIT,
         self::DELETE,
+    ];
+
+    /**
+     * Names of the settings whose value grants roles.
+     */
+    private const array SUPERADMIN_SETTINGS = [
+        'openid_default_roles', // RZ\Roadiz\OpenId\Authentication\Provider\SettingsRoleStrategy::SETTING_NAME
     ];
 
     public function __construct(
@@ -62,6 +71,16 @@ final class SettingVoter extends Voter
     {
         if (!$this->accessDecisionManager->decide($token, ['ROLE_ACCESS_SETTINGS'])) {
             $vote?->addReason('You must be granted with ROLE_ACCESS_SETTINGS.');
+
+            return false;
+        }
+        if (
+            self::READ !== $attribute
+            && $subject instanceof Setting
+            && \in_array($subject->getName(), self::SUPERADMIN_SETTINGS, true)
+            && !$this->accessDecisionManager->decide($token, ['ROLE_SUPERADMIN'])
+        ) {
+            $vote?->addReason('You must be granted with ROLE_SUPERADMIN to change a setting which grants roles.');
 
             return false;
         }

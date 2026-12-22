@@ -169,7 +169,8 @@ resources:
                     sent as `multipart/form-data`; `keepPrevious=1` keeps the previous file as a new document named
                     `original_…`. The file name and MIME type (detected from the content) follow the new file, which
                     is stored in a new folder: the file URL changes. A missing or failed upload, or a file type that
-                    is never stored, is a 422 on `file`. 200 with the document; `dryRun=1` checks only.
+                    is never stored, is a 422 on `file`; `keepPrevious` for a custom form attachment is a 422 on
+                    `keepPrevious`. 200 with the document; `dryRun=1` checks only.
                 throwOnNotFound: true
                 security: "is_granted('EDIT', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider

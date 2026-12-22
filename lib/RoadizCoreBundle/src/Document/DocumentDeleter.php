@@ -21,10 +21,12 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Deletes documents, with their raw document, on behalf of an actor. Their thumbnails are kept, without original.
+ * Deletes documents, with their raw document, on behalf of an actor. Their thumbnails are kept, without original,
+ * except those of a custom form attachment, deleted with it: without original, they would lose their link with the
+ * answer, and its rights (Document::isCustomFormAttachment()).
  *
- * Votes DocumentVoter::DELETE on each deleted document, raw documents included. Deletions are saved in one
- * transaction; DocumentDeletedEvent is dispatched for each deleted document before the flush, while it still has
+ * Votes DocumentVoter::DELETE on each deleted document, raw documents and thumbnails included. Deletions are saved in
+ * one transaction; DocumentDeletedEvent is dispatched for each deleted document before the flush, while it still has
  * its id. Stored files are deleted once the deletion is committed (DocumentStorageSubscriber).
  */
 final readonly class DocumentDeleter
@@ -67,14 +69,15 @@ final readonly class DocumentDeleter
     public function checkMany(Actor $actor, array $documents): CheckResult
     {
         $changes = [];
-        foreach (self::withRawDocuments($documents) as $document) {
+        $all = $this->withDerivedDocuments($documents);
+        foreach ($all as $document) {
             $this->authorizationChecker->denyAccessUnlessGranted($actor, DocumentVoter::DELETE, $document);
             $changes[sprintf('documents/%s', $document->getId())] = ['from' => $document->getId(), 'to' => null];
         }
         $warnings = [];
-        $ids = array_values(array_filter(array_map(fn (Document $document) => $document->getId(), $documents)));
+        $ids = array_values(array_filter(array_map(fn (Document $document) => $document->getId(), $all)));
         $used = $this->documentRepository->findUsedIds($ids);
-        foreach ($documents as $document) {
+        foreach ($all as $document) {
             if (\in_array($document->getId(), $used, true)) {
                 $warnings[] = $this->translator->trans('document.delete.still_used', ['%name%' => $document->getFilename()]);
             }
@@ -96,7 +99,7 @@ final readonly class DocumentDeleter
 
         $this->transactionRunner->run(function () use ($actor, $documents): void {
             $manager = $this->manager();
-            $all = self::withRawDocuments($documents);
+            $all = $this->withDerivedDocuments($documents);
             // Events and logs first: the log handler flushes, which must not run a pending DELETE and hide its error.
             foreach ($all as $document) {
                 $this->eventDispatcher->dispatch(new DocumentDeletedEvent($document));
@@ -118,8 +121,13 @@ final readonly class DocumentDeleter
      *
      * @return list<Document>
      */
-    private static function withRawDocuments(array $documents): array
+    private function withDerivedDocuments(array $documents): array
     {
+        foreach ($documents as $document) {
+            if ($document->isCustomFormAttachment()) {
+                array_push($documents, ...$this->documentRepository->findThumbnailsIncludingPrivate($document));
+            }
+        }
         $all = [];
         foreach ($documents as $document) {
             $all[spl_object_id($document)] = $document;

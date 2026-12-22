@@ -58,8 +58,9 @@ final readonly class ViewProvider implements AdminFilteredCollectionProviderInte
             if (!$operation instanceof Get) {
                 return AdminView::fromEntity($view, $userId);
             }
-            $count = $this->viewManager->count($this->adminAuthentication->getActor(), $view);
-            $signals = $this->signalManager->readerStates($user, [$view]);
+            $actor = $this->adminAuthentication->getActor();
+            $count = $this->viewManager->count($actor, $view);
+            $signals = $this->signalManager->readerStates($actor, [$view]);
 
             return AdminView::fromEntity($view, $userId, null !== $count ? AdminView::STATUS_AVAILABLE : AdminView::STATUS_UNAVAILABLE, $count, $signals[(int) $view->getId()] ?? null);
         }
@@ -78,7 +79,7 @@ final readonly class ViewProvider implements AdminFilteredCollectionProviderInte
 
         $views = array_values(array_filter($views, fn (View $view) => $this->authorizationChecker->isGranted(ViewVoter::READ, $view)));
         // Views are few per user and already all loaded: their signal states are read at once, then filtered.
-        $signals = $this->signalManager->readerStates($user, $views);
+        $signals = $this->signalManager->readerStates($this->adminAuthentication->getActor(), $views);
         if (null !== $signalFilter) {
             $views = array_values(array_filter($views, fn (View $view) => match ($signalFilter) {
                 'true' => isset($signals[(int) $view->getId()]),

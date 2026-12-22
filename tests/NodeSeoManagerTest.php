@@ -15,6 +15,7 @@ use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\UrlAlias;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostCreatedRedirectionEvent;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostDeletedRedirectionEvent;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostUpdatedRedirectionEvent;
@@ -189,6 +190,55 @@ final class NodeSeoManagerTest extends WebTestCase
                 self::fail($i.': a redirection to an unreadable node-source must be denied.');
             } catch (AccessDeniedException) {
             }
+        }
+    }
+
+    /**
+     * Redirections are matched before pages: editing the target node is not enough to redirect the path of a page the
+     * actor may not edit.
+     */
+    public function testPathOfAPageOutOfReachIsNotRedirectedFromTheNodeEdition(): void
+    {
+        $chroot = $this->createSource('path-chroot');
+        $inside = $this->createSource('path-inside', $chroot->getNode());
+        $sibling = $this->createSource('path-sibling', $chroot->getNode());
+        $draft = $this->createSource('path-draft');
+        $page = $this->createSource('path-page');
+        foreach ([$inside, $sibling, $page] as $published) {
+            $published->getNode()->setStatus(NodeStatus::PUBLISHED);
+        }
+        $this->em()->flush();
+        $alias = $this->seo()->addAlias(Actor::system(), $page, $this->prefix.'-path-alias')->getAlias();
+        $locale = $page->getTranslation()->getPreferredLocale();
+        $name = $page->getNode()->getNodeName();
+        $chrooted = $this->actor(self::ROLES, chroot: $chroot->getNode());
+        $check = fn (Actor $actor, string $query) => $this->redirections()->checkCreate($actor, new RedirectionInput(query: $query, redirectNodeSource: $inside));
+
+        // Every path the page answers to: the node name or alias is its last segment, whatever its case.
+        foreach (['/', '/'.$locale, '/'.$name, '/'.$name.'/', '/'.strtoupper($name), '/'.$locale.'/'.$name, '/any/parent/'.$name, '/'.$alias] as $query) {
+            $violations = $check($chrooted, $query)->violations;
+            self::assertCount(1, $violations, $query);
+            self::assertSame('query', $violations->get(0)->getPropertyPath());
+            self::assertTrue($check($this->actor([...self::ROLES, 'ROLE_ACCESS_REDIRECTIONS'], chroot: $chroot->getNode()), $query)->isValid(), $query);
+            self::assertTrue($check($this->actor(self::ROLES), $query)->isValid(), $query);
+        }
+        // Paths of its own pages, or which answer no page. A stored query is compared to the decoded path: an encoded
+        // one matches no request for the page.
+        foreach (['/'.$sibling->getNode()->getNodeName(), '/'.$draft->getNode()->getNodeName(), '/'.$name.'-old', '/'.str_replace('-', '%2D', $name)] as $query) {
+            self::assertTrue($check($chrooted, $query)->isValid(), $query);
+        }
+
+        // Same rule for a new query; an unchanged one is kept.
+        $redirection = $this->createRedirection($name, $inside);
+        $input = RedirectionInput::fromRedirection($redirection);
+        $input->redirectNodeSource = $sibling;
+        self::assertTrue($this->redirections()->checkUpdate($chrooted, $redirection, $input)->isValid());
+        $input->query = '/'.$name.'/';
+        self::assertFalse($this->redirections()->checkUpdate($chrooted, $redirection, $input)->isValid());
+        try {
+            $this->redirections()->update($chrooted, $redirection, $input);
+            self::fail('The path of another page must be refused.');
+        } catch (ValidationFailedException) {
         }
     }
 
