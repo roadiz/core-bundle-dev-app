@@ -6,6 +6,7 @@ namespace RZ\Roadiz\RozierBundle\Controller;
 
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Bag\Settings;
+use RZ\Roadiz\CoreBundle\TwigExtension\RoadizExtension;
 use RZ\Roadiz\OpenId\Exception\DiscoveryNotAvailableException;
 use RZ\Roadiz\OpenId\OAuth2LinkGenerator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -37,13 +38,14 @@ class SecurityController extends AbstractController
         $error = $authenticationUtils->getLastAuthenticationError();
         // last username entered by the user
         $lastUsername = $authenticationUtils->getLastUsername();
+        $mainColor = $this->settingsBag->get('main_color');
         $assignation = [
             'last_username' => $lastUsername,
             'error' => $error,
             'themeServices' => $this->rozierServiceRegistry,
             'head' => [
                 'siteTitle' => $this->settingsBag->get('site_name') . ' backstage',
-                'mainColor' => $this->settingsBag->get('main_color'),
+                'mainColor' => RoadizExtension::isSafeCssColorValue($mainColor) ? $mainColor : null,
             ]
         ];
 

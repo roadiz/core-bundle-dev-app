@@ -26,6 +26,15 @@ final class RoadizExtension extends AbstractExtension implements GlobalsInterfac
     }
 
     /**
+     * `main_color` is printed as is in stylesheets: only accept the characters used by
+     * hexadecimal colors, named colors and CSS color functions.
+     */
+    public static function isSafeCssColorValue(mixed $value): bool
+    {
+        return \is_string($value) && 1 === preg_match('/^[a-zA-Z0-9#(),.%\s-]+$/', $value);
+    }
+
+    /**
      * @return array
      */
     public function getGlobals(): array

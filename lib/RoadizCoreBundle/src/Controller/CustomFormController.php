@@ -15,6 +15,7 @@ use RZ\Roadiz\CoreBundle\CustomForm\Message\CustomFormAnswerNotifyMessage;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
 use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializerInterface;
+use RZ\Roadiz\CoreBundle\TwigExtension\RoadizExtension;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
@@ -208,12 +209,13 @@ final class CustomFormController extends AbstractController
         ?string $emailSender = null,
         bool $prefix = true
     ) {
+        $mainColor = $this->settingsBag->get('main_color');
         $assignation = [
             'customForm' => $customFormsEntity,
             'fields' => $customFormsEntity->getFields(),
             'head' => [
                 'siteTitle' => $this->settingsBag->get('site_name'),
-                'mainColor' => $this->settingsBag->get('main_color'),
+                'mainColor' => RoadizExtension::isSafeCssColorValue($mainColor) ? $mainColor : null,
             ]
         ];
         $helper = $this->customFormHelperFactory->createHelper($customFormsEntity);

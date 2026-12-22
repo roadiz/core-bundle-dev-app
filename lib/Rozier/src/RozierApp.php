@@ -12,6 +12,7 @@ use RZ\Roadiz\CoreBundle\Bag\Settings;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\TwigExtension\RoadizExtension;
 use RZ\Roadiz\OpenId\OAuth2LinkGenerator;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -115,7 +116,8 @@ class RozierApp extends AppController
         $this->assignation['head']['backDevMode'] = false;
         $this->assignation['head']['siteTitle'] = $this->getSettingsBag()->get('site_name') . ' backstage';
         $this->assignation['head']['mapsLocation'] = $this->getSettingsBag()->get('maps_default_location') ? $this->getSettingsBag()->get('maps_default_location') : null;
-        $this->assignation['head']['mainColor'] = $this->getSettingsBag()->get('main_color');
+        $mainColor = $this->getSettingsBag()->get('main_color');
+        $this->assignation['head']['mainColor'] = RoadizExtension::isSafeCssColorValue($mainColor) ? $mainColor : null;
         $this->assignation['head']['googleClientId'] = $this->getSettingsBag()->get('google_client_id', "");
         $this->assignation['head']['themeName'] = static::$themeName;
         $this->assignation['head']['ajaxToken'] = $tokenManager->getToken(static::AJAX_TOKEN_INTENTION);
