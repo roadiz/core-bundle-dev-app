@@ -37,7 +37,7 @@ This page describes contract version **`0.30.0`**, which covers the reads and wr
 - **Browser login for command-line clients** (authorization code with PKCE, `/rz-admin/cli/authorize`), for every
   back-office account including single sign-on ones, and a **token creation page** (`/rz-admin/cli/tokens`)
 - **Back-office rights**: roles, voters and node chroot apply as in the back-office
-- **Read endpoints**: current user and token, capabilities, translations, node-types, nodes, node tree, subtree
+- **Read endpoints**: current user and token, capabilities, site context and menu, translations, node-types, nodes, node tree, subtree
   and CSV exports, translation diff, relation field candidates, documents, folders and tags (with their trees and
   exports), attributes, custom forms (with their fields, answers and answer exports), redirections, users, groups,
   settings, webhooks, realms, node-type decorators, content statistics
@@ -846,6 +846,92 @@ final readonly class EventsAdminExtension implements AdminExtensionInterface
 }
 ```
 
+### Back-office context {#context}
+
+`GET /api/admin/context` describes the website and its back-office to a client, whatever the back-office user: only the
+menu depends on the token. The user is described by `/api/admin/me`, its rights by `/api/admin/capabilities`.
+
+```json
+{
+    "site": {"name": "My website", "mainColor": "#e4002b"},
+    "features": {"rozier": true, "solr": true, "twoFactor": true, "users": false},
+    "urls": {"forceLocale": false, "forceLocaleWithUrlAliases": false},
+    "menu": [
+        {
+            "key": "nodes",
+            "label": "Nodes",
+            "listing": null,
+            "filters": {},
+            "link": null,
+            "children": [
+                {
+                    "key": "draft_nodes",
+                    "label": "Draft nodes",
+                    "listing": "RZ\\Roadiz\\CoreBundle\\Entity\\Node",
+                    "filters": {"status": ["draft"]},
+                    "link": "/rz-admin/nodes/drafts",
+                    "children": []
+                }
+            ]
+        }
+    ]
+}
+```
+
+- `site`: the `site_name` and `main_color` settings, `null` when not set (or not a CSS color).
+- `features`: optional Roadiz bundles, `true` when installed: the Rozier back-office (`rozier`), Solr search (`solr`),
+  two-factor authentication (`twoFactor`) and public user accounts (`users`). Bundles extending the administration API
+  are in `extensions` of `/api/admin/me`.
+- `urls`: when the path of a node-source starts with its language (`overrideLocale`, else `locale`, see
+  `/api/admin/translations`). With `forceLocale` (`roadiz_core.forceLocale`), always. Otherwise never in the default
+  translation; in the others, for a path without URL alias and for the home page, and with
+  `forceLocaleWithUrlAliases` for a path with a URL alias too. A project may still change its paths
+  (`NodesSourcesPathGeneratingEvent`).
+- `menu`: entries the token holds one of the roles of (a section left without any child is removed), in the order of the
+  back-office. `label` is in the language of the user, else in the default one of the website. `listing` is a `key` of
+  [`/api/admin/listings`](#listings), to open with `filters` as query parameters; it is `null` for an entry without
+  listing, or whose listing the token may not read. `link` is the page of the entry in Rozier, or any URL, `null`
+  without one: identify an entry by its `key` and `listing`, not by its `link`.
+
+#### Adding menu entries {#menu-entries}
+
+The entries of `roadiz_rozier.entries` are in the menu when Rozier is installed. Rozier pages know their listing; name
+the one of your own entry with `listing` and `filters`:
+
+```yaml
+# config/packages/roadiz_rozier.yaml
+roadiz_rozier:
+    entries:
+        articles:
+            name: articles
+            route: admin_article_list
+            icon: uk-icon-paper-plane
+            roles: [ROLE_ACCESS_NODES]
+            listing: RZ\Roadiz\CoreBundle\Entity\Node
+            filters: { nodeType: [Article] }
+```
+
+A bundle or a project adds entries without Rozier with a service implementing `BackofficeMenuProviderInterface`
+(`roadiz/core-bundle`, autoconfigured, experimental). They are not displayed in the Rozier menu:
+
+```php
+use RZ\Roadiz\CoreBundle\Backoffice\BackofficeMenuEntry;
+use RZ\Roadiz\CoreBundle\Backoffice\BackofficeMenuProviderInterface;
+
+final readonly class EventsMenuProvider implements BackofficeMenuProviderInterface
+{
+    public function getMenuEntries(): iterable
+    {
+        // Label: a translation key of the `messages` domain.
+        yield new BackofficeMenuEntry('events', 'events.menu', ['ROLE_ACCESS_EVENTS'], Event::class);
+    }
+}
+```
+
+Return every entry, with its roles: the endpoint filters them. Entries sharing a key are not merged: the one of the
+provider with the highest tag priority (`#[AsTaggedItem(priority: 10)]`) replaces the others. Roles only hide an entry:
+protect the page and the listing it opens as well.
+
 ### Conventions for bundle authors {#bundle-conventions}
 
 A bundle adding administration operations follows these conventions, so that a client handles its resources as the
@@ -931,6 +1017,7 @@ dry run. The other writes follow the [same rules](#writes), `?dryRun=1` included
 | GET    | `/api/admin/me/tokens/{id}`                              | owner                              | `404` for another user's, revoked or expired token                                                     |
 | DELETE | `/api/admin/me/tokens/{id}`                              | owner                              | `204`, logged; a read-only token may only revoke itself                                                  |
 | GET    | `/api/admin/capabilities`                                | `ROLE_BACKEND_USER`                | `?node={id}` for node attributes; `creatable` node-types and entities; `extensions`                    |
+| GET    | `/api/admin/context`                                     | `ROLE_BACKEND_USER`                | Site name and color, installed features, URL language rules and back-office menu, see [Back-office context](#context) |
 | GET    | `/api/admin/me/inbox`, `/api/admin/me/inbox/{id}`        | owner (else `404`)                 | Inbox entries of the current user, see [Inbox](#inbox)                                                  |
 | GET    | `/api/admin/me/inbox/summary`                            | any token                          | `unread` count of the current user, also in `/api/admin/me` (`inbox.unread`)                            |
 | POST   | `/api/admin/me/inbox/{id}/read`, `…/unread`, `…/archive` | owner (else `404`), writable token | `200` with the entry; refused to read-only tokens (`403`)                                               |
@@ -1016,6 +1103,7 @@ dry run. The other writes follow the [same rules](#writes), `?dryRun=1` included
 | GET, DELETE | `/api/admin/users/{id}/tokens[/{tokenId}]`          | `ROLE_SUPERADMIN` (`ApiTokenVoter::ADMINISTER`) | Active personal tokens of a user, never their secret; revoke one, see [Users](#users) |
 | DELETE | `/api/admin/users/{id}/two_factor`                       | `UserVoter::EDIT_SECURITY`         | Reset the two-factor authentication of a user, with RoadizTwoFactorBundle only, see [Users](#users) |
 | GET    | `/api/admin/roles`                                       | `ROLE_ACCESS_USERS` or `ROLE_ACCESS_GROUPS` | Roles of the role hierarchy, and whether the token may give each of them, see [Users](#users) |
+| GET    | `/api/admin/custom_form_webhook_providers`               | `ROLE_ACCESS_CUSTOMFORMS` and `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS` | Webhook providers and the settings each one expects, see [Webhook providers](#custom-form-webhook-providers) |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
 | POST   | `/api/admin/cache/clear`, `/api/admin/cache/assets/clear` | `ROLE_ACCESS_DOCTRINE_CACHE_DELETE` | Clear the application caches or the document thumbnails, never in a batch, see [Caches](#caches) |
 | GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents, folders, tags, custom forms, node-types, settings and users containing a text, as far as readable, see [Search](#search) |
@@ -2020,6 +2108,33 @@ curl -X PATCH 'https://example.com/api/admin/custom_forms/3/webhook' -H "Authori
     -H 'Content-Type: application/merge-patch+json' \
     -d '{"enabled": true, "provider": "brevo", "fieldMapping": {"email": "EMAIL"}, "extraConfig": {"list_id": "12"}}'
 ```
+
+#### Webhook providers {#custom-form-webhook-providers}
+
+`GET /api/admin/custom_form_webhook_providers` lists the providers a custom form webhook may use, sorted by name, to
+build its form. It needs the rights to edit a webhook (`ROLE_ACCESS_CUSTOMFORMS` and
+`ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS`), else a `403`:
+
+```json
+{
+    "providers": [
+        {
+            "name": "generic_http",
+            "label": "Generic HTTP Webhook",
+            "configured": true,
+            "fields": [
+                {"key": "url", "type": "url", "label": "Webhook URL", "help": "The HTTP endpoint to send the webhook to", "required": true, "secret": false, "choices": []}
+            ]
+        }
+    ]
+}
+```
+
+`name` is the webhook `provider` and `fields` the keys of its `extraConfig`, as declared by the provider
+(`getConfigSchema()`), with their `choices` (`value` and `label`) for the `choice` type. `configured` is `false` when the
+server misses the credentials of the provider: its webhooks would fail. No value is ever returned: ask for a `secret`
+field again, and read which keys are stored in the custom form `webhook.configuredKeys`. Labels are in the language of
+the user when the provider gives translation keys.
 
 #### Custom form answers {#custom-form-answers}
 
@@ -4403,8 +4518,8 @@ too, but their contract may still change in a later release.
 | Entities and messages | the entities of `RZ\Roadiz\ApiBundle\Entity` (`InboxEntry`, `Signal`, `View`…) with `SignalFrequency` and `ApiTokenOrigin`, `SignalRaisedMessage`, `EvaluateSignalMessage`, `ApiTokenIssuedMessage` |
 | Tests | `AdminSurfaceAuditTestCase`, `AdminUsageContributorTestCase`, `AdminSurfaceAuditor` (with `AdminSurfaceViolation`) |
 
-The Core classes used with them, such as `Actor`, `ActorAuthorizationChecker` and `CheckResult`, belong to
-`roadiz/core-bundle` and are public.
+The Core classes used with them, such as `Actor`, `ActorAuthorizationChecker`, `CheckResult` and
+`BackofficeMenuProviderInterface`, belong to `roadiz/core-bundle` and are public.
 
 ## Configuration reference
 

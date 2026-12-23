@@ -75,6 +75,7 @@ services:
         resource: '../src/'
         exclude:
             - '../src/Attribute/*Input.php'
+            - '../src/Backoffice/BackofficeMenuEntry.php'
             - '../src/CustomForm/*Input.php'
             - '../src/DependencyInjection/'
             - '../src/Effect/CheckResult.php'

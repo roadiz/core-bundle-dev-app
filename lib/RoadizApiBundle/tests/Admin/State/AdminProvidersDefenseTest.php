@@ -17,6 +17,8 @@ use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\ApiTokenCollectionProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\ApiTokenItemProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\CapabilitiesProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\ContextProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\CustomFormWebhookProvidersProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\FieldCandidateProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\FolderProvider;
@@ -58,6 +60,8 @@ final class AdminProvidersDefenseTest extends KernelTestCase
             ApiTokenCollectionProvider::class => true,
             ApiTokenItemProvider::class => false,
             CapabilitiesProvider::class => false,
+            ContextProvider::class => false,
+            CustomFormWebhookProvidersProvider::class => false,
             DocumentProvider::class => true,
             FieldCandidateProvider::class => true,
             FolderProvider::class => true,

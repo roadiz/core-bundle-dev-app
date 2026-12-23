@@ -278,3 +278,23 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\CustomFormFieldProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminCustomFormWebhookProviders:
+        shortName: AdminCustomFormWebhookProviders
+        description: Registered providers of the custom form webhooks, with the settings each one expects.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_custom_form_webhook_providers_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/custom_form_webhook_providers
+                description: |
+                    Providers a custom form webhook may use, sorted by name, with the `fields` of their `extraConfig`,
+                    never their values. ROLE_ACCESS_CUSTOMFORMS and ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS, as
+                    `PATCH /custom_forms/{id}/webhook`.
+                security: "is_granted('ROLE_ACCESS_CUSTOMFORMS') and is_granted('ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormWebhookProvidersProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: >-
+                            catalogue of the registered providers, no subject: the roles editing a custom form webhook
+                            (tests/Api/Admin/CustomFormWebhookProvidersTest.php)

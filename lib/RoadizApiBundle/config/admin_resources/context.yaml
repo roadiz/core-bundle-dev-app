@@ -1,0 +1,24 @@
+# The website and its back-office, as every back-office user may know them. The user is described by /admin/me.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminContext:
+        shortName: AdminContext
+        description: Identity, features and URL rules of the website, and the back-office menu of the current token.
+        extraProperties:
+            roadiz_api.admin: true
+        normalizationContext:
+            preserve_empty_objects: true
+        operations:
+            admin_context_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/context
+                description: |
+                    What a back-office client shows before any content: `site` (`name` and `mainColor`), `features`
+                    (optional Roadiz bundles installed), `urls` (when public paths start with their language) and
+                    `menu`, the entries the token holds a role for, labelled in the language of the user.
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\ContextProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: >-
+                            description of the website, no subject: ROLE_BACKEND_USER; the provider leaves out the menu
+                            entries and listings the token holds no role for (tests/Api/Admin/ContextTest.php)

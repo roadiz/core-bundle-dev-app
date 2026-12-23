@@ -41,6 +41,8 @@ final class AdminReadAccessTest extends ApiTestCase
     private const array URIS = [
         'me' => '/api/admin/me',
         'capabilities' => '/api/admin/capabilities',
+        // Menu entries the user has no role for are left out.
+        'context' => '/api/admin/context',
         'translations' => '/api/admin/translations',
         'translation' => '/api/admin/translations/{defaultTranslationId}',
         'node_types' => '/api/admin/node_types',

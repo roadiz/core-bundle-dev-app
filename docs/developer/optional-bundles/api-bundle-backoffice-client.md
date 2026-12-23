@@ -79,6 +79,7 @@ These endpoints describe the user and what the interface should offer, before an
 |-------------------------------------------|------------------------------------------------------------------------------------------------------------|
 | `GET /api/admin/me`                       | `apiVersion`, `extensions`, user `id` and `username`, effective `roles`, `chroot`, current `token`, unread `inbox` count |
 | `GET /api/admin/capabilities[?node={id}]` | Node attributes (`SEARCH`, `READ_AT_ROOT`, `CREATE_AT_ROOT`, or per node `EDIT_*`, `PUBLISH`, `DELETE`…) and `creatable` node-types and entities, see [Capabilities and versioning](./api-bundle.md#capabilities-and-versioning) |
+| `GET /api/admin/context`                  | Site name and color, installed features, language prefix rules of public URLs, and the menu of the user with the listing each entry opens, see [Back-office context](./api-bundle.md#context) |
 | `GET /api/admin/listings`                 | Listings the user may open, with the filters each one accepts, see [Listings](./api-bundle.md#listings)   |
 | `GET /api/admin/node_types[/{name}]`      | Node-type schemas and the fields the user may view, to build columns, filters and forms                    |
 | `GET /api/admin/translations`             | Languages, default first                                                                                   |
@@ -156,6 +157,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
 | Users                    | `/users[/{id}]` (`?search=`, `?enabled=`, `?group=`), `/users/{id}/logs`, `/roles` ([Users](./api-bundle.md#users))                                    |
 | Webhooks                 | `/webhooks[/{id}]` (`?search=`); the secret is never answered, show `hasSecret` instead ([Webhooks](./api-bundle.md#webhooks))                         |
 | Custom form answers      | `/custom_forms/{id}/answers` (`?locale=`, `?processed=`, `?submittedAt[after]=`), `/custom_form_answers/{id}`, `/custom_forms/{id}/answers/export` (CSV, allowed to read-only tokens) ([Custom form answers](./api-bundle.md#custom-form-answers)) |
+| Custom form webhooks     | `/custom_form_webhook_providers`: providers and the settings each one expects, to build the webhook form, with `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS` ([Webhook providers](./api-bundle.md#custom-form-webhook-providers)) |
 | Document files           | `/documents/{id}/download`, and `POST /documents/download` `{ids}` for a zip archive, allowed to read-only tokens ([Document download](./api-bundle.md#document-download)) |
 | Node-type exports        | `/node_types/export/documentation` (zip of Markdown pages), `/node_types/export/typescript` (`.d.ts` declarations), with `ROLE_ACCESS_NODETYPES` ([Endpoint reference](./api-bundle.md#endpoint-reference)) |
 | Usage                    | `/documents/{id}/usage`, `/nodes/{id}/usage`, `/tags/{id}/usage`, `/custom_forms/{id}/usage` ([Usage](./api-bundle.md#usage))                           |
