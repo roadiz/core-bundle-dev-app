@@ -659,11 +659,11 @@ do not dereference it.
 They have their own documentation, for logged-in back-office users (`ROLE_BACKEND_USER`):
 
 - `/rz-admin/api/docs`: Swagger UI. The session only opens the page: to send requests from it,
-  [create a token](#token-creation-page) and paste it in **Authorize**;
+  issue a token with [`POST /api/cli/token`](#password-login), from the same page, and paste it in **Authorize**;
 - `/rz-admin/api/docs.jsonopenapi`: the OpenAPI document, e.g. to generate a typed client.
 
 It describes the API Platform operations under `/api/admin/`, third-party ones included, except those declaring
-`openapi: false`. The `/api/cli/` endpoints are only described on this page. Both URLs answer `404` when the project
+`openapi: false`, and the `/api/cli/` endpoints issuing tokens. Both URLs answer `404` when the project
 sets `api_platform.enable_swagger: false`, and Swagger UI needs the assets of API Platform (`assets:install`).
 
 ### Errors

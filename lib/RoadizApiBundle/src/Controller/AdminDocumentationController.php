@@ -8,6 +8,7 @@ use ApiPlatform\OpenApi\Factory\OpenApiFactoryInterface;
 use ApiPlatform\OpenApi\Model\SecurityScheme;
 use ApiPlatform\OpenApi\Model\Server;
 use ApiPlatform\OpenApi\OpenApi;
+use RZ\Roadiz\ApiBundle\OpenApi\CliTokenPaths;
 use RZ\Roadiz\ApiBundle\RoadizApiBundle;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -55,13 +56,13 @@ final class AdminDocumentationController extends AbstractController
 
     private function document(OpenApi $openApi, Request $request): OpenApi
     {
-        return $openApi
+        return CliTokenPaths::addTo($openApi)
             ->withInfo(
                 $openApi->getInfo()
                     ->withTitle($openApi->getInfo()->getTitle().' - Administration API')
                     ->withVersion(RoadizApiBundle::API_VERSION)
                     ->withDescription(\sprintf(
-                        'Requests need a personal API token (`rzp_…`), the back-office session is not enough: [create a token](%s), then paste it in **Authorize**.',
+                        'Requests need a personal API token (`rzp_…`), the back-office session is not enough: issue one with `POST /api/cli/token` below or on the [token page](%s), then paste it in **Authorize**.',
                         $this->generateUrl('roadiz_api_cli_tokens'),
                     )),
             )

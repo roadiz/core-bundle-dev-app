@@ -82,11 +82,18 @@ final class AdminDocumentationTest extends WebTestCase
             }
         }
         sort($documented);
-        self::assertSame(self::adminOperations(), $documented);
+        self::assertSame(self::surfaceOperations(), $documented);
 
         self::assertSame(RoadizApiBundle::API_VERSION, $specification['info']['version']);
         self::assertSame(['ApiToken'], array_keys($specification['components']['securitySchemes']));
         self::assertSame([['ApiToken' => []]], $specification['security']);
+        // The endpoints issuing tokens are called without one, except the renewal.
+        self::assertSame([], $specification['paths']['/api/cli/token']['post']['security']);
+        self::assertSame([], $specification['paths']['/api/cli/token/exchange']['post']['security']);
+        self::assertArrayNotHasKey('security', $specification['paths']['/api/cli/token/rotate']['post']);
+        self::assertSame('Authentication', $specification['tags'][0]['name']);
+        self::assertGreaterThan(1, \count($specification['tags']));
+        self::assertArrayHasKey('IssuedApiToken', $specification['components']['schemas']);
         // `openapi` and `description` declared by the operation.
         $batch = $specification['paths']['/api/admin/batch']['post'];
         self::assertSame('Runs admin write operations, all or nothing.', $batch['summary']);
@@ -117,13 +124,14 @@ final class AdminDocumentationTest extends WebTestCase
     /**
      * @return non-empty-list<string>
      */
-    private static function adminOperations(): array
+    private static function surfaceOperations(): array
     {
         $operations = [];
         foreach (self::getContainer()->get(RouterInterface::class)->getRouteCollection() as $route) {
             if (
-                !str_starts_with($route->getPath(), '/api/admin/')
-                || null === $route->getDefault('_api_operation_name')
+                1 !== preg_match('#^/api/(admin|cli)/#', $route->getPath())
+                // Signed URL given in the resource of a document, never built by a client.
+                || '/api/admin/documents/{id}/preview' === $route->getPath()
                 || 'api_platform.action.not_exposed' === $route->getDefault('_controller')
             ) {
                 continue;

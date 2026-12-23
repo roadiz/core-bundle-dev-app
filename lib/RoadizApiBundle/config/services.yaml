@@ -22,6 +22,7 @@ services:
             - '../src/Message/EvaluateSignalMessage.php'
             - '../src/Message/SignalRaisedMessage.php'
             - '../src/Notifier/'
+            - '../src/OpenApi/'
             - '../src/Token/ApiTokenOrigin.php'
             - '../src/Token/AuthorizationRequest.php'
             - '../src/View/ViewInput.php'
