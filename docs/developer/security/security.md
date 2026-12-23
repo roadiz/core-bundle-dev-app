@@ -59,6 +59,17 @@ To also allow OpenID SSO login on the back office, append the
 the provider in `roadiz_rozier.open_id` (see
 [Configuration](../first-steps/manual_config.md#openid-sso-authentication)).
 
+### "Keep me logged in" cookies and logout
+
+With the default `remember_me` configuration, Symfony signs the cookie and stores nothing on the server. Logging out
+removes the cookie from the browser, but does not revoke it: a copy of the cookie, or a request in progress during the
+logout, can still open a session until the end of its `lifetime`. Changing the user password makes all their cookies
+invalid.
+
+To revoke them at logout, store them in the database with the `token_provider` option, see the
+[Symfony documentation](https://symfony.com/doc/current/security/remember_me.html#storing-remember-me-tokens-in-the-database).
+It requires an additional table, therefore a migration in your project. You can also reduce `lifetime`.
+
 ## Built-in roles
 Roadiz comes with a set of built-in roles that can be used to manage access control in your back office.
 These roles are defined in the `config/packages/security.yaml` file.

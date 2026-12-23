@@ -93,6 +93,7 @@ Each link says who is concerned and what to do.
 - **Events**: [node events after the flush][u28-events]; [local caches cleared after the commit][u28-caches]; custom
   form webhooks need an `async` worker ([details][u28-cfa]).
 - **Rules**: [node-source field votes][u28-votes]; [document attachments][u28-attach]; [chroot nodes][u28-chroot];
+  [choice lists without a placeholder][u28-choices];
   [validation constraints][u28-constraints]; [node-type rules][u28-nt-rules]; [translating with offspring][u28-translate];
   [attribute values][u28-attributes]; [translations and `openid_default_roles` setting][u28-config];
   [users and groups][u28-user-voters]; [own credentials and impersonation][u28-users];
@@ -156,6 +157,7 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
 [u28-markdown]: https://docs.roadiz.io/developer/upgrade/2.8.html#markdown
 [u28-events]: https://docs.roadiz.io/developer/upgrade/2.8.html#node-events-dispatched-after-the-flush
 [u28-caches]: https://docs.roadiz.io/developer/upgrade/2.8.html#local-caches-cleared-after-the-commit
+[u28-choices]: https://docs.roadiz.io/developer/upgrade/2.8.html#choice-lists-without-a-placeholder
 [u28-votes]: https://docs.roadiz.io/developer/upgrade/2.8.html#field-votes-and-refused-references
 [u28-attach]: https://docs.roadiz.io/developer/upgrade/2.8.html#attaching-custom-form-answer-attachments
 [u28-chroot]: https://docs.roadiz.io/developer/upgrade/2.8.html#a-node-that-is-a-user-chroot-cannot-be-deleted
