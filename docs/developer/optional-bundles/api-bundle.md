@@ -1137,6 +1137,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/groups/{id}/users`                           | `GroupVoter::READ` (else `404`), `GroupVoter::EDIT_USERS` (else `403`) | Members of the group, by username, see [Groups](#groups)          |
 | POST, PATCH, PUT, DELETE | `/api/admin/groups[/{id}[/roles\|/users/{userId}]]`, `POST /api/admin/groups/import`, `GET /api/admin/groups[/{id}]/export` | `GroupVoter` (`CREATE`, `EDIT`, `EDIT_ROLES`, `EDIT_USERS`, `DELETE`), `UserVoter::EDIT_GROUPS` | Group writes, roles, members, import and export, see [Groups](#groups) |
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
+| GET    | `/api/admin/folders/document_counts`                     | `ROLE_ACCESS_DOCUMENTS`            | Number of documents of the folders `?id[]=` (at most 100), see [folder document counts](#folder-document-counts) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
 | GET    | `/api/admin/redirections`, `/api/admin/redirections/{id}` | `ROLE_ACCESS_REDIRECTIONS`        | Redirections, `?search=`, `?node=`, `?locale=`, `?type=`, see [Redirections](#redirections)                        |
@@ -1157,7 +1158,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/custom_form_webhook_providers`               | `ROLE_ACCESS_CUSTOMFORMS` and `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS` | Webhook providers and the settings each one expects, see [Webhook providers](#custom-form-webhook-providers) |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
 | POST   | `/api/admin/cache/clear`, `/api/admin/cache/assets/clear` | `ROLE_ACCESS_DOCTRINE_CACHE_DELETE` | Clear the application caches or the document thumbnails, never in a batch, see [Caches](#caches) |
-| GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents, folders, tags, custom forms, node-types, settings and users containing a text, as far as readable, see [Search](#search) |
+| GET    | `/api/admin/search?search=`                              | `ROLE_BACKEND_USER`                | Node-sources, documents, folders, tags, custom forms, node-types, settings, setting groups, translations, user groups and users containing a text, as far as readable, see [Search](#search) |
 | GET    | `/api/admin/reports`                                     | `ROLE_BACKEND_USER`                | Reports the user may run, with their parameters (and their counts with `?counts=true`), see [Reports](#reports) |
 | GET    | `/api/admin/reports/{key}`                               | role of the report (else `403`)    | Paginated items of a report, as far as readable; unknown report `404`, invalid parameter `400`          |
 | GET    | `/api/admin/listings`                                    | `ROLE_BACKEND_USER`                | Listings the user may read, with the filters they accept, see [Listings](#listings)                    |
@@ -2461,6 +2462,29 @@ id), `/api/admin/folders/{id}/tree` and `/api/admin/tags/{id}/tree` one folder o
 curl 'https://example.com/api/admin/tags/4/tree?depth=2' -H "Authorization: Bearer $API_TOKEN"
 ```
 
+#### Folder document counts
+
+`/api/admin/folders/document_counts?id[]=7&id[]=8` counts the documents of many folders at once, for a folder list or
+tree:
+
+```json
+{
+    "@id": "/api/admin/folders/document_counts",
+    "@type": "AdminFolderDocumentCounts",
+    "items": {
+        "7": { "direct": 12, "subtree": 48 },
+        "8": { "direct": 0, "subtree": 0 }
+    }
+}
+```
+
+- `direct` counts the documents filed in the folder itself, `subtree` those of the folder and its descendants, a
+  document filed in several of them counting once.
+- Documents are those of `/api/admin/documents`: private ones included, raw copies excluded, custom form attachments
+  with `ROLE_ACCESS_CUSTOMFORMS` only. `subtree` equals the total of `/api/admin/documents?folder={id}`.
+- `id` is required (at most 100 ids, else `400`); unknown, malformed and unreadable ids are left out of `items`.
+- Every count comes from one query, whatever the number of folders and their depth.
+
 #### Folder and tag export
 
 `/api/admin/tags/{id}/export` and `/api/admin/folders/{id}/export` export a subtree in one call, as the
@@ -2909,7 +2933,7 @@ read. The entity itself must be readable, else `404`.
             "key": "nodes",
             "label": "Node-sources",
             "total": 212,
-            "items": [{ "node": 7, "locale": "en", "title": "About", "field": "images" }],
+            "items": [{ "node": 7, "locale": "en", "title": "About", "field": "images", "hotspot": null, "imageCropAlignment": null, "page": 7 }],
             "next": "/api/admin/documents/34/usage?group=nodes&page=2"
         },
         { "key": "tags", "label": "Tags", "total": 1, "items": [{ "id": 5, "label": "Backend" }], "next": null }
@@ -2930,7 +2954,7 @@ read. The entity itself must be readable, else `404`.
 
 | Entity        | Group                 | Items                                  | Lists                                                                    |
 |---------------|-----------------------|----------------------------------------|--------------------------------------------------------------------------|
-| document      | `nodes`               | `node`, `locale`, `title`, `field`     | Node-source fields holding the document                                  |
+| document      | `nodes`               | `node`, `locale`, `title`, `field`, `hotspot`, `imageCropAlignment` | Node-source fields holding the document     |
 | document      | `tags`                | `id`, `label`, `labelLocale`           | Tags whose translations hold it (`TagVoter::READ`)                       |
 | document      | `attributes`          | `id`, `label` (code)                   | Attributes holding it (`ROLE_ACCESS_ATTRIBUTES`)                         |
 | document      | `custom_form_answers` | `id`, `customForm`, `label`            | Custom form answers it is linked to (`CustomFormAnswerVoter::READ`)      |
@@ -2942,6 +2966,9 @@ read. The entity itself must be readable, else `404`.
 | any entity    | `node_relations`      | `node`, `locale`, `title`, `field`     | Node-sources referencing it in a `many-to-many` or `many-to-one` field   |
 
 `title` is the node-source title, or the title in the default translation for node-level relations.
+
+In the `nodes` group of a document, `hotspot` and `imageCropAlignment` are those set on the usage itself, which replace
+the ones of the document there; `null` when the usage does not override them.
 
 Every item with a `node` adds its `page`: the node itself when it is reachable (reachable node-type, not a `shadow`
 node), else its closest reachable ancestor, e.g. the page holding a block, so that a client can open it. `page` is
@@ -3206,6 +3233,9 @@ read, one group per kind of content, with the grouped shape and paging of [Usage
 | `custom_forms`  | `id`, `name`, `displayName`                                            | Names and display names, never answers (`ROLE_ACCESS_CUSTOMFORMS`)                           |
 | `node_types`    | `name`, `displayName`, `color`                                         | Names and display names (`ROLE_ACCESS_NODES`)                                                |
 | `settings`      | `id`, `name`, `settingGroup`                                           | Names and descriptions, never values (`ROLE_ACCESS_SETTINGS`)                                |
+| `setting_groups` | `id`, `name`                                                          | As `/api/admin/setting_groups?search=` (`ROLE_ACCESS_SETTINGS`)                              |
+| `translations`  | `id`, `name`, `locale`, `available`, `defaultTranslation`              | Site languages: names, locales and override locales (every back-office user)                 |
+| `groups`        | `id`, `name`                                                           | User groups, as `/api/admin/groups?search=` (`ROLE_ACCESS_GROUPS`)                           |
 | `users`         | `id`, `username`, `publicName`                                         | Usernames, emails, public, first and last names (`ROLE_ACCESS_USERS`)                        |
 
 - **Language**: `locale` is that of the node-source found. `matchLocale` is that of the first translation holding the
@@ -3221,8 +3251,8 @@ read, one group per kind of content, with the grouped shape and paging of [Usage
 - Node-source filters: `nodeType[]`, `locale` (exact translation locale), `status[]` (`deleted` included only when
   asked) and `under` (node id: its subtree, the node included; a node the user cannot read answers `404`). The other
   groups ignore them.
-- Items are sorted by update date, newest first (node update date for node-sources), then by id; node-types and
-  settings by name. A missing or too
+- Items are sorted by update date, newest first (node update date for node-sources), then by id; node-types,
+  settings, setting groups and user groups by name; translations by locale, the default one first. A missing or too
   short `search`, an unknown group or status, or an invalid number is a `400`.
 
 The search runs in SQL (`LIKE`), with the database collation. A full-text engine can replace a group by decorating

@@ -4,7 +4,7 @@
 resources:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminSearch:
         shortName: AdminSearch
-        description: Text search across node-sources, documents, folders, tags, custom forms, node-types, settings and users, limited to what the current user may read.
+        description: Text search across node-sources, documents, folders, tags, custom forms, node-types, settings, setting groups, translations, user groups and users, limited to what the current user may read.
         extraProperties:
             roadiz_api.admin: true
         operations:
@@ -20,7 +20,9 @@ resources:
                     ROLE_ACCESS_TAGS), `folders` (as `/api/admin/folders?search=`, with
                     ROLE_ACCESS_DOCUMENTS), `custom_forms` (names, with ROLE_ACCESS_CUSTOMFORMS),
                     `node_types` (names, with ROLE_ACCESS_NODES), `settings` (names and descriptions,
-                    never values, with ROLE_ACCESS_SETTINGS) and `users` (usernames, emails and names,
+                    never values, with ROLE_ACCESS_SETTINGS), `setting_groups` (names, with
+                    ROLE_ACCESS_SETTINGS), `translations` (site languages: names and locales, for every
+                    back-office user), `groups` (user group names, with ROLE_ACCESS_GROUPS) and `users` (usernames, emails and names,
                     with ROLE_ACCESS_USERS, as UserVoter::VIEW: super admins to super admins only,
                     chroot scope), at most `itemsPerPage` (default 50, 1 to 100) items per group;
                     `?group={key}&page=` pages one group.

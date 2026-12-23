@@ -90,6 +90,24 @@ final class AdminSettingRepository extends ServiceEntityRepository
     }
 
     /**
+     * Setting groups matching `$search` as the `search` filter of createAdminGroupListQueryBuilder(), sorted by name.
+     *
+     * @return array{list<SettingGroup>, int} a page and the total
+     */
+    public function searchGroups(string $search, int $offset, int $limit): array
+    {
+        $paginator = new Paginator(
+            $this->createAdminGroupListQueryBuilder(['search' => $search], ['name' => 'ASC'])
+                ->setFirstResult($offset)
+                ->setMaxResults($limit)
+                ->getQuery(),
+            false,
+        );
+
+        return [iterator_to_array($paginator, false), \count($paginator)];
+    }
+
+    /**
      * @param array<string, 'ASC'|'DESC'> $order
      */
     private static function sort(QueryBuilder $qb, string $alias, array $order): QueryBuilder

@@ -119,7 +119,7 @@ final class UsageTest extends ApiTestCase
         self::assertSame('Node-sources', $nodes['label']);
         self::assertSame(3, $nodes['total']);
         self::assertCount(2, $nodes['items']);
-        self::assertSame(['node', 'locale', 'title', 'field', 'page'], array_keys($nodes['items'][0]));
+        self::assertSame(['node', 'locale', 'title', 'field', 'hotspot', 'imageCropAlignment', 'page'], array_keys($nodes['items'][0]));
         self::assertSame('/api/admin/documents/'.$document->getId().'/usage?group=nodes&page=2&itemsPerPage=2', $nodes['next']);
         self::assertSame(['key' => 'tags', 'label' => 'Tags', 'total' => 0, 'items' => [], 'next' => null], self::group($usage, 'tags'));
 

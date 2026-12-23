@@ -21,6 +21,7 @@ use RZ\Roadiz\ApiBundle\Admin\State\ContextProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\CustomFormWebhookProvidersProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\FieldCandidateProvider;
+use RZ\Roadiz\ApiBundle\Admin\State\FolderDocumentCountsProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\FolderProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\LeafExportProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\LeafTreeProvider;
@@ -64,6 +65,7 @@ final class AdminProvidersDefenseTest extends KernelTestCase
             CustomFormWebhookProvidersProvider::class => false,
             DocumentProvider::class => true,
             FieldCandidateProvider::class => true,
+            FolderDocumentCountsProvider::class => false,
             FolderProvider::class => true,
             LeafExportProvider::class => false,
             LeafTreeProvider::class => true,

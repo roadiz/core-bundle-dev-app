@@ -8,6 +8,7 @@ use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\NoResultException;
 use Doctrine\ORM\QueryBuilder;
+use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\DocumentTranslation;
@@ -61,6 +62,27 @@ final class TranslationRepository extends EntityRepository
             ->orderBy('t.defaultTranslation', 'DESC')
             ->addOrderBy('t.locale', 'ASC')
             ->addOrderBy('t.id', 'ASC');
+    }
+
+    /**
+     * Translations, available or not, whose name, locale or override locale contains `$search`: default first, then by
+     * locale.
+     *
+     * @return array{list<Translation>, int} a page and the total
+     */
+    public function searchDefaultFirst(string $search, int $offset, int $limit): array
+    {
+        $paginator = new Paginator(
+            $this->createAllDefaultFirstQueryBuilder()
+                ->andWhere('LOWER(t.name) LIKE :search OR LOWER(t.locale) LIKE :search OR LOWER(t.overrideLocale) LIKE :search')
+                ->setParameter('search', '%'.addcslashes(mb_strtolower($search), '%_\\').'%')
+                ->setFirstResult($offset)
+                ->setMaxResults($limit)
+                ->getQuery(),
+            false,
+        );
+
+        return [iterator_to_array($paginator, false), \count($paginator)];
     }
 
     /**

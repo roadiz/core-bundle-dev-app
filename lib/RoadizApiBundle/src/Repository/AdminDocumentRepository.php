@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Repository;
 
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
@@ -217,6 +218,54 @@ final class AdminDocumentRepository extends ServiceEntityRepository
             ->setParameter('folderIds', $folderIds)
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    /**
+     * Number of documents listed by createAdminListQueryBuilder() filed in each folder itself (`direct`), and in the
+     * folder or its descendants (`subtree`, as its `folders` filter), each document counted once. One query, whatever
+     * the number of folders and their depth.
+     *
+     * @param list<int> $folderIds
+     *
+     * @return array<int, array{direct: int, subtree: int}> by folder id, folders without documents omitted
+     */
+    public function countByFolder(bool $withAttachments, array $folderIds): array
+    {
+        if ([] === $folderIds) {
+            return [];
+        }
+        // DQL has no recursive query: only the listed documents come from it (a query without parameter).
+        $listed = $this->createAdminListQueryBuilder($withAttachments, [])
+            ->resetDQLPart('orderBy')
+            ->select('d.id')
+            ->getQuery()
+            ->getSQL();
+        \assert(\is_string($listed));
+
+        // UNION (distinct) also ends on a cycle of folders.
+        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            'WITH RECURSIVE subtree (root_id, folder_id) AS (
+                SELECT id, id FROM folders WHERE id IN (:folders)
+                UNION
+                SELECT subtree.root_id, child.id FROM subtree INNER JOIN folders child ON child.parent_id = subtree.folder_id
+            )
+            SELECT subtree.root_id AS folder,
+                COUNT(DISTINCT CASE WHEN subtree.folder_id = subtree.root_id THEN filed.document_id END) AS direct_total,
+                COUNT(DISTINCT filed.document_id) AS subtree_total
+            FROM subtree
+            INNER JOIN documents_folders filed ON filed.folder_id = subtree.folder_id
+            WHERE filed.document_id IN ('.$listed.')
+            GROUP BY subtree.root_id',
+            ['folders' => $folderIds],
+            ['folders' => ArrayParameterType::INTEGER],
+        );
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[(int) $row['folder']] = ['direct' => (int) $row['direct_total'], 'subtree' => (int) $row['subtree_total']];
+        }
+
+        return $counts;
     }
 
     /**

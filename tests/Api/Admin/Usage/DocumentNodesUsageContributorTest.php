@@ -30,6 +30,8 @@ final class DocumentNodesUsageContributorTest extends AdminUsageContributorTestC
             'locale' => 'en',
             'title' => 'Page level 3',
             'field' => 'images',
+            'hotspot' => null,
+            'imageCropAlignment' => null,
         ]], 1], $this->getContributor()->getUsage($subject, 0, 50));
     }
 

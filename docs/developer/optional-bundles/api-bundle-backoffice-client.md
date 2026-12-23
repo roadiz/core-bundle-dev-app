@@ -274,6 +274,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
 | Usage                    | `/documents/{id}/usage`, `/nodes/{id}/usage`, `/tags/{id}/usage`, `/custom_forms/{id}/usage` ([Usage](./api-bundle.md#usage))                           |
 | Shared blocks            | `/nodes?sharedBlock=1`, `/nodes/{id}/usage?group=placements`, `sharedBlock` of `/node_types` ([Shared blocks](../nodes-system/node_types.md#shared-blocks), [Usage](./api-bundle.md#usage)) |
 | Usage counts in listings | `/documents/usage_counts?id[]=`, same for `nodes`, `tags`, `custom_forms` ([Usage counts](./api-bundle.md#usage-counts))                              |
+| Documents per folder     | `/folders/document_counts?id[]=` ([Folder document counts](./api-bundle.md#folder-document-counts))                                                    |
 | History and versions     | `/logs`, `/activity`, `…/{id}/logs`, `…/{id}/versions[/{version}]` ([History and versions](./api-bundle.md#history-and-versions))                                   |
 | Search, command palette  | `/search?search=` ([Search](./api-bundle.md#search))                                                                                                   |
 | Dashboard                | `/stats`, `/reports/{key}`, `/me/inbox` ([Statistics](./api-bundle.md#statistics), [Reports](./api-bundle.md#reports), [Inbox](./api-bundle.md#inbox)) |

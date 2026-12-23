@@ -21,7 +21,7 @@ resources:
             admin_folders_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/folders/{id}
-                # Digits only: `/admin/folders/tree` is the folder tree.
+                # Digits only: `/admin/folders/tree` is the folder tree, `/admin/folders/document_counts` counts documents.
                 requirements: { id: '\d+' }
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\FolderProvider
@@ -124,6 +124,24 @@ resources:
                 processor: RZ\Roadiz\ApiBundle\Admin\State\FolderMoveProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminFolderDocumentCounts:
+        shortName: AdminFolderDocumentCounts
+        description: Number of documents of many folders, limited to what the current user may read.
+        extraProperties:
+            roadiz_api.admin: true
+        normalizationContext:
+            preserve_empty_objects: true
+        operations:
+            admin_folder_document_counts_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/folders/document_counts
+                description: |
+                    Number of documents of the folders `id[]` (required, at most 100), by folder id: `direct`,
+                    filed in the folder itself, and `subtree`, in the folder or its descendants, each document
+                    counted once: the total of `/api/admin/documents?folder={id}`, with the same visibility.
+                    Unknown and unreadable folders are left out.
+                security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\FolderDocumentCountsProvider
     # Subtree export: folders are not chrooted, descendants are not filtered (FolderVoter::READ
     # only needs the role of the collection); documents are read as /admin/documents/{id}.
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminFolderExport:

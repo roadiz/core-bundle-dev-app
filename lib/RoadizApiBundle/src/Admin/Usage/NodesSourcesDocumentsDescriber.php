@@ -14,7 +14,8 @@ use RZ\Roadiz\CoreBundle\Reference\EntityReference;
 /**
  * `nodes` usage group of a document: node-sources holding it in a document field
  * (NodesSourcesDocuments), of the nodes the actor may read (chroot), in the fields it may view, as
- * `{node, locale, title, field}` sorted by node-source then field.
+ * `{node, locale, title, field, hotspot, imageCropAlignment}` (the last two null unless the usage
+ * overrides those of the document) sorted by node-source then field.
  *
  * @internal
  */

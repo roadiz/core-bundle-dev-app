@@ -912,14 +912,15 @@ final class AdminNodeRepository extends ServiceEntityRepository
 
     /**
      * One page of rows restricted by restrictNodeSourceReferrers(), as `{node, locale, title,
-     * field}`, sorted by node-source then field.
+     * field, hotspot, imageCropAlignment}` (the last two null unless the usage overrides those of the
+     * document), sorted by node-source then field.
      *
      * @return list<array<string, mixed>>
      */
     public function describeNodeSourceReferrers(QueryBuilder $qb, string $alias, int $offset, int $limit): array
     {
         $qb->innerJoin($alias.'_ns.translation', $alias.'_t')
-            ->select($alias.'_n.id AS node', $alias.'_t.locale AS locale', $alias.'_ns.title AS title', $alias.'.fieldName AS field')
+            ->select($alias.'_n.id AS node', $alias.'_t.locale AS locale', $alias.'_ns.title AS title', $alias.'.fieldName AS field', $alias.'.hotspot AS hotspot', $alias.'.imageCropAlignment AS imageCropAlignment')
             ->addOrderBy($alias.'_ns.id')
             ->addOrderBy($alias.'.fieldName')
             ->addOrderBy($alias.'.position')

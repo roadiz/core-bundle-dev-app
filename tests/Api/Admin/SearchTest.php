@@ -16,7 +16,9 @@ use Doctrine\DBAL\ArrayParameterType;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
+use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
+use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
@@ -25,7 +27,7 @@ use Zenstruck\Foundry\Test\Factories;
 
 /**
  * `GET /api/admin/search?search=`: groups `nodes_sources`, `documents`, `tags`, `folders`,
- * `custom_forms`, `node_types`, `settings` and `users`, each limited to
+ * `custom_forms`, `node_types`, `settings`, `setting_groups`, `translations`, `groups` and `users`, each limited to
  * the items the actor may read (totals included) with the same SQL filtering as the collections,
  * at most `itemsPerPage` items per group; `?group=&page=` pages one group.
  */
@@ -40,7 +42,7 @@ final class SearchTest extends ApiTestCase
 
     private string $token;
     /** @var array<string, list<int>> ids to delete by table */
-    private array $created = ['documents' => [], 'tags' => [], 'folders' => [], 'custom_forms' => [], 'settings' => []];
+    private array $created = ['documents' => [], 'tags' => [], 'folders' => [], 'custom_forms' => [], 'settings' => [], 'settings_groups' => [], 'usergroups' => []];
     /** @var list<array{string, mixed, int}> original values to restore: SQL, value, id */
     private array $restore = [];
 
@@ -118,7 +120,7 @@ final class SearchTest extends ApiTestCase
         self::assertSame('/api/admin/search', $search['@id']);
         self::assertSame('AdminSearch', $search['@type']);
         self::assertSame($this->token, $search['search']);
-        self::assertEqualsCanonicalizing(['nodes_sources', 'documents', 'tags', 'folders', 'custom_forms', 'node_types', 'settings', 'users'], array_column($search['groups'], 'key'));
+        self::assertEqualsCanonicalizing(['nodes_sources', 'documents', 'tags', 'folders', 'custom_forms', 'node_types', 'settings', 'setting_groups', 'translations', 'groups', 'users'], array_column($search['groups'], 'key'));
         $group = self::group($search, 'nodes_sources');
         self::assertSame(['key', 'label', 'total', 'items', 'next'], array_keys($group));
         self::assertSame('Node-sources', $group['label']);
@@ -316,6 +318,44 @@ final class SearchTest extends ApiTestCase
         self::assertSame(0, self::group($editor, 'settings')['total']);
     }
 
+    /**
+     * Each group needs the role of its list: ROLE_ACCESS_SETTINGS, ROLE_ACCESS_GROUPS, ROLE_BACKEND_USER for
+     * translations.
+     */
+    public function testSettingGroupsTranslationsAndUserGroupsAreSearched(): void
+    {
+        $em = $this->em();
+        $settingGroup = (new SettingGroup())->setName('Settings '.$this->token);
+        $group = (new Group())->setName('Users '.$this->token);
+        $em->persist($settingGroup);
+        $em->persist($group);
+        $em->flush();
+        $this->created['settings_groups'][] = (int) $settingGroup->getId();
+        $this->created['usergroups'][] = (int) $group->getId();
+
+        $uri = '/api/admin/search?search='.strtoupper($this->token);
+        $admin = $this->get($uri, Persona::SUPERADMIN);
+        self::assertSame([['id' => $settingGroup->getId(), 'name' => $settingGroup->getName()]], self::group($admin, 'setting_groups')['items']);
+        self::assertSame([['id' => $group->getId(), 'name' => $group->getName()]], self::group($admin, 'groups')['items']);
+        foreach (['setting_groups', 'groups'] as $key) {
+            self::assertSame(1, self::group($admin, $key)['total']);
+            self::assertSame(0, self::group($this->get($uri, Persona::EDITOR), $key)['total']);
+        }
+
+        // By name or locale, for every back-office user, as /api/admin/translations.
+        $translation = $em->getRepository(Translation::class)->findOneBy(['locale' => 'fr']);
+        self::assertNotNull($translation);
+        foreach ([$translation->getName(), 'FR'] as $text) {
+            self::assertContains([
+                'id' => $translation->getId(),
+                'name' => $translation->getName(),
+                'locale' => 'fr',
+                'available' => $translation->isAvailable(),
+                'defaultTranslation' => false,
+            ], self::group($this->get('/api/admin/search?search='.rawurlencode($text), Persona::BACKEND_MINIMAL), 'translations')['items']);
+        }
+    }
+
     public function testNodeTypesAreSearched(): void
     {
         $group = self::group($this->get('/api/admin/search?search=articleCONT', Persona::EDITOR), 'node_types');
@@ -367,9 +407,9 @@ final class SearchTest extends ApiTestCase
         foreach ([$this->token, 'persona_', 'page'] as $text) {
             $search = $this->get('/api/admin/search?search='.$text, Persona::BACKEND_MINIMAL);
 
-            self::assertCount(8, $search['groups']);
-            self::assertSame(array_fill(0, 8, 0), array_column($search['groups'], 'total'), $text);
-            self::assertSame(array_fill(0, 8, []), array_column($search['groups'], 'items'), $text);
+            self::assertCount(11, $search['groups']);
+            self::assertSame(array_fill(0, 11, 0), array_column($search['groups'], 'total'), $text);
+            self::assertSame(array_fill(0, 11, []), array_column($search['groups'], 'items'), $text);
         }
     }
 

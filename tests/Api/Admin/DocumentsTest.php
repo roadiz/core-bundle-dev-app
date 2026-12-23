@@ -10,6 +10,7 @@ use App\Tests\Helper\CredentialPersona;
 use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
+use Doctrine\Bundle\DoctrineBundle\DataCollector\DoctrineDataCollector;
 use Doctrine\DBAL\ArrayParameterType;
 use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\ApiBundle\Controller\DocumentPreviewController;
@@ -551,7 +552,7 @@ final class DocumentsTest extends ApiTestCase
         $tagId = $this->useInTag($document, 'backend');
 
         self::assertSame(
-            ['total' => 1, 'items' => [['node' => $this->nodeId('Page level 3'), 'locale' => 'en', 'title' => 'Page level 3', 'field' => 'images', 'page' => $this->nodeId('Page level 3')]]],
+            ['total' => 1, 'items' => [['node' => $this->nodeId('Page level 3'), 'locale' => 'en', 'title' => 'Page level 3', 'field' => 'images', 'hotspot' => null, 'imageCropAlignment' => null, 'page' => $this->nodeId('Page level 3')]]],
             array_intersect_key($this->usageGroup($document, 'nodes', Persona::EDITOR_CHROOTED), ['total' => 0, 'items' => 0]),
         );
         self::assertSame([['id' => $tagId, 'label' => $this->tagLabel($tagId), 'labelLocale' => 'en']], $this->usageGroup($document, 'tags', Persona::EDITOR_CHROOTED)['items']);
@@ -613,6 +614,91 @@ final class DocumentsTest extends ApiTestCase
             ['id' => $public->getId(), 'label' => $this->token.'_public.pdf', 'labelLocale' => null, 'accessible' => true],
             ['id' => $attachment->getId(), 'label' => null, 'labelLocale' => null, 'accessible' => false],
         ], $tag['translations'][0]['documents']);
+    }
+
+    /**
+     * The hotspot set on a usage is told apart from the one of the document.
+     */
+    public function testUsageGivesItsOverriddenHotspot(): void
+    {
+        $document = $this->createDocument('hotspot.jpg', mimeType: 'image/jpeg');
+        $this->em()->find(Document::class, $document->getId())?->setHotspot(['x' => 0.1, 'y' => 0.1]);
+        $this->em()->flush();
+        $this->useInNode($document, 'Page level 1');
+        $this->useInNode($document, 'Page level 3', ['x' => 0.5, 'y' => 0.25]);
+
+        $hotspots = array_column($this->usageGroup($document, 'nodes', Persona::EDITOR)['items'], 'hotspot', 'title');
+        self::assertSame(null, $hotspots['Page level 1']);
+        self::assertSame(['x' => 0.5, 'y' => 0.25], $hotspots['Page level 3']);
+    }
+
+    /**
+     * `GET /api/admin/folders/document_counts`: `subtree` is the total of `/documents?folder=`, whatever the rights,
+     * `direct` leaves the sub-folders out.
+     */
+    public function testFolderDocumentCountsMatchTheDocumentList(): void
+    {
+        $root = $this->createFolder('root');
+        $left = $this->createFolder('left', $root);
+        $right = $this->createFolder('right', $root);
+        $deep = $this->createFolder('deep', $left);
+        $empty = $this->createFolder('empty');
+        $this->createDocument('root.pdf', folders: [$root]);
+        $this->createDocument('shared.pdf', folders: [$left, $right]);
+        $this->createDocument('private.pdf', private: true, folders: [$deep]);
+        $video = $this->createDocument('video.mp4', mimeType: 'video/mp4', folders: [$deep]);
+        $this->createDocument('thumbnail.jpg', mimeType: 'image/jpeg', folders: [$deep], original: $video);
+        $this->createDocument('raw.jpg', mimeType: 'image/jpeg', raw: true, folders: [$root, $deep]);
+        $attachment = $this->attachToAnswer($this->createDocument('answer.pdf', private: true, folders: [$root]));
+        $this->createDocument('answer.jpg', mimeType: 'image/jpeg', folders: [$right], original: $attachment);
+
+        $folders = [$root, $left, $right, $deep, $empty];
+        $uri = '/api/admin/folders/document_counts?'.implode('&', array_map(fn (Folder $folder) => 'id[]='.$folder->getId(), $folders)).'&id[]=abc&id[]='.\PHP_INT_MAX;
+        foreach ([
+            [Persona::EDITOR, [[1, 5], [1, 4], [1, 1], [3, 3], [0, 0]]],
+            // With ROLE_ACCESS_CUSTOMFORMS, the attachment and its derivative too.
+            [Persona::ADMIN, [[2, 7], [1, 4], [2, 2], [3, 3], [0, 0]]],
+        ] as [$persona, $expected]) {
+            $items = $this->get($uri, $persona)['items'];
+            self::assertCount(\count($folders), $items);
+            foreach ($folders as $i => $folder) {
+                self::assertSame(['direct' => $expected[$i][0], 'subtree' => $expected[$i][1]], $items[$folder->getId()], $folder->getFolderName());
+                self::assertSame($expected[$i][1], $this->get('/api/admin/documents?folder='.$folder->getId(), $persona)['hydra:totalItems'], $folder->getFolderName());
+            }
+        }
+
+        // As many queries for one folder as for all of them.
+        self::assertSame($this->countQueries('/api/admin/folders/document_counts?id='.$empty->getId()), $this->countQueries($uri));
+    }
+
+    public function testFolderDocumentCountsAccessAndParameters(): void
+    {
+        $uri = '/api/admin/folders/document_counts';
+        self::createClient()->request('GET', $uri.'?id[]=1');
+        self::assertProblemJson(401);
+        self::createClient()->request('GET', $uri.'?id[]=1', ['auth_bearer' => self::personaApiToken(Persona::USER_MANAGER)['secret']]);
+        self::assertProblemJson(403);
+        foreach (['', '?id[a]=1', '?'.implode('&', array_map(fn (int $id) => 'id[]='.$id, range(1, 101)))] as $query) {
+            self::createClient()->request('GET', $uri.$query, ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret']]);
+            self::assertProblemJson(400);
+        }
+        // An empty JSON object, not a list.
+        $response = self::createClient()->request('GET', $uri.'?id[]='.\PHP_INT_MAX, ['auth_bearer' => self::credential(CredentialPersona::TOKEN_READONLY)]);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('"items":{}', $response->getContent());
+    }
+
+    private function countQueries(string $uri): int
+    {
+        $client = self::createClient();
+        $client->enableProfiler();
+        $client->request('GET', $uri, ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret']]);
+        self::assertResponseIsSuccessful();
+        $collector = $client->getProfile()?->getCollector('db');
+        self::assertInstanceOf(DoctrineDataCollector::class, $collector);
+
+        // Folders, documents and their relations only: the token bookkeeping may differ between requests.
+        return \count(array_filter($collector->getQueries()['default'] ?? [], fn (array $query) => 1 === preg_match('#\b(folders|documents)#', $query['sql'])));
     }
 
     /**
