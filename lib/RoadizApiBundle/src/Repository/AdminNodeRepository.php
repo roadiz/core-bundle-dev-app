@@ -38,8 +38,11 @@ final class AdminNodeRepository extends ServiceEntityRepository
     /** LIKE patterns of a Markdown root-relative link: inline (`](/`) or reference definition (`]: /`). */
     public const array MARKDOWN_LINK_PATTERNS = ['%](/%', '%]: /%'];
 
-    /** Sortable node fields. */
-    public const array ORDER_FIELDS = ['id', 'nodeName', 'position', 'createdAt', 'updatedAt'];
+    /** Sortable fields: those of the node, then those of its node-source (SOURCE_ORDER_FIELDS). */
+    public const array ORDER_FIELDS = ['id', 'nodeName', 'position', 'createdAt', 'updatedAt', ...self::SOURCE_ORDER_FIELDS];
+
+    /** Sorted on the node-source in one language, the default one without `translation` filter. */
+    private const array SOURCE_ORDER_FIELDS = ['title', 'publishedAt'];
 
     /** Node properties counted by value (countFacetValues()). */
     public const array FACET_FIELDS = ['status', 'visible'];
@@ -83,6 +86,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
      *     nodeTypes?: list<string>,
      *     statuses?: list<NodeStatus>,
      *     parent?: int,
+     *     under?: list<int>,
      *     root?: true,
      *     tags?: list<int>,
      *     nodeName?: string,
@@ -106,13 +110,16 @@ final class AdminNodeRepository extends ServiceEntityRepository
      *     availableTranslations?: list<int>,
      *     translation?: int,
      *     hasSource?: bool,
+     *     missingTranslation?: int,
      *     hasTags?: bool,
      *     sharedBlock?: array{shared: bool, fields: array<string, list<string>>, containers: list<string>, placements: list<string>},
      * } $filters `fields` (node-type field conditions, on the generated class of the node-type), publication dates,
      *            `publication` and `website` are met together by one node-source of the node (in `translation`
      *            when given, else any); `website` needs `reachableNodeTypes` and `availableTranslations`; `hasSource`: with a node-source (in `translation` when given) or without;
+     *            `missingTranslation`: without node-source in this translation, whatever `translation`; `under`: among these node ids (a subtree, narrowing the scope without changing what is readable);
      *            `hasTags`: tagged or not; `sharedBlock`: see filterBySharedBlock()
-     * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order
+     * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order SOURCE_ORDER_FIELDS sort on the node-source in `translation`, else in the default
+     *                                                                 translation: a node without it is kept, sorted as an empty value (first in `ASC`)
      */
     public function createAdminListQueryBuilder(?array $scope, bool $publishedOutsideScope, array $filters, array $order = []): QueryBuilder
     {
@@ -169,6 +176,11 @@ final class AdminNodeRepository extends ServiceEntityRepository
             $qb->andWhere(($filters['hasSource'] ? '' : 'NOT ').'EXISTS ('.$sources->getDQL().')');
         }
 
+        if (isset($filters['missingTranslation'])) {
+            $qb->andWhere(\sprintf('NOT EXISTS (SELECT mts.id FROM %s mts WHERE mts.node = n AND IDENTITY(mts.translation) = :missingTranslation)', NodesSources::class))
+                ->setParameter('missingTranslation', $filters['missingTranslation']);
+        }
+
         if (isset($filters['hasTags'])) {
             $tagged = $this->getEntityManager()->createQueryBuilder()
                 ->select('IDENTITY(ent.node)')
@@ -182,6 +194,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
 
         foreach ([
             'parent' => 'IDENTITY(n.parent) = :parent',
+            'under' => 'n.id IN (:under)',
             'nodeName' => 'n.nodeName = :nodeName',
             'id' => 'n.id = :id',
             'visible' => 'n.visible = :visible',
@@ -209,8 +222,17 @@ final class AdminNodeRepository extends ServiceEntityRepository
             $this->filterBySharedBlock($qb, $scope, ...$filters['sharedBlock']);
         }
 
+        if ([] !== array_intersect(array_keys($order), self::SOURCE_ORDER_FIELDS)) {
+            // At most one node-source by node and translation (unique constraint): rows are not multiplied.
+            if (isset($filters['translation'])) {
+                $qb->leftJoin('n.nodeSources', 'ons', 'WITH', 'IDENTITY(ons.translation) = :translation')
+                    ->setParameter('translation', $filters['translation']);
+            } else {
+                $this->joinDefaultSource($qb, 'n', 'ons');
+            }
+        }
         foreach ($order as $field => $direction) {
-            $qb->addOrderBy('n.'.$field, $direction);
+            $qb->addOrderBy((\in_array($field, self::SOURCE_ORDER_FIELDS, true) ? 'ons.' : 'n.').$field, $direction);
         }
         if (!isset($order['id'])) {
             $qb->addOrderBy('n.id', 'ASC');

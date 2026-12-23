@@ -134,10 +134,16 @@ final class NodesTest extends ApiTestCase
 
         self::createClient()->request('GET', '/api/admin/nodes/'.$homeId, ['auth_bearer' => $chrooted]);
         self::assertProblemJson(404);
-        self::createClient()->request('GET', '/api/admin/nodes?parent='.$homeId, ['auth_bearer' => $chrooted]);
-        self::assertProblemJson(404);
-        self::createClient()->request('GET', '/api/admin/nodes?parent='.\PHP_INT_MAX, ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret']]);
-        self::assertProblemJson(404);
+        foreach (['parent', 'under'] as $filter) {
+            $details = [];
+            foreach ([$homeId, \PHP_INT_MAX] as $id) {
+                self::createClient()->request('GET', '/api/admin/nodes?'.$filter.'='.$id, ['auth_bearer' => $chrooted]);
+                $details[] = self::assertProblemJson(404)['detail'] ?? null;
+            }
+            self::assertSame($details[0], $details[1]);
+            self::createClient()->request('GET', '/api/admin/nodes?'.$filter.'='.\PHP_INT_MAX, ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret']]);
+            self::assertProblemJson(404);
+        }
 
         $response = self::createClient()->request('GET', '/api/admin/nodes?parent='.$this->nodeId('Page level 3'), ['auth_bearer' => $chrooted]);
         self::assertResponseIsSuccessful();
@@ -219,6 +225,10 @@ final class NodesTest extends ApiTestCase
     {
         yield 'unknown status' => ['status=unknown'];
         yield 'non-numeric parent' => ['parent=abc'];
+        yield 'bad under' => ['under=abc'];
+        yield 'list of under' => ['under[]=1'];
+        yield 'unknown missing locale' => ['missingLocale=xx'];
+        yield 'bad title order' => ['order[title]=up'];
         yield 'unknown order' => ['order[password]=asc'];
         yield 'bad order direction' => ['order[nodeName]=sideways'];
         yield 'bad date' => ['updatedAt[after]=not-a-date'];

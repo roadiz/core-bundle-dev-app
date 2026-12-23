@@ -110,6 +110,8 @@ final class ViewsTest extends ApiTestCase
         yield 'nested value' => [['filters' => ['search' => ['a' => ['b']]]], 'filters[search]'];
         yield 'unknown order field' => [['filters' => ['order' => ['secret' => 'asc']]], 'filters[order]'];
         yield 'value refused by the listing' => [['filters' => ['status' => 'unknown']], 'filters'];
+        yield 'unknown under' => [['filters' => ['under' => (string) \PHP_INT_MAX]], 'filters'];
+        yield 'unknown missing locale' => [['filters' => ['missingLocale' => 'xx']], 'filters'];
         yield 'unknown parent' => [['filters' => ['parent' => (string) \PHP_INT_MAX]], 'filters'];
         yield 'unknown resource class' => [['resourceClass' => 'App\Unknown'], ''];
         yield 'blank name' => [['name' => ' '], 'name'];
@@ -142,14 +144,17 @@ final class ViewsTest extends ApiTestCase
     /**
      * A filter on a node out of the chroot is refused when saved, as an unknown node, and makes a shared view
      * unavailable to the chrooted reader.
+     *
+     * @testWith ["parent"]
+     *           ["under"]
      */
-    public function testReferenceOutOfTheChroot(): void
+    public function testReferenceOutOfTheChroot(string $filter): void
     {
         $nodeRepository = self::getContainer()->get(NodeRepository::class);
         self::assertInstanceOf(NodeRepository::class, $nodeRepository);
         $outside = $nodeRepository->findOneBy(['nodeName' => 'page-level-1']);
         self::assertInstanceOf(Node::class, $outside);
-        $body = ['name' => 'Children', 'resourceClass' => Node::class, 'filters' => ['parent' => (string) $outside->getId()], 'shared' => true];
+        $body = ['name' => 'Children', 'resourceClass' => Node::class, 'filters' => [$filter => (string) $outside->getId()], 'shared' => true];
 
         $response = self::createClient()->request('POST', '/api/admin/views', [
             'auth_bearer' => self::personaApiToken(Persona::EDITOR_CHROOTED)['secret'],
@@ -308,6 +313,7 @@ final class ViewsTest extends ApiTestCase
     {
         foreach ([Persona::EDITOR, Persona::EDITOR_CHROOTED, Persona::ADMIN] as $persona) {
             yield 'nodes '.$persona->value => [$persona, Node::class, null, ['status' => ['draft', 'published'], 'order' => ['nodeName' => 'desc']], '/api/admin/nodes', 'id'];
+            yield 'untranslated nodes by title '.$persona->value => [$persona, Node::class, null, ['locale' => 'en', 'website' => ['yes', 'no', 'none'], 'missingLocale' => 'fr', 'order' => ['title' => 'desc']], '/api/admin/nodes', 'id'];
             yield 'documents '.$persona->value => [$persona, Document::class, null, ['mimeType' => 'image'], '/api/admin/documents', 'id'];
             yield 'missing translations '.$persona->value => [$persona, Node::class, 'missing_translations', ['locale' => 'fr'], '/api/admin/reports/missing_translations', 'node'];
         }

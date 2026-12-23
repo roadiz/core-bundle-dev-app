@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.31.0`**, which covers the reads and writes of the back-office:
+This page describes contract version **`0.32.0`**, which covers the reads and writes of the back-office:
 
 - personal tokens, [preferences](#preferences), [saved views](#saved-views), [signals](#signals) and [inbox](#inbox);
 - nodes: [creation](#node-creation), [settings](#node-settings) and stack types, [moves](#node-move),
@@ -827,7 +827,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.31.0",
+    "apiVersion": "0.32.0",
     "extensions": [],
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
@@ -1261,10 +1261,12 @@ collections.
 | `nodeType` / `nodeType[]`                         | Node-type names                                                             |
 | `status` / `status[]`                             | `draft`, `pending`, `published`, `archived`, `deleted` (all but `deleted` by default) |
 | `parent`                                          | Parent node id (`404` when not readable)                                    |
+| `under`                                           | Node id (`404` when not readable): the node itself and its descendants at any level, as in [`/stats`](#statistics) |
 | `tags[]`                                          | Tag ids (any of them)                                                       |
 | `exists[tags]`                                    | `true`: tagged nodes; `false`: untagged nodes                               |
 | `exists[source]`                                  | `true`: nodes with a node-source in `locale` (any language without it); `false`: nodes without, e.g. `locale=en&exists[source]=false` for missing English translations |
 | `locale`                                          | Language of `exists[source]`, `publication`, `website`, `publishedAt`, `unpublishedAt` and `fields.{field}` filters and facets (every language by default; an unknown locale is a `400`). It filters nothing alone |
+| `missingLocale`                                   | Nodes without a node-source in this language, whatever `locale` (an unknown locale is a `400`): `locale=fr&website=yes&missingLocale=de` lists the pages online in French and not translated into German |
 | `nodeName`                                        | Exact node name                                                             |
 | `path`                                            | Path as in public URLs (`/en/about`, `/` for the home), drafts included     |
 | `visible`, `locked`, `shadow`                     | `true`/`1` or `false`/`0`                                                   |
@@ -1275,6 +1277,7 @@ collections.
 | `publication` / `publication[]`                   | `published`, `scheduled` or `unpublished`, see below                        |
 | `website` / `website[]`                           | `yes`, `scheduled`, `no` or `none`, see below                               |
 | `order[id\|nodeName\|position\|createdAt\|updatedAt]` | `asc` or `desc`                                                         |
+| `order[title\|publishedAt]`                       | `asc` or `desc`, on the node-source in `locale`, else in the default language. Nodes without it, or without date, are kept: first in `asc`, last in `desc` |
 | `fields.{field}[operator]`                        | Value of a node-type field, with a single `nodeType` (see below)            |
 
 An invalid filter value answers `400`.
@@ -1906,7 +1909,7 @@ of the nodes `/api/admin/nodes` lists for the user, with the same [filters](#nod
 order. Each row is a node-source with its fields, URLs, tags and documents, as the back-office file, serialized by
 `NodesSourcesCsvExporter` (Core).
 
-- `parent={id}` exports the children of a node (`404` out of the chroot), `nodeType` and `fields.{field}[operator]` a
+- `parent={id}` exports the children of a node, `under={id}` its whole subtree (`404` out of the chroot), `nodeType` and `fields.{field}[operator]` a
   search; without any filter, every readable node.
 - `locale` keeps the node-sources of one language (it also applies to `fields` filters), every language without it.
   An unknown locale is a `400`.

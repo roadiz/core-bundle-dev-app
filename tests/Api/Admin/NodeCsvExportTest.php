@@ -68,6 +68,19 @@ final class NodeCsvExportTest extends ApiTestCase
     }
 
     /**
+     * `under` exports a whole subtree, in the order of the listing.
+     */
+    public function testSubtreeExportSortedByTitle(): void
+    {
+        $csv = $this->export(Persona::EDITOR, ['under' => $this->nodeId('Page level 2'), 'locale' => 'en', 'missingLocale' => 'fr', 'order' => ['title' => 'desc']])->getContent();
+        self::assertSame(1, preg_match('/Page level 5.*Page level 4.*Page level 3.*Page level 2/s', $csv));
+        self::assertStringNotContainsString('Page level 1', $csv);
+
+        $this->export(Persona::EDITOR_CHROOTED, ['under' => $this->nodeId('Page level 1')]);
+        self::assertProblemJson(404);
+    }
+
+    /**
      * `locale` restricts the node-sources to one language, every language without it.
      */
     public function testLocale(): void
@@ -158,8 +171,8 @@ final class NodeCsvExportTest extends ApiTestCase
     }
 
     /**
-     * @param array<string, scalar> $query
-     * @param array<string, string> $headers
+     * @param array<string, scalar|array<string, string>> $query
+     * @param array<string, string>                       $headers
      */
     private function export(Persona $persona, array $query = [], array $headers = []): ResponseInterface
     {

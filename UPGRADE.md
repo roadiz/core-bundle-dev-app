@@ -133,7 +133,8 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
   (`api:tokens:purge`, daily), `csv_export_max_sources` and `extra_administration_roles` ([details][u28-api-30]).
 - **Clients and bundles written against contract `0.30.0`**: `0.31.0` adds token rotation for browser applications, the
   back-office context and menu, node addresses and the effects of moves on them, publication filters, more facets, the
-  grouped activity, the language of labels, and shared blocks. ⚠ Add the `^/api/cli/token/rotate$` rule to
+  grouped activity, the language of labels, and shared blocks; `0.32.0` adds subtree and missing language filters
+  and two sorts to the node listing. ⚠ Add the `^/api/cli/token/rotate$` rule to
   `security.yaml` before the `^/api/cli/` one, and install the `sodium` PHP extension ([details][u28-api-31]).
 
 [u28-php]: https://docs.roadiz.io/developer/upgrade/2.8.html#php-8-4-minimum

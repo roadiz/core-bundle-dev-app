@@ -67,6 +67,8 @@ final class SharedBlocksTest extends ApiTestCase
         self::assertSame($this->ids($page, $placement, $container, $misplaced, $linked, $trashed, $unused), $this->search('&sharedBlock=0', Persona::EDITOR));
         self::assertSame($this->ids($held), $this->search('&sharedBlock=true&nodeType=GroupBlock', Persona::EDITOR));
         self::assertSame($this->ids($held), $this->search('&sharedBlock=1&itemsPerPage=1&page=2', Persona::EDITOR));
+        // Placed by a node which is not under the block itself.
+        self::assertSame($this->ids($placed), $this->search('&sharedBlock=1&under='.$placed->getId(), Persona::EDITOR));
 
         self::createClient()->request('GET', '/api/admin/nodes?sharedBlock=maybe', ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret']]);
         self::assertResponseStatusCodeSame(400);

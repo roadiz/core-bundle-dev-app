@@ -25,8 +25,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
- * `publishedAt`, `unpublishedAt`, `publication` and `website` of `GET /api/admin/nodes`, their facets, and the `website`
- * values of the node item, left out of its ETag. Every node of a test holds the same marker in its title.
+ * `publishedAt`, `unpublishedAt`, `publication` and `website` of `GET /api/admin/nodes`, their facets, `missingLocale`,
+ * `under` and the sorts on node-sources they combine with, and the `website` values of the node item, left out of its ETag. Every node of a test holds the same marker in its title.
  */
 final class NodePublicationTest extends ApiTestCase
 {
@@ -45,7 +45,7 @@ final class NodePublicationTest extends ApiTestCase
     protected function setUp(): void
     {
         $this->marker = 'publication'.bin2hex(random_bytes(5));
-        $chrootId = (int) $this->connection()->fetchOne('SELECT id FROM nodes WHERE node_name = ?', [PersonaStory::CHROOT_NODE_NAME]);
+        $chrootId = $this->chrootId();
 
         $this->create('published', $chrootId, ['en' => ['-1 day', null]]);
         $this->create('until later', null, ['en' => ['-1 day', '+1 day']]);
@@ -114,7 +114,7 @@ final class NodePublicationTest extends ApiTestCase
     public function testFacetsMatchTheCollection(): void
     {
         foreach ([Persona::EDITOR, Persona::EDITOR_CHROOTED] as $persona) {
-            foreach (['', '&locale=en', '&locale=fr', '&publishedAt[after]=now', '&website=yes', '&nodeType=Page&fields.sub_title[eq]='.$this->marker] as $query) {
+            foreach (['', '&locale=en&missingLocale=fr&under='.$this->chrootId(), '&locale=en', '&locale=fr', '&publishedAt[after]=now', '&website=yes', '&nodeType=Page&fields.sub_title[eq]='.$this->marker] as $query) {
                 $facets = $this->get('/api/admin/listings/RZ%5CRoadiz%5CCoreBundle%5CEntity%5CNode/facets?facets[]=publication&facets[]=website&search='.$this->marker.$query, $persona)->toArray()['facets'];
                 self::assertNotSame([], $facets['publication'], $query);
                 foreach (['publication' => NodePublication::PUBLICATIONS, 'website' => NodePublication::WEBSITE] as $name => $values) {
@@ -172,6 +172,145 @@ final class NodePublicationTest extends ApiTestCase
         $user = self::persona(Persona::EDITOR_CHROOTED);
 
         self::assertSame(2, $listing->count(Actor::fromToken(new UsernamePasswordToken($user, 'main', $user->getRoles())), ['search' => $this->marker, 'publication' => ['scheduled']]));
+    }
+
+    /**
+     * `missingLocale` has its own language: online in one, not translated into another.
+     */
+    public function testMissingLocale(): void
+    {
+        $this->create('french only', null, ['fr' => ['-1 day', null]]);
+        $expected = [
+            'locale=en&website=yes&missingLocale=fr' => ['published', 'until later'],
+            'locale=fr&website=yes&missingLocale=en' => ['french only'],
+            'missingLocale=en' => ['french only'],
+            'locale=en&exists[source]=true&missingLocale=fr&website=scheduled' => ['scheduled'],
+            'locale=en&exists[source]=true&missingLocale=en' => [],
+            // Unchanged without it.
+            'locale=en&exists[source]=false' => ['french only'],
+        ];
+        foreach ($expected as $query => $names) {
+            self::assertSame(array_map(fn (string $name) => $this->nodes[$name], $names), $this->ids(Persona::EDITOR, $query), $query);
+        }
+    }
+
+    /**
+     * `under` lists the node and its descendants at any level.
+     */
+    public function testUnder(): void
+    {
+        $this->create('child', $this->nodes['published'], ['en' => ['-1 day', null]]);
+        $this->create('grandchild', $this->nodes['child'], ['en' => ['+1 day', null], 'fr' => ['-1 day', null]]);
+        $under = 'under='.$this->nodes['published'];
+        foreach ([Persona::EDITOR, Persona::EDITOR_CHROOTED] as $persona) {
+            self::assertSame([$this->nodes['published'], $this->nodes['child'], $this->nodes['grandchild']], $this->ids($persona, $under));
+            self::assertSame([$this->nodes['child']], $this->ids($persona, 'parent='.$this->nodes['published']));
+            self::assertSame([$this->nodes['published'], $this->nodes['grandchild'], $this->nodes['child']], $this->ids($persona, $under.'&order[title]=desc'));
+            self::assertSame([$this->nodes['grandchild']], $this->ids($persona, $under.'&locale=fr&website=yes'));
+        }
+        self::assertSame($this->ids(Persona::EDITOR_CHROOTED, ''), $this->ids(Persona::EDITOR, 'under='.$this->chrootId()));
+    }
+
+    /**
+     * A parent cycle stored in database does not loop forever.
+     */
+    public function testUnderACycle(): void
+    {
+        $this->create('top', null, ['en' => ['-1 day', null]]);
+        $this->create('bottom', $this->nodes['top'], ['en' => ['-1 day', null]]);
+        $this->connection()->executeStatement('UPDATE nodes SET parent_node_id = ? WHERE id = ?', [$this->nodes['bottom'], $this->nodes['top']]);
+        $listing = self::getContainer()->get(AdminListingRegistry::class)->get(Node::class);
+        self::assertNotNull($listing);
+
+        try {
+            self::assertSame(2, $listing->count($this->actor(), ['under' => (string) $this->nodes['top']]));
+        } finally {
+            $this->connection()->executeStatement('UPDATE nodes SET parent_node_id = NULL WHERE id = ?', [$this->nodes['top']]);
+        }
+    }
+
+    /**
+     * A sort on the node-source of `locale` (else of the default language) changes neither the items nor the total of
+     * a filter: a node without this node-source is kept, once, sorted as an empty value, then by id.
+     */
+    public function testSourceSorts(): void
+    {
+        $listing = self::getContainer()->get(AdminListingRegistry::class)->get(Node::class);
+        self::assertNotNull($listing);
+        $this->create('french only', $this->chrootId(), ['fr' => ['-3 days', null]]);
+        $values = [];
+        foreach ($this->connection()->fetchAllAssociative('SELECT s.node_id, t.locale, s.title, s.published_at FROM nodes_sources s INNER JOIN translations t ON t.id = s.translation_id WHERE s.node_id IN ('.implode(',', $this->nodes).')') as $row) {
+            $values[$row['locale']][(int) $row['node_id']] = ['title' => (string) $row['title'], 'publishedAt' => (string) $row['published_at']];
+        }
+        $filters = [
+            '', 'parent='.$this->chrootId(), 'under='.$this->chrootId(), 'missingLocale=fr', 'missingLocale=en', 'exists[source]=true', 'exists[tags]=false',
+            'publication=scheduled', 'website[]=yes&website[]=no', 'publishedAt[before]=now', 'status[]=published&status[]=draft', 'visible=true',
+            'sharedBlock=false', 'nodeType=Page&fields.sub_title[eq]='.$this->marker,
+        ];
+        foreach ($filters as $filter) {
+            foreach (['', '&locale=en', '&locale=fr'] as $language) {
+                parse_str('search='.$this->marker.'&'.$filter.$language, $query);
+                // parse_str() replaces the dot of a field filter, API Platform does not.
+                if (isset($query['fields_sub_title'])) {
+                    $query['fields.sub_title'] = $query['fields_sub_title'];
+                    unset($query['fields_sub_title']);
+                }
+                /** @var array<string, mixed> $query */
+                $expected = $this->listed($listing->page($this->actor(), $query, 0, 50)[0]);
+                foreach (['title', 'publishedAt'] as $field) {
+                    $value = fn (int $id): string => $values['&locale=fr' === $language ? 'fr' : 'en'][$id][$field] ?? '';
+                    foreach (['asc' => 1, 'desc' => -1] as $direction => $sign) {
+                        usort($expected, fn (int $a, int $b) => $sign * strcmp($value($a), $value($b)) ?: $a <=> $b);
+                        [$items, $total] = $listing->page($this->actor(), [...$query, 'order' => [$field => $direction]], 0, 50);
+                        self::assertSame($expected, $this->listed($items), $filter.$language.' '.$field.' '.$direction);
+                        self::assertSame(\count($expected), $total);
+                    }
+                }
+            }
+        }
+    }
+
+    public function testSourceSortIsPaginated(): void
+    {
+        foreach (['order[title]=asc', 'order[title]=desc', 'locale=fr&order[publishedAt]=desc'] as $query) {
+            $all = $this->ids(Persona::EDITOR, $query);
+            self::assertCount(10, $all);
+            $pages = [];
+            foreach ([1, 2] as $page) {
+                $response = $this->get('/api/admin/nodes?itemsPerPage=5&page='.$page.'&search='.$this->marker.'&'.$query, Persona::EDITOR)->toArray();
+                self::assertSame(10, $response['hydra:totalItems']);
+                array_push($pages, ...array_column($response['hydra:member'], 'id'));
+            }
+            self::assertSame($all, $pages, $query);
+        }
+        // Only `translated` has a French node-source: the others follow by id.
+        self::assertSame([$this->nodes['translated'], $this->nodes['published']], \array_slice($all, 0, 2));
+    }
+
+    /**
+     * @param list<object|array<string, mixed>> $items
+     *
+     * @return list<int>
+     */
+    private function listed(array $items): array
+    {
+        return array_map(function (object|array $item): int {
+            self::assertInstanceOf(Node::class, $item);
+
+            return (int) $item->getId();
+        }, $items);
+    }
+
+    private function actor(): Actor
+    {
+        $user = self::persona(Persona::EDITOR);
+
+        return Actor::fromToken(new UsernamePasswordToken($user, 'main', $user->getRoles()));
+    }
+
+    private function chrootId(): int
+    {
+        return (int) $this->connection()->fetchOne('SELECT id FROM nodes WHERE node_name = ?', [PersonaStory::CHROOT_NODE_NAME]);
     }
 
     /**

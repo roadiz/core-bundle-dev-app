@@ -807,6 +807,8 @@ EOT,
             foreach ($result as $item) {
                 $in[] = (int) $item['id'];
             }
+            // A parent cycle stored in database must not loop forever.
+            $in = array_values(array_diff($in, $theOffsprings));
         } while (!empty($in));
 
         return $theOffsprings;

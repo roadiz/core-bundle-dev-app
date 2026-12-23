@@ -13,14 +13,16 @@ resources:
                 description: |
                     Nodes the current user may read, sorted by id. Filters: `search` (titles and node names),
                     `nodeType[]`, `status[]` (all but `deleted` by default), `parent` (id, 404 outside the
-                    chroot), `tags[]` (ids, any), `exists[tags]`, `exists[source]` (a node-source in `locale`, any
-                    language without it), `locale`, `nodeName`, `path` (as in public URLs, drafts included),
+                    chroot), `under` (id, the node and its descendants at any level, 404 outside the chroot),
+                    `tags[]` (ids, any), `exists[tags]`, `exists[source]` (a node-source in `locale`, any
+                    language without it), `locale`, `missingLocale` (no node-source in this language), `nodeName`, `path` (as in public URLs, drafts included),
                     `visible`, `locked`, `shadow`, `container` (whether the node is a container: its children are
                     hidden from the tree and listed by `parent`), `sharedBlock` (whether the node is a shared block, see the
                     `sharedBlock` key of node-types), `createdAt[after|before]`, `updatedAt[after|before]`,
                     `publishedAt[after|before]`, `unpublishedAt[after|before]`, `publication[]` (`published`,
                     `scheduled`, `unpublished`), `website[]` (`yes`, `scheduled`, `no`, `none`);
-                    `order[id|nodeName|position|createdAt|updatedAt]=asc|desc`.
+                    `order[id|nodeName|position|createdAt|updatedAt|title|publishedAt]=asc|desc` (`title` and
+                    `publishedAt` of the node-source in `locale`, else in the default language).
                 security: "is_granted('SEARCH')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider
                 extraProperties:
@@ -530,7 +532,7 @@ resources:
                     and documents, as the back-office node and search exports (`parent` exports the children of a
                     node, `nodeType` and `fields.{field}` a search). Fields the user may not view are left out. Cells
                     starting with `=`, `+`, `-` or `@` are prefixed with `'` so that spreadsheets do not run them as
-                    formulas. 403 without NodeVoter::SEARCH, 404 for a `parent` out of the chroot, 400 for an
+                    formulas. 403 without NodeVoter::SEARCH, 404 for a `parent` or `under` out of the chroot, 400 for an
                     invalid filter, 422 for more than `roadiz_api.admin.csv_export_max_sources` node-sources (5000
                     by default).
                 # `Accept: text/csv` is accepted; errors stay problem+json.

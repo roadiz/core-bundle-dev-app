@@ -143,9 +143,13 @@ final class BulkActionsTest extends ApiTestCase
         self::assertSame([1, [$inside]], [$result['matched'], $result['refusedIds']]);
         $result = $this->bulk('/api/admin/nodes/bulk/publish?dryRun=1', Persona::EDITOR_CHROOTED, ['filters' => ['nodeName' => $this->nodeName($outside)]]);
         self::assertSame([0, 0, []], [$result['matched'], $result['refused'], $result['refusedIds']]);
+        $result = $this->bulk('/api/admin/nodes/bulk/publish?dryRun=1', Persona::EDITOR_CHROOTED, ['filters' => ['under' => (string) $inside, 'missingLocale' => 'fr', 'order' => ['title' => 'asc']]]);
+        self::assertSame([1, [$inside]], [$result['matched'], $result['refusedIds']]);
         // A filter on a node outside the chroot is not revealed either.
-        $this->bulk('/api/admin/nodes/bulk/publish?dryRun=1', Persona::EDITOR_CHROOTED, ['filters' => ['parent' => (string) $outside]]);
-        self::assertProblemJson(404);
+        foreach (['parent', 'under'] as $filter) {
+            $this->bulk('/api/admin/nodes/bulk/publish?dryRun=1', Persona::EDITOR_CHROOTED, ['filters' => [$filter => (string) $outside]]);
+            self::assertProblemJson(404);
+        }
     }
 
     public function testFiltersSelectTheListingItems(): void

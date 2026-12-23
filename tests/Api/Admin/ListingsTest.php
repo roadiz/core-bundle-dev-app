@@ -53,7 +53,7 @@ final class ListingsTest extends ApiTestCase
         self::assertSame('Nodes', $nodes['label']);
         $filters = array_column($nodes['filters'], null, 'name');
         self::assertSame(['name' => 'status', 'type' => 'enums', 'description' => 'Statuses (all but deleted by default).', 'required' => false, 'values' => ['draft', 'pending', 'published', 'archived', 'deleted']], $filters['status']);
-        self::assertSame(['id', 'nodeName', 'position', 'createdAt', 'updatedAt'], $filters['order']['values']);
+        self::assertSame(['id', 'nodeName', 'position', 'createdAt', 'updatedAt', 'title', 'publishedAt'], $filters['order']['values']);
         // Paths and bulk actions come from the operations declaring the listing and the AdminBulkActionInterface services.
         self::assertSame('/api/admin/nodes', $nodes['collectionPath']);
         self::assertSame('/api/admin/nodes/bulk/{action}', $nodes['bulkPath']);
@@ -128,7 +128,7 @@ final class ListingsTest extends ApiTestCase
     public static function parityProvider(): iterable
     {
         $queries = [
-            '/api/admin/nodes' => [Node::class, ['', 'status[]=published&order[nodeName]=desc', 'search=page-level', 'path=/does-not-exist', 'locale=fr&exists[source]=false&exists[tags]=false']],
+            '/api/admin/nodes' => [Node::class, ['', 'status[]=published&order[nodeName]=desc', 'search=page-level', 'path=/does-not-exist', 'locale=fr&exists[source]=false&exists[tags]=false', 'missingLocale=fr&order[title]=desc', 'locale=fr&order[publishedAt]=asc']],
             '/api/admin/documents' => [Document::class, ['', 'mimeType=image&order[filename]=asc', 'private=true', 'orphan=true', 'exists[folder]=false', 'locale=en&exists[alt]=false']],
             '/api/admin/tags' => [Tag::class, ['', 'order[tagName]=desc', 'search=a']],
             '/api/admin/folders' => [Folder::class, ['', 'order[folderName]=desc', 'search=a']],

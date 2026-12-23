@@ -34,7 +34,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 /**
  * Nodes inside the actor's chroot (chroot included, as NodeVoter::READ), all statuses but
  * deleted by default, filtered in the query so that totals only count readable nodes. A `parent`
- * outside the chroot is a 404. Served by `GET /api/admin/nodes`.
+ * or `under` (the subtree of a node, itself included) outside the chroot is a 404. Served by `GET /api/admin/nodes`.
  *
  * `fields.{field}[operator]` filters on the value of a node-type field stored in a column of the
  * single `nodeType` given, operators depending on the field type (FIELD_OPERATORS). A node matches
@@ -51,7 +51,9 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * once per distinct value of its node-sources meeting the filters (in `locale` when given).
  *
  * `locale` is the language of `exists[source]`, node-source filters and facets, every language
- * without it; it filters nothing alone. An unknown locale is a 400.
+ * without it; it filters nothing alone. `missingLocale` keeps the nodes without node-source in another language.
+ * `order[title]` and `order[publishedAt]` sort on the node-source in `locale`, else in the default language. An unknown
+ * locale is a 400.
  *
  * @experimental the contract may still change
  *
@@ -103,9 +105,11 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
             new AdminListingFilter('nodeType', 'strings', 'Node-type names.'),
             new AdminListingFilter('status', 'enums', 'Statuses (all but deleted by default).', values: array_keys(NodeStatus::allLabelsAndValues())),
             new AdminListingFilter('parent', 'id', 'Parent node id (404 when not readable).'),
+            new AdminListingFilter('under', 'id', 'Node id: the node and its descendants at any level (404 when not readable).'),
             new AdminListingFilter('tags', 'ids', 'Tag ids (any of them).'),
             new AdminListingFilter('locale', 'locale', 'Language of `exists[source]`, `publication`, `website`, `publishedAt`, `unpublishedAt`, `fields.{field}` filters and facets (every language by default), see /api/admin/translations.'),
             new AdminListingFilter('exists', 'map', '`exists[source]`: nodes with a node-source (in `locale` when given) or without; `exists[tags]`: tagged nodes or untagged ones.', values: ['source', 'tags']),
+            new AdminListingFilter('missingLocale', 'locale', 'Nodes without a node-source in this language, whatever `locale`: `locale=fr&website=yes&missingLocale=de`.'),
             new AdminListingFilter('nodeName', 'string', 'Exact node name.'),
             new AdminListingFilter('path', 'string', 'Path as in public URLs (`/en/about`, `/` for the home), drafts included.'),
             new AdminListingFilter('visible', 'boolean', 'Visible nodes.'),
@@ -120,7 +124,7 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
             new AdminListingFilter('publication', 'enums', 'Nodes with a node-source (in `locale` when given) shown now (`published`), later (`scheduled`: published node, publication date ahead) or not (`unpublished`).', values: NodePublication::PUBLICATIONS),
             new AdminListingFilter('website', 'enums', 'Whether a visitor finds the page at its address (in `locale` when given): `yes`, `scheduled`, `no`, or `none` without an address of its own (node-type not reachable, shadow node). An unavailable translation is `no`.', values: NodePublication::WEBSITE),
             new AdminListingFilter('fields.{field}', 'map', 'Value of a node-type field of the single `nodeType`, by operator: `eq`, `in` and `contains` for texts, `eq`, `lt`, `gt` and `between` (`from..to`, inclusive) for numbers and dates, `eq` for booleans, `eq` and `in` for single choices. Relations, JSON and long texts cannot be filtered.', values: ['eq', 'in', 'lt', 'gt', 'between', 'contains']),
-            new AdminListingFilter('order', 'map', 'Sort, `asc` or `desc` (then by id).', values: AdminNodeRepository::ORDER_FIELDS),
+            new AdminListingFilter('order', 'map', 'Sort, `asc` or `desc` (then by id). `title` and `publishedAt` are those of the node-source in `locale`, else in the default language; nodes without it are first in `asc`, last in `desc`.', values: AdminNodeRepository::ORDER_FIELDS),
         ];
     }
 
@@ -240,18 +244,20 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
         if (null !== $translationId = $this->translationId($query)) {
             $filters['translation'] = $translationId;
         }
+        if (null !== $missingId = $this->translationId($query, 'missingLocale')) {
+            $filters['missingTranslation'] = $missingId;
+        }
         $exists = AdminQueryFilters::map($query, 'exists');
         foreach (['source' => 'hasSource', 'tags' => 'hasTags'] as $key => $name) {
             if (null !== $value = AdminQueryFilters::boolean($exists, $key)) {
                 $filters[$name] = $value;
             }
         }
-        if (null !== $parent = AdminQueryFilters::string($query, 'parent')) {
-            $parentNode = $this->nodeRepository->find(AdminQueryFilters::id($parent));
-            if (null === $parentNode || !$this->authorizationChecker->isGranted($actor, NodeVoter::READ, $parentNode)) {
-                throw new NotFoundHttpException('Parent node not found.');
-            }
-            $filters['parent'] = (int) $parentNode->getId();
+        if (null !== $parent = $this->readableNode($actor, $query, 'parent', 'Parent node not found.')) {
+            $filters['parent'] = (int) $parent->getId();
+        }
+        if (null !== $under = $this->readableNode($actor, $query, 'under', 'Node not found.')) {
+            $filters['under'] = $this->offspringResolver->getAllOffspringIds($under);
         }
         foreach (['visible', 'locked', 'shadow', 'container'] as $name) {
             if (null !== $value = AdminQueryFilters::boolean($query, $name)) {
@@ -297,13 +303,31 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
     }
 
     /**
-     * Translation id of the `locale` parameter, null without it (400 when unknown).
+     * Node of an id parameter, null without it (404 when missing or not readable).
      *
      * @param array<string, mixed> $query
      */
-    private function translationId(array $query): ?int
+    private function readableNode(Actor $actor, array $query, string $name, string $message): ?Node
     {
-        if (null === $locale = AdminQueryFilters::string($query, 'locale')) {
+        if (null === $id = AdminQueryFilters::string($query, $name)) {
+            return null;
+        }
+        $node = $this->nodeRepository->find(AdminQueryFilters::id($id));
+        if (null === $node || !$this->authorizationChecker->isGranted($actor, NodeVoter::READ, $node)) {
+            throw new NotFoundHttpException($message);
+        }
+
+        return $node;
+    }
+
+    /**
+     * Translation id of a locale parameter, null without it (400 when unknown).
+     *
+     * @param array<string, mixed> $query
+     */
+    private function translationId(array $query, string $name = 'locale'): ?int
+    {
+        if (null === $locale = AdminQueryFilters::string($query, $name)) {
             return null;
         }
         $translation = $this->translationRepository->findOneBy(['locale' => $locale])
