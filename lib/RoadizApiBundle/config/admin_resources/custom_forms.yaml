@@ -12,7 +12,7 @@ resources:
                 class: ApiPlatform\Metadata\GetCollection
                 uriTemplate: /admin/custom_forms
                 description: |
-                    Custom forms, sorted by id. Filters: `search` (names and display names);
+                    Custom forms, sorted by id, with their `answerCount`. Filters: `search` (names and display names);
                     `order[id|name|displayName|createdAt|updatedAt]=asc|desc`.
                 security: "is_granted('ROLE_ACCESS_CUSTOMFORMS')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProvider
@@ -32,6 +32,9 @@ resources:
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\CustomFormProvider
                 extraProperties:
+                    # Changed by each submission.
+                    roadiz_api.etag:
+                        ignore: [answerCount]
                     # /usage, /logs and /translations of the custom form (AdminBehaviorResourceExtractor).
                     roadiz_api.behaviors:
                         usage:

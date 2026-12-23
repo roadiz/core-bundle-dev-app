@@ -76,6 +76,8 @@ final class AdminDocumentRepository extends ServiceEntityRepository
      *     translation?: int,
      *     orphan?: bool,
      *     duplicate?: bool,
+     *     createdAfter?: \DateTimeImmutable,
+     *     createdBefore?: \DateTimeImmutable,
      * } $filters `hasAlt`, `hasDescription`, `hasCopyright`: with a non-blank translated name,
      *            description or copyright (same TRIM rule as findWithoutMetadata()), in
      *            `translation` when given, else in any translation
@@ -162,6 +164,8 @@ final class AdminDocumentRepository extends ServiceEntityRepository
         foreach ([
             'private' => 'd.private = :private',
             'embedPlatform' => 'd.embedPlatform = :embedPlatform',
+            'createdAfter' => 'd.createdAt >= :createdAfter',
+            'createdBefore' => 'd.createdAt <= :createdBefore',
         ] as $filter => $condition) {
             if (isset($filters[$filter])) {
                 $qb->andWhere($condition)->setParameter($filter, $filters[$filter]);

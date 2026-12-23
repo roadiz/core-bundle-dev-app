@@ -13,6 +13,8 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\FolderTranslation;
+use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use Zenstruck\Foundry\Test\Factories;
 
@@ -32,6 +34,8 @@ final class FoldersTagsTest extends ApiTestCase
     private string $token;
     /** @var list<int> */
     private array $folders = [];
+    /** @var list<int> */
+    private array $tags = [];
 
     #[\Override]
     protected function setUp(): void
@@ -43,6 +47,8 @@ final class FoldersTagsTest extends ApiTestCase
     protected function tearDown(): void
     {
         $this->connection()->executeStatement('DELETE FROM folders WHERE id IN (:ids)', ['ids' => [0, ...array_reverse($this->folders)]], ['ids' => ArrayParameterType::INTEGER]);
+
+        $this->connection()->executeStatement('DELETE FROM tags WHERE id IN (:ids)', ['ids' => [0, ...$this->tags]], ['ids' => ArrayParameterType::INTEGER]);
 
         parent::tearDown();
     }
@@ -110,12 +116,69 @@ final class FoldersTagsTest extends ApiTestCase
     }
 
     /**
+     * `missingLocale`: no translation or an empty name, a blank name being a name as for `nameLocale`.
+     */
+    public function testMissingLocale(): void
+    {
+        foreach (['folders', 'tags'] as $resource) {
+            $ids = [];
+            foreach (['none' => [], 'english' => ['en' => 'English'], 'both' => ['en' => 'English', 'fr' => 'Français'], 'empty' => ['en' => '', 'fr' => ''], 'blank' => ['en' => ' ', 'fr' => ' ']] as $name => $names) {
+                $ids[$name] = $this->createNamed($resource, $name, $names);
+            }
+            $list = fn (string $query): array => $this->get('/api/admin/'.$resource.'?search='.$this->token.'&'.$query, Persona::EDITOR);
+
+            self::assertSame([$ids['none'], $ids['english'], $ids['empty']], array_column($list('missingLocale=fr')['hydra:member'], 'id'));
+            $english = $list('missingLocale=en');
+            self::assertSame([$ids['none'], $ids['empty']], array_column($english['hydra:member'], 'id'));
+            self::assertSame(2, $english['hydra:totalItems']);
+            // Same rule as the name fallback to the slug.
+            self::assertSame(
+                array_column($english['hydra:member'], 'id'),
+                array_column(array_filter($list('')['hydra:member'], fn (array $item) => null === $item['nameLocale']), 'id'),
+            );
+            self::assertSame([], $list('missingLocale=fr&visible=false')['hydra:member']);
+
+            $class = 'folders' === $resource ? Folder::class : Tag::class;
+            $uri = '/api/admin/listings/'.rawurlencode($class).'/facets?facets[]=visible&missingLocale=fr&search='.$this->token;
+            self::assertSame([['value' => true, 'count' => 3]], $this->get($uri, Persona::EDITOR)['facets']['visible']);
+            self::createClient()->request('GET', $uri, ['auth_bearer' => self::personaApiToken(Persona::USER_MANAGER)['secret']]);
+            self::assertProblemJson(403);
+            self::createClient()->request('GET', '/api/admin/'.$resource.'?missingLocale=fr', ['auth_bearer' => self::personaApiToken(Persona::USER_MANAGER)['secret']]);
+            self::assertProblemJson(403);
+        }
+    }
+
+    /**
+     * @param array<string, string> $names by locale
+     */
+    private function createNamed(string $resource, string $name, array $names): int
+    {
+        $em = $this->em();
+        $entity = 'folders' === $resource
+            ? (new Folder())->setFolderName($this->token.'-'.$name)
+            : (new Tag())->setTagName($this->token.'-'.$name);
+        $em->persist($entity);
+        foreach ($names as $locale => $translatedName) {
+            $translation = $em->getRepository(Translation::class)->findOneBy(['locale' => $locale]);
+            self::assertInstanceOf(Translation::class, $translation);
+            $em->persist(($entity instanceof Folder ? new FolderTranslation($entity, $translation) : new TagTranslation($entity, $translation))->setName($translatedName));
+        }
+        $em->flush();
+        $id = (int) $entity->getId();
+        'folders' === $resource ? $this->folders[] = $id : $this->tags[] = $id;
+
+        return $id;
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function invalidFilterProvider(): iterable
     {
         yield 'folder parent' => ['/api/admin/folders?parent=abc'];
         yield 'folder order' => ['/api/admin/folders?order[color]=asc'];
+        yield 'folder locale' => ['/api/admin/folders?missingLocale=xx'];
+        yield 'tag locale' => ['/api/admin/tags?missingLocale=xx'];
         yield 'tag parent' => ['/api/admin/tags?parent=abc'];
         yield 'tag order' => ['/api/admin/tags?order[tagName]=sideways'];
     }

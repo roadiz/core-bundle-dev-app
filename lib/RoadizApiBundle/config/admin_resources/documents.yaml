@@ -16,7 +16,8 @@ resources:
                     embed ids, translated names, descriptions and copyrights), `private`, `mimeType`
                     (`image` or `image/png`), `embedPlatform`, `folder` (id, sub-folders included),
                     `exists[folder]` (filed in a folder or not), `exists[alt|description|copyright]` (non-blank
-                    translated name, description or copyright, in `locale` when given), `orphan` (unused), `duplicate` (same file as another readable document);
+                    translated name, description or copyright, in `locale` when given), `orphan` (unused), `duplicate` (same file as another readable document),
+                    `createdAt[after|before]`;
                     `order[id|filename|filesize|createdAt|updatedAt]=asc|desc`.
                 security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider

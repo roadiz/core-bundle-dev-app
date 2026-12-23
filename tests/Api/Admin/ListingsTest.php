@@ -129,9 +129,9 @@ final class ListingsTest extends ApiTestCase
     {
         $queries = [
             '/api/admin/nodes' => [Node::class, ['', 'status[]=published&order[nodeName]=desc', 'search=page-level', 'path=/does-not-exist', 'locale=fr&exists[source]=false&exists[tags]=false', 'missingLocale=fr&order[title]=desc', 'locale=fr&order[publishedAt]=asc']],
-            '/api/admin/documents' => [Document::class, ['', 'mimeType=image&order[filename]=asc', 'private=true', 'orphan=true', 'exists[folder]=false', 'locale=en&exists[alt]=false']],
-            '/api/admin/tags' => [Tag::class, ['', 'order[tagName]=desc', 'search=a']],
-            '/api/admin/folders' => [Folder::class, ['', 'order[folderName]=desc', 'search=a']],
+            '/api/admin/documents' => [Document::class, ['', 'mimeType=image&order[filename]=asc', 'private=true', 'orphan=true', 'exists[folder]=false', 'locale=en&exists[alt]=false', 'createdAt[after]=2020-01-01']],
+            '/api/admin/tags' => [Tag::class, ['', 'order[tagName]=desc', 'search=a', 'missingLocale=fr']],
+            '/api/admin/folders' => [Folder::class, ['', 'order[folderName]=desc', 'search=a', 'missingLocale=fr']],
         ];
         foreach ($queries as $uri => [$class, $filters]) {
             foreach ([Persona::EDITOR, Persona::EDITOR_CHROOTED, Persona::ADMIN] as $persona) {

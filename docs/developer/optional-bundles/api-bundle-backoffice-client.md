@@ -5,7 +5,7 @@ from its own origin) on the [API Bundle](./api-bundle.md) administration surface
 client must handle; every endpoint, field and status code is detailed in the
 [endpoint reference](./api-bundle.md#endpoint-reference).
 
-It describes contract version **`0.32.0`**. Sites may run different versions: read `apiVersion` from
+It describes contract version **`0.33.0`**. Sites may run different versions: read `apiVersion` from
 `GET /api/admin/me` or `GET /api/admin/capabilities` for each site the client connects to.
 
 Sites may also install bundles extending the administration API. Read `extensions` from the same endpoints to
@@ -203,7 +203,8 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   `boolean`, `id`, `ids`, `locale`, `dateRange`, `map`, `enum` or `enums`. The node, document, folder and tag
   listings sort with `order[{field}]=asc|desc`, then by id; node field values are filtered with
   `fields.{field}[{operator}]=…`. Nodes also sort by `title` and `publishedAt`, in `locale` or in the default language;
-  `under` lists a whole subtree and `missingLocale` the nodes without a translation. See [Node filters](./api-bundle.md#node-filters) and
+  `under` lists a whole subtree and `missingLocale` the nodes without a translation, or the folders and tags without a
+  name, in a language. See [Node filters](./api-bundle.md#node-filters) and
   [Document filters](./api-bundle.md#document-filters).
 - **Listing endpoints**: each listing of `/api/admin/listings` gives its `collectionPath`, its `bulkPath` and its
   `bulkActions` (URI templates, `null` or empty without one), the listings and actions of installed bundles included:

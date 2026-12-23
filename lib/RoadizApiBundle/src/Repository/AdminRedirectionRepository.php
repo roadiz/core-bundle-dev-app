@@ -32,9 +32,10 @@ final class AdminRedirectionRepository extends ServiceEntityRepository
     /**
      * Sorted redirection list, with a unique tiebreaker (id) for a stable pagination, target node-sources fetched.
      * RedirectionVoter::READ of Core only needs ROLE_ACCESS_REDIRECTIONS (required by the listing): no restriction here.
+     * `translation` is that of the target node-source, `readableNodes` the target nodes to keep (null for all).
      *
-     * @param array{search?: string, node?: int, type?: int}    $filters
-     * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order
+     * @param array{search?: string, node?: int, translation?: int, readableNodes?: list<int>|null, type?: int} $filters
+     * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'>                                                 $order
      */
     public function createAdminListQueryBuilder(array $filters, array $order = []): QueryBuilder
     {
@@ -50,6 +51,12 @@ final class AdminRedirectionRepository extends ServiceEntityRepository
         }
         if (isset($filters['node'])) {
             $qb->andWhere('IDENTITY(ns.node) = :node')->setParameter('node', $filters['node']);
+        }
+        if (isset($filters['translation'])) {
+            $qb->andWhere('IDENTITY(ns.translation) = :translation')->setParameter('translation', $filters['translation']);
+        }
+        if (isset($filters['readableNodes'])) {
+            $qb->andWhere('IDENTITY(ns.node) IN (:readableNodes)')->setParameter('readableNodes', $filters['readableNodes']);
         }
         if (isset($filters['type'])) {
             $qb->andWhere('r.type = :type')->setParameter('type', $filters['type']);

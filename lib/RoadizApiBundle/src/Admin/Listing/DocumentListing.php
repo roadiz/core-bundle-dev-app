@@ -14,7 +14,6 @@ use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -74,6 +73,7 @@ final readonly class DocumentListing extends AbstractQueryBuilderListing impleme
             new AdminListingFilter('exists', 'map', '`exists[folder]`: documents filed in at least one folder (`true`) or in none (`false`); `exists[alt|description|copyright]`: documents with a non-blank translated name (alternative text), description or copyright (in `locale` when given), or without.', values: ['folder', 'alt', 'description', 'copyright']),
             new AdminListingFilter('orphan', 'boolean', 'Documents used nowhere, thumbnails excluded.'),
             new AdminListingFilter('duplicate', 'boolean', 'Documents sharing their file with another readable document.'),
+            new AdminListingFilter('createdAt', 'dateRange', 'Creation date (bounds included).'),
             new AdminListingFilter('order', 'map', 'Sort, `asc` or `desc` (then by id).', values: AdminDocumentRepository::ORDER_FIELDS),
         ];
     }
@@ -127,10 +127,11 @@ final readonly class DocumentListing extends AbstractQueryBuilderListing impleme
                 $filters[$name] = $value;
             }
         }
-        if (null !== $locale = AdminQueryFilters::string($query, 'locale')) {
-            $translation = $this->translationRepository->findOneBy(['locale' => $locale])
-                ?? throw new BadRequestHttpException(\sprintf('Unknown locale "%s", see /api/admin/translations.', $locale));
-            $filters['translation'] = (int) $translation->getId();
+        if (null !== $translationId = AdminQueryFilters::translationId($query, 'locale', $this->translationRepository)) {
+            $filters['translation'] = $translationId;
+        }
+        foreach (AdminQueryFilters::dateRange($query, 'createdAt') as $bound => $date) {
+            $filters['created'.ucfirst($bound)] = $date;
         }
         if (null !== $folderId = AdminQueryFilters::string($query, 'folder')) {
             $folder = $this->folderRepository->find(AdminQueryFilters::id($folderId));

@@ -11,6 +11,7 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminCustomForm;
 use RZ\Roadiz\ApiBundle\Repository\AdminCustomFormRepository;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Repository\CustomFormAnswerRepository;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
@@ -28,6 +29,7 @@ final readonly class CustomFormProvider implements AdminFilteredCollectionProvid
         private AdminAuthentication $adminAuthentication,
         private AuthorizationCheckerInterface $authorizationChecker,
         private AdminCustomFormRepository $repository,
+        private CustomFormAnswerRepository $answerRepository,
         private AdminListingCollection $collection,
     ) {
     }
@@ -46,14 +48,15 @@ final readonly class CustomFormProvider implements AdminFilteredCollectionProvid
             $customForm = null !== $id ? $this->repository->find($id) : null;
 
             return $customForm instanceof CustomForm && $this->authorizationChecker->isGranted(CustomFormVoter::READ, $customForm)
-                ? AdminCustomForm::fromEntity($customForm)
+                ? AdminCustomForm::fromEntity($customForm, $this->answerRepository->countByCustomForm($customForm))
                 : null;
         }
 
         return $this->collection->provide($operation, $context, function (object|array $customForm): AdminCustomForm {
             \assert($customForm instanceof CustomForm);
 
-            return AdminCustomForm::fromEntity($customForm, false);
+            // ponytail: one count query per listed form, as groups; batch the page counts if forms grow numerous.
+            return AdminCustomForm::fromEntity($customForm, $this->answerRepository->countByCustomForm($customForm), false);
         });
     }
 }

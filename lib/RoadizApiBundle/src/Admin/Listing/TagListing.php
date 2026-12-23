@@ -9,6 +9,7 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminTag;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminQueryFilters;
 use RZ\Roadiz\ApiBundle\Repository\AdminTagRepository;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 
@@ -27,6 +28,7 @@ final readonly class TagListing extends AbstractQueryBuilderListing implements A
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
         private AdminTagRepository $repository,
+        private TranslationRepository $translationRepository,
     ) {
     }
 
@@ -54,6 +56,7 @@ final readonly class TagListing extends AbstractQueryBuilderListing implements A
         return [
             new AdminListingFilter('search', 'string', 'Tags names and translated names.'),
             new AdminListingFilter('parent', 'id', 'Parent tag id.'),
+            new AdminListingFilter('missingLocale', 'locale', 'Tags without a name in this language (no translation, or an empty name).'),
             new AdminListingFilter('visible', 'boolean', 'Visible tags.'),
             new AdminListingFilter('locked', 'boolean', 'Locked tags.'),
             new AdminListingFilter('order', 'map', 'Sort, `asc` or `desc` (then by id).', values: AdminTagRepository::ORDER_FIELDS),
@@ -97,6 +100,9 @@ final readonly class TagListing extends AbstractQueryBuilderListing implements A
         }
         if (null !== $parent = AdminQueryFilters::string($query, 'parent')) {
             $filters['parent'] = AdminQueryFilters::id($parent);
+        }
+        if (null !== $missingId = AdminQueryFilters::translationId($query, 'missingLocale', $this->translationRepository)) {
+            $filters['missingTranslation'] = $missingId;
         }
         foreach (['visible', 'locked'] as $name) {
             if (null !== $value = AdminQueryFilters::boolean($query, $name)) {

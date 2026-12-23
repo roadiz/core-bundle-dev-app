@@ -9,6 +9,7 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminFolder;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminQueryFilters;
 use RZ\Roadiz\ApiBundle\Repository\AdminFolderRepository;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
+use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 
@@ -27,6 +28,7 @@ final readonly class FolderListing extends AbstractQueryBuilderListing implement
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
         private AdminFolderRepository $repository,
+        private TranslationRepository $translationRepository,
     ) {
     }
 
@@ -54,6 +56,7 @@ final readonly class FolderListing extends AbstractQueryBuilderListing implement
         return [
             new AdminListingFilter('search', 'string', 'Folders names and translated names.'),
             new AdminListingFilter('parent', 'id', 'Parent folder id.'),
+            new AdminListingFilter('missingLocale', 'locale', 'Folders without a name in this language (no translation, or an empty name).'),
             new AdminListingFilter('visible', 'boolean', 'Visible folders.'),
             new AdminListingFilter('locked', 'boolean', 'Locked folders.'),
             new AdminListingFilter('order', 'map', 'Sort, `asc` or `desc` (then by id).', values: AdminFolderRepository::ORDER_FIELDS),
@@ -97,6 +100,9 @@ final readonly class FolderListing extends AbstractQueryBuilderListing implement
         }
         if (null !== $parent = AdminQueryFilters::string($query, 'parent')) {
             $filters['parent'] = AdminQueryFilters::id($parent);
+        }
+        if (null !== $missingId = AdminQueryFilters::translationId($query, 'missingLocale', $this->translationRepository)) {
+            $filters['missingTranslation'] = $missingId;
         }
         foreach (['visible', 'locked'] as $name) {
             if (null !== $value = AdminQueryFilters::boolean($query, $name)) {

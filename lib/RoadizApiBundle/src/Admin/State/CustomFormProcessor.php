@@ -16,6 +16,7 @@ use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
 use RZ\Roadiz\CoreBundle\CustomForm\CustomFormWebhookInput;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\CustomFormWebhookProviderRegistry;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Repository\CustomFormAnswerRepository;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -50,6 +51,7 @@ final readonly class CustomFormProcessor implements ProcessorInterface
         private CustomFormManager $customFormManager,
         private AdminMergePatch $mergePatch,
         private CustomFormWebhookProviderRegistry $webhookProviderRegistry,
+        private CustomFormAnswerRepository $answerRepository,
     ) {
     }
 
@@ -63,7 +65,7 @@ final readonly class CustomFormProcessor implements ProcessorInterface
             return AdminDryRun::run(
                 $context,
                 fn () => $this->customFormManager->checkCreate($actor, $input),
-                fn () => AdminCustomForm::fromEntity($this->customFormManager->create($actor, $input)),
+                fn () => $this->toResource($this->customFormManager->create($actor, $input)),
             );
         }
         if (!$data instanceof AdminCustomForm) {
@@ -85,7 +87,7 @@ final readonly class CustomFormProcessor implements ProcessorInterface
             return AdminDryRun::run(
                 $context,
                 fn () => $this->customFormManager->checkDuplicate($actor, $customForm),
-                fn () => AdminCustomForm::fromEntity($this->customFormManager->duplicate($actor, $customForm)),
+                fn () => $this->toResource($this->customFormManager->duplicate($actor, $customForm)),
             );
         }
         $patch = AdminMergePatch::body($context['request'] ?? null);
@@ -95,7 +97,7 @@ final readonly class CustomFormProcessor implements ProcessorInterface
             return AdminDryRun::run(
                 $context,
                 fn () => $this->customFormManager->checkUpdateWebhook($actor, $customForm, $input),
-                fn () => AdminCustomForm::fromEntity($this->customFormManager->updateWebhook($actor, $customForm, $input)),
+                fn () => $this->toResource($this->customFormManager->updateWebhook($actor, $customForm, $input)),
             );
         }
         $input = $this->mergePatch->apply(CustomFormInput::fromCustomForm($customForm), $patch, self::FIELDS);
@@ -103,8 +105,13 @@ final readonly class CustomFormProcessor implements ProcessorInterface
         return AdminDryRun::run(
             $context,
             fn () => $this->customFormManager->checkUpdate($actor, $customForm, $input),
-            fn () => AdminCustomForm::fromEntity($this->customFormManager->update($actor, $customForm, $input)),
+            fn () => $this->toResource($this->customFormManager->update($actor, $customForm, $input)),
         );
+    }
+
+    private function toResource(CustomForm $customForm): AdminCustomForm
+    {
+        return AdminCustomForm::fromEntity($customForm, $this->answerRepository->countByCustomForm($customForm));
     }
 
     /**

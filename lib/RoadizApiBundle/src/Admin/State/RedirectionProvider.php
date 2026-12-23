@@ -18,7 +18,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 /**
  * `GET /api/admin/redirections[/{id}]`: redirections; the item is null (404) unless RedirectionVoter::READ is granted.
  * The target node-source is only described when its node is readable (NodeVoter::READ). Filters: `search`, `node`,
- * `type`, `order[…]`.
+ * `locale`, `type`, `order[…]`.
  *
  * @implements AdminFilteredCollectionProviderInterface<AdminRedirection>
  *

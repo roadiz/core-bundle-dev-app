@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.32.0`**, which covers the reads and writes of the back-office:
+This page describes contract version **`0.33.0`**, which covers the reads and writes of the back-office:
 
 - personal tokens, [preferences](#preferences), [saved views](#saved-views), [signals](#signals) and [inbox](#inbox);
 - nodes: [creation](#node-creation), [settings](#node-settings) and stack types, [moves](#node-move),
@@ -827,7 +827,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.32.0",
+    "apiVersion": "0.33.0",
     "extensions": [],
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
@@ -1126,7 +1126,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/attributes`, `/api/admin/attributes/{id}`, `/api/admin/attribute_groups`, `/api/admin/attribute_groups/{id}` | `AttributeVoter::READ` (`ROLE_ACCESS_ATTRIBUTES`) | Attributes (`?search=`, `?group=`) and attribute groups (`?search=`); the attribute item holds its documents |
 | POST, PATCH, DELETE | `/api/admin/attributes[/{id}[/translations/{locale}]]`, `/api/admin/attribute_groups[/{id}[/translations/{locale}]]`, `POST /api/admin/attributes/import` | `AttributeVoter` (`CREATE`, `EDIT`, `DELETE`) | Attribute writes and import, see [Attribute writes](#attribute-writes) |
 | GET    | `/api/admin/attributes/export`                           | `ROLE_ACCESS_ATTRIBUTES`           | Every attribute in the back-office JSON format, see [Attribute writes](#attribute-writes)               |
-| GET    | `/api/admin/custom_forms`, `/api/admin/custom_forms/{id}` | `CustomFormVoter::READ` (`ROLE_ACCESS_CUSTOMFORMS`) | Custom forms (`?search=`) with their translations and webhook, configuration values never exposed; the item lists its fields |
+| GET    | `/api/admin/custom_forms`, `/api/admin/custom_forms/{id}` | `CustomFormVoter::READ` (`ROLE_ACCESS_CUSTOMFORMS`) | Custom forms (`?search=`) with their translations, webhook (configuration values never exposed) and `answerCount` (not part of the ETag); the item lists its fields |
 | POST, PATCH, DELETE | `/api/admin/custom_forms[/{id}[/duplicate\|/webhook\|/translations/{locale}]]` | `CustomFormVoter` (`CREATE`, `EDIT`, `EDIT_RETENTION`, `DELETE`, `DUPLICATE`, `EDIT_WEBHOOK`) | Custom form writes, see [Custom form writes](#custom-form-writes) |
 | GET    | `/api/admin/custom_form_fields/{id}`                     | `CustomFormVoter::READ` on its custom form (else `404`) | A custom form field with its translations and `crmMapping`                          |
 | POST, PATCH, DELETE | `POST /api/admin/custom_forms/{id}/fields`, `/api/admin/custom_form_fields/{id}[/move\|/translations/{locale}]` | `CustomFormVoter` (`EDIT`, `CREATE`, `DELETE`, `EDIT_WEBHOOK` for `crmMapping`) | Custom form field writes, see [Custom form writes](#custom-form-writes) |
@@ -1139,7 +1139,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/folders/tree`, `/api/admin/tags/tree`        | `ROLE_ACCESS_DOCUMENTS`, `ROLE_ACCESS_TAGS` | Root folders or tags and their children down to `?depth=` (default 1), see [trees](#folder-and-tag-trees) |
 | GET    | `/api/admin/folders/{id}/tree`, `/api/admin/tags/{id}/tree` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its children down to `?depth=` (default 1, 0 for none)              |
 | GET    | `/api/admin/folders/{id}/export`, `/api/admin/tags/{id}/export` | `FolderVoter::READ`, `TagVoter::READ` (else `404`) | Folder or tag and its descendants down to `?depth=` (default 1) as items, folder documents included, `?locale[]=`, see [Folder and tag export](#folder-and-tag-export) |
-| GET    | `/api/admin/redirections`, `/api/admin/redirections/{id}` | `ROLE_ACCESS_REDIRECTIONS`        | Redirections, `?search=`, `?node=`, `?type=`, see [Redirections](#redirections)                        |
+| GET    | `/api/admin/redirections`, `/api/admin/redirections/{id}` | `ROLE_ACCESS_REDIRECTIONS`        | Redirections, `?search=`, `?node=`, `?locale=`, `?type=`, see [Redirections](#redirections)                        |
 | POST, PATCH, DELETE | `/api/admin/redirections[/{id}]`                 | `RedirectionVoter` (`CREATE`, `EDIT`, `DELETE`), readable target node | Redirection writes, see [Redirections](#redirections) |
 | GET    | `/api/admin/settings`, `/api/admin/settings/{id}`, `/api/admin/setting_groups`, `/api/admin/setting_groups/{id}` | `SettingVoter::READ` (`ROLE_ACCESS_SETTINGS`) | Settings (`?search=`, `?group=`) with their typed value, never a secret one, and setting groups (`?search=`), see [Settings](#settings) |
 | POST, PATCH, DELETE | `/api/admin/settings[/{id}]`, `/api/admin/setting_groups[/{id}]`, `POST /api/admin/settings/import` | `SettingVoter` (`CREATE`, `EDIT`, `DELETE`) | Setting writes and import, see [Settings](#settings) |
@@ -2133,10 +2133,14 @@ curl -X POST 'https://example.com/api/admin/documents/download' -H "Authorizatio
 | `locale`                                            | Language of `exists[alt\|description\|copyright]` (an unknown locale is a `400`)    |
 | `orphan`                                            | `true`: unused documents, as the back-office list: used by no node-source, tag, attribute, setting, custom form answer nor reference declared by a bundle (`EntityReferenceProviderInterface`, see [Declaring entity references](../documents-system/application-services.md#declaring-entity-references)), thumbnails excluded; `false`: the others |
 | `duplicate`                                         | `true`: documents sharing their file with another document you may read; `false`: the others |
+| `createdAt[after\|before]`                          | Dates, bounds included (another value is a `400`)                                   |
 | `order[id\|filename\|filesize\|createdAt\|updatedAt]` | `asc` or `desc`                                                                |
 
 ```bash
 curl 'https://example.com/api/admin/documents?mimeType=image&orphan=true&order[createdAt]=desc' \
+    -H "Authorization: Bearer $API_TOKEN"
+# Recent images without alternative text in German
+curl 'https://example.com/api/admin/documents?mimeType=image&locale=de&exists[alt]=false&createdAt[after]=2026-01-01' \
     -H "Authorization: Bearer $API_TOKEN"
 ```
 
@@ -2177,8 +2181,10 @@ A tag exposes `tagName`, `name`, `nameLocale`, `color`, `visible`, `locked`, `po
 `documents` are references (`{id, label, labelLocale, accessible}`) read on the item only, `null` in collections. List the nodes
 of a tag with `/api/admin/nodes?tags[]={id}`.
 
-Both collections accept `search` (names and translated names), `parent` (id), `visible`, `locked` and
-`order[id|folderName or tagName|position|createdAt|updatedAt]`, and are sorted by id by default.
+Both collections accept `search` (names and translated names), `parent` (id), `missingLocale`, `visible`, `locked` and
+`order[id|folderName or tagName|position|createdAt|updatedAt]`, and are sorted by id by default. `missingLocale=de`
+lists those without a name in German: no translation, or an empty name, as for the fallback of `name` (an unknown
+locale is a `400`).
 
 ```bash
 curl 'https://example.com/api/admin/tags?parent=4&order[position]=asc' -H "Authorization: Bearer $API_TOKEN"
@@ -2557,7 +2563,8 @@ one of them. A redirection exposes its `query` (the redirected path, unique), `r
   to `redirectUri`. `node`, `locale` and `label` are `null`, and `accessible` is `false`, when the user may not read
   its node.
 - Filters: `search` (query and redirect URI), `node` (id of a readable node, else `404`: the redirections to one of
-  its node-sources), `type` (`301` or `302`, else `400`); `order[id|query|type|useCount|createdAt|updatedAt]`. Sorted
+  its node-sources), `locale` (language of the target node-source; an unknown locale is a `400`, and a target the user
+  may not read never matches), `type` (`301` or `302`, else `400`); `order[id|query|type|useCount|createdAt|updatedAt]`. Sorted
   by id by default.
 - Following a redirection changes its `useCount` and `updatedAt`.
 - `/api/admin/redirections/{id}/logs` needs `ROLE_ACCESS_LOGS` too. The changes of a redirection to a node-source are

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 /**
@@ -64,6 +65,22 @@ final class AdminQueryFilters
         }
 
         return $locales;
+    }
+
+    /**
+     * Translation id of a locale parameter, null without it (400 when unknown).
+     *
+     * @param array<string, mixed> $query
+     */
+    public static function translationId(array $query, string $name, TranslationRepository $translations): ?int
+    {
+        if (null === $locale = self::string($query, $name)) {
+            return null;
+        }
+        $translation = $translations->findOneBy(['locale' => $locale])
+            ?? throw new BadRequestHttpException(\sprintf('Unknown locale "%s", see /api/admin/translations.', $locale));
+
+        return (int) $translation->getId();
     }
 
     /**

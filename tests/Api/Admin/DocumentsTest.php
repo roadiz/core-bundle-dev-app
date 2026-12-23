@@ -410,6 +410,32 @@ final class DocumentsTest extends ApiTestCase
         ));
     }
 
+    /**
+     * Recent images without alternative text in a language; bounds are included, whatever their time zone.
+     */
+    public function testCreationDateFilter(): void
+    {
+        $old = $this->createDocument('old.jpg', mimeType: 'image/jpeg');
+        $recent = $this->createDocument('recent.jpg', mimeType: 'image/jpeg');
+        $named = $this->createDocument('named.jpg', mimeType: 'image/jpeg', name: 'Named');
+        $pdf = $this->createDocument('recent.pdf');
+        $attachment = $this->attachToAnswer($this->createDocument('answer.jpg', mimeType: 'image/jpeg', private: true));
+        $date = new \DateTimeImmutable('2020-06-15 12:00:00');
+        foreach ([$old, $recent, $named, $pdf, $attachment] as $document) {
+            $this->connection()->executeStatement('UPDATE documents SET created_at = ? WHERE id = ?', [$date->modify($document === $old ? '-1 day' : '+0 day')->format('Y-m-d H:i:s'), $document->getId()]);
+        }
+        $utc = rawurlencode($date->setTimezone(new \DateTimeZone('UTC'))->format(\DATE_ATOM));
+        $tokyo = rawurlencode($date->setTimezone(new \DateTimeZone('Asia/Tokyo'))->format(\DATE_ATOM));
+
+        self::assertSame([$recent->getId(), $named->getId(), $pdf->getId()], $this->listIds('&createdAt[after]='.$utc, Persona::EDITOR));
+        self::assertSame([$recent->getId(), $named->getId(), $pdf->getId()], $this->listIds('&createdAt[after]='.$tokyo.'&createdAt[before]='.$utc, Persona::EDITOR));
+        self::assertSame([$old->getId()], $this->listIds('&createdAt[before]=2020-06-15', Persona::EDITOR));
+        self::assertSame([$recent->getId()], $this->listIds('&mimeType=image&locale=en&exists[alt]=false&createdAt[after]='.$utc, Persona::EDITOR));
+        self::assertSame([$recent->getId(), $named->getId()], $this->listIds('&mimeType=image&locale=fr&exists[alt]=false&createdAt[after]='.$utc, Persona::EDITOR));
+        // The attachment is listed with the custom forms role only.
+        self::assertSame([$recent->getId(), $attachment->getId()], $this->listIds('&mimeType=image&locale=en&exists[alt]=false&createdAt[after]='.$utc, Persona::ADMIN));
+    }
+
     public function testUnknownLocaleIs400(): void
     {
         self::createClient()->request('GET', '/api/admin/documents?locale=xx&exists[alt]=false', [
@@ -496,6 +522,9 @@ final class DocumentsTest extends ApiTestCase
         yield 'non-numeric folder' => ['folder=abc', 400];
         yield 'unknown folder' => ['folder='.\PHP_INT_MAX, 404];
         yield 'array search' => ['search[]=a', 400];
+        yield 'invalid date' => ['createdAt[after]=yesterdayish', 400];
+        yield 'date without bound' => ['createdAt=2020-06-15', 400];
+        yield 'unknown date bound' => ['createdAt[around]=2020-06-15', 400];
     }
 
     /**

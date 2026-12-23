@@ -87,6 +87,12 @@ final class RedirectionsTest extends ApiTestCase
         // By redirect URI too.
         self::assertSame([$toUri], array_column($this->get('/api/admin/redirections?search=example.com/'.$this->token, Persona::ADMIN)['hydra:member'], 'id'));
 
+        // Language of the target node-source.
+        self::assertSame([$toNode], array_column($this->get('/api/admin/redirections?locale=en&search='.$this->token, Persona::ADMIN)['hydra:member'], 'id'));
+        self::assertSame([], $this->get('/api/admin/redirections?locale=fr&search='.$this->token, Persona::ADMIN)['hydra:member']);
+        $this->get('/api/admin/redirections?locale=xx', Persona::ADMIN);
+        self::assertProblemJson(400);
+
         $this->get('/api/admin/redirections?type=303', Persona::ADMIN);
         self::assertProblemJson(400);
         $this->get('/api/admin/redirections?node=999999999', Persona::ADMIN);
@@ -129,9 +135,27 @@ final class RedirectionsTest extends ApiTestCase
         self::assertSame(['id' => $this->sourceId($outside), 'node' => null, 'locale' => null, 'label' => null, 'accessible' => false], $list[$toOutside]);
         self::assertFalse($this->get('/api/admin/redirections/'.$toOutside, $secret)['redirectNodeSource']['accessible']);
 
+        // The language of an unreadable target is not revealed by the filter, nor counted.
+        $english = $this->get('/api/admin/redirections?locale=en&search='.$this->token, $secret);
+        self::assertSame([1, [$toInside]], [$english['hydra:totalItems'], array_column($english['hydra:member'], 'id')]);
+        $facets = $this->get('/api/admin/listings/'.rawurlencode(Redirection::class).'/facets?facets[]=type&locale=en&search='.$this->token, $secret);
+        self::assertSame([['value' => '301', 'count' => 1]], $facets['facets']['type']);
+
         $this->get('/api/admin/redirections?node='.$outside, $secret);
         self::assertProblemJson(404);
         self::assertSame([$toInside], array_column($this->get('/api/admin/redirections?node='.$inside, $secret)['hydra:member'], 'id'));
+    }
+
+    /**
+     * Without ROLE_ACCESS_NODES, no target is readable.
+     */
+    public function testLocaleWithoutNodeAccess(): void
+    {
+        $this->createRedirection('target', target: $this->createNode());
+        $secret = $this->createUser(null, ['ROLE_ACCESS_REDIRECTIONS']);
+
+        self::assertCount(1, $this->get('/api/admin/redirections?search='.$this->token, $secret)['hydra:member']);
+        self::assertSame(0, $this->get('/api/admin/redirections?locale=en&search='.$this->token, $secret)['hydra:totalItems']);
     }
 
     /**
@@ -189,18 +213,20 @@ final class RedirectionsTest extends ApiTestCase
     }
 
     /**
-     * @return string personal token secret of a chrooted user with the nodes and redirections roles
+     * @param list<string> $roles
+     *
+     * @return string personal token secret of a user with these roles
      */
-    private function createUser(int $chroot): string
+    private function createUser(?int $chroot, array $roles = ['ROLE_ACCESS_NODES', 'ROLE_ACCESS_REDIRECTIONS']): string
     {
         $em = $this->em();
         $user = new User();
         $user->setUsername($this->token.'@test.test');
         $user->setEmail($user->getUsername());
         $user->setPassword('not-used');
-        $user->setUserRoles(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_REDIRECTIONS']);
+        $user->setUserRoles(['ROLE_BACKEND_USER', ...$roles]);
         $user->setEnabled(true);
-        $user->setChroot($em->find(Node::class, $chroot));
+        $user->setChroot(null !== $chroot ? $em->find(Node::class, $chroot) : null);
         $em->persist($user);
         $em->flush();
         $this->users[] = (int) $user->getId();

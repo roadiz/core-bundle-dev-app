@@ -84,6 +84,11 @@ final class CustomFormAnswersTest extends ApiTestCase
         self::assertNull($list['hydra:member'][0]['values']);
         self::assertSame('/api/admin/custom_forms/'.$customForm->getId(), $list['hydra:member'][0]['customForm']);
         self::assertSame([$fr], array_column($this->request('GET', $collection.'?locale=fr', Persona::ADMIN)->toArray()['hydra:member'], 'id'));
+        // Counted on the custom form, without changing its ETag.
+        $forms = $this->request('GET', '/api/admin/custom_forms?search='.$this->token, Persona::ADMIN)->toArray()['hydra:member'];
+        self::assertSame([$customForm->getId() => 2], array_column($forms, 'answerCount', 'id'));
+        $form = '/api/admin/custom_forms/'.$customForm->getId();
+        $etag = $this->etag($form);
         self::assertSame([], $this->request('GET', $collection.'?processed=true', Persona::ADMIN)->toArray()['hydra:member']);
         self::assertSame([$fr], array_column($this->request('GET', $collection.'?order[id]=asc&itemsPerPage=1', Persona::ADMIN)->toArray()['hydra:member'], 'id'));
         $this->request('GET', $collection.'?processed=maybe', Persona::ADMIN);
@@ -105,6 +110,10 @@ final class CustomFormAnswersTest extends ApiTestCase
         self::assertSame(['id', 'label', 'labelLocale', 'accessible'], array_keys($values['file']['documents'][0]));
         self::assertStringNotContainsString('apitest/', $response->getContent());
         self::assertNotSame('', $response->getHeaders()['etag'][0] ?? '');
+
+        $this->connection()->executeStatement('DELETE FROM custom_form_answers WHERE id = ?', [$en]);
+        self::assertSame(1, $this->request('GET', $form, Persona::ADMIN)->toArray()['answerCount']);
+        self::assertSame($etag, $this->etag($form));
     }
 
     public function testProcessingIsIdempotentAndLogged(): void

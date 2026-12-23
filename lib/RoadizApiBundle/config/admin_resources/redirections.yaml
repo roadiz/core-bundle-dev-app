@@ -11,7 +11,8 @@ resources:
                 uriTemplate: /admin/redirections
                 description: |
                     Redirections, sorted by id. Filters: `search` (query and redirect URI), `node` (id of a readable
-                    node, else 404: redirections to one of its node-sources), `type` (`301` or `302`);
+                    node, else 404: redirections to one of its node-sources), `locale` (language of the target
+                    node-source, among those of readable nodes), `type` (`301` or `302`);
                     `order[id|query|type|useCount|createdAt|updatedAt]=asc|desc`.
                 security: "is_granted('ROLE_ACCESS_REDIRECTIONS')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\RedirectionProvider

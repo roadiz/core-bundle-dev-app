@@ -44,6 +44,8 @@ final readonly class AdminCustomForm implements AdminResourceInterface
         public array $webhook,
         /** Fields by position, as summaries (each one is `/api/admin/custom_form_fields/{id}`); only read on the item (null in collections). */
         public ?array $fields,
+        /** Number of answers, not part of the ETag. */
+        public int $answerCount,
         public ?\DateTimeInterface $createdAt,
         public ?\DateTimeInterface $updatedAt,
     ) {
@@ -52,7 +54,7 @@ final readonly class AdminCustomForm implements AdminResourceInterface
     /**
      * @param bool $withFields reads the fields (item only: one query per custom form)
      */
-    public static function fromEntity(CustomForm $customForm, bool $withFields = true): self
+    public static function fromEntity(CustomForm $customForm, int $answerCount, bool $withFields = true): self
     {
         return new self(
             $customForm,
@@ -85,6 +87,7 @@ final readonly class AdminCustomForm implements AdminResourceInterface
                 'groupName' => $field->getGroupName(),
                 'required' => $field->isRequired(),
             ])->toArray()) : null,
+            $answerCount,
             $customForm->getCreatedAt(),
             $customForm->getUpdatedAt(),
         );

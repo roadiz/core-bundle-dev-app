@@ -33,9 +33,11 @@ final class AdminTagRepository extends ServiceEntityRepository
     /**
      * Sorted tag list, with a unique tiebreaker (id) for a stable pagination. TagVoter::READ of
      * Core only needs ROLE_ACCESS_TAGS (required by the operation): no restriction here.
+     * `missingTranslation`: without a name in this translation, as AdminTag::nameLocaleOf() (no translation, null or
+     * empty name).
      *
-     * @param array{search?: string, parent?: int, root?: true, visible?: bool, locked?: bool} $filters
-     * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'>                                $order
+     * @param array{search?: string, parent?: int, root?: true, missingTranslation?: int, visible?: bool, locked?: bool} $filters
+     * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'>                                                          $order
      */
     public function createAdminListQueryBuilder(array $filters, array $order = []): QueryBuilder
     {
@@ -54,6 +56,11 @@ final class AdminTagRepository extends ServiceEntityRepository
         }
         if (isset($filters['root'])) {
             $qb->andWhere('t.parent IS NULL');
+        }
+        if (isset($filters['missingTranslation'])) {
+            // LENGTH(): a blank name equals an empty one in some collations.
+            $qb->andWhere(\sprintf('NOT EXISTS (SELECT mt.id FROM %s mt WHERE mt.tag = t AND IDENTITY(mt.translation) = :missingTranslation AND LENGTH(mt.name) > 0)', TagTranslation::class))
+                ->setParameter('missingTranslation', $filters['missingTranslation']);
         }
         foreach (['visible', 'locked'] as $flag) {
             if (isset($filters[$flag])) {
