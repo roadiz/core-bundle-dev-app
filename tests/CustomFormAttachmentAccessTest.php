@@ -457,6 +457,22 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         self::assertNotNull($this->em()->find(Document::class, $sharedId));
     }
 
+    public function testDeletingAnswerKeepsAThumbnailAttachedToAnotherAnswer(): void
+    {
+        $attachmentId = (int) $this->createAttachment()->getId();
+        $otherId = (int) $this->createAttachment()->getId();
+        $attachment = $this->em()->find(Document::class, $attachmentId);
+        self::assertInstanceOf(Document::class, $attachment);
+        $this->em()->find(Document::class, $otherId)?->setOriginal($attachment);
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $this->removeAndClear(CustomFormAnswer::class, $this->answerIds($attachment)[0]);
+
+        self::assertNull($this->em()->find(Document::class, $attachmentId));
+        self::assertTrue($this->em()->find(Document::class, $otherId)?->isCustomFormAttachment());
+    }
+
     public function testDeletingAnswerDeletesAttachmentThumbnail(): void
     {
         $attachment = $this->createAttachment();
@@ -529,6 +545,9 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         foreach ([$private, $public] as $thumbnail) {
             $thumbnail->setOriginal($this->em()->find(Document::class, $attachment->getId()));
         }
+        // Even used by a page: kept without original, it would be readable without the right to read the answer.
+        $source = $this->createSource();
+        $source->addDocumentsByFields((new NodesSourcesDocuments($source, $this->em()->find(Document::class, $private->getId())))->setFieldName('images'));
         $this->em()->flush();
         $paths = [(string) $private->getMountPath(), (string) $public->getMountPath()];
         $this->client->loginUser($this->createUser([...self::DOCUMENTS_ROLES, 'ROLE_ACCESS_DOCUMENTS_DELETE', 'ROLE_ACCESS_CUSTOMFORMS']), 'main');
