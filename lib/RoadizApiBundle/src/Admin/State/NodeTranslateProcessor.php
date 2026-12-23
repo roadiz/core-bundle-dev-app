@@ -53,7 +53,7 @@ final readonly class NodeTranslateProcessor implements ProcessorInterface
         }
         $actor = $this->adminAuthentication->getActor();
         $node = $previous->getEntity();
-        $input = new NodeTranslationInput($from, $to, $data->offspring);
+        $input = new NodeTranslationInput($from, $to, $data->offspring, $data->blocks);
 
         return AdminDryRun::run(
             $context,

@@ -1093,7 +1093,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/nodes/{id}/share`                            | `NodeVoter::READ` (else `404`), `NodeVoter::MOVE`, `NodeVoter::CREATE` on both parents | Make a shared block of the node, see [Shared block writes](#shared-block-writes) |
 | POST   | `/api/admin/nodes/{id}/unpack`                           | `NodeVoter::READ` (else `404`), `NodeVoter::DELETE`, `NodeVoter::DUPLICATE` on the shared block | Replace a placement by a copy of its shared block, see [Shared block writes](#shared-block-writes) |
 | POST   | `/api/admin/nodes/{id}/transtype`                        | `NodeVoter::READ` (else `404`), `NodeVoter::TRANSTYPE` | Change the node-type of the node (`?dryRun=1` lists the warnings), see [Node transtype](#node-transtype) |
-| POST   | `/api/admin/nodes/{id}/translate`                        | `NodeVoter::READ` (else `404`), `NodeVoter::TRANSLATE` on each node | Translate the node, and its descendants with `offspring` (`?dryRun=1` lists the warnings), see [Node translation](#node-translation) |
+| POST   | `/api/admin/nodes/{id}/translate`                        | `NodeVoter::READ` (else `404`), `NodeVoter::TRANSLATE` on each node | Translate the node, with its `blocks` or its descendants (`offspring`) (`?dryRun=1` lists the warnings), see [Node translation](#node-translation) |
 | PUT    | `/api/admin/nodes/{id}/tags`                             | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_TAGS` | Replace the node tags, see [Node tags](#node-tags) |
 | POST   | `/api/admin/nodes/{id}/attribute_values`                 | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_ATTRIBUTE` | Add an attribute to the node, see [Node attributes](#node-attributes) |
 | PATCH, DELETE | `/api/admin/nodes/{id}/attribute_values/{attributeValue}` | as above, value of the node (else `404`) | Set or reset its value by locale and its realm, or remove it |
@@ -1169,7 +1169,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/views`                                       | `ViewVoter::CREATE`                | Save a view                                                                                             |
 | PUT    | `/api/admin/views/{id}`                                  | `ViewVoter::EDIT`                  | Replace the definition of a view                                                                        |
 | DELETE | `/api/admin/views/{id}`                                  | `ViewVoter::DELETE`                | Delete a view                                                                                           |
-| POST   | `/api/admin/nodes/bulk/{action}`                         | `NodeVoter::SEARCH`, each node voted | Node status transitions, visibility and tags on selected nodes, see [Bulk actions](#bulk-actions) |
+| POST   | `/api/admin/nodes/bulk/{action}`                         | `NodeVoter::SEARCH`, each node voted | Node status transitions, visibility, tags and translation on selected nodes, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/documents/bulk/{action}`                     | `ROLE_ACCESS_DOCUMENTS`, each document voted | Add documents to folders or remove them, delete them, make them private or public, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/tags/bulk/{action}`                          | `ROLE_ACCESS_TAGS`, each tag voted | Show, hide or delete selected tags, see [Bulk actions](#bulk-actions) |
 | POST   | `/api/admin/redirections/bulk/{action}`                  | `ROLE_ACCESS_REDIRECTIONS`, each redirection voted | Delete redirections, see [Bulk actions](#bulk-actions) |
@@ -1647,18 +1647,23 @@ curl -X POST 'https://example.com/api/admin/nodes/12/translate?dryRun=1' \
 |-------------|------------------------------------------------------------------------------------------------------|
 | `to`        | Locale to translate into (required), see `/api/admin/translations`                                   |
 | `from`      | Locale of the node-source to copy; absent or `null`: the default translation                         |
-| `offspring` | `true` to translate the descendants too (default `false`)                                            |
+| `blocks`    | `true` to translate the blocks of the page too, not its sub-pages (default `false`)                  |
+| `offspring` | `true` to translate the descendants too, sub-pages included (default `false`); wins over `blocks`    |
 
-- Right: `NodeVoter::TRANSLATE` on the node and on each translated descendant; a chrooted user may not translate its own
-  chroot node.
+- Right: `NodeVoter::TRANSLATE` on the node and on each of its blocks or descendants; a chrooted user may not translate
+  its own chroot node.
 - `422` on `to` or `from` for an unknown locale, on `translation` for a node already translated into `to` (without
-  `offspring`), on `sourceTranslation` for a node without any node-source.
+  `offspring` nor `blocks`), on `sourceTranslation` for a node without any node-source.
 - Each new node-source is a copy of the node-source in `from`; a node without it is copied from the default
-  translation, else from its first node-source. With `offspring`, nodes already translated are skipped, so that an
-  interrupted translation can be resumed.
+  translation, else from its first node-source. With `offspring` or `blocks`, nodes already translated are skipped, so that
+  an interrupted translation can be resumed.
+- `blocks` completes a page whose [`translationState`](#node-translation-state) is `partial`. It reaches the same blocks,
+  drafts and invisible ones included, deleted ones excepted. A block with a node-source neither in `from` nor in the
+  default translation was made for another language: it is left out, with its nested blocks.
 - Dry run changes are keyed `nodes/{id}/sources/{to}` as `{from: null, to: <copied locale>}`, with a translated warning
   per node copied from another locale than `from`.
 - The whole subtree is translated in the request, synchronously and without any size limit, as in the back-office.
+- Translate several nodes at once with the `translate` [bulk action](#bulk-actions).
 
 ### Node status and trash
 
@@ -4129,6 +4134,7 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
 | `nodes`     | `publish`, `reject`, `review`, `archive`, `unarchive`, `delete` (descendants included, to the trash), `undelete` | none                               |
 | `nodes`     | `show`, `hide` (`NodeVoter::EDIT_STATUS` on each node)                       | none                               |
 | `nodes`     | `tag` (after the node's own tags), `untag` (`NodeVoter::EDIT_TAGS` on each node) | `tags`: tag ids (`404` if not readable, `403` without `TagVoter::ATTACH` for `tag`) |
+| `nodes`     | `translate` (`NodeVoter::TRANSLATE` on each node and on each of its blocks or descendants) | `to`, `from`, `blocks`, `offspring`, see [Node translation](#node-translation) |
 | `documents` | `link_folders`, `unlink_folders`                                           | `folders`: folder ids (`404` if not readable, `403` without `FolderVoter::ATTACH`) |
 | `documents` | `delete` (raw copies included, `DocumentVoter::DELETE`; a warning for each document still used) | none                               |
 | `documents` | `private`, `public` (`DocumentVoter::TOGGLE_PRIVATE`, i.e. `ROLE_ACCESS_DOCUMENTS_PRIVACY`) | none                               |
@@ -4154,6 +4160,11 @@ curl -X POST 'https://example.com/api/admin/nodes/bulk/publish?dryRun=1' \
 - At most **200 items** per request (requested ids, or items matching the filters): beyond, a `422`. The limit
   counts selected items, not the items an action reaches: deleting a node also deletes its descendants, as in the
   back-office.
+- `translate` also creates at most **1000 node-sources** per request, blocks and descendants included: beyond, a `422`,
+  dry run included. A node already translated is accepted, without change; a node selected with its parent is translated
+  once. A node is refused when one of its blocks or descendants is. Translate the pages still to do in German with
+  `{"filters": {"translationState": {"de": "missing,partial"}}, "parameters": {"to": "de", "blocks": true}}`: once
+  translated, they no longer match the filter.
 - A dry run answers the same document as a run, with `"dryRun": true`. A selection the action refuses as a whole is a
   `422` with its violations, in a dry run as in a run, and changes nothing.
 - The listing must be granted to the user (`403`), an unknown action is a `404`, a body with both or none of `ids`

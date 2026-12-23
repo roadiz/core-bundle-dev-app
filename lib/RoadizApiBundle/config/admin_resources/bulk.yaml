@@ -15,8 +15,9 @@ resources:
                 description: |
                     Applies a node workflow transition (`publish`, `reject`, `review`, `archive`,
                     `unarchive`, `delete` with descendants, `undelete`), shows or hides nodes (`show`,
-                    `hide`), or links or unlinks tags (`tag`, `untag`, `parameters.tags` listing tag ids),
-                    on nodes selected by `ids` or by the `filters` of `/api/admin/nodes`, each one voted.
+                    `hide`), links or unlinks tags (`tag`, `untag`, `parameters.tags` listing tag ids), or
+                    translates nodes (`translate`, `parameters` being the body of `/api/admin/nodes/{id}/translate`,
+                    at most 1000 node-sources created), on nodes selected by `ids` or by the `filters` of `/api/admin/nodes`, each one voted.
                     `?dryRun=1` writes nothing.
                 security: "is_granted('SEARCH')"
                 input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput

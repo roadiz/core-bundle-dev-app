@@ -45,6 +45,52 @@ final class AllStatusesNodeRepository extends NodeRepository
     }
 
     /**
+     * As findByIds(), with the node-sources of the nodes in every translation.
+     *
+     * @param list<int> $ids
+     *
+     * @return array<int, Node> by id
+     */
+    public function findByIdsWithSources(array $ids): array
+    {
+        $nodes = [];
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            /** @var Node $node */
+            foreach ($this->createQueryBuilder('n')
+                ->addSelect('ns', 't')
+                ->leftJoin('n.nodeSources', 'ns')
+                ->leftJoin('ns.translation', 't')
+                ->andWhere('n.id IN (:ids)')
+                ->setParameter('ids', $chunk)
+                ->getQuery()
+                ->getResult() as $node) {
+                $nodes[(int) $node->getId()] = $node;
+            }
+        }
+
+        return $nodes;
+    }
+
+    /**
+     * @param list<int> $ids
+     *
+     * @return list<int> the ids of the nodes with a node-source in the translation
+     */
+    public function findTranslatedIds(array $ids, int $translationId): array
+    {
+        $translated = [];
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $translated[] = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+                'SELECT node_id FROM nodes_sources WHERE translation_id = :translation AND node_id IN (:ids)',
+                ['translation' => $translationId, 'ids' => $chunk],
+                ['translation' => ParameterType::INTEGER, 'ids' => ArrayParameterType::INTEGER],
+            );
+        }
+
+        return array_map(intval(...), array_merge(...$translated));
+    }
+
+    /**
      * @param list<int|string>|null $ids only count deleted nodes among these ids
      */
     public function countDeleted(?array $ids = null): int
@@ -225,6 +271,31 @@ final class AllStatusesNodeRepository extends NodeRepository
                 .' SELECT DISTINCT block_id FROM page_blocks WHERE block_id <> :node ORDER BY block_id',
             ['node' => $nodeId, 'deleted' => NodeStatus::DELETED->value, 'blockTypes' => ['', ...$blockTypes]],
             ['node' => ParameterType::INTEGER, 'deleted' => ParameterType::INTEGER, 'blockTypes' => ArrayParameterType::STRING],
+        ));
+    }
+
+    /**
+     * Blocks under the nodes, whatever their status, deleted ones excluded, with a node-source in the
+     * translation (when given) or in the default one, as the blocks they are nested in.
+     *
+     * @param list<int>    $nodeIds
+     * @param list<string> $blockTypes
+     *
+     * @return list<int> sorted
+     */
+    public function findTranslatablePageBlockIds(array $nodeIds, ?int $translationId, array $blockTypes): array
+    {
+        if ([] === $nodeIds) {
+            return [];
+        }
+
+        return array_map(intval(...), $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            self::pageBlocksSql('p.id IN (:nodes)', 'INNER JOIN nodes b ON b.parent_node_id = p.id AND b.status <> :deleted
+                INNER JOIN nodes_sources bs ON bs.node_id = b.id
+                INNER JOIN translations bt ON bt.id = bs.translation_id AND (bt.default_translation = true OR bt.id = :translation)')
+                .' SELECT DISTINCT block_id FROM page_blocks ORDER BY block_id',
+            ['nodes' => $nodeIds, 'translation' => $translationId ?? 0, 'deleted' => NodeStatus::DELETED->value, 'blockTypes' => ['', ...$blockTypes]],
+            ['nodes' => ArrayParameterType::INTEGER, 'translation' => ParameterType::INTEGER, 'deleted' => ParameterType::INTEGER, 'blockTypes' => ArrayParameterType::STRING],
         ));
     }
 

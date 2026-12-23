@@ -471,6 +471,10 @@
                 <source>A deleted node cannot be shared.</source>
                 <target />
             </trans-unit>
+            <trans-unit id="Too many contents to translate at once: %count%, more than the maximum of %max%." xml:space="preserve">
+                <source>Too many contents to translate at once: %count%, more than the maximum of %max%.</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>

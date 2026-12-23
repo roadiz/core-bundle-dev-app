@@ -40,6 +40,20 @@ final readonly class PageBlockResolver
     }
 
     /**
+     * Blocks of several pages to translate from a language (null: the default one): those of findBlockIds() with a
+     * node-source in this language or in the default one. A block without any of them was made for another language: it
+     * is left out, with those nested in it.
+     *
+     * @param list<int> $nodeIds
+     *
+     * @return list<int> node ids, sorted
+     */
+    public function findTranslatableBlockIds(array $nodeIds, ?int $fromTranslationId): array
+    {
+        return $this->nodeRepository->findTranslatablePageBlockIds($nodeIds, $fromTranslationId, $this->blockTypes());
+    }
+
+    /**
      * State of the nodes in every translation of the site, in one query:
      * - `missing`: no node-source;
      * - `partial`: a node of a reachable node-type, one of whose blocks shown in the default translation has no

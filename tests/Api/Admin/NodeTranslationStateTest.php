@@ -11,6 +11,9 @@ use App\Story\PersonaStory;
 use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
+use Monolog\Handler\TestHandler;
+use Monolog\LogRecord;
+use RZ\Roadiz\ApiBundle\Admin\Bulk\NodeTranslateBulkAction;
 use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingRegistry;
 use RZ\Roadiz\ApiBundle\Admin\Report\MissingSeoMetadataReport;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
@@ -35,7 +38,7 @@ use Zenstruck\Foundry\Test\Factories;
 
 /**
  * Translation states of nodes (PageBlockResolver), their filter and facets on `GET /api/admin/nodes`, and the `nodeType`, `tags` and
- * `locale` facets, `with[]=tags` and `exists[metaDescription]`. Every page of a test holds the same marker in its title.
+ * `locale` facets, `with[]=tags` and `exists[metaDescription]`; translation of a page with its blocks, alone or in bulk. Every page of a test holds the same marker in its title.
  * Default language: `en`; `de` only exists here.
  */
 final class NodeTranslationStateTest extends ApiTestCase
@@ -276,6 +279,159 @@ final class NodeTranslationStateTest extends ApiTestCase
     }
 
     /**
+     * `blocks` completes a partial page: every block with a node-source in `from` or in the default translation, not the
+     * sub-pages.
+     */
+    public function testTranslatePageWithItsBlocks(): void
+    {
+        $this->page('page', ['en', 'de']);
+        $this->block('done', 'page', ['en', 'de']);
+        $this->block('gap', 'page', ['en', 'fr']);
+        $this->block('group', 'page', ['en'], 'GroupBlock');
+        $this->block('nested', 'group', ['en']);
+        $this->block('nested in done', 'page', ['en', 'de'], 'GroupBlock');
+        $this->block('deep gap', 'nested in done', ['en']);
+        $this->block('draft', 'page', ['en'], status: NodeStatus::DRAFT);
+        $this->block('invisible', 'page', ['en'], visible: false);
+        $this->block('deleted', 'page', ['en'], status: NodeStatus::DELETED);
+        $this->block('french group', 'page', ['fr'], 'GroupBlock');
+        $this->block('in french group', 'french group', ['en']);
+        $this->page('sub-page', ['en'], 'page');
+        $this->block('block of sub-page', 'sub-page', ['en']);
+        $uri = '/api/admin/nodes/'.$this->nodes['page'].'/translate';
+        $changes = fn (array $body): array => $this->post($uri.'?dryRun=1', ['to' => 'de', ...$body])->toArray()['changes'];
+
+        $names = ['gap', 'group', 'nested', 'deep gap', 'draft', 'invisible'];
+        self::assertEqualsCanonicalizing($this->paths($names, 'de'), array_keys($changes(['blocks' => true])));
+        // Copied from French when asked, else from the default language.
+        $fromFrench = $changes(['blocks' => true, 'from' => 'fr']);
+        self::assertEqualsCanonicalizing($this->paths([...$names, 'french group', 'in french group'], 'de'), array_keys($fromFrench));
+        self::assertSame(['fr', 'en'], [$fromFrench[$this->paths(['gap'], 'de')[0]]['to'], $fromFrench[$this->paths(['nested'], 'de')[0]]['to']]);
+        // `offspring` wins, and keeps translating everything.
+        $offspring = $changes(['offspring' => true]);
+        self::assertSame($offspring, $changes(['offspring' => true, 'blocks' => true]));
+        self::assertEqualsCanonicalizing($this->paths([...$names, 'deleted', 'french group', 'in french group', 'sub-page', 'block of sub-page'], 'de'), array_keys($offspring));
+
+        self::assertSame('partial', $this->state('page'));
+        self::assertSame('complete', $this->post($uri, ['to' => 'de', 'blocks' => true])->toArray()['translationState']['de']);
+        // One log, about the page.
+        self::assertSame([$this->nodes['page']], $this->loggedNodes());
+        self::assertSame('complete', $this->state('page'));
+        self::assertSame(['missing', 'missing'], [$this->state('sub-page'), $this->state('french group')]);
+        // Nothing left to do, while a node alone is refused once translated.
+        self::assertSame([], $changes(['blocks' => true]));
+        $this->post($uri, ['to' => 'de', 'blocks' => true]);
+        self::assertResponseStatusCodeSame(200);
+        $this->post($uri, ['to' => 'de']);
+        self::assertProblemJson(422);
+    }
+
+    /**
+     * "Translate into…" on the pages listed as missing or partial: once done, the filters no longer match them.
+     */
+    public function testBulkTranslate(): void
+    {
+        $this->page('partial', ['en', 'de']);
+        $this->block('partial block', 'partial', ['en']);
+        $this->page('missing', ['en']);
+        $this->block('missing block', 'missing', ['en']);
+        $this->page('complete', ['en', 'de']);
+        $uri = '/api/admin/nodes/bulk/translate';
+        $body = [
+            'filters' => ['search' => $this->marker, 'nodeType' => ['Page'], 'translationState' => ['de' => 'missing,partial']],
+            'parameters' => ['to' => 'de', 'blocks' => true],
+        ];
+        $paths = $this->paths(['partial block', 'missing', 'missing block'], 'de');
+
+        $summary = fn (array $result): array => [$result['dryRun'], $result['matched'], $result['accepted'], $result['refused']];
+        $result = $this->post($uri.'?dryRun=1', $body)->toArray();
+        self::assertSame([true, 2, 2, 0], $summary($result));
+        self::assertEqualsCanonicalizing($paths, array_keys($result['changes']));
+        self::assertSame(['partial', 'missing'], [$this->state('partial'), $this->state('missing')]);
+        self::assertSame([], $this->loggedNodes());
+
+        $result = $this->post($uri, $body)->toArray();
+        self::assertSame([false, 2, 2, 0], $summary($result));
+        self::assertEqualsCanonicalizing($paths, array_keys($result['changes']));
+        self::assertSame(['complete', 'complete', 'complete'], array_map($this->state(...), ['partial', 'missing', 'missing block']));
+        self::assertEqualsCanonicalizing([$this->nodes['partial'], $this->nodes['missing']], $this->loggedNodes());
+
+        self::assertSame(0, $this->post($uri, $body)->toArray()['matched']);
+        // Already translated: accepted, nothing to do, with or without `blocks`.
+        foreach ([true, false] as $blocks) {
+            $result = $this->post($uri, ['ids' => [$this->nodes['partial'], $this->nodes['complete']], 'parameters' => ['to' => 'de', 'blocks' => $blocks]])->toArray();
+            self::assertSame([false, 2, 2, 0, []], [...$summary($result), $result['changes']]);
+        }
+    }
+
+    /**
+     * A page selected with its sub-page is translated once, whatever their order.
+     */
+    public function testBulkTranslateOverlappingSubtrees(): void
+    {
+        $this->page('parent', ['en']);
+        $this->page('child', ['en'], 'parent');
+        $this->page('grandchild', ['en'], 'child');
+
+        $result = $this->post('/api/admin/nodes/bulk/translate', [
+            'ids' => [$this->nodes['child'], $this->nodes['parent']],
+            'parameters' => ['to' => 'de', 'offspring' => true],
+        ])->toArray();
+        self::assertSame([2, 2], [$result['matched'], $result['accepted']]);
+        self::assertEqualsCanonicalizing($this->paths(['parent', 'child', 'grandchild'], 'de'), array_keys($result['changes']));
+        self::assertSame(3, (int) $this->connection()->fetchOne("SELECT COUNT(*) FROM nodes_sources ns INNER JOIN translations t ON t.id = ns.translation_id WHERE t.locale = 'de'"));
+        self::assertEqualsCanonicalizing([$this->nodes['parent'], $this->nodes['child']], $this->loggedNodes());
+    }
+
+    public function testBulkTranslateRightsAndErrors(): void
+    {
+        $this->page('inside', ['en'], $this->chrootId());
+        $this->page('outside', ['en']);
+        $uri = '/api/admin/nodes/bulk/translate';
+        $parameters = ['to' => 'de', 'blocks' => true];
+
+        // The chroot itself is readable but refused, the node outside is only counted.
+        $result = $this->post($uri, ['ids' => [$this->nodes['inside'], $this->nodes['outside'], $this->chrootId()], 'parameters' => $parameters], Persona::EDITOR_CHROOTED)->toArray();
+        self::assertSame([3, 1, 2, [$this->chrootId()]], [$result['matched'], $result['accepted'], $result['refused'], $result['refusedIds']]);
+        self::assertSame($this->paths(['inside'], 'de'), array_keys($result['changes']));
+        self::assertSame(['complete', 'missing'], [$this->state('inside'), $this->state('outside')]);
+
+        $selection = ['ids' => [$this->nodes['outside']]];
+        $this->post($uri, [...$selection, 'parameters' => $parameters], readOnly: true);
+        self::assertProblemJson(403);
+        foreach ([[], ['to' => 'xx'], ['to' => ['de']], ['to' => 'de', 'from' => 'xx'], ['to' => 'de', 'blocks' => 'yes'], ['to' => 'de', 'offspring' => 1]] as $invalid) {
+            $this->post($uri.'?dryRun=1', [...$selection, 'parameters' => $invalid]);
+            self::assertProblemJson(422);
+        }
+        self::assertSame('missing', $this->state('outside'));
+    }
+
+    /**
+     * The selection is refused as a whole, before loading what it reaches.
+     */
+    public function testBulkTranslateIsBounded(): void
+    {
+        $this->page('page', ['en']);
+        $this->block('block', 'page', ['en']);
+        $connection = $this->connection();
+        $row = $connection->fetchAssociative('SELECT * FROM nodes WHERE id = ?', [$this->nodes['block']]);
+        self::assertIsArray($row);
+        unset($row['id']);
+        $connection->beginTransaction();
+        for ($i = 1; $i < NodeTranslateBulkAction::MAX_SOURCES; ++$i) {
+            $connection->insert('nodes', ['node_name' => $this->marker.'-'.$i] + $row);
+        }
+        $connection->commit();
+
+        foreach (['?dryRun=1', ''] as $query) {
+            $problem = $this->post('/api/admin/nodes/bulk/translate'.$query, ['ids' => [$this->nodes['page']], 'parameters' => ['to' => 'de', 'offspring' => true]])->toArray(false);
+            self::assertProblemJson(422);
+            self::assertStringContainsString((string) (NodeTranslateBulkAction::MAX_SOURCES + 1), $problem['violations'][0]['message']);
+        }
+        self::assertSame('missing', $this->state('page'));
+    }
+
+    /**
      * The state changes with the blocks, which the node does not hold.
      */
     public function testEtagIsStable(): void
@@ -479,6 +635,33 @@ final class NodeTranslationStateTest extends ApiTestCase
         $this->connection()->executeStatement('UPDATE nodes_tags SET position = tag_id WHERE node_id = ?', [$this->nodes[$node]]);
     }
 
+    private function state(string $name): string
+    {
+        return self::getContainer()->get(PageBlockResolver::class)->getTranslationStates([$this->nodes[$name]])[$this->nodes[$name]]['de']->value;
+    }
+
+    /**
+     * @param list<string> $names
+     *
+     * @return list<string> change paths of new node-sources
+     */
+    private function paths(array $names, string $locale): array
+    {
+        return array_map(fn (string $name) => 'nodes/'.$this->nodes[$name].'/sources/'.$locale, $names);
+    }
+
+    /**
+     * @return list<int|null> node of each node-source logged by the last request
+     */
+    private function loggedNodes(): array
+    {
+        $handler = self::getContainer()->get('monolog.handler.test');
+        self::assertInstanceOf(TestHandler::class, $handler);
+        $sources = array_filter(array_map(fn (LogRecord $record) => $record->context['entity'] ?? null, $handler->getRecords()), fn (mixed $entity) => $entity instanceof NodesSources);
+
+        return array_values(array_map(fn (NodesSources $source) => $source->getNode()->getId(), $sources));
+    }
+
     private function chrootId(): int
     {
         return (int) $this->connection()->fetchOne('SELECT id FROM nodes WHERE node_name = ?', [PersonaStory::CHROOT_NODE_NAME]);
@@ -521,8 +704,8 @@ final class NodeTranslationStateTest extends ApiTestCase
     /**
      * @param array<string, mixed> $body
      */
-    private function post(string $uri, array $body): ResponseInterface
+    private function post(string $uri, array $body, Persona $persona = Persona::EDITOR, bool $readOnly = false): ResponseInterface
     {
-        return self::createClient()->request('POST', $uri, ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret'], 'json' => $body]);
+        return self::createClient()->request('POST', $uri, ['auth_bearer' => self::personaApiToken($persona, $readOnly)['secret'], 'json' => $body]);
     }
 }

@@ -58,7 +58,7 @@ final class ListingsTest extends ApiTestCase
         self::assertSame('/api/admin/nodes', $nodes['collectionPath']);
         self::assertSame('/api/admin/nodes/bulk/{action}', $nodes['bulkPath']);
         self::assertEqualsCanonicalizing(
-            ['publish', 'reject', 'review', 'archive', 'unarchive', 'delete', 'undelete', 'show', 'hide', 'tag', 'untag'],
+            ['publish', 'reject', 'review', 'archive', 'unarchive', 'delete', 'undelete', 'show', 'hide', 'tag', 'untag', 'translate'],
             $nodes['bulkActions'],
         );
         self::assertSame('/api/admin/documents', $listings[Document::class]['collectionPath']);

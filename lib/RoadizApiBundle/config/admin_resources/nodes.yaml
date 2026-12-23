@@ -331,14 +331,17 @@ resources:
                 uriVariables: [id]
                 status: 200
                 openapi:
-                    summary: Translates a node, and its descendants.
+                    summary: Translates a node, with its blocks or descendants.
                 description: |
                     Translates the node (NodeVoter::READ, else 404, then TRANSLATE) into `to`, copying its
                     node-source in `from` (absent or `null`: the default translation; a node without it is copied
                     from the default translation, else from its first node-source). With `offspring: true`, its
                     descendants are translated too (TRANSLATE on each one) and those already translated are
-                    skipped, so that an interrupted translation can be resumed. An unknown locale, a node already
-                    translated (without `offspring`) or without any node-source is a 422. 200 with the node;
+                    skipped, so that an interrupted translation can be resumed. With `blocks: true`, the same for the
+                    blocks of the page only, sub-pages left out: it completes a page whose `translationState` is
+                    `partial`; a block with a node-source neither in `from` nor in the default translation is left
+                    out. `offspring` wins over `blocks`. An unknown locale, a node already translated (without
+                    `offspring` nor `blocks`) or without any node-source is a 422. 200 with the node;
                     `dryRun=1` checks only and lists in `warnings` the nodes copied from another locale than `from`.
                 throwOnNotFound: true
                 security: "is_granted('TRANSLATE', object.getEntity())"

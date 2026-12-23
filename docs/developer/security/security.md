@@ -251,11 +251,12 @@ $nodeUpdater->update($actor, $node, $input);
 
 ### Translating nodes for an explicit actor
 
-`NodeTranslatorService` translates a node, and its descendants with `offspring`, for an actor granted
-`NodeVoter::TRANSLATE` on each translated node. Each new node-source is a copy of the node-source in the `from`
+`NodeTranslatorService` translates a node, with its descendants (`offspring`) or only the blocks of the page (`blocks`),
+for an actor granted `NodeVoter::TRANSLATE` on each of them. Each new node-source is a copy of the node-source in the `from`
 translation, else of the default translation one, else of the first one: `check()` warns about this fallback and
-writes nothing. A node already translated is a violation, unless descendants are translated too: existing node-sources
-are then skipped, so that an interrupted translation can be resumed. `NodesSourcesCreatedEvent` then
+writes nothing. A node already translated is a violation, unless descendants or blocks are translated too: existing
+node-sources are then skipped, so that an interrupted translation can be resumed. `checkMany()` and `translateMany()` do
+the same for several nodes in one transaction, skipping those already translated. `NodesSourcesCreatedEvent` then
 `NodesSourcesUpdatedEvent` are dispatched for each new node-source after the flush, inside the transaction. An optional
 closure fills each new node-source before the flush, as the back-office translate assistant does.
 
