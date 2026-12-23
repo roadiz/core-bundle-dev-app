@@ -1772,7 +1772,7 @@ curl -X DELETE 'https://example.com/api/admin/nodes/12/realms/57' -H "Authorizat
 ```
 
 - `POST` makes the node join the `realm` (id, unknown: `404`) with `inheritanceType` `root` (default: its descendants
-  inherit it as `auto`, written at once) or `none` (the node alone). A realm already joined, or `auto` (written by
+  inherit it as `auto`, written at once) or `none` (the node and its blocks). A realm already joined, or `auto` (written by
   Roadiz on inheriting nodes only), is a `422`. `201` with the node.
 - `DELETE …/realms/{realmNode}` makes the node leave the realm of one of its `realms` (`204`), one of another node being
   a `404`. The realm nodes its descendants inherited are removed asynchronously.
@@ -4278,8 +4278,8 @@ curl -X POST 'https://example.com/api/admin/batch' \
   dry run creates nothing to refer to: a batch dry run with a reference is a `422`.
 - A batch of N operations counts as N writes for the [rate limit](#security-model).
 - An operation declaring `extraProperties: {roadiz_api.batch: false}` cannot be batched (`422`): the document
-  creations (`POST /api/admin/documents`, `/import`, `/embed`) and the documents archive
-  (`POST /api/admin/documents/download`), whose uploads and downloads must not hold the batch transaction. Declare it on
+  creations (`POST /api/admin/documents`, `/import`, `/embed`), the file replacement
+  (`POST /api/admin/documents/{id}/file`) and the documents archive (`POST /api/admin/documents/download`), whose uploads and downloads must not hold the batch transaction. Declare it on
   your own operations for the same reason.
 - Once an operation has written, later operations read the shared caches (offsprings of a node, used for the chroot
   of a user; realm decisions; node-source URLs; redirections; Doctrine result cache) from the database, which sees the

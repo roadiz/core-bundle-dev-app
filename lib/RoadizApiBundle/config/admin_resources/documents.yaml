@@ -180,6 +180,7 @@ resources:
                 validate: false
                 extraProperties:
                     roadiz_api.dry_run: true
+                    roadiz_api.batch: false
             # Downloads (DocumentDownloadProcessor): files read from the documents storage, never cached; each private
             # document downloaded is logged. Costly reads (roadiz_api_admin_costly limiter).
             admin_documents_download:

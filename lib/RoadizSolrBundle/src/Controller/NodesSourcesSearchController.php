@@ -137,7 +137,11 @@ class NodesSourcesSearchController extends AbstractController
                 true
             );
 
-            return new SearchEnginePaginator($entityListManager);
+            $paginator = new SearchEnginePaginator($entityListManager);
+            // The paginator searches on first use: do it here, to catch Solr exceptions.
+            $paginator->count();
+
+            return $paginator;
         } catch (SolrServerNotAvailableException $e) {
             throw new ServiceUnavailableHttpException(previous: $e);
         } catch (SolrServerNotConfiguredException $e) {

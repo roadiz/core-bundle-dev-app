@@ -19,6 +19,7 @@ use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\RozierBundle\TranslateAssistant\Exception\TranslateAssistantAccountException;
 use RZ\Roadiz\RozierBundle\TranslateAssistant\TranslateAssistantInput;
 use RZ\Roadiz\RozierBundle\TranslateAssistant\TranslateAssistantInterface;
 use RZ\Roadiz\RozierBundle\TranslateAssistant\TranslateAssistantOutput;
@@ -283,6 +284,20 @@ final class BackofficeMinorAccessTest extends WebTestCase
             self::assertResponseIsSuccessful();
             self::assertStringContainsString('Hello', (string) $this->client->getResponse()->getContent());
         }
+    }
+
+    public function testTranslateAssistantFailuresAre503(): void
+    {
+        $assistant = $this->createStub(TranslateAssistantInterface::class);
+        $assistant->method('translate')->willThrowException(new TranslateAssistantAccountException('API key is required.'));
+        static::getContainer()->set(TranslateAssistantInterface::class, $assistant);
+        $this->login([]);
+
+        $this->client->request('POST', '/rz-admin/translate-assistant/translate', [
+            'text' => 'Bonjour',
+            'targetLang' => 'en',
+        ], [], ['HTTP_SEC_FETCH_SITE' => 'same-origin']);
+        self::assertResponseStatusCodeSame(503);
     }
 
     public function testRemoveStackTypeRequiresPostWithCsrfToken(): void

@@ -131,12 +131,12 @@ final class DocumentUploadTest extends ApiTestCase
     }
 
     /**
-     * Document creations declare `roadiz_api.batch: false`: an upload cannot be sent as JSON, downloads would hold the
+     * Document creations and file replacements declare `roadiz_api.batch: false`: an upload cannot be sent as JSON, downloads would hold the
      * batch transaction.
      */
     public function testBatchRefusesDocumentCreations(): void
     {
-        foreach (['/api/admin/documents' => ['file' => 'image.png'], '/api/admin/documents/import' => ['url' => 'https://roadiz.invalid/image.png'], '/api/admin/documents/embed' => ['url' => 'https://www.youtube.com/watch?v='.$this->token]] as $path => $body) {
+        foreach (['/api/admin/documents' => ['file' => 'image.png'], '/api/admin/documents/1/file' => ['file' => 'image.png'], '/api/admin/documents/import' => ['url' => 'https://roadiz.invalid/image.png'], '/api/admin/documents/embed' => ['url' => 'https://www.youtube.com/watch?v='.$this->token]] as $path => $body) {
             self::createClient()->request('POST', '/api/admin/batch', [
                 'auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret'],
                 'json' => ['operations' => [['method' => 'POST', 'path' => $path, 'body' => $body]]],
