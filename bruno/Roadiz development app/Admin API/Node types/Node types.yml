@@ -1,0 +1,39 @@
+info:
+  name: Node types
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/node_types?properties[]=name&properties[]=displayName"
+  params:
+    - name: properties[]
+      value: name
+      type: query
+      description: Returned properties
+    - name: properties[]
+      value: displayName
+      type: query
+      description: Returned properties
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Every node-type with the fields you may view, decorators applied. Select properties to shorten the answer.
+  Right: `ROLE_ACCESS_NODES`.

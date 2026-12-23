@@ -1,0 +1,70 @@
+info:
+  name: Tags
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/tags"
+  params:
+    - name: search
+      value: press
+      type: query
+      description: Tag names and translated names
+      disabled: true
+    - name: parent
+      value: "{{tagId}}"
+      type: query
+      description: Children of this id
+      disabled: true
+    - name: missingLocale
+      value: "{{translationLocale}}"
+      type: query
+      description: Without a name in this language
+      disabled: true
+    - name: visible
+      value: "true"
+      type: query
+      description: Visible or hidden
+      disabled: true
+    - name: locked
+      value: "false"
+      type: query
+      description: Locked or not
+      disabled: true
+    - name: order[tagName]
+      value: asc
+      type: query
+      description: Sort by id, tagName, position, createdAt or updatedAt
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const items = (res.getBody() || {})["hydra:member"] || [];
+        if (items.length) {
+          bru.setVar("tagId", items[0].id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Tags, sorted by id. Saves the first id in `tagId`.
+  Right: `ROLE_ACCESS_TAGS`.

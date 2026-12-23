@@ -1,0 +1,29 @@
+info:
+  name: Retrieves a Realm resource-
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/realms/:id"
+  params:
+    - name: _preview
+      value: ""
+      type: query
+      disabled: true
+    - name: id
+      value: "{{realmId}}"
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  `realmId` comes from the `Realms` request of the Admin API: realms have no public collection.

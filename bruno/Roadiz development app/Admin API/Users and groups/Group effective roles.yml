@@ -1,0 +1,21 @@
+info:
+  name: Group effective roles
+  type: http
+  seq: 22
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/groups/{{groupId}}/effective_roles"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Roles reached, hierarchy applied, with what gives each of them: `direct`, `groups` and `includedIn` (the roles including it).
+  `groups` is always empty for a group.
+  Right: `ROLE_ACCESS_GROUPS`.

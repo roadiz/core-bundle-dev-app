@@ -1,0 +1,11 @@
+info:
+  name: Users and groups
+  type: folder
+  seq: 9
+
+request:
+  auth: inherit
+
+docs:
+  content: "Back-office accounts, their rights and tokens, and groups. Requests that change rights are dry runs by default: `userId` designates nobody until `Users` or `Create user` saves one, never your own account."
+  type: text/markdown

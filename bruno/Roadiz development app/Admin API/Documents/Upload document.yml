@@ -1,0 +1,55 @@
+info:
+  name: Upload document
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/documents"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: file
+        value:
+          - Admin API/Documents/sample.png
+        description: File to store
+      - name: folder
+        type: text
+        value: "{{folderId}}"
+        description: Folder id
+        disabled: true
+      - name: allowDuplicates
+        type: text
+        value: "1"
+        description: Store the same file again
+        disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("documentId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Uploads `sample.png` and saves the id in `documentId`. A public document storing the same file is reused, unless `allowDuplicates` is `1`.
+  The type is detected from the content: a forbidden one, or a file over the PHP limits, is a 422. Not available in a batch.
+  Right: `ROLE_ACCESS_DOCUMENTS`.

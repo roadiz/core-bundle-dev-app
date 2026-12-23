@@ -1,0 +1,36 @@
+info:
+  name: Validate a public user email
+  type: http
+  seq: 6
+  tags:
+    - write
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/users/validate"
+  body:
+    type: json
+    data: |-
+      {
+        "token": "Ux85ouGNGYndHs1q2NvfylD9nTks6cOA0fbtsJxa6p4"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200) {
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  `token` comes from the email of `Request a public user email validation token`: any other one is a 422.

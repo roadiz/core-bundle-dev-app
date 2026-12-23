@@ -1,0 +1,29 @@
+info:
+  name: Node export
+  type: http
+  seq: 27
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/export?depth=2&locale[]={{locale}}"
+  params:
+    - name: depth
+      value: "2"
+      type: query
+      description: Levels of children (0 for the node only)
+    - name: locale[]
+      value: "{{locale}}"
+      type: query
+      description: Only these languages, repeatable
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  A node and its descendants with all their fields, as JSON. Too many nodes is a 422.
+  Right: `ROLE_ACCESS_NODES`. Costly read, with its own rate limit.

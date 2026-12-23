@@ -1,0 +1,42 @@
+info:
+  name: Update node settings
+  type: http
+  seq: 7
+  tags:
+    - write
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}"
+  headers:
+    - name: Content-Type
+      value: application/merge-patch+json
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "visible": true,
+        "ttl": 5
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Merge-patch of the node settings, not of its content. `addressEffects` lists the URLs changed by a new node name.
+  Right: `ROLE_ACCESS_NODES`, plus `ROLE_ACCESS_NODES_SETTING` for `nodeName`, `dynamicNodeName`, `childrenOrder`, `ttl` and `stackTypes`, or `ROLE_ACCESS_NODES_STATUS` for `visible`, `hideChildren`, `locked` and `shadow`.

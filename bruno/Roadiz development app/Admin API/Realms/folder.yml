@@ -1,0 +1,11 @@
+info:
+  name: Realms
+  type: folder
+  seq: 10
+
+request:
+  auth: inherit
+
+docs:
+  content: Realms restricting access to nodes. Attach them to nodes in `Nodes`.
+  type: text/markdown

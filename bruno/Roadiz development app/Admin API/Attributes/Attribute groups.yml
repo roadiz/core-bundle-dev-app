@@ -1,0 +1,50 @@
+info:
+  name: Attribute groups
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/attribute_groups"
+  params:
+    - name: search
+      value: size
+      type: query
+      description: Canonical and translated names
+      disabled: true
+    - name: order[canonicalName]
+      value: asc
+      type: query
+      description: Sort by id or canonicalName
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const items = (res.getBody() || {})["hydra:member"] || [];
+        if (items.length) {
+          bru.setVar("attributeGroupId", items[0].id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Attribute groups, sorted by id. Saves the first id in `attributeGroupId`.
+  Right: `ROLE_ACCESS_ATTRIBUTES`.

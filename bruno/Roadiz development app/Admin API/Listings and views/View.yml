@@ -1,0 +1,20 @@
+info:
+  name: View
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/views/{{viewId}}"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  A view with its `count` of items for you, `null` when its listing is `unavailable`. No ETag: its count changes without any write.
+  Right: owner, or a shared view of a listing you may read.

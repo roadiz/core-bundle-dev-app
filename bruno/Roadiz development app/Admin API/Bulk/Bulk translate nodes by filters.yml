@@ -1,0 +1,41 @@
+info:
+  name: Bulk translate nodes by filters
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/bulk/translate?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "filters": {
+          "nodeType": ["{{nodeType}}"],
+          "translationState": {
+            "{{translationLocale}}": "missing,partial"
+          }
+        },
+        "parameters": {
+          "to": "{{translationLocale}}",
+          "from": "{{locale}}",
+          "blocks": true
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Selects with `filters` the nodes still to translate: once translated, they no longer match. The filters are those of `Nodes`. At most 200 nodes selected and 1000 node-sources created, else a 422.
+  Right: `ROLE_ACCESS_NODES`, then `NodeVoter::TRANSLATE` on each node and its blocks.

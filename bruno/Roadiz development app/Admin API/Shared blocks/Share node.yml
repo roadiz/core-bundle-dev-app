@@ -1,0 +1,49 @@
+info:
+  name: Share node
+  type: http
+  seq: 3
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/{{childNodeId}}/share"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "title": "Shared from Bruno"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("placementId", res.getBody().id);
+          bru.setVar("sharedBlockId", bru.getVar("childNodeId"));
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Turns the block `childNodeId` into a shared block: it moves to a container and a placement takes its place. Saves the shared block in `sharedBlockId` and the placement in `placementId`.
+  No container is a 422, as is a block inheriting a realm of its page; `container` is only needed when several ones fit.
+  Right: `ROLE_ACCESS_NODES_MOVE` or `ROLE_ACCESS_NODES_SETTING`, and `ROLE_ACCESS_NODES_STATUS` unless the node is a draft.

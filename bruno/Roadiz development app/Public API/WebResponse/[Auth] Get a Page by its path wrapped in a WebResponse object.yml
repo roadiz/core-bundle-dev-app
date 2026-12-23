@@ -1,0 +1,73 @@
+info:
+  name: "[Auth] Get a Page by its path wrapped in a WebResponse object"
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/web_response_by_path?path=/&_preview=1"
+  params:
+    - name: path
+      value: /
+      type: query
+    - name: _preview
+      value: "1"
+      type: query
+    - name: path
+      value: /articles/article-with-attributes
+      type: query
+      disabled: true
+    - name: properties[]
+      value: item
+      type: query
+      disabled: true
+    - name: properties[item]
+      value: title
+      type: query
+      disabled: true
+    - name: properties[]
+      value: blocks
+      type: query
+      disabled: true
+    - name: properties[item]
+      value: url
+      type: query
+      disabled: true
+    - name: path
+      value: /contact
+      type: query
+      disabled: true
+    - name: path
+      value: /fr/articles/article-with-attributes
+      type: query
+      disabled: true
+    - name: testsd
+      value: sd
+      type: query
+      disabled: true
+    - name: path
+      value: /fr/articles
+      type: query
+      disabled: true
+    - name: properties[item][]
+      value: nodeReferences
+      type: query
+      disabled: true
+    - name: path
+      value: /data:image/svg-xml
+      type: query
+      disabled: true
+    - name: _locale
+      value: zh
+      type: query
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

@@ -1,0 +1,22 @@
+info:
+  name: Mark all entries as read
+  type: http
+  seq: 7
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/me/inbox/read-all"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  No dry run and no undo: marks every entry as read, archived ones included.
+  Right: any personal token that may write.

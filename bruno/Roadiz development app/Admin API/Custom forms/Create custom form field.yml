@@ -1,0 +1,48 @@
+info:
+  name: Create custom form field
+  type: http
+  seq: 11
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/custom_forms/{{customFormId}}/fields"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "label": "Size {{$timestamp}}",
+        "type": 15,
+        "required": false,
+        "expanded": false,
+        "defaultValues": "small,medium,large",
+        "groupName": "details"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("customFormFieldId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Adds a field at the end and saves its id in `customFormFieldId`. `type`: 0 string, 1 date-time, 2 text, 4 markdown, 5 boolean, 6 integer, 7 decimal, 8 email, 9 documents, 15 single choice, 18 multiple choice, 22 date, 25 country.
+  A label is unique in the form; choices are `defaultValues`, separated by commas.
+  Right: `ROLE_ACCESS_CUSTOMFORMS`.

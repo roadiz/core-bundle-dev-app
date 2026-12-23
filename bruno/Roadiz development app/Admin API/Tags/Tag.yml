@@ -1,0 +1,32 @@
+info:
+  name: Tag
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/tags/{{tagId}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200) {
+          bru.setVar("etag", res.getHeader("etag"));
+        }
+        const item = res.getBody() || {};
+        if (item.translations && item.translations.length && item.translations[0].id) {
+          bru.setVar("tagTranslationId", item.translations[0].id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  A tag with its translations and their documents. Saves its ETag in `etag` and its first translation id in `tagTranslationId`.
+  Right: `ROLE_ACCESS_TAGS`.

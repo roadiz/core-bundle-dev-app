@@ -1,0 +1,20 @@
+info:
+  name: Context
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/context"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Site name and colour, installed bundles, URL rules and back-office menu filtered by the roles of the token.
+  Right: `ROLE_BACKEND_USER`.

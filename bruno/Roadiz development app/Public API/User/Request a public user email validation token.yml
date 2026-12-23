@@ -1,0 +1,33 @@
+info:
+  name: Request a public user email validation token
+  type: http
+  seq: 7
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/users/validation_request"
+  body:
+    type: json
+    data: |-
+      {
+        "identifier": "{{username}}"
+      }
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

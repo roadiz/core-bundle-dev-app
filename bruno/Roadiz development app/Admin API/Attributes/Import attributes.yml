@@ -1,0 +1,57 @@
+info:
+  name: Import attributes
+  type: http
+  seq: 19
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/attributes/import?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "attributes": [
+          {
+            "code": "bruno-import",
+            "type": 0,
+            "color": "#ff0000",
+            "group": {
+              "canonicalName": "bruno-group",
+              "attributeGroupTranslations": [
+                {
+                  "name": "Bruno group",
+                  "translation": {
+                    "locale": "{{locale}}"
+                  }
+                }
+              ]
+            },
+            "attributeTranslations": [
+              {
+                "label": "Imported",
+                "options": null,
+                "translation": {
+                  "locale": "{{locale}}"
+                }
+              }
+            ]
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which lists the changes. Creates or updates attributes matched by `code`, and groups by `canonicalName`. All or nothing: an invalid entry is a 422 located by its index.
+  Right: `ROLE_ACCESS_ATTRIBUTES`.

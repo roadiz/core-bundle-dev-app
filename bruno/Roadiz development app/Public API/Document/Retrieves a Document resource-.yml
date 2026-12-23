@@ -1,0 +1,29 @@
+info:
+  name: Retrieves a Document resource-
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/documents/:id?_locale=fr"
+  params:
+    - name: _locale
+      value: fr
+      type: query
+    - name: _preview
+      value: ""
+      type: query
+      disabled: true
+    - name: id
+      value: "{{publicDocumentId}}"
+      type: path
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

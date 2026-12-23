@@ -1,0 +1,44 @@
+info:
+  name: Placements
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/nodes/{{sharedBlockId}}/usage?group=placements"
+  params:
+    - name: group
+      value: placements
+      type: query
+      description: Placements only
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const [group] = (res.getBody() || {}).groups || [];
+        if (group && group.items.length) {
+          bru.setVar("placementId", group.items[0].node);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Where the shared block `sharedBlockId` is placed: run `Shared blocks` first. Saves the first placement in `placementId`.
+  Right: `ROLE_ACCESS_NODES`.

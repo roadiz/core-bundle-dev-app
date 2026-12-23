@@ -1,0 +1,41 @@
+info:
+  name: Reports
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/reports"
+  params:
+    - name: counts
+      value: "true"
+      type: query
+      description: Also count the items of each report, up to 999
+      disabled: true
+    - name: locale
+      value: "{{translationLocale}}"
+      type: query
+      description: Parameter passed to every counted report
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Reports you may run, with their parameters.
+  Right: `ROLE_BACKEND_USER`. Costly read, with its own rate limit.

@@ -1,0 +1,35 @@
+info:
+  name: Delete node
+  type: http
+  seq: 35
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}?dryRun=1"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+    - name: placements
+      value: "1"
+      type: query
+      description: For a shared block, also trash its placements
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Moves the node and its descendants to the trash: restore them with `Undelete node`. A locked or already deleted node is a 422.
+  Right: `ROLE_ACCESS_NODES_DELETE` on each node.

@@ -1,0 +1,50 @@
+info:
+  name: Groups
+  type: http
+  seq: 17
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/groups"
+  params:
+    - name: search
+      value: editors
+      type: query
+      description: Group names
+      disabled: true
+    - name: order[name]
+      value: asc
+      type: query
+      description: Sort by id or name
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const items = (res.getBody() || {})["hydra:member"] || [];
+        if (items.length) {
+          bru.setVar("groupId", items[0].id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Groups with their roles and member count. Saves the first id in `groupId`.
+  Right: `ROLE_ACCESS_GROUPS`.

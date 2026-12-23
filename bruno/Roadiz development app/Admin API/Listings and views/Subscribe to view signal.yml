@@ -1,0 +1,22 @@
+info:
+  name: Subscribe to view signal
+  type: http
+  seq: 10
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/views/{{viewId}}/signal/subscribe"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  No dry run: you now receive the signal, even when not targeted, and no longer mute it.
+  Right: as `View`, with a token that may write.

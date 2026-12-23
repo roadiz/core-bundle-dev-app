@@ -1,0 +1,33 @@
+info:
+  name: Deepl Translate
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/rz-admin/translate-assistant/translate"
+  headers:
+    - name: Origin
+      value: "{{baseUrl}}"
+    - name: Accept
+      value: application/json
+    - name: Cookie
+      value: "{{admin_cookie}}"
+  body:
+    type: json
+    data: |-
+      {
+        "text": "Hello world",
+        "targetLang": "fr"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Needs `admin_cookie` and a translate assistant configured (`roadiz_rozier.translate_assistant`), which is a paid service. Same-origin requests only: without `Origin`, a 400.

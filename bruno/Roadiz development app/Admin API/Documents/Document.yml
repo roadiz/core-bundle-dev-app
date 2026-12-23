@@ -1,0 +1,40 @@
+info:
+  name: Document
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/documents/{{documentId}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200) {
+          bru.setVar("etag", res.getHeader("etag"));
+        }
+        const item = res.getBody() || {};
+        if (item.translations && item.translations.length && item.translations[0].id) {
+          bru.setVar("documentTranslationId", item.translations[0].id);
+        }
+        const [previewPath, previewQuery] = (item.thumbnailUrl || "").split("?");
+        if (previewQuery && previewPath.endsWith("/preview")) {
+          bru.setVar("previewDocumentId", item.id);
+          for (const pair of previewQuery.split("&")) {
+            const index = pair.indexOf("=");
+            bru.setVar("preview" + pair.slice(0, index), decodeURIComponent(pair.slice(index + 1)));
+          }
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  A document with its folders and translations. Saves its ETag in `etag`, its first translation id in `documentTranslationId` and, for a private image, the signature read by `Preview private document`.
+  Right: `ROLE_ACCESS_DOCUMENTS`; 404 when you may not read it.

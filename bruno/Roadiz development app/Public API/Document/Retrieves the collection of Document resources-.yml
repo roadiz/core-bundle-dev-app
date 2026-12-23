@@ -1,0 +1,156 @@
+info:
+  name: Retrieves the collection of Document resources-
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/documents"
+  params:
+    - name: page
+      value: ""
+      type: query
+      disabled: true
+    - name: itemsPerPage
+      value: ""
+      type: query
+      disabled: true
+    - name: properties[]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[createdAt]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[updatedAt]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[copyrightValidSince]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[copyrightValidUntil]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[filesize]
+      value: ""
+      type: query
+      disabled: true
+    - name: createdAt[before]
+      value: ""
+      type: query
+      disabled: true
+    - name: createdAt[strictly_before]
+      value: ""
+      type: query
+      disabled: true
+    - name: createdAt[after]
+      value: ""
+      type: query
+      disabled: true
+    - name: createdAt[strictly_after]
+      value: ""
+      type: query
+      disabled: true
+    - name: updatedAt[before]
+      value: ""
+      type: query
+      disabled: true
+    - name: updatedAt[strictly_before]
+      value: ""
+      type: query
+      disabled: true
+    - name: updatedAt[after]
+      value: ""
+      type: query
+      disabled: true
+    - name: updatedAt[strictly_after]
+      value: ""
+      type: query
+      disabled: true
+    - name: copyrightValidSince[before]
+      value: ""
+      type: query
+      disabled: true
+    - name: copyrightValidSince[strictly_before]
+      value: ""
+      type: query
+      disabled: true
+    - name: copyrightValidSince[after]
+      value: ""
+      type: query
+      disabled: true
+    - name: copyrightValidSince[strictly_after]
+      value: ""
+      type: query
+      disabled: true
+    - name: copyrightValidUntil[before]
+      value: ""
+      type: query
+      disabled: true
+    - name: copyrightValidUntil[strictly_before]
+      value: ""
+      type: query
+      disabled: true
+    - name: copyrightValidUntil[after]
+      value: ""
+      type: query
+      disabled: true
+    - name: copyrightValidUntil[strictly_after]
+      value: ""
+      type: query
+      disabled: true
+    - name: copyrightValid
+      value: ""
+      type: query
+      disabled: true
+    - name: embedPlatform
+      value: ""
+      type: query
+      disabled: true
+    - name: embedPlatform[]
+      value: ""
+      type: query
+      disabled: true
+    - name: filename
+      value: ""
+      type: query
+      disabled: true
+    - name: mimeType
+      value: ""
+      type: query
+      disabled: true
+    - name: mimeType[]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[embedPlatform]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[embedPlatform][]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[mimeType]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[mimeType][]
+      value: ""
+      type: query
+      disabled: true
+    - name: _preview
+      value: ""
+      type: query
+      disabled: true
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

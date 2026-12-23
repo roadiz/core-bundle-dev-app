@@ -1,0 +1,48 @@
+info:
+  name: Node - Change status
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/rz-admin/ajax/nodes/statuses"
+  body:
+    type: form-urlencoded
+    data:
+      - name: csrfToken
+        value: "{{ajaxToken}}"
+      - name: nodeId
+        value: "{{nodeId}}"
+      - name: statusName
+        value: status
+      - name: statusValue
+        value: publish
+      - name: statusName
+        value: visible
+        disabled: true
+      - name: statusValue
+        value: "true"
+        disabled: true
+      - name: statusName
+        value: locked
+        disabled: true
+      - name: statusName
+        value: hideChildren
+        disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  `statusName` is one of: `status`, `visible`, `locked`, `hideChildren`.
+
+  When `statusName=status`, `statusValue` is a workflow transition:
+  `review`, `publish`, `reject` (unpublish), `archive`, `unarchive`, `delete`, `undelete`.
+  Otherwise `statusValue` is a boolean (`true`/`false`).
+
+  A locked node rejects any `status` transition (400 `A locked node cannot change its status.`).

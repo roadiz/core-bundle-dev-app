@@ -1,0 +1,46 @@
+info:
+  name: Create user
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/users"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "email": "bruno-{{$timestamp}}@example.com",
+        "username": "bruno-{{$timestamp}}",
+        "locale": "en",
+        "groups": []
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("userId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Creates an account and saves its id in `userId`. Without `plainPassword`, the user is invited by email: never save a password in this file.
+  `groups` are ids, each one needing every role it gives (403).
+  Right: `ROLE_ACCESS_USERS`.

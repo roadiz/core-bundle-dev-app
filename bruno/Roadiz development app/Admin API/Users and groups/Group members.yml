@@ -1,0 +1,41 @@
+info:
+  name: Group members
+  type: http
+  seq: 23
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/groups/{{groupId}}/users"
+  params:
+    - name: search
+      value: editor
+      type: query
+      description: Usernames
+      disabled: true
+    - name: order[username]
+      value: desc
+      type: query
+      description: Sort by id or username
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Members of the group, sorted by username.
+  Right: `ROLE_ACCESS_GROUPS` and every role the group gives (403).

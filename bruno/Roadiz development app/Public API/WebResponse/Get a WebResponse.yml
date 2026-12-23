@@ -1,0 +1,75 @@
+info:
+  name: Get a WebResponse
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/web_response_by_path?path=/"
+  params:
+    - name: path
+      value: /
+      type: query
+    - name: path
+      value: /homepage-65e72048971c3
+      type: query
+      disabled: true
+    - name: path
+      value: /
+      type: query
+      disabled: true
+    - name: path
+      value: /fr/articles/article-test-serialization
+      type: query
+      disabled: true
+    - name: path
+      value: /fr/articles/article-with-attributes
+      type: query
+      disabled: true
+    - name: path
+      value: /fr/articles
+      type: query
+      disabled: true
+    - name: path
+      value: /articles/article-with-attributes
+      type: query
+      disabled: true
+    - name: path
+      value: /contact
+      type: query
+      disabled: true
+    - name: properties[item][]
+      value: nodeReferences
+      type: query
+      disabled: true
+    - name: properties[item][]
+      value: title
+      type: query
+      disabled: true
+    - name: properties[]
+      value: item
+      type: query
+      disabled: true
+    - name: properties[]
+      value: blocks
+      type: query
+      disabled: true
+    - name: properties[item][]
+      value: url
+      type: query
+      disabled: true
+    - name: _preview
+      value: "1"
+      type: query
+      disabled: true
+    - name: properties[item][]
+      value: nodeReferences
+      type: query
+      disabled: true
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

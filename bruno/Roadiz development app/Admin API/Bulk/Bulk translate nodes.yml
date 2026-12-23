@@ -1,0 +1,36 @@
+info:
+  name: Bulk translate nodes
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/bulk/translate?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "ids": [{{nodeId}}],
+        "parameters": {
+          "to": "{{translationLocale}}",
+          "from": "{{locale}}",
+          "blocks": true
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Translates the nodes with their `blocks`, or all their descendants with `offspring`; a node already translated is accepted, without change. At most 200 nodes selected and 1000 node-sources created, else a 422.
+  Right: `ROLE_ACCESS_NODES`, then `NodeVoter::TRANSLATE` on each node and its blocks.

@@ -1,0 +1,28 @@
+info:
+  name: Attribute
+  type: http
+  seq: 12
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/attributes/{{attributeId}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200) {
+          bru.setVar("etag", res.getHeader("etag"));
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  An attribute with its translations and ordered documents. Saves its ETag in `etag`.
+  Right: `ROLE_ACCESS_ATTRIBUTES`.

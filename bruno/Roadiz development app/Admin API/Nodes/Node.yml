@@ -1,0 +1,40 @@
+info:
+  name: Node
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}"
+  params:
+    - name: locale
+      value: "{{locale}}"
+      type: query
+      description: "Language of the ancestor labels: keep the same one with If-Match"
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200) {
+          bru.setVar("etag", res.getHeader("etag"));
+        }
+        const node = res.getBody() || {};
+        for (const [name, items] of [["nodeSourceId", node.sources], ["attributeValueId", node.attributeValues], ["realmNodeId", node.realms]]) {
+          if (items && items.length && items[0].id) {
+            bru.setVar(name, items[0].id);
+          }
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  A node with its node-sources, fields, tags, attribute values and realms. Saves its ETag in `etag`, and the first `nodeSourceId`, `attributeValueId` and `realmNodeId` it holds.
+  Right: `ROLE_ACCESS_NODES`; 404 outside your chroot.

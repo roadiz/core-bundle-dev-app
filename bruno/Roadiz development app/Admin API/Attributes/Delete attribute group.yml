@@ -1,0 +1,30 @@
+info:
+  name: Delete attribute group
+  type: http
+  seq: 9
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/api/admin/attribute_groups/{{attributeGroupId}}?dryRun=1"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Deletes the group; its attributes are kept without group, the dry run warns about them.
+  Right: `ROLE_ACCESS_ATTRIBUTES_DELETE`.

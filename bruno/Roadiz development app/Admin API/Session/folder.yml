@@ -1,0 +1,11 @@
+info:
+  name: Session
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit
+
+docs:
+  content: Personal token, current user, preferences and what the token may do. Run `CLI token` first.
+  type: text/markdown

@@ -1,0 +1,31 @@
+info:
+  name: Bulk delete attributes
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/attributes/bulk/delete?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "ids": [{{attributeId}}]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which counts the node values. Deletes the attributes and their values on every node, for good.
+  Right: `ROLE_ACCESS_ATTRIBUTES_DELETE`.

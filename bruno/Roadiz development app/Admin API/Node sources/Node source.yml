@@ -1,0 +1,35 @@
+info:
+  name: Node source
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/sources/{{locale}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200) {
+          bru.setVar("etag", res.getHeader("etag"));
+        }
+        const source = res.getBody() || {};
+        if (source.id) {
+          bru.setVar("nodeSourceId", source.id);
+        }
+        if (source.urlAliases && source.urlAliases.length) {
+          bru.setVar("urlAliasId", source.urlAliases[0].id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Content of the node in `locale`: base fields, node-type `fields` and `urlAliases`. Saves its own ETag in `etag`, `nodeSourceId` and the first `urlAliasId`.
+  Right: `ROLE_ACCESS_NODES`; 404 without a node-source in this language.

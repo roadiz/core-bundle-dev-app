@@ -1,0 +1,36 @@
+info:
+  name: Transtype node
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/transtype?dryRun=1"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "nodeType": "Article"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which lists the values that will be lost. Changes the node-type of the node: values without a field of the same name and type are lost for good.
+  Right: `ROLE_ACCESS_NODES_SETTING`.

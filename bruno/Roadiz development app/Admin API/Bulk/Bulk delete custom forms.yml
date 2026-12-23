@@ -1,0 +1,31 @@
+info:
+  name: Bulk delete custom forms
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/custom_forms/bulk/delete?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "ids": [{{customFormId}}]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which counts the answers and the nodes. Deletes the forms with their answers and attachments, for good.
+  Right: `ROLE_ACCESS_CUSTOMFORMS`, and `ROLE_ACCESS_CUSTOMFORMS_DELETE` for a form with answers.

@@ -1,0 +1,31 @@
+info:
+  name: Bulk delete nodes
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/bulk/delete?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "ids": [{{childNodeId}}]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Moves the nodes and their descendants to the trash; `undelete` restores them.
+  Right: `ROLE_ACCESS_NODES_DELETE`.

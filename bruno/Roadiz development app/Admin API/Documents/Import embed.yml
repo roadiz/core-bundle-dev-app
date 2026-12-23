@@ -1,0 +1,33 @@
+info:
+  name: Import embed
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/documents/embed?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "url": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+        "folder": null
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which resolves the platform without any request. Without it, creates a document from a media page (YouTube, Vimeo, SoundCloud…) and one per episode for a podcast feed.
+  Not available in a batch.
+  Right: `ROLE_ACCESS_DOCUMENTS`.

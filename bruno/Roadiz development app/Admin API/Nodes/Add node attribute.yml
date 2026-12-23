@@ -1,0 +1,50 @@
+info:
+  name: Add node attribute
+  type: http
+  seq: 19
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/attribute_values"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "attribute": {{attributeId}}
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          const values = res.getBody().attributeValues || [];
+          if (values.length) {
+            bru.setVar("attributeValueId", values[values.length - 1].id);
+          }
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Adds the attribute to the node, last and without value. The node-type must accept attributes (422). Saves the id of the new value in `attributeValueId`.
+  Right: `ROLE_ACCESS_NODE_ATTRIBUTES`.

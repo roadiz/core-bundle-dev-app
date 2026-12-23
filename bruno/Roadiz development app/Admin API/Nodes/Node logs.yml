@@ -1,0 +1,31 @@
+info:
+  name: Node logs
+  type: http
+  seq: 32
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/logs"
+  params:
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Changes of the node and its node-sources, newest first.
+  Right: `ROLE_ACCESS_NODES`; `clientIp` also needs `ROLE_ACCESS_LOGS`.

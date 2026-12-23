@@ -1,0 +1,92 @@
+name: Local Dev
+variables:
+  - name: baseUrl
+    value: http://localhost:8681
+  - secret: true
+    name: username
+  - secret: true
+    name: password
+  - secret: true
+    name: admin_cookie
+  - secret: true
+    name: ajaxToken
+  - secret: true
+    name: apiToken
+  - name: locale
+    value: en
+  - name: translationLocale
+    value: fr
+  - name: nodeType
+    value: Page
+  - name: blockNodeType
+    value: BasicBlock
+  - name: fieldName
+    value: node_references
+  - name: translationId
+    value: "1"
+  - name: decoratorId
+    value: "1"
+  - name: documentId
+    value: "1"
+  - name: documentTranslationId
+    value: "1"
+  - name: folderId
+    value: "1"
+  - name: childFolderId
+    value: "1"
+  - name: tagId
+    value: "1"
+  - name: childTagId
+    value: "1"
+  - name: tagTranslationId
+    value: "1"
+  - name: attributeGroupId
+    value: "1"
+  - name: attributeId
+    value: "1"
+  - name: attributeValueId
+    value: "1"
+  - name: customFormId
+    value: "1"
+  - name: customFormFieldId
+    value: "1"
+  - name: customFormAnswerId
+    value: "1"
+  - name: realmId
+    value: "1"
+  - name: realmNodeId
+    value: "1"
+  - name: nodeId
+    value: "1"
+  - name: childNodeId
+    value: "1"
+  - name: nodeSourceId
+    value: "1"
+  - name: urlAliasId
+    value: "1"
+  - name: sharedBlockId
+    value: "1"
+  - name: placementId
+    value: "1"
+  - name: redirectionId
+    value: "1"
+  - name: settingGroupId
+    value: "1"
+  - name: settingId
+    value: "1"
+  - name: userId
+    value: "0"
+  - name: groupId
+    value: "1"
+  - name: tokenId
+    value: "1"
+  - name: userTokenId
+    value: "1"
+  - name: viewId
+    value: "1"
+  - name: inboxEntryId
+    value: "1"
+  - name: version
+    value: "1"
+  - name: webhookId
+    value: 00000000-0000-0000-0000-000000000000

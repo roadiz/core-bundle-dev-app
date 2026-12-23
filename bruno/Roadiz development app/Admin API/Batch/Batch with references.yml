@@ -1,0 +1,54 @@
+info:
+  name: Batch with references
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/batch"
+  body:
+    type: json
+    data: |-
+      {
+        "operations": [
+          {
+            "method": "POST",
+            "path": "/api/admin/nodes/{{nodeId}}/children",
+            "body": { "nodeType": "{{nodeType}}", "title": "Page from a batch" }
+          },
+          {
+            "method": "POST",
+            "path": "/api/admin/nodes/{{0.id}}/children",
+            "body": { "nodeType": "{{blockNodeType}}" }
+          },
+          {
+            "method": "PUT",
+            "path": "/api/admin/nodes/{{0.id}}/tags",
+            "body": { "tags": [{{tagId}}] }
+          }
+        ]
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const results = (res.getBody() || {}).results || [];
+        if (res.status === 200 && results.length) {
+          bru.setVar("nodeId", results[0].body.id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Not a dry run: creates a page, a block in it and tags it. `{{0.id}}` is the `id` answered by the first operation, not a Bruno variable. Nothing exists to refer to in a dry run, so `dryRun=1` is a 422 here.
+  Saves the new page in `nodeId`.
+  Right: `ROLE_ACCESS_NODES`.

@@ -1,0 +1,20 @@
+info:
+  name: My token
+  type: http
+  seq: 10
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/me/tokens/{{tokenId}}"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  One of your active tokens. 404 for the token of another user, revoked or expired.
+  Right: owner of the token.

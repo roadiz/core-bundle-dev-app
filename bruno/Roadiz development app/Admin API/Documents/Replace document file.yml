@@ -1,0 +1,42 @@
+info:
+  name: Replace document file
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/documents/{{documentId}}/file?dryRun=1"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: file
+        value:
+          - Admin API/Documents/sample.png
+        description: New file
+      - name: keepPrevious
+        type: text
+        value: "1"
+        description: Keep the former file as a new document
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Replaces the stored file: its URL, name and MIME type change, and the former file is lost unless `keepPrevious` is `1`, which keeps it as a new document.
+  Right: `ROLE_ACCESS_DOCUMENTS`.

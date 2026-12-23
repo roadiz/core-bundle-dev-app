@@ -1,0 +1,42 @@
+info:
+  name: Update custom form field
+  type: http
+  seq: 13
+  tags:
+    - write
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/admin/custom_form_fields/{{customFormFieldId}}"
+  headers:
+    - name: Content-Type
+      value: application/merge-patch+json
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "description": "Edited from Bruno",
+        "required": true
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Merge-patch; the technical `name` is ignored. Changing the type of a field holding answers is a dry run warning. `crmMapping` also needs `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS`.
+  Right: `ROLE_ACCESS_CUSTOMFORMS`.

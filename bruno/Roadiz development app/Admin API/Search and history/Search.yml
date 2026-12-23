@@ -1,0 +1,58 @@
+info:
+  name: Search
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/search?search=page&nodeType[]={{nodeType}}&locale={{locale}}"
+  params:
+    - name: search
+      value: page
+      type: query
+      description: Text, at least 2 characters
+    - name: nodeType[]
+      value: "{{nodeType}}"
+      type: query
+      description: Node-types of the nodes_sources group
+    - name: locale
+      value: "{{locale}}"
+      type: query
+      description: Language of the nodes_sources group
+    - name: status[]
+      value: draft
+      type: query
+      description: Statuses of the nodes_sources group
+      disabled: true
+    - name: under
+      value: "{{nodeId}}"
+      type: query
+      description: Only this node and its descendants
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per group (1 to 100)
+      disabled: true
+    - name: group
+      value: documents
+      type: query
+      description: "Only this group, by key: translations, groups, setting_groups…"
+      disabled: true
+    - name: page
+      value: "2"
+      type: query
+      description: Page of the group
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Finds a text in what you may read, one group per kind of content (`nodes_sources`, `documents`, `tags`, `folders`, `custom_forms`, `node_types`, `settings`, `setting_groups`, `translations`, `groups`, `users`).
+  Right: `ROLE_BACKEND_USER`; each group needs its own role.

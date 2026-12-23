@@ -1,0 +1,43 @@
+info:
+  name: Translate node
+  type: http
+  seq: 10
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/translate"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "to": "{{translationLocale}}",
+        "from": "{{locale}}",
+        "blocks": false,
+        "offspring": false
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Creates the node-source in `to` from the one in `from` (the default language when absent). With `blocks`, the blocks of the page are translated too, not its sub-pages: this completes a page whose `translationState` is `partial`. With `offspring`, which wins over `blocks`, every descendant is. Those already done are skipped.
+  A node already translated is a 422 without `blocks` nor `offspring`.
+  Right: `ROLE_ACCESS_NODES`.

@@ -1,0 +1,42 @@
+info:
+  name: Import document from URL
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/documents/import?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "url": "https://www.roadiz.io/favicon.ico",
+        "folder": null,
+        "allowDuplicates": false
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("documentId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which only checks the URL scheme and the rights. Without it, the server downloads the file (public addresses only, within 60 seconds) and stores it as an upload.
+  Not available in a batch.
+  Right: `ROLE_ACCESS_DOCUMENTS`.

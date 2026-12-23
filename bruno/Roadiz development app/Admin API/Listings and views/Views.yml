@@ -1,0 +1,60 @@
+info:
+  name: Views
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/views"
+  params:
+    - name: resourceClass
+      value: RZ\Roadiz\CoreBundle\Entity\Node
+      type: query
+      description: Listed class
+      disabled: true
+    - name: operation
+      value: missing_translations
+      type: query
+      description: Listing variant
+      disabled: true
+    - name: shared
+      value: "true"
+      type: query
+      description: Shared or personal
+      disabled: true
+    - name: signal
+      value: open
+      type: query
+      description: true, false or open
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const items = (res.getBody() || {})["hydra:member"] || [];
+        if (items.length) {
+          bru.setVar("viewId", items[0].id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Your views and the shared ones of the listings you may read. Saves the first id in `viewId`.
+  Right: `ROLE_BACKEND_USER`.

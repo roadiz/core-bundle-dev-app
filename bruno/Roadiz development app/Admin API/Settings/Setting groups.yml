@@ -1,0 +1,50 @@
+info:
+  name: Setting groups
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/setting_groups"
+  params:
+    - name: search
+      value: site
+      type: query
+      description: Group names
+      disabled: true
+    - name: order[name]
+      value: asc
+      type: query
+      description: Sort by id or name
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const items = (res.getBody() || {})["hydra:member"] || [];
+        if (items.length) {
+          bru.setVar("settingGroupId", items[0].id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Setting groups, sorted by id. Saves the first id in `settingGroupId`.
+  Right: `ROLE_ACCESS_SETTINGS`.

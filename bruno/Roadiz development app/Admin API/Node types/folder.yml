@@ -1,0 +1,11 @@
+info:
+  name: Node types
+  type: folder
+  seq: 3
+
+request:
+  auth: inherit
+
+docs:
+  content: Node-type schemas and the decorators that override them. The examples use the node-types of the development app.
+  type: text/markdown

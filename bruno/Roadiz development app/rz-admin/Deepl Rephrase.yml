@@ -1,0 +1,33 @@
+info:
+  name: Deepl Rephrase
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseUrl}}/rz-admin/translate-assistant/rephrase"
+  headers:
+    - name: Origin
+      value: "{{baseUrl}}"
+    - name: Accept
+      value: application/json
+    - name: Cookie
+      value: "{{admin_cookie}}"
+  body:
+    type: json
+    data: |-
+      {
+        "text": "il existe plusieurs type de component qui sont chacun représenté par une class",
+        "targetLang": "fr"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Needs `admin_cookie` and a translate assistant configured (`roadiz_rozier.translate_assistant`), which is a paid service. Same-origin requests only: without `Origin`, a 400.

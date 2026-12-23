@@ -1,0 +1,191 @@
+info:
+  name: Retrieves the collection of Tag resources-
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/tags"
+  params:
+    - name: page
+      value: ""
+      type: query
+      disabled: true
+    - name: itemsPerPage
+      value: ""
+      type: query
+      disabled: true
+    - name: properties[]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[position]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[createdAt]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[updatedAt]
+      value: ""
+      type: query
+      disabled: true
+    - name: parent.id
+      value: ""
+      type: query
+      disabled: true
+    - name: parent.id[]
+      value: ""
+      type: query
+      disabled: true
+    - name: parent.tagName
+      value: ""
+      type: query
+      disabled: true
+    - name: parent.tagName[]
+      value: ""
+      type: query
+      disabled: true
+    - name: tagName
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node[]
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.nodeName
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.nodeName[]
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.parent
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.parent[]
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.parent.nodeName
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.parent.nodeName[]
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.nodeType
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.nodeType[]
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.nodeType.name
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.nodeType.name[]
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.nodesTags.tag
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.nodesTags.tag[]
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.nodesTags.tag.tagName
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.nodesTags.tag.tagName[]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[parent.id]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[parent.id][]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[parent.tagName]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[parent.tagName][]
+      value: ""
+      type: query
+      disabled: true
+    - name: visible
+      value: ""
+      type: query
+      disabled: true
+    - name: locked
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.visible
+      value: ""
+      type: query
+      disabled: true
+    - name: nodesTags.node.nodeType.reachable
+      value: ""
+      type: query
+      disabled: true
+    - name: position[between]
+      value: ""
+      type: query
+      disabled: true
+    - name: position[gt]
+      value: ""
+      type: query
+      disabled: true
+    - name: position[gte]
+      value: ""
+      type: query
+      disabled: true
+    - name: position[lt]
+      value: ""
+      type: query
+      disabled: true
+    - name: position[lte]
+      value: ""
+      type: query
+      disabled: true
+    - name: position
+      value: ""
+      type: query
+      disabled: true
+    - name: position[]
+      value: ""
+      type: query
+      disabled: true
+    - name: _preview
+      value: ""
+      type: query
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

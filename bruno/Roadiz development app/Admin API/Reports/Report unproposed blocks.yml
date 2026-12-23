@@ -1,0 +1,41 @@
+info:
+  name: Report unproposed blocks
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/reports/unproposed_blocks"
+  params:
+    - name: under
+      value: "{{nodeId}}"
+      type: query
+      description: Only this node and its descendants
+      disabled: true
+    - name: nodeType[]
+      value: "{{nodeType}}"
+      type: query
+      description: Only these node-types, repeatable
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Blocks whose node-type is not proposed by their parent.
+  Right: `ROLE_ACCESS_NODES`. Costly read, with its own rate limit.

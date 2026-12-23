@@ -1,0 +1,21 @@
+info:
+  name: Node source preview URL
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/node_sources/{{nodeSourceId}}/preview-url"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  URL of the page in preview mode, drafts included, valid for a short time: open it, do not store it. 404 for a node without URL.
+  Refused (403) to a read-only token and to a chrooted user: run `CLI token (writes)` first.
+  Right: `ROLE_ACCESS_NODES` and the preview role.

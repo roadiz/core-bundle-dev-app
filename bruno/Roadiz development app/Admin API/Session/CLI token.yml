@@ -1,0 +1,39 @@
+info:
+  name: CLI token
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/cli/token"
+  body:
+    type: json
+    data: |-
+      {
+          "username": "{{username}}",
+          "password": "{{password}}",
+          "name": "Bruno",
+          "readOnly": true,
+          "expiresIn": 1
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("apiToken", res.getBody().token);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Issues a read-only personal token for `username` and `password` and saves it in the `apiToken` variable: every other request uses it.
+  A read-only token reads and runs `dryRun=1` writes. Use `CLI token (writes)` for real writes.
+  With two-factor authentication, add `"_auth_code": "123456"` to the body.
+  Three failed logins are throttled (401). No dry run.

@@ -1048,17 +1048,43 @@ Core triggers the automatic webhooks on node, tag and document changes. To trigg
 change, call `AutomaticWebhookDispatcher` from a listener of your events (see
 [Automatic webhooks](../site-configuration/application-services.md#automatic-webhooks)).
 
+## Testing the API with Bruno {#bruno}
+
+The Roadiz development repository ships a [Bruno](https://www.usebruno.com/) collection with at least one request for
+each endpoint below. It is written in YAML (OpenCollection): use Bruno 3.1.0 or later.
+
+1. Open the `bruno/Roadiz development app` folder as a collection, and allow its scripts to run if Bruno asks.
+2. Choose the `Local Dev` environment, check `baseUrl` and fill in the `username` and `password` secrets of a
+   back-office user.
+3. Send `Admin API / Session / CLI token`: the token is saved in `apiToken` and sent by the other requests. It is
+   read-only; send `CLI token (writes)` before a real write.
+
+Lists save the id of their first item in a variable (`nodeId`, `documentId`…), creations that of the new item. Deletions
+and other writes hard to undo send `dryRun=1`: disable the parameter to run them. To run the reads and dry runs from a
+terminal:
+
+```bash
+cd "bruno/Roadiz development app"
+npx @usebruno/cli run "Admin API" -r --env "Local Dev" --exclude-tags write \
+    --env-var username="$ROADIZ_USER" --env-var password="$ROADIZ_PASSWORD"
+```
+
+`tests/Api/Admin/BrunoCollectionTest.php` lists the operations without a request, and the requests without an operation:
+add the request with the endpoint.
+
 ## Endpoint reference
 
 To map the screens of a back-office application to these endpoints, see
 [Building a back-office client](./api-bundle-backoffice-client.md).
 
-All endpoints are `GET` unless stated otherwise and require a personal token, except `POST /api/cli/token`. The
+All endpoints are `GET` unless stated otherwise and require a personal token, except `POST /api/cli/token`,
+`POST /api/cli/token/exchange` and the signed `GET /api/admin/documents/{id}/preview`. The
 `/api/cli/token` endpoints have no dry run. The other writes follow the [same rules](#writes), `?dryRun=1` included: the table only gives what differs.
 
 | Method | Path                                                     | Required right                     | Notes                                                                                                   |
 |--------|----------------------------------------------------------|------------------------------------|---------------------------------------------------------------------------------------------------------|
 | POST   | `/api/cli/token`                                         | password (+ 2FA code)              | Issues a personal token, see [Password login](#password-login)                      |
+| POST   | `/api/cli/token/exchange`                                | authorization code (PKCE), no token | Exchanges the code of a browser login for a token, once, see [Browser login](#browser-login) |
 | POST   | `/api/cli/token/rotate`                                  | browser application token          | Exchanges the token for a new one of the same session, see [Token rotation](#token-rotation) |
 | GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, `extensions`, current `token` (id, name, readOnly, administration, expiresAt), `inbox` (unread) |
 | GET    | `/api/admin/me/tokens`                                   | `ROLE_BACKEND_USER`                | Active tokens of the current user                                                                       |
@@ -1118,6 +1144,11 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/documents/{id}/usage`                        | `DocumentVoter::READ` (else `404`) | Node-sources, tags, attributes and custom form answers holding the document, see [Usage](#usage)       |
 | GET    | `/api/admin/documents/{id}/download`                     | `DocumentVoter::READ` (else `404`), `DOWNLOAD` | File of the document, as an attachment, see [Document download](#document-download) |
 | POST   | `/api/admin/documents/download`                          | each document as above             | Zip archive of the files of `ids`, all or nothing, see [Document download](#document-download)         |
+| POST   | `/api/admin/documents`                                   | `DocumentVoter::CREATE`, `FolderVoter::ATTACH` on the folder | Uploads a file (`multipart/form-data`), never in a batch, see [Document creations](#document-creation) |
+| POST   | `/api/admin/documents/import`, `/api/admin/documents/embed` | as above                        | Creates documents from a file URL or a media platform page, never in a batch, see [Document creations](#document-creation) |
+| PATCH  | `/api/admin/documents/{id}`                              | `DocumentVoter::EDIT`, then each changed value | Edits the metadata, see [Document edits](#document-edits) |
+| POST   | `/api/admin/documents/{id}/file`                         | `DocumentVoter::EDIT`              | Replaces the file (`multipart/form-data`), never in a batch, see [Document edits](#document-edits) |
+| GET, PATCH | `/api/admin/documents/{id}/translations[/{locale}]`  | `DocumentVoter::READ` (else `404`), `EDIT` to write | Reads all the translations, writes the one of `locale`, see [Translation writes](#translation-writes) |
 | DELETE | `/api/admin/documents/{id}`                              | `DocumentVoter::DELETE`            | Delete a document and its raw copy (`?dryRun=1` checks only, with a warning when still used), see [Document deletion](#document-deletion) |
 | GET    | `/api/admin/folders`, `/api/admin/folders/{id}`          | `FolderVoter::READ`                | Document folders, `?search=`, `?parent=`, `?visible=`, `?locked=`                                                                |
 | POST, PATCH, DELETE | `/api/admin/folders[/{id}[/children\|/move\|/translations/{locale}]]`, `PUT /api/admin/documents/{id}/folders` | `FolderVoter` (`CREATE`, `EDIT`, `DELETE`, `MOVE`), `DocumentVoter::EDIT` | Folder writes, see [Folder writes](#folder-writes) |
@@ -4279,8 +4310,10 @@ curl -X POST 'https://example.com/api/admin/batch' \
 - A batch of N operations counts as N writes for the [rate limit](#security-model).
 - An operation declaring `extraProperties: {roadiz_api.batch: false}` cannot be batched (`422`): the document
   creations (`POST /api/admin/documents`, `/import`, `/embed`), the file replacement
-  (`POST /api/admin/documents/{id}/file`) and the documents archive (`POST /api/admin/documents/download`), whose uploads and downloads must not hold the batch transaction. Declare it on
-  your own operations for the same reason.
+  (`POST /api/admin/documents/{id}/file`) and the documents archive (`POST /api/admin/documents/download`), whose
+  uploads and downloads must not hold the batch transaction, the cache clears (`POST /api/admin/cache/clear`,
+  `/cache/assets/clear`) and the Solr reindex (`POST /api/admin/solr/reindex`), which cannot be rolled back. Declare it
+  on your own operations for the same reasons.
 - Once an operation has written, later operations read the shared caches (offsprings of a node, used for the chroot
   of a user; realm decisions; node-source URLs; redirections; Doctrine result cache) from the database, which sees the
   batch's changes, and store nothing in them until the batch ends: a chrooted user may refer to a node created earlier

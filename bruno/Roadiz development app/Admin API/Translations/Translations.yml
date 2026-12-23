@@ -1,0 +1,46 @@
+info:
+  name: Translations
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/translations"
+  params:
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const translations = (res.getBody() || {})["hydra:member"] || [];
+        if (translations.length) {
+          const main = translations.find((translation) => translation.defaultTranslation) || translations[0];
+          const other = translations.find((translation) => translation.id !== main.id && translation.available);
+          bru.setVar("locale", main.locale);
+          bru.setVar("translationId", (other || main).id);
+          if (other) {
+            bru.setVar("translationLocale", other.locale);
+          }
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Languages of the website, the default one first. Saves `locale` (default language), `translationLocale` (first other available one) and `translationId` (a language that is not the default one, when there is one).
+  Right: `ROLE_BACKEND_USER`.

@@ -1,0 +1,45 @@
+info:
+  name: Create redirection
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/redirections"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "query": "/bruno-{{$timestamp}}",
+        "redirectUri": "/",
+        "type": 302,
+        "redirectNodeSource": null
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("redirectionId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Redirects a path to `redirectUri`, or to a page with `redirectNodeSource` (node-source id). Saves its id in `redirectionId`. A used path is a 422.
+  Right: `ROLE_ACCESS_REDIRECTIONS`.

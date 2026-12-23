@@ -1,0 +1,55 @@
+info:
+  name: Listing facets
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/listings/RZ%5CRoadiz%5CCoreBundle%5CEntity%5CNode/facets?facets[]=status"
+  params:
+    - name: facets[]
+      value: status
+      type: query
+      description: Facet name, repeatable
+    - name: facets[]
+      value: website
+      type: query
+      description: Facet name, repeatable
+      disabled: true
+    - name: facets[]
+      value: nodeType
+      type: query
+      description: Nodes by node-type
+      disabled: true
+    - name: facets[]
+      value: tags
+      type: query
+      description: Nodes by tag id
+      disabled: true
+    - name: facets[]
+      value: locale
+      type: query
+      description: Nodes having a node-source in each language
+      disabled: true
+    - name: facets[]
+      value: translationState[fr]
+      type: query
+      description: "Nodes by translation state in a language: one facet per language"
+      disabled: true
+    - name: nodeType
+      value: "{{nodeType}}"
+      type: query
+      description: Any filter of the listing
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Counts the items of a listing by value. The key in the path is that of `Listings`, URL-encoded: here, nodes. It takes the filters of the listing.
+  Right: `ROLE_BACKEND_USER` and the role of the listing.

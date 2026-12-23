@@ -1,0 +1,11 @@
+info:
+  name: Folders
+  type: folder
+  seq: 4
+
+request:
+  auth: inherit
+
+docs:
+  content: Document folders. Deleting a folder never deletes its documents.
+  type: text/markdown

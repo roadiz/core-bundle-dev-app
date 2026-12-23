@@ -1,0 +1,49 @@
+info:
+  name: Node children
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/children?page=1&itemsPerPage=50"
+  params:
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+    - name: depth
+      value: "1"
+      type: query
+      description: Levels of children of each child (0 by default)
+      disabled: true
+    - name: childrenPerPage
+      value: "50"
+      type: query
+      description: Children per node (1 to 100)
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const items = (res.getBody() || {})["hydra:member"] || [];
+        const child = items.find((node) => node.nodeType === bru.getEnvVar("blockNodeType")) || items[0];
+        if (child) {
+          bru.setVar("childNodeId", child.id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Children of the node by position, those hidden from the tree included. Saves in `childNodeId` the first block of type `blockNodeType`, else the first child.
+  Right: `ROLE_ACCESS_NODES`.

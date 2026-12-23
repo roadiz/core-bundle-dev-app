@@ -1,0 +1,30 @@
+info:
+  name: Add group member
+  type: http
+  seq: 24
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/groups/{{groupId}}/users/{{userId}}?dryRun=1"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Gives the roles of the group to the user. A member already in the group changes nothing.
+  Right: `ROLE_ACCESS_GROUPS` and every role the group gives; refused on your own account unless superadmin.

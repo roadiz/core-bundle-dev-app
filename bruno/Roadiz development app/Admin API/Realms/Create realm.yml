@@ -1,0 +1,45 @@
+info:
+  name: Create realm
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/realms"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Bruno {{$timestamp}}",
+        "type": "bearer_role",
+        "behaviour": "none",
+        "role": "ROLE_ACCESS_NODES"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("realmId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Creates a realm and saves its id in `realmId`. `bearer_role` needs a `role` you hold, `bearer_user` a list of `users` ids, `plain_password` a `plainPassword`: type that one in Bruno, never save it in this file.
+  Right: `ROLE_ACCESS_REALMS`.

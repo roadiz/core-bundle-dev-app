@@ -1,0 +1,11 @@
+info:
+  name: Tags
+  type: folder
+  seq: 6
+
+request:
+  auth: inherit
+
+docs:
+  content: Tags and their translations.
+  type: text/markdown

@@ -1,0 +1,25 @@
+info:
+  name: Tag - Create
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/rz-admin/ajax/tag/create"
+  body:
+    type: form-urlencoded
+    data:
+      - name: csrfToken
+        value: "{{ajaxToken}}"
+      - name: tagName
+        value: My new tag
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: "`tagName` length must be between 3 and 200 characters."

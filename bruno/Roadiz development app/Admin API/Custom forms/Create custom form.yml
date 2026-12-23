@@ -1,0 +1,50 @@
+info:
+  name: Create custom form
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/custom_forms"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "displayName": "Bruno form {{$timestamp}}",
+        "email": "contact@example.com",
+        "description": "Created from Bruno",
+        "successMessage": "Thank you",
+        "confirmationEmailSubject": "Your message",
+        "open": true,
+        "closeDate": null,
+        "color": "#336699"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("customFormId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Creates a custom form and saves its id in `customFormId`. The technical name derives from `displayName` and is then fixed. `email` holds the notification addresses, separated by commas.
+  `retentionTime` (`P6M`…) also needs `ROLE_ACCESS_CUSTOMFORMS_RETENTION`.
+  Right: `ROLE_ACCESS_CUSTOMFORMS`.

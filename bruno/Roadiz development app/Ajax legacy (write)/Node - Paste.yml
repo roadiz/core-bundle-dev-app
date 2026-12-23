@@ -1,0 +1,32 @@
+info:
+  name: Node - Paste
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/rz-admin/ajax/nodes/paste"
+  body:
+    type: form-urlencoded
+    data:
+      - name: csrfToken
+        value: "{{ajaxToken}}"
+      - name: nodeId
+        value: "1"
+      - name: parentNodeId
+        value: "2"
+      - name: prevNodeId
+        value: "3"
+        disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Paste (move/copy) node `nodeId`. `parentNodeId` and `prevNodeId` are mutually exclusive
+  (validated server-side): give a new parent, or a sibling to paste after.

@@ -1,0 +1,25 @@
+info:
+  name: Clear caches
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/cache/clear?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which only checks the right. Purges OPcache, node-source URLs, reverse proxies, Cloudflare and the application caches: the website is slower until they fill again. Not available in a batch.
+  Right: `ROLE_ACCESS_DOCTRINE_CACHE_DELETE`.

@@ -1,0 +1,25 @@
+info:
+  name: Delete view signal
+  type: http
+  seq: 13
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/api/admin/views/{{viewId}}/signal?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Deletes the signal and the inbox entries of its recipients; the view is kept.
+  Right: owner, or `ROLE_ACCESS_SHARED_VIEWS` for a shared view.

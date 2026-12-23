@@ -1,0 +1,25 @@
+info:
+  name: Reindex Solr
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/solr/reindex?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. A worker empties the Solr index then rebuilds it: search is incomplete meanwhile. Answers 202, the outcome is in the logs. Only exists with the Solr bundle. Not available in a batch.
+  Right: `ROLE_SUPERADMIN`.

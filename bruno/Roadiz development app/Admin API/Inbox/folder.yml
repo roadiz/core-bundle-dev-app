@@ -1,0 +1,11 @@
+info:
+  name: Inbox
+  type: folder
+  seq: 19
+
+request:
+  auth: inherit
+
+docs:
+  content: Entries raised for the current user, by signals for instance. These marks have no dry run, but each one can be undone except `Mark all entries as read`.
+  type: text/markdown

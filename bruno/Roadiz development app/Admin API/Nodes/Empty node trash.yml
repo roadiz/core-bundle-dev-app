@@ -1,0 +1,30 @@
+info:
+  name: Empty node trash
+  type: http
+  seq: 36
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/trash/empty?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+    - name: limit
+      value: "10"
+      type: query
+      description: Remove at most this many deleted root nodes
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which counts the trash. Removes every deleted node of the website with its descendants, for good.
+  Right: `ROLE_ACCESS_NODES_DELETE`, refused to a chrooted user.

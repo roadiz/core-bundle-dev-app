@@ -1,0 +1,39 @@
+info:
+  name: Replace node tags
+  type: http
+  seq: 18
+  tags:
+    - write
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/tags"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "tags": [{{tagId}}]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Replaces the ordered tags of the node (`[]` removes them all).
+  Right: `ROLE_ACCESS_NODES`.

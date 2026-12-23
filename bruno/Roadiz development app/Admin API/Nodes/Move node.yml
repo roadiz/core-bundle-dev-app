@@ -1,0 +1,40 @@
+info:
+  name: Move node
+  type: http
+  seq: 8
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/{{childNodeId}}/move"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "parent": {{nodeId}},
+        "position": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Moves the node under `parent` (`null` for the root, absent for the same one), just `before` or `after` a sibling id, else at `position`. `addressEffects` lists the URLs changed, descendants included.
+  Right: `ROLE_ACCESS_NODES_MOVE` or `ROLE_ACCESS_NODES_SETTING`.

@@ -1,0 +1,50 @@
+info:
+  name: Report missing translations
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/reports/missing_translations?locale={{translationLocale}}"
+  params:
+    - name: locale
+      value: "{{translationLocale}}"
+      type: query
+      description: Language to check (required)
+    - name: compareFields
+      value: "true"
+      type: query
+      description: Compare the fields with the default language
+      disabled: true
+    - name: under
+      value: "{{nodeId}}"
+      type: query
+      description: Only this node and its descendants
+      disabled: true
+    - name: nodeType[]
+      value: "{{nodeType}}"
+      type: query
+      description: Only these node-types, repeatable
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Nodes without node-source in `locale`; with `compareFields`, also those with untranslated fields.
+  Right: `ROLE_ACCESS_NODES`. Costly read, with its own rate limit.

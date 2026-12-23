@@ -1,0 +1,30 @@
+info:
+  name: Delete tag
+  type: http
+  seq: 18
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/api/admin/tags/{{tagId}}?dryRun=1"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which lists the deleted tags and counts the tagged nodes. Deletes the tag and its descendants; nodes are kept. A locked tag is a 403, a locked descendant a 422.
+  Right: `ROLE_ACCESS_TAGS_DELETE`.

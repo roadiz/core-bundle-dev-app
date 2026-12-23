@@ -1,0 +1,52 @@
+info:
+  name: Create node at root
+  type: http
+  seq: 3
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "nodeType": "{{nodeType}}",
+        "locale": "{{locale}}",
+        "title": "Created from Bruno {{$timestamp}}",
+        "placement": {
+          "position": "last"
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          const node = res.getBody();
+          bru.setVar("nodeId", node.id);
+          if (node.sources && node.sources.length) {
+            bru.setVar("nodeSourceId", node.sources[0].id);
+          }
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Creates a draft at the root of the website and saves its id in `nodeId` and its node-source id in `nodeSourceId`: the next requests change this node.
+  `locale`, `title`, `visible` and `placement` are optional.
+  Right: `ROLE_ACCESS_NODES`, refused to a chrooted user.

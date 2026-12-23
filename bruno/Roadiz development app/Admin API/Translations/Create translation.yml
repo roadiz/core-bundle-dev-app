@@ -1,0 +1,45 @@
+info:
+  name: Create translation
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/translations"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "name": "German",
+        "locale": "de",
+        "available": false,
+        "overrideLocale": null
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("translationId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Adds a language, never as the default one, and saves its id in `translationId`. The locale comes from the back-office list and is unique: a second run is a 422.
+  Right: `ROLE_ACCESS_TRANSLATIONS`.

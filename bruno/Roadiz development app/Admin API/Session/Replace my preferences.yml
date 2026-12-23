@@ -1,0 +1,39 @@
+info:
+  name: Replace my preferences
+  type: http
+  seq: 8
+  tags:
+    - write
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/admin/me/preferences"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "preferences": {
+          "theme": "dark",
+          "documents": {
+            "mode": "grid"
+          }
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  No dry run: this really replaces your whole preferences document. Read it first with `My preferences`.
+  Send `{"preferences": {}}` to clear it. At most 64 KiB by default.
+  Right: a token that may write.

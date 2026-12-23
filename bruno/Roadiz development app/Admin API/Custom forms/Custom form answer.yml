@@ -1,0 +1,28 @@
+info:
+  name: Custom form answer
+  type: http
+  seq: 22
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/custom_form_answers/{{customFormAnswerId}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200) {
+          bru.setVar("etag", res.getHeader("etag"));
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  An answer with its values, in field order. Attachments are document references. Saves its ETag in `etag`.
+  Right: `ROLE_ACCESS_CUSTOMFORMS`.

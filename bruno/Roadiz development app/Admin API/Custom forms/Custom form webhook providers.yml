@@ -1,0 +1,20 @@
+info:
+  name: Custom form webhook providers
+  type: http
+  seq: 9
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/custom_form_webhook_providers"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Providers a form webhook may use, with the fields of their configuration, never their values.
+  Right: `ROLE_ACCESS_CUSTOMFORMS` and `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS`.

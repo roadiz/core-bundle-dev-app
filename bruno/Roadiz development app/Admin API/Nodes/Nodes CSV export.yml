@@ -1,0 +1,49 @@
+info:
+  name: Nodes CSV export
+  type: http
+  seq: 28
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/nodes/export/csv?parent={{nodeId}}&locale={{locale}}"
+  params:
+    - name: parent
+      value: "{{nodeId}}"
+      type: query
+      description: Children of this node
+    - name: under
+      value: "{{nodeId}}"
+      type: query
+      description: This node and its descendants
+      disabled: true
+    - name: locale
+      value: "{{locale}}"
+      type: query
+      description: Only this language
+    - name: nodeType
+      value: "{{nodeType}}"
+      type: query
+      description: Node-type name
+      disabled: true
+    - name: status[]
+      value: published
+      type: query
+      description: Any status but deleted by default
+      disabled: true
+    - name: search
+      value: welcome
+      type: query
+      description: Titles and node names
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Node-sources of the nodes listed by the same filters as `Nodes`, as a CSV file. Over 5000 node-sources by default is a 422.
+  Right: `ROLE_ACCESS_NODES`. Costly read, with its own rate limit.

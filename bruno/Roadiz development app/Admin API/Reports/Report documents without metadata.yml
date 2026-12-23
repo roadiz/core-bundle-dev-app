@@ -1,0 +1,36 @@
+info:
+  name: Report documents without metadata
+  type: http
+  seq: 9
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/reports/documents_without_metadata"
+  params:
+    - name: locale
+      value: "{{locale}}"
+      type: query
+      description: Language to check, the default one when absent
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Documents without description or copyright.
+  Right: `ROLE_ACCESS_DOCUMENTS`. Costly read, with its own rate limit.

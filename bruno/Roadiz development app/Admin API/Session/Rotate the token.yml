@@ -1,0 +1,30 @@
+info:
+  name: Rotate the token
+  type: http
+  seq: 13
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/cli/token/rotate"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("apiToken", res.getBody().token);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  No dry run: replaces the current token and saves the new one in `apiToken`. The former one stops working after 30 seconds.
+  Only for the token of a browser application: a token issued by `CLI token` is a 403.

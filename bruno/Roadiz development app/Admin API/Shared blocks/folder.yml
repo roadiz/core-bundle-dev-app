@@ -1,0 +1,14 @@
+info:
+  name: Shared blocks
+  type: folder
+  seq: 13
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    Blocks shown in several pages through placements. Needs a node-type declaring `sharedBlock`, such as `AliasBlock` in the development app.
+
+    Chain: `Share node` on a block, `Place shared block`, then `Unpack placement`.
+  type: text/markdown
