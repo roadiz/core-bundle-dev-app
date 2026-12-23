@@ -193,6 +193,14 @@ final class DocumentWritesTest extends ApiTestCase
         self::assertProblemJson(422);
         self::assertSame(['file'], array_column($problem['violations'], 'propertyPath'));
 
+        // An SVG that cannot be sanitized.
+        foreach (['?dryRun=1', ''] as $query) {
+            $problem = $this->replaceFile($id, $this->upload($this->prefix.'_image.svg', '<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></s:svg>'), $query)->toArray(false);
+            self::assertProblemJson(422);
+            self::assertSame(['file'], array_column($problem['violations'], 'propertyPath'));
+        }
+        self::assertSame($this->prefix.'_table.csv', $this->read($id)['filename']);
+
         $problem = $this->replaceFile($id, null)->toArray(false);
         self::assertProblemJson(422);
         self::assertSame(['file'], array_column($problem['violations'], 'propertyPath'));

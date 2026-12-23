@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Document;
 
 use RZ\Roadiz\Documents\DownloadedFile;
+use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Validator\ConstraintViolation;
@@ -23,7 +24,8 @@ final readonly class DocumentFileRules
     }
 
     /**
-     * An upload that failed, or a file type that must never be stored, is a violation on "file".
+     * An upload that failed, a file type that must never be stored, or an SVG that cannot be sanitized, is a violation
+     * on "file".
      */
     public function validate(File $file): ConstraintViolationList
     {
@@ -39,16 +41,17 @@ final readonly class DocumentFileRules
 
             return $violations;
         }
-        $fileName = self::fileName($file);
-        if (!$this->documentFactory->isFilenameAllowed($fileName)) {
-            $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+        try {
+            $this->documentFactory->assertFileIsAllowed($file);
+        } catch (DocumentTypeNotAllowedException $exception) {
+            $extension = $exception->getExtension();
             $violations->add(new ConstraintViolation(
                 $this->translator->trans('document.type_not_allowed', ['%extension%' => $extension], 'validators'),
                 'document.type_not_allowed',
                 ['%extension%' => $extension],
                 $file,
                 'file',
-                $fileName,
+                self::fileName($file),
             ));
         }
 

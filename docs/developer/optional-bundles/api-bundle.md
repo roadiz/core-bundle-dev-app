@@ -2080,8 +2080,8 @@ curl -X POST 'https://example.com/api/admin/documents/12/file' -H "Authorization
 
 `DELETE /api/admin/documents/{id}` deletes the document and its raw copy, as the back-office, with
 `DocumentVoter::DELETE` (`ROLE_ACCESS_DOCUMENTS_DELETE`, see [Writes](#writes)). Its thumbnails are kept, without
-original (those of a custom form attachment are deleted with it), and its files are deleted once the deletion is
-committed. A document still used is deleted too: dry run it first (`?dryRun=1`) to show the
+original (those of a custom form attachment are deleted with it, unless they are public and used elsewhere), and its files are
+deleted once the deletion is committed. A document still used is deleted too: dry run it first (`?dryRun=1`) to show the
 `document.delete.still_used` warning, raised by any node-source, tag, attribute, custom form answer, setting or
 reference declared by a bundle. Delete many documents with the `delete` [bulk action](#bulk-actions).
 

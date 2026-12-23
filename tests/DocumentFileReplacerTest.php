@@ -22,6 +22,7 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * DocumentFileReplacer votes EDIT and READ for an explicit actor, checks without any effect, stores the new file in
@@ -37,6 +38,9 @@ final class DocumentFileReplacerTest extends WebTestCase
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_DOCUMENTS'];
     // 1x1 transparent PNG
     private const string PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+    // The sanitizer refuses it.
+    private const string UNSAFE_SVG = '<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></s:svg>';
 
     private KernelBrowser $client;
     private string $prefix;
@@ -258,6 +262,42 @@ final class DocumentFileReplacerTest extends WebTestCase
         self::assertArrayHasKey('path', $data);
         // The editor is sized with the new file.
         self::assertSame([1, 1], [$data['imageWidth'] ?? null, $data['imageHeight'] ?? null]);
+    }
+
+    /**
+     * Refused before any change: neither the metadata submitted with the file nor the raw document are changed.
+     */
+    public function testSvgThatCannotBeSanitizedChangesNothing(): void
+    {
+        $raw = $this->createDocument('raw');
+        $document = $this->createDocument();
+        $document->setMimeType('image/png')->setImageWidth(800)->setImageHeight(600)->setRawDocument($raw);
+        $this->em()->flush();
+        [$id, $path] = [(int) $document->getId(), (string) $document->getMountPath()];
+        try {
+            $this->replacer()->replace(Actor::system(), $document, $this->file($this->prefix.'.svg', self::UNSAFE_SVG));
+            self::fail('The file cannot be sanitized.');
+        } catch (ValidationFailedException $exception) {
+            self::assertSame('file', $exception->getViolations()->get(0)->getPropertyPath());
+        }
+        $this->login(self::ROLES);
+
+        $form = $this->client->request('GET', '/rz-admin/documents/edit/'.$id)->filter('#edit-document-form')->form();
+        $form['document_edit[imageAverageColor]'] = '#00ff00';
+        $form['document_edit[newDocument]']->upload($this->file($this->prefix.'.svg', self::UNSAFE_SVG)->getPathname());
+        $this->client->submit($form);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('File type &quot;.svg&quot; is not allowed', (string) $this->client->getResponse()->getContent());
+
+        $form = $this->client->request('GET', '/rz-admin/documents/adjust/'.$id)->filter('form[name="form"]')->form();
+        $form['form[editDocument]']->upload($this->file($this->prefix.'.svg', self::UNSAFE_SVG)->getPathname());
+        $this->client->submit($form);
+        self::assertResponseStatusCodeSame(422);
+
+        $this->em()->clear();
+        $stored = $this->em()->find(Document::class, $id);
+        self::assertSame([$path, 'image/png', 800, null, $raw->getId()], [$stored?->getMountPath(), $stored?->getMimeType(), $stored?->getImageWidth(), $stored?->getImageAverageColor(), $stored?->getRawDocument()?->getId()]);
+        self::assertSame('old content', $this->storage()->read($path));
     }
 
     private function createDocument(string $suffix = ''): Document

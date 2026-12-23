@@ -17,6 +17,7 @@ use Intervention\Image\Interfaces\DriverInterface;
 use League\Flysystem\FilesystemOperator;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
+use Psr\Log\NullLogger;
 use RZ\Roadiz\CoreBundle\Document\DocumentSizeReader;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentAverageColorMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentRawMessage;
@@ -25,6 +26,7 @@ use RZ\Roadiz\CoreBundle\Document\MessageHandler\DocumentAverageColorMessageHand
 use RZ\Roadiz\CoreBundle\Document\MessageHandler\DocumentRawMessageHandler;
 use RZ\Roadiz\CoreBundle\Document\MessageHandler\DocumentSizeMessageHandler;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\Documents\Console\DocumentSizeCommand;
 use RZ\Roadiz\Documents\DownscaleImageManager;
 use RZ\Roadiz\Documents\StoredImageReader;
 use Symfony\Component\Lock\LockFactory;
@@ -94,6 +96,49 @@ final class StoredImageReaderTest extends TestCase
         self::assertSame(20, $reader->read('image')->width());
         $this->expectException(DecoderException::class);
         $reader->read('image', 199);
+    }
+
+    /**
+     * Animations often have many pixels, but their size is certain: neither the pixel limit nor the max pixel size apply.
+     */
+    public function testSizeOfAnAnimationIsReadFromItsHeader(): void
+    {
+        $driver = $this->createMock(DriverInterface::class);
+        $driver->method('config')->willReturn(new Config());
+        $driver->expects($this->never())->method('handleInput');
+        $imageManager = new ImageManager($driver);
+
+        foreach (['image/gif' => self::gif(1000, 900, [[1, 1], [1, 1]]), 'image/webp' => self::webp(1000, 900, 3)] as $mimeType => $content) {
+            $storage = $this->storage($content);
+            $reader = new StoredImageReader($imageManager, $storage, 1_000_000);
+            self::assertSame([1000, 900], $reader->readSize('image'));
+
+            $document = (new Document())->setFolder('folder')->setFilename('image')->setMimeType($mimeType);
+            (new DocumentSizeReader($reader, $storage, new NullLogger(), 500))->read($document);
+            self::assertSame([1000, 900], [$document->getImageWidth(), $document->getImageHeight()]);
+
+            $document->setImageWidth(0)->setImageHeight(0);
+            $this->runSizeCommand($document, $imageManager, $storage, $reader);
+            self::assertSame([1000, 900], [$document->getImageWidth(), $document->getImageHeight()]);
+        }
+
+        $this->expectException(DecoderException::class);
+        (new StoredImageReader($imageManager, $this->storage(self::pngHeader(1001, 1000)), 1_000_000))->readSize('image');
+    }
+
+    public function testSizeThatCannotBeStoredIsRefused(): void
+    {
+        $reader = new StoredImageReader(new ImageManager(GdDriver::class), $this->storage(self::gif(32768, 1, [[1, 1]])), 1_000_000);
+
+        $this->expectException(DecoderException::class);
+        $this->expectExceptionMessage('32768 x 1');
+        $reader->readSize('image');
+    }
+
+    private function runSizeCommand(Document $document, ImageManager $imageManager, FilesystemOperator $storage, StoredImageReader $reader): void
+    {
+        $command = new DocumentSizeCommand($this->createMock(ManagerRegistry::class), $imageManager, $storage, $reader);
+        (new \ReflectionMethod($command, 'updateDocumentSize'))->invoke($command, $document);
     }
 
     /**

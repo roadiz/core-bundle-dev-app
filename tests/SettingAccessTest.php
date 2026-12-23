@@ -288,6 +288,15 @@ final class SettingAccessTest extends WebTestCase
             }
             self::assertResponseRedirects($url, 302, $label);
             self::assertNotSame('424242', $value, $label);
+
+            // An SVG that cannot be sanitized is a form error, and the document is kept.
+            file_put_contents($file, '<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></s:svg>');
+            $form = $this->client->request('GET', $url)->filter('#edit-setting-form')->form();
+            $form['setting[value]']->upload($file);
+            $this->client->submit($form);
+            self::assertResponseIsSuccessful();
+            self::assertStringContainsString('File type &quot;.svg&quot; is not allowed', (string) $this->client->getResponse()->getContent());
+            self::assertSame($value, $this->findSetting($setting->getName())?->getRawValue());
             $document = $this->em()->find(Document::class, (int) $value);
             self::assertNotNull($document, $label);
             $this->created[] = [Document::class, (int) $document->getId()];

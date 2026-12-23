@@ -284,6 +284,20 @@ final class AbstractDocumentFactoryTest extends TestCase
         $this->createFactory($storage)->createFromFile($file);
     }
 
+    public function testAReplacedDocumentIsUnchangedWhenItsNewSvgIsRefused(): void
+    {
+        $file = $this->createTempFile('svg');
+        file_put_contents($file->getPathname(), '<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></s:svg>');
+        $document = (new SimpleDocument())->setFolder('folder')->setFilename('previous.png')->setMimeType('image/png');
+
+        try {
+            $this->createFactory()->replaceFile($document, $file);
+            self::fail('The file cannot be sanitized.');
+        } catch (DocumentTypeNotAllowedException) {
+            self::assertSame(['folder', 'previous.png', 'image/png'], [$document->getFolder(), $document->getFilename(), $document->getMimeType()]);
+        }
+    }
+
     public function testOtherXmlFilesAreStoredUnchanged(): void
     {
         $file = $this->createTempFile('xml');

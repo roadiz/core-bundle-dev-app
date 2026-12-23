@@ -90,6 +90,12 @@ final class DocumentUploadTest extends ApiTestCase
         $this->upload('<?php echo 1;', 'shell.php');
         self::assertSame('file', self::assertProblemJson(422)['violations'][0]['propertyPath'] ?? null);
 
+        // An SVG that cannot be sanitized, whatever its name.
+        foreach (['', '?dryRun=1'] as $query) {
+            $this->upload('<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></s:svg>', 'image.png', query: $query);
+            self::assertSame('file', self::assertProblemJson(422)['violations'][0]['propertyPath'] ?? null);
+        }
+
         $this->upload(null, 'none.png');
         self::assertSame('file', self::assertProblemJson(422)['violations'][0]['propertyPath'] ?? null);
 

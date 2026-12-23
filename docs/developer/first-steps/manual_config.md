@@ -286,7 +286,8 @@ roadiz_core:
 ```
 
 A larger image, or one whose dimensions are unknown, is stored but not decoded: a warning is logged and the message is
-not retried. With the GD driver, HEIC images are among them before PHP 8.5.
+not retried. With the GD driver, HEIC images are among them before PHP 8.5. The size of a GIF, or of a
+WebP without EXIF data, is always read from its header, whatever its number of frames.
 
 Give your Messenger workers a `memory_limit` rather than `-1`, lower than the memory of their container: an image takes
 4 to 8 bytes per pixel, and twice as much while it is rotated or resized. `768M` suits the default maximum:

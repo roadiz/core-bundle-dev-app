@@ -23,7 +23,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /**
  * Deletes documents, with their raw document, on behalf of an actor. Their thumbnails are kept, without original,
  * except those of a custom form attachment, deleted with it: without original, they would lose their link with the
- * answer, and its rights (Document::isCustomFormAttachment()).
+ * answer, and its rights (Document::isCustomFormAttachment()). Such a thumbnail is kept too when it is still used
+ * (DocumentRepository::findUsedIds()) and either public or attached to another answer, unless it is one of the given
+ * documents.
  *
  * Votes DocumentVoter::DELETE on each deleted document, raw documents and thumbnails included. Deletions are saved in
  * one transaction; DocumentDeletedEvent is dispatched for each deleted document before the flush, while it still has
@@ -123,9 +125,18 @@ final readonly class DocumentDeleter
      */
     private function withDerivedDocuments(array $documents): array
     {
+        $thumbnails = [];
         foreach ($documents as $document) {
             if ($document->isCustomFormAttachment()) {
-                array_push($documents, ...$this->documentRepository->findThumbnailsIncludingPrivate($document));
+                array_push($thumbnails, ...$this->documentRepository->findThumbnailsIncludingPrivate($document));
+            }
+        }
+        $used = $this->documentRepository->findUsedIds(array_map(fn (Document $thumbnail) => (int) $thumbnail->getId(), $thumbnails));
+        foreach ($thumbnails as $thumbnail) {
+            // Kept without original, a private one would be readable without the right to read the answer, unless it is
+            // attached to another answer itself.
+            if (($thumbnail->isPrivate() && $thumbnail->getCustomFormFieldAttributes()->isEmpty()) || !\in_array($thumbnail->getId(), $used, true)) {
+                $documents[] = $thumbnail;
             }
         }
         $all = [];

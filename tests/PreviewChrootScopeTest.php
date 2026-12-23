@@ -187,31 +187,41 @@ final class PreviewChrootScopeTest extends ApiTestCase
     }
 
     /**
-     * Outside the chroot, expired content stays hidden however it is read, as it is without preview.
+     * Outside the chroot, expired or scheduled content stays hidden however it is read, as it is without preview.
      */
     public function testChrootedPreviewLeavesOutExpiredContentOutsideChroot(): void
     {
-        $expired = $this->createExpiredPage('outside-expired');
-        $insideExpired = $this->createExpiredPage('inside-expired', $this->sources['chroot']->getNode());
-        $this->redirection?->setRedirectNodeSource($expired);
+        $this->assertHiddenOutsideChroot('expired');
+    }
+
+    public function testChrootedPreviewLeavesOutScheduledContentOutsideChroot(): void
+    {
+        $this->assertHiddenOutsideChroot('scheduled');
+    }
+
+    private function assertHiddenOutsideChroot(string $state): void
+    {
+        $outside = $this->createPageOutsideItsWindow('outside-'.$state, $state);
+        $inside = $this->createPageOutsideItsWindow('inside-'.$state, $state, $this->sources['chroot']->getNode());
+        $this->redirection?->setRedirectNodeSource($outside);
         $em = static::getContainer()->get(EntityManagerInterface::class);
-        foreach ([$expired, $insideExpired, $this->sources['outside_published']] as $source) {
+        foreach ([$outside, $inside, $this->sources['outside_published']] as $source) {
             $em->persist((new AttributeValue())->setNode($source->getNode())->setAttribute($this->getAttribute()));
         }
         $em->flush();
 
         $jwt = $this->createJwt($this->getChrootedUser());
-        self::assertSame(['chroot', 'inside', 'inside-expired', 'outside-published'], $this->getPreviewCollectionTitles($jwt));
+        self::assertSame(['chroot', 'inside', 'inside-'.$state, 'outside-published'], $this->getPreviewCollectionTitles($jwt));
         self::assertSame(2, $this->countPreviewAttributeValues($jwt));
-        $this->requestPreviewWebResponse($jwt, $this->generatePath($insideExpired));
+        $this->requestPreviewWebResponse($jwt, $this->generatePath($inside));
         self::assertResponseIsSuccessful();
-        $this->requestPreviewWebResponse($jwt, $this->generatePath($expired));
+        $this->requestPreviewWebResponse($jwt, $this->generatePath($outside));
         self::assertResponseStatusCodeSame(404);
         $this->requestPreviewWebResponse($jwt, '/'.$this->prefix.'-redirect');
         self::assertResponseStatusCodeSame(404);
 
         $jwt = $this->createJwt($this->getUnrestrictedUser());
-        self::assertContains('outside-expired', $this->getPreviewCollectionTitles($jwt));
+        self::assertContains('outside-'.$state, $this->getPreviewCollectionTitles($jwt));
         self::assertSame(3, $this->countPreviewAttributeValues($jwt));
         $this->requestPreviewWebResponse($jwt, '/'.$this->prefix.'-redirect');
         self::assertResponseIsSuccessful();
@@ -222,7 +232,7 @@ final class PreviewChrootScopeTest extends ApiTestCase
      */
     public function testChrootedPreviewOnlyFindsSharedTagByPreviewableNodes(): void
     {
-        $expired = $this->createExpiredPage('outside-expired');
+        $expired = $this->createPageOutsideItsWindow('outside-expired', 'expired');
         $em = static::getContainer()->get(EntityManagerInterface::class);
         $this->tag = (new Tag())->setTagName($this->prefix);
         $em->persist($this->tag);
@@ -305,7 +315,7 @@ final class PreviewChrootScopeTest extends ApiTestCase
      */
     public function testNodeRepositoryAppliesChrootedPreviewScope(): void
     {
-        $this->createExpiredPage('outside-expired');
+        $this->createPageOutsideItsWindow('outside-expired', 'expired');
         $container = static::getContainer();
         $request = new Request(server: [
             'HTTP_AUTHORIZATION' => 'Bearer '.$this->createJwt($this->getChrootedUser()),
@@ -343,10 +353,14 @@ final class PreviewChrootScopeTest extends ApiTestCase
         return $source;
     }
 
-    private function createExpiredPage(string $name, ?Node $parent = null): NodesSources
+    private function createPageOutsideItsWindow(string $name, string $state, ?Node $parent = null): NodesSources
     {
         $source = $this->createPage($name, NodeStatus::PUBLISHED, $parent);
-        $source->setUnpublishedAt(new \DateTime('2020-02-01 00:00:00'));
+        if ('scheduled' === $state) {
+            $source->setPublishedAt(new \DateTime('+1 day'));
+        } else {
+            $source->setUnpublishedAt(new \DateTime('2020-02-01 00:00:00'));
+        }
         static::getContainer()->get(EntityManagerInterface::class)->flush();
 
         return $this->sources[$name] = $source;

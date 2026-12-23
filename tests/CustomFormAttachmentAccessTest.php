@@ -465,17 +465,39 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         self::assertNotNull($this->em()->find(Document::class, $sharedId));
     }
 
+    public function testDeletingAnswerKeepsAThumbnailAttachedToAnotherAnswer(): void
+    {
+        $attachmentId = (int) $this->createAttachment()->getId();
+        $otherId = (int) $this->createAttachment()->getId();
+        $attachment = $this->em()->find(Document::class, $attachmentId);
+        self::assertInstanceOf(Document::class, $attachment);
+        $this->em()->find(Document::class, $otherId)?->setOriginal($attachment);
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $this->removeAndClear(CustomFormAnswer::class, $this->answerIds($attachment)[0]);
+
+        self::assertNull($this->em()->find(Document::class, $attachmentId));
+        self::assertTrue($this->em()->find(Document::class, $otherId)?->isCustomFormAttachment());
+    }
+
     public function testDeletingAnswerDeletesAttachmentThumbnail(): void
     {
         $attachment = $this->createAttachment();
         $thumbnail = $this->createPublicDocument('<p>thumbnail '.uniqid().'</p>');
         $thumbnail->setOriginal($this->em()->find(Document::class, $attachment->getId()));
+        // Even used by a page: kept without original, it would be readable without the right to read the answer.
+        $private = $this->em()->find(Document::class, $this->createPrivateDocument()->getId());
+        self::assertInstanceOf(Document::class, $private);
+        $private->setOriginal($this->em()->find(Document::class, $attachment->getId()));
+        $this->em()->persist((new NodesSourcesDocuments($this->createSource(), $private))->setFieldName('images'));
         $this->em()->flush();
         $this->em()->clear();
         $path = (string) $thumbnail->getMountPath();
 
         $this->removeAndClear(CustomFormAnswer::class, $this->answerIds($attachment)[0]);
 
+        self::assertNull($this->em()->find(Document::class, $private->getId()));
         self::assertNull($this->em()->find(Document::class, $attachment->getId()));
         self::assertNull($this->em()->find(Document::class, $thumbnail->getId()));
         self::assertFalse($this->storage()->fileExists($path));
@@ -560,6 +582,87 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
 
         self::assertNull($this->em()->find(Document::class, $ids[0]));
         self::assertNull($this->em()->find(Document::class, $ids[1]));
+    }
+
+    /**
+     * @testWith ["/rz-admin/documents/delete/%d"]
+     *           ["/rz-admin/documents/bulk-delete?documents=%%5B%d%%5D"]
+     */
+    public function testDeletingAnAttachmentKeepsAThumbnailUsedByAPage(string $uri): void
+    {
+        [$attachmentId, $thumbnailId, $path] = $this->createAttachmentWithUsedThumbnail();
+        $attachment = $this->em()->find(Document::class, $attachmentId);
+        self::assertInstanceOf(Document::class, $attachment);
+        $check = static::getContainer()->get(DocumentDeleter::class)->check(Actor::system(), $attachment);
+        self::assertSame(['documents/'.$attachmentId], array_keys($check->changes));
+        // The attachment itself is used by its answer.
+        self::assertCount(1, $check->warnings);
+        $this->em()->clear();
+        $this->client->loginUser($this->createUser([...self::DOCUMENTS_ROLES, 'ROLE_ACCESS_DOCUMENTS_DELETE', 'ROLE_ACCESS_CUSTOMFORMS']), 'main');
+
+        $this->client->submit($this->client->request('GET', sprintf($uri, $attachmentId))->filter('#main-content form')->form());
+
+        self::assertResponseRedirects();
+        $this->em()->clear();
+        self::assertNull($this->em()->find(Document::class, $attachmentId));
+        $thumbnail = $this->em()->find(Document::class, $thumbnailId);
+        self::assertInstanceOf(Document::class, $thumbnail);
+        self::assertNull($thumbnail->getOriginal());
+        self::assertTrue($this->storage()->fileExists($path));
+        self::assertSame(1, $this->em()->getRepository(NodesSourcesDocuments::class)->count(['document' => $thumbnailId]));
+    }
+
+    public function testDeletingAnAttachmentDeletesItsUsedThumbnailWhenPrivate(): void
+    {
+        [$attachmentId, $thumbnailId] = $this->createAttachmentWithUsedThumbnail();
+        $this->em()->find(Document::class, $thumbnailId)?->setPrivate(true);
+        $this->em()->flush();
+        $attachment = $this->em()->find(Document::class, $attachmentId);
+        self::assertInstanceOf(Document::class, $attachment);
+
+        $check = static::getContainer()->get(DocumentDeleter::class)->check(Actor::system(), $attachment);
+
+        self::assertSame(['documents/'.$attachmentId, 'documents/'.$thumbnailId], array_keys($check->changes));
+        self::assertCount(2, $check->warnings);
+    }
+
+    public function testDeletingAnAttachmentWithItsSelectedThumbnailDeletesBoth(): void
+    {
+        [$attachmentId, $thumbnailId, $path] = $this->createAttachmentWithUsedThumbnail();
+        $documents = array_map(
+            fn (int $id): Document => $this->em()->find(Document::class, $id) ?? self::fail('Document is missing.'),
+            [$attachmentId, $thumbnailId],
+        );
+        $deleter = static::getContainer()->get(DocumentDeleter::class);
+
+        $check = $deleter->checkMany(Actor::system(), $documents);
+        self::assertSame(['documents/'.$attachmentId, 'documents/'.$thumbnailId], array_keys($check->changes));
+        self::assertCount(2, $check->warnings);
+        $deleter->deleteMany(Actor::system(), $documents);
+        $this->em()->clear();
+
+        self::assertNull($this->em()->find(Document::class, $attachmentId));
+        self::assertNull($this->em()->find(Document::class, $thumbnailId));
+        self::assertFalse($this->storage()->fileExists($path));
+    }
+
+    /**
+     * @return array{int, int, string} the ids of the attachment and of its thumbnail, used by a page, and the thumbnail path
+     */
+    private function createAttachmentWithUsedThumbnail(): array
+    {
+        $attachmentId = (int) $this->createAttachment()->getId();
+        $thumbnailId = (int) $this->createPublicDocument('<p>thumbnail '.uniqid().'</p>')->getId();
+        $source = $this->createSource();
+        $thumbnail = $this->em()->find(Document::class, $thumbnailId);
+        self::assertInstanceOf(Document::class, $thumbnail);
+        $thumbnail->setOriginal($this->em()->find(Document::class, $attachmentId));
+        $this->em()->persist((new NodesSourcesDocuments($source, $thumbnail))->setFieldName('images'));
+        $this->em()->flush();
+        $path = (string) $thumbnail->getMountPath();
+        $this->em()->clear();
+
+        return [$attachmentId, $thumbnailId, $path];
     }
 
     private function uploadedFile(string $content): UploadedFile

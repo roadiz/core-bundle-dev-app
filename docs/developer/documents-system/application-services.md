@@ -65,8 +65,8 @@ DocumentUploader::import(Actor $actor, string $url, ?Folder $folder = null, bool
 
 - **Votes**: `ROLE_ACCESS_DOCUMENTS`, and `FolderVoter::ATTACH` on the target folder. `DocumentVoter::CREATE`, voted on
   a new document, needs the same role: callers which authorize on an entity (API resources) vote it.
-- **Validation**: a failed upload, or a file extension that must never be stored, is a violation on `file`. The same
-  rules apply when replacing a file (`DocumentFileRules`).
+- **Validation**: a failed upload, a file extension that must never be stored, or an SVG that cannot be sanitized, is a
+  violation on `file`. The same rules apply when replacing a file (`DocumentFileRules`).
 - **MIME type**: detected from the file content, the type declared by the client being only a fallback. A file keeps
   `image/svg+xml` only once the factory has sanitized it.
 - **Duplicates**: unless `$allowDuplicates` is true, a public document already storing the same file (same hash) is
@@ -188,7 +188,8 @@ DocumentDeleter::deleteMany(Actor $actor, array $documents): void
 ```
 
 - **Votes**: `DocumentVoter::DELETE` on each document and on its raw document, which is deleted too. Thumbnails are
-  kept, without original, except those of a custom form attachment, deleted (and voted) with it.
+  kept, without original, except those of a custom form attachment, deleted (and voted) with it unless they are
+  still used, public or attached to another answer, and not among the given documents.
 - **Warnings**: a document still used by a [declared reference](#declaring-entity-references) (bundles and projects
   included) or by a setting.
 - **Events**: `DocumentDeletedEvent` for each deleted document, raw documents and bulk deletions included, before the

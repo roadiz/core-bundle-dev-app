@@ -70,9 +70,9 @@ class DocumentSizeCommand extends AbstractDocumentCommand
             }
         } elseif ($document->isImage()) {
             try {
-                $imageProcess = $this->imageReader->read($mountPath);
-                $document->setImageWidth($imageProcess->width());
-                $document->setImageHeight($imageProcess->height());
+                [$width, $height] = $this->imageReader->readSize($mountPath);
+                $document->setImageWidth($width);
+                $document->setImageHeight($height);
             } catch (DecoderException|FilesystemException) {
                 /*
                  * Do nothing

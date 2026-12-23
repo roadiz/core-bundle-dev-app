@@ -186,6 +186,17 @@ abstract class AbstractDocumentFactory
     }
 
     /**
+     * Checks that a file can be stored: its name, and that it can be sanitized when it is an SVG. The file is not changed.
+     *
+     * @throws DocumentTypeNotAllowedException
+     */
+    public function assertFileIsAllowed(File $file): void
+    {
+        $this->assertFileTypeIsAllowed($this->getFileNameOf($file));
+        $this->getSanitizedSvg($file, $this->getDeclaredMimeType($file));
+    }
+
+    /**
      * @throws DocumentTypeNotAllowedException
      */
     private function assertFileTypeIsAllowed(string $filename): void
@@ -204,21 +215,25 @@ abstract class AbstractDocumentFactory
      * this also triggers on an SVG content regardless of both. This runs
      * synchronously (unlike the async DocumentSvgMessageHandler triggered after storage)
      * so no unsanitized SVG is ever servable, even briefly.
+     *
+     * @return string|null the sanitized content, null when the file is not an SVG
+     *
+     * @throws DocumentTypeNotAllowedException when it cannot be sanitized
      */
-    private function sanitizeSvgFileIfNeeded(File $file, DocumentInterface $document): void
+    private function getSanitizedSvg(File $file, string $mimeType): ?string
     {
-        $isSvg = 'image/svg+xml' === $document->getMimeType()
+        $isSvg = 'image/svg+xml' === $mimeType
             // Stored name (transliterated to ASCII): look-alike characters cannot hide ".svg"
             || 'svg' === pathinfo(DownloadedFile::sanitizeFilename($this->getFileNameOf($file)), PATHINFO_EXTENSION)
             || $this->hasSvgContent($file);
 
         if (!$isSvg) {
-            return;
+            return null;
         }
 
         $dirtySvg = file_get_contents($file->getPathname());
         if (false === $dirtySvg) {
-            return;
+            return null;
         }
 
         $sanitizer = new Sanitizer();
@@ -231,8 +246,20 @@ abstract class AbstractDocumentFactory
             throw new DocumentTypeNotAllowedException($this->getFileNameOf($file), 'svg');
         }
 
-        file_put_contents($file->getPathname(), $cleanSvg);
-        $document->setMimeType('image/svg+xml');
+        return $cleanSvg;
+    }
+
+    private function writeSanitizedSvg(File $file, DocumentInterface $document, ?string $cleanSvg): void
+    {
+        if (null !== $cleanSvg) {
+            file_put_contents($file->getPathname(), $cleanSvg);
+            $document->setMimeType('image/svg+xml');
+        }
+    }
+
+    private function getDeclaredMimeType(File $file): string
+    {
+        return $file instanceof UploadedFile ? $file->getClientMimeType() : $file->getMimeType() ?? '';
     }
 
     /**
@@ -309,11 +336,7 @@ abstract class AbstractDocumentFactory
 
         $document = $this->createDocument();
         $document->setFilename($fileName);
-        if ($file instanceof UploadedFile) {
-            $document->setMimeType($file->getClientMimeType());
-        } else {
-            $document->setMimeType($file->getMimeType() ?? '');
-        }
+        $document->setMimeType($this->getDeclaredMimeType($file));
 
         $this->parseSvgMimeType($document);
 
@@ -325,7 +348,7 @@ abstract class AbstractDocumentFactory
             $document->setFileHashAlgorithm($this->getHashAlgorithm());
         }
 
-        $this->sanitizeSvgFileIfNeeded($file, $document);
+        $this->writeSanitizedSvg($file, $document, $this->getSanitizedSvg($file, $document->getMimeType() ?? ''));
         $this->moveFile($file, $document);
         $this->persistDocument($document);
 
@@ -369,20 +392,19 @@ abstract class AbstractDocumentFactory
 
         $fileName = $this->getFileNameOf($file);
         $this->assertFileTypeIsAllowed($fileName);
+        $mimeType = $this->getDeclaredMimeType($file);
+        // Before any change of the document: an SVG may be refused.
+        $cleanSvg = $this->getSanitizedSvg($file, $mimeType);
 
         // Never delete the previous file here: it is deleted once the change is committed, when
         // the stored document listener sees the folder change. A new folder also busts caches.
         $document->setFolder(DocumentFolderGenerator::generateFolderName());
         $document->setFilename($fileName);
-        if ($file instanceof UploadedFile) {
-            $document->setMimeType($file->getClientMimeType());
-        } else {
-            $document->setMimeType($file->getMimeType() ?? '');
-        }
+        $document->setMimeType($mimeType);
         $this->parseSvgMimeType($document);
         // Hashed before the SVG sanitization, as createFromFile() does: duplicates are found by the uploaded content.
         $this->replaceDerivedMetadata($document, $file);
-        $this->sanitizeSvgFileIfNeeded($file, $document);
+        $this->writeSanitizedSvg($file, $document, $cleanSvg);
         $this->moveFile($file, $document);
 
         return $document;

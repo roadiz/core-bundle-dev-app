@@ -41,6 +41,9 @@ final class DocumentUploaderTest extends WebTestCase
     // 1x1 transparent PNG
     private const string PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
+    // The sanitizer refuses it.
+    private const string UNSAFE_SVG = '<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></s:svg>';
+
     private KernelBrowser $client;
     private string $prefix;
 
@@ -125,6 +128,28 @@ final class DocumentUploaderTest extends WebTestCase
             self::fail('A forbidden type must be refused.');
         } catch (ValidationFailedException) {
         }
+    }
+
+    public function testSvgThatCannotBeSanitizedIsAViolation(): void
+    {
+        $count = (int) $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM documents');
+        $file = $this->file('image.png', self::UNSAFE_SVG, 'image/png');
+
+        $violation = $this->uploader()->check($this->actor(self::ROLES, readOnly: true), $file)->violations->get(0);
+        self::assertSame(['file', 'document.type_not_allowed', ['%extension%' => 'svg']], [$violation->getPropertyPath(), $violation->getMessageTemplate(), $violation->getParameters()]);
+        self::assertSame(self::UNSAFE_SVG, file_get_contents($file->getPathname()));
+        try {
+            $this->uploader()->upload(Actor::system(), $file);
+            self::fail('The file cannot be sanitized.');
+        } catch (ValidationFailedException) {
+        }
+
+        $this->login(self::ROLES);
+        $this->client->request('POST', '/rz-admin/documents/upload/json', ['_token' => $this->ajaxToken()], [
+            'form' => ['attachment' => $this->file('image.svg', self::UNSAFE_SVG)],
+        ]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame($count, (int) $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM documents'));
     }
 
     public function testReadOnlyAndUngrantedActorsAreRefused(): void

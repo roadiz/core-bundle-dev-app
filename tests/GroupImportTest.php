@@ -112,6 +112,42 @@ final class GroupImportTest extends WebTestCase
         self::assertSame(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES'], $this->em()->find(Group::class, $group->getId())?->getRoles());
     }
 
+    public function testAppInstallGivesSuperAdminToAGroupOfSuperAdmins(): void
+    {
+        self::bootKernel();
+        $group = $this->createGroup(['ROLE_BACKEND_USER']);
+        $this->createUser(['ROLE_SUPERADMIN'], $group);
+        $empty = $this->createGroup(['ROLE_BACKEND_USER']);
+
+        $tester = $this->appInstall([
+            ['name' => $group->getName(), 'roles' => ['ROLE_SUPERADMIN']],
+            ['name' => $empty->getName(), 'roles' => ['ROLE_SUPERADMIN']],
+        ]);
+
+        self::assertStringNotContainsString('[WARNING]', $tester->getDisplay());
+        $this->em()->clear();
+        foreach ([$group, $empty] as $updated) {
+            self::assertSame(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN'], $this->em()->find(Group::class, $updated->getId())?->getRoles());
+        }
+    }
+
+    /**
+     * From the back-office, a superadmin decides.
+     */
+    public function testSuperAdminImportsSuperAdminIntoAnExistingGroup(): void
+    {
+        $client = self::createClient();
+        $group = $this->createGroup(['ROLE_BACKEND_USER']);
+        $this->createUser([], $group);
+        $client->loginUser($this->createUser(['ROLE_SUPERADMIN']), 'main');
+
+        $this->submitImport($client, [['name' => $group->getName(), 'roles' => ['ROLE_SUPERADMIN']]]);
+
+        self::assertResponseRedirects();
+        $this->em()->clear();
+        self::assertSame(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN'], $this->em()->find(Group::class, $group->getId())?->getRoles());
+    }
+
     /**
      * @param list<array{name: string, roles: list<string>}> $groups
      */

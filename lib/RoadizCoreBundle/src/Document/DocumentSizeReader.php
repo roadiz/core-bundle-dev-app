@@ -128,8 +128,8 @@ final readonly class DocumentSizeReader
 
     /**
      * Sets the size of the document image, or leaves it unchanged when the document is not supported or its file
-     * is not a readable image. An image with too many pixels to be decoded (StoredImageReader), e.g. a long animation,
-     * gets the size of its header, when certain.
+     * is not a readable image. An image with too many pixels to be decoded (StoredImageReader)
+     * gets the size of its header, when certain and not over the max pixel size.
      */
     public function read(DocumentInterface $document): void
     {
@@ -139,9 +139,9 @@ final readonly class DocumentSizeReader
         }
 
         try {
-            $image = $this->imageReader->read($mountPath);
-            $document->setImageWidth($image->width());
-            $document->setImageHeight($image->height());
+            [$width, $height] = $this->imageReader->readSize($mountPath);
+            $document->setImageWidth($width);
+            $document->setImageHeight($height);
         } catch (ImageException|FilesystemException $exception) {
             $this->logger->warning('Document file is not a readable image.', [
                 'path' => $mountPath,

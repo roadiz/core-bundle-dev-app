@@ -7,6 +7,7 @@ namespace App\Tests;
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\GeneratedEntity\NSBasicBlock;
 use App\Tests\Helper\DoctrineTrait;
+use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
@@ -17,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesTags;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
+use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
@@ -253,12 +255,35 @@ final class PublicationWindowTest extends ApiTestCase
         return $text;
     }
 
-    private function requestPath(string $path): int
+    /**
+     * In preview, a redirection leads to unpublished content, but not to a deleted node.
+     */
+    public function testRedirectionInPreview(): void
+    {
+        $user = (new User())->setUsername($this->prefix.'@test.test')->setUserRoles(['ROLE_BACKEND_USER']);
+        $user->setEmail($user->getUsername());
+        $user->setPassword('not-used');
+        $user->setEnabled(true);
+        $this->persist($user);
+        $jwt = static::getContainer()->get(JWTTokenManagerInterface::class)->create($user);
+        $scheduled = $this->createSource('Page', 'scheduled');
+        $deleted = $this->createSource('Page', 'published');
+        $deleted->getNode()->setStatus(NodeStatus::DELETED);
+        $this->em()->flush();
+
+        self::assertSame(200, $this->requestPath($this->redirectTo($scheduled), $jwt));
+        self::assertSame(404, $this->requestPath($this->redirectTo($deleted), $jwt));
+    }
+
+    private function requestPath(string $path, ?string $previewJwt = null): int
     {
         static::getContainer()->get('cache.app')->deleteItem(RedirectionPathResolver::CACHE_KEY);
         $this->em()->clear();
 
-        return static::createClient()->request('GET', '/api/web_response_by_path', ['query' => ['path' => $path]])->getStatusCode();
+        return static::createClient()->request('GET', '/api/web_response_by_path', [
+            'query' => ['path' => $path, ...(null !== $previewJwt ? ['_preview' => 1] : [])],
+            'headers' => null !== $previewJwt ? ['Authorization' => 'Bearer '.$previewJwt] : [],
+        ])->getStatusCode();
     }
 
     /**
@@ -315,7 +340,7 @@ final class PublicationWindowTest extends ApiTestCase
         return $source;
     }
 
-    private function persist(Redirection|Translation|Attribute|AttributeValue|Tag $entity): void
+    private function persist(Redirection|Translation|Attribute|AttributeValue|Tag|User $entity): void
     {
         $this->em()->persist($entity);
         $this->em()->flush();

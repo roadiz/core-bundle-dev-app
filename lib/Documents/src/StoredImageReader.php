@@ -19,6 +19,9 @@ use League\Flysystem\FilesystemOperator;
  */
 final readonly class StoredImageReader
 {
+    /** Image sizes are stored in signed SMALLINT columns. */
+    private const int MAX_STORED_SIZE = 32767;
+
     public const int DEFAULT_MAX_PIXELS = 64_000_000;
     // Memory used by a frame, in pixels, whatever its size.
     private const int FRAME_COST = 10_000;
@@ -38,11 +41,63 @@ final readonly class StoredImageReader
      */
     public function read(string $mountPath, ?int $maxPixels = null): ImageInterface
     {
+        return $this->decode($this->content($mountPath), min($this->maxDecodedPixels, $maxPixels ?? $this->maxDecodedPixels));
+    }
+
+    /**
+     * Reads the size of the image, auto-oriented. An animation is not decoded: it often has many pixels, but the size in
+     * its header is certain.
+     *
+     * @return array{int, int} width and height
+     *
+     * @throws FilesystemException
+     * @throws ImageException      when the file is not a readable image, has too many or unknown pixels, or a size
+     *                             that cannot be stored
+     */
+    public function readSize(string $mountPath): array
+    {
+        $size = $this->sizeOf($this->content($mountPath));
+        if (max($size) > self::MAX_STORED_SIZE) {
+            throw new DecoderException(sprintf('The image is too large for its size to be stored: %d x %d.', ...$size));
+        }
+
+        return $size;
+    }
+
+    /**
+     * @return array{int, int}
+     *
+     * @throws ImageException
+     */
+    private function sizeOf(string $content): array
+    {
+        // Never rotated: the header is enough, whatever the number of frames.
+        $size = @getimagesizefromstring($content);
+        if (false !== $size && (\IMAGETYPE_GIF === $size[2] || (\IMAGETYPE_WEBP === $size[2] && !str_contains($content, 'EXIF')))) {
+            return [$size[0], $size[1]];
+        }
+        $image = $this->decode($content, $this->maxDecodedPixels);
+
+        return [$image->width(), $image->height()];
+    }
+
+    /**
+     * @throws FilesystemException
+     */
+    private function content(string $mountPath): string
+    {
         $stream = $this->documentsStorage->readStream($mountPath);
         $content = (string) stream_get_contents($stream);
         fclose($stream);
 
-        $limit = min($this->maxDecodedPixels, $maxPixels ?? $this->maxDecodedPixels);
+        return $content;
+    }
+
+    /**
+     * @throws ImageException when the content is not a readable image, or has too many or unknown pixels
+     */
+    private function decode(string $content, int $limit): ImageInterface
+    {
         $pixels = $this->countPixels($content, $limit);
         if (null === $pixels) {
             throw new DecoderException('The dimensions of the image are unknown: it is not decoded.');

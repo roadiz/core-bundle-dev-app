@@ -14,7 +14,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 /**
  * Removes a document attached to custom form answers, with its thumbnails and raw original,
  * unless it is used elsewhere: by a node-source, a tag, an attribute, a setting
- * or a custom form answer that is not being deleted.
+ * or a custom form answer that is not being deleted. Private thumbnails are removed
+ * with it even when they are used, unless they are attached to such an answer.
  */
 final readonly class CustomFormAttachmentRemover
 {
@@ -40,7 +41,9 @@ final readonly class CustomFormAttachmentRemover
         }
 
         foreach ($repository->findThumbnailsIncludingPrivate($document) as $thumbnail) {
-            if (!$this->isUsedElsewhere($thumbnail, $isAttributeDeleted, $settingIds)) {
+            // Kept without original, a private one would be readable without the right to read the answer, unless it is
+            // attached to another answer itself.
+            if (($thumbnail->isPrivate() && $thumbnail->getCustomFormFieldAttributes()->isEmpty()) || !$this->isUsedElsewhere($thumbnail, $isAttributeDeleted, $settingIds)) {
                 $this->delete($thumbnail, $entityManager);
             }
         }
