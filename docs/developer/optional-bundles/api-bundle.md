@@ -169,6 +169,7 @@ security:
         # …rz-admin and 2fa rules
         - { path: ^/api/cli/token$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/token/exchange$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/token/rotate$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/, roles: ROLE_BACKEND_USER }
         # Signed preview URLs of private images (see Documents)
         - { path: ^/api/admin/documents/[0-9]+/preview$, roles: PUBLIC_ACCESS }
@@ -276,11 +277,12 @@ curl -X POST https://example.com/api/cli/token \
     "readOnly": true,
     "administration": true,
     "createdFrom": "password",
-    "expiresAt": "2026-12-08T10:00:00+00:00"
+    "expiresAt": "2026-12-08T10:00:00+00:00",
+    "sessionExpiresAt": null
 }
 ```
 
-The response is a `201 Created`. Errors:
+The response is a `201 Created`; `sessionExpiresAt` is only set for a [browser application](#web-login). Errors:
 
 - `401`: every credential or account failure (wrong password, unknown, disabled, locked or expired account) gets the
   same `Invalid credentials.` problem document, for the same cost (accounts without password included), so the endpoint
@@ -359,6 +361,7 @@ roadiz_api:
         cors_allow_origins: ['https://admin.example.com']
         web_redirect_uris: ['https://admin.example.com/auth/callback']
         web_token_lifetime: 8 # hours, 24 at most
+        web_session_max_lifetime: 24 # hours, 168 at most
 ```
 
 - `redirect_uri` must be one of `web_redirect_uris`, character for character: no prefix, other path, query or
@@ -366,8 +369,9 @@ roadiz_api:
   `127.0.0.1` and `[::1]` callbacks are reserved to command-line clients: serve a local browser application on
   `localhost`.
 - `expires_in` is refused: the token lives `web_token_lifetime` hours (8 by default, 24 at most). There is no refresh
-  token: once expired, the application runs the flow again (the consent page requires a login of less than 15
-  minutes and the current password, like for command-line clients).
+  token: the application [rotates its token](#token-rotation) before it expires, until the session ends. It then runs
+  the flow again (the consent page requires a login of less than 15 minutes and the current password, like for
+  command-line clients).
 - The consent page shows the application origin. `read_only`, `administration` and `client_name` work as above.
 - The exchange (`POST /api/cli/token/exchange`, called from the application origin) returns a token with
   `"createdFrom": "web"`. It is revoked like any other token (`DELETE /api/admin/me/tokens/{id}` to log out, and
@@ -375,6 +379,45 @@ roadiz_api:
 - Keep the token in memory, or at most in `sessionStorage`, never in `localStorage` or a cookie: any script running on
   the application origin can read it. Generate the `code_verifier` and `state` with `crypto.getRandomValues()` and
   check `state` on the callback.
+
+### Token rotation {#token-rotation}
+
+`POST /api/cli/token/rotate`, called with the current token in the `Authorization` header and no body, exchanges the
+token of a browser application for a new one of the same session (`201`, same response as the exchange). The new token
+keeps the owner, name, read-only access and administration of the former one. How a client uses it is described in
+[Keeping the session alive](./api-bundle-backoffice-client.md#keeping-the-session-alive).
+
+Two options bound a session:
+
+| Option                     | Default          | Bounds                                                                               |
+|----------------------------|------------------|--------------------------------------------------------------------------------------|
+| `web_token_lifetime`       | 8 hours (1–24)   | Each token, hence the idle time: without a rotation, the session ends with its token |
+| `web_session_max_lifetime` | 24 hours (1–168) | The session, from the consent of the user, however often the token is rotated        |
+
+- A token expires after `web_token_lifetime` hours or at the end of the session, whichever comes first. The end of the
+  session is set at the consent: a rotation never moves it, and changing the option only applies to new sessions. A new
+  `web_token_lifetime` applies from the next rotation.
+- `web_session_max_lifetime` cannot be lower than `web_token_lifetime`. Set both to the same value to forbid longer
+  sessions: a rotation then never extends one.
+- With clients that rotate their token, lower `web_token_lifetime` (1 hour): a stolen token is of use for less time. With
+  a client that does not, it stays the duration of the session.
+
+Rules:
+
+- **Browser application sessions only**: a command-line, back-office or console token gets a `403`, as does a browser
+  application token issued before this feature, which stays valid until it expires.
+- **Grace period**: the former token is accepted for 30 seconds more, for requests already sent and other tabs. Rotated
+  again meanwhile, it gives the same new token: a session never has two current tokens.
+- **Replay**: presented after the grace period, on this endpoint or on `/api/admin/*`, a former token revokes the whole
+  session, and a warning is logged on the user. Nothing happens when the session is already over.
+- An expired, revoked or unknown token, or one whose user is disabled, locked, expired or no longer a back-office user,
+  gets the same `401` with `WWW-Authenticate: Bearer error="invalid_token"`.
+- **One session, one token** in the token lists, with the date of the login in `createdAt`. Revoking it, by its id or by
+  that of a former token, ends the session at once, without grace period.
+- The user is notified by email of the login, with the end of the session, not of the rotations.
+- Rate limited per IP (`roadiz_api_cli_rotate` limiter, 30 requests per minute by default, `429` beyond).
+- Only hashes of the secrets are stored. During the grace period, the former row also holds the new secret, encrypted
+  with a key derived from the former secret, which is not in the database; the next rotation erases it.
 
 ### Token creation page {#token-creation-page}
 
@@ -479,7 +522,8 @@ Every token expires. Its lifetime is requested in days (`expiresIn`, `--expires`
 every 5 minutes).
 
 `api:tokens:purge`, scheduled daily, deletes tokens expired or revoked for more than
-`roadiz_api.admin.token_retention_days` days (90 by default), and the expired authorization codes of the browser login.
+`roadiz_api.admin.token_retention_days` days (90 by default), the tokens replaced by a [rotation](#token-rotation) once
+their session is over, and the expired authorization codes of the browser login.
 
 ### Listing and revoking your tokens
 
@@ -493,6 +537,8 @@ curl -X DELETE https://example.com/api/admin/me/tokens/42 -H "Authorization: Bea
 
 Each token exposes `id`, `name`, `readOnly`, `administration`, `createdFrom` (`password`, `browser`, `web`,
 `backoffice`, `console`), `createdAt`, `expiresAt`, `lastUsedAt` and `current` (whether it authenticates the request).
+A browser application session is a single token, whatever its [rotations](#token-rotation): its `id` and `expiresAt`
+change with them, and revoking it ends the session.
 Revoked and expired tokens are not listed, and tokens of other users answer `404`. Revoking the current token logs the
 client out: its next request gets a `401`. A revocation is logged on the user (`/api/admin/users/{id}/logs` for those
 who may read them). The dry run change is keyed `users/{userId}/tokens/{id}`, from the token name to `null`.
@@ -1006,12 +1052,13 @@ change, call `AutomaticWebhookDispatcher` from a listener of your events (see
 To map the screens of a back-office application to these endpoints, see
 [Building a back-office client](./api-bundle-backoffice-client.md).
 
-All endpoints are `GET` unless stated otherwise and require a personal token, except `POST /api/cli/token`, which has no
-dry run. The other writes follow the [same rules](#writes), `?dryRun=1` included: the table only gives what differs.
+All endpoints are `GET` unless stated otherwise and require a personal token, except `POST /api/cli/token`. The
+`/api/cli/token` endpoints have no dry run. The other writes follow the [same rules](#writes), `?dryRun=1` included: the table only gives what differs.
 
 | Method | Path                                                     | Required right                     | Notes                                                                                                   |
 |--------|----------------------------------------------------------|------------------------------------|---------------------------------------------------------------------------------------------------------|
 | POST   | `/api/cli/token`                                         | password (+ 2FA code)              | Issues a personal token, see [Password login](#password-login)                      |
+| POST   | `/api/cli/token/rotate`                                  | browser application token          | Exchanges the token for a new one of the same session, see [Token rotation](#token-rotation) |
 | GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, `extensions`, current `token` (id, name, readOnly, administration, expiresAt), `inbox` (unread) |
 | GET    | `/api/admin/me/tokens`                                   | `ROLE_BACKEND_USER`                | Active tokens of the current user                                                                       |
 | GET    | `/api/admin/me/tokens/{id}`                              | owner                              | `404` for another user's, revoked or expired token                                                     |
@@ -2632,8 +2679,9 @@ Superadmins administer the personal tokens of any user (`ApiTokenVoter::ADMINIST
   users get a `403`, before the user is read; an unknown user is a `404`.
 - `GET` and `DELETE /api/admin/users/{id}/tokens/{tokenId}` read and revoke one of them: `404` unless the user is
   viewable and the token is theirs and active, then `403` unless superadmin. The revoked token gets a `401` on its next
-  request. The revocation is logged on the user, who is not notified, as when revoking your own tokens. The ETag leaves
-  out `lastUsedAt`.
+  request, as does its whole session for a browser application. The revocation is logged on the user, who is not
+  notified, as when revoking your own tokens. The ETag leaves out `id`, `expiresAt` and `lastUsedAt`, which a
+  [rotation](#token-rotation) changes.
 
 ```bash
 curl -X DELETE 'https://example.com/api/admin/users/12/tokens/42' -H "Authorization: Bearer $API_TOKEN"
@@ -4606,6 +4654,7 @@ roadiz_api:
         cors_allow_origins: []
         web_redirect_uris: []
         web_token_lifetime: 8
+        web_session_max_lifetime: 24
     inbox:
         retention_days: 90
         reopen_window: 24
@@ -4627,6 +4676,7 @@ roadiz_api:
 | `roadiz_api.admin.csv_export_max_sources`  | `5000`  | Maximum number of node-sources of a CSV export (`GET /api/admin/nodes/export/csv`), all loaded in memory: beyond, `422` |
 | `roadiz_api.admin.cors_allow_origins`      | `[]`    | Exact origins of browser applications allowed to call `/api/admin/*` and `/api/cli/*` from another origin, see [Browser applications (CORS)](#cors). Static value |
 | `roadiz_api.admin.web_redirect_uris`       | `[]`    | Exact redirect URIs of browser applications using the [browser application login](#web-login); their origins must be listed in `cors_allow_origins`. Static value |
-| `roadiz_api.admin.web_token_lifetime`      | `8`     | Lifetime, in hours (1 to 24), of a token issued to a browser application |
+| `roadiz_api.admin.web_token_lifetime`      | `8`     | Lifetime, in hours (1 to 24), of a token issued to a browser application: idle time of its session, see [Token rotation](#token-rotation) |
+| `roadiz_api.admin.web_session_max_lifetime` | `24`   | Maximum lifetime, in hours (1 to 168) from the consent, of a browser application session, at least `web_token_lifetime` |
 | `roadiz_api.inbox.retention_days`          | `90`    | Inbox entries resolved for longer than this number of days are deleted by `inbox:purge`                                    |
 | `roadiz_api.inbox.reopen_window`           | `24`    | Hours during which a resolved inbox entry raised again is reopened instead of a new one                                              |

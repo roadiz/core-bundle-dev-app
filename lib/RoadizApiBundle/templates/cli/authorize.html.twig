@@ -15,7 +15,13 @@
                 <dt>{% trans %}api_token.access{% endtrans %}</dt>
                 <dd>{{ (authorization.readOnly ? 'api_token.read_only' : 'api_token.read_write')|trans }}{% if not authorization.administration %}, {{ 'api_token.no_administration'|trans|lower }}{% endif %}</dd>
                 <dt>{% trans %}api_token.cli.lifetime{% endtrans %}</dt>
-                <dd>{{ lifetime_hours ? 'api_token.cli.lifetime.%hours%'|trans({'%hours%': lifetime_hours}) : 'api_token.cli.lifetime.%days%'|trans({'%days%': lifetime}) }}</dd>
+                <dd>
+                    {%- if lifetime_hours and session_hours > lifetime_hours -%}
+                        {{ 'api_token.cli.lifetime.%hours%.renewed.%max%'|trans({'%hours%': lifetime_hours, '%max%': session_hours}) }}
+                    {%- else -%}
+                        {{ lifetime_hours ? 'api_token.cli.lifetime.%hours%'|trans({'%hours%': lifetime_hours}) : 'api_token.cli.lifetime.%days%'|trans({'%days%': lifetime}) }}
+                    {%- endif -%}
+                </dd>
             </dl>
             {% if authorization.web %}
                 <p class="uk-alert uk-alert-warning">{{ 'api_token.cli.authorize.warning_web.%origin%'|trans({'%origin%': authorization.origin}) }}</p>

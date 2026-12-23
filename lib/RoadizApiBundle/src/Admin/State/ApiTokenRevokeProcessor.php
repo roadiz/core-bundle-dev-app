@@ -8,6 +8,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminApiToken;
+use RZ\Roadiz\ApiBundle\Repository\ApiTokenRepository;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
@@ -16,7 +17,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Revokes one of the current user's personal tokens (`DELETE /api/admin/me/tokens/{id}`), voted REVOKE_OWN by the
- * operation, and logs it on the user. `dryRun=1` only answers the planned change.
+ * operation, with every token of its session, and logs it on the user. `dryRun=1` only answers the planned change.
  *
  * @implements ProcessorInterface<AdminApiToken, JsonResponse|null>
  *
@@ -26,6 +27,7 @@ final readonly class ApiTokenRevokeProcessor implements ProcessorInterface
 {
     public function __construct(
         private AdminAuthentication $adminAuthentication,
+        private ApiTokenRepository $apiTokenRepository,
         private TransactionRunner $transactionRunner,
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
@@ -48,7 +50,7 @@ final readonly class ApiTokenRevokeProcessor implements ProcessorInterface
             ]),
             function () use ($token, $user): null {
                 $this->transactionRunner->run(function () use ($token, $user): void {
-                    $token->revoke();
+                    $this->apiTokenRepository->revokeSession($token);
                     $this->logger->info($this->translator->trans('api_token.%name%.revoked', [
                         '%name%' => $token->getName(),
                     ]), ['entity' => $user]);

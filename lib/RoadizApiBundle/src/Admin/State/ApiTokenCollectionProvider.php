@@ -33,11 +33,9 @@ final readonly class ApiTokenCollectionProvider implements AdminFilteredCollecti
     #[\Override]
     public function provide(Operation $operation, array $uriVariables = [], array $context = []): TraversablePaginator
     {
-        $currentTokenId = $this->adminAuthentication->getApiTokenId();
-
         return $this->pagination->paginateQuery(
             $this->apiTokenRepository->createActiveByUserQueryBuilder($this->adminAuthentication->getUser()),
-            fn (ApiToken $token) => AdminApiToken::fromEntity($token, $currentTokenId),
+            fn (ApiToken $token) => AdminApiToken::fromEntity($token, $this->adminAuthentication->isCurrentSession($token)),
             $operation,
             $context,
         );

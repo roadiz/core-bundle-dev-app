@@ -105,7 +105,7 @@ final class WebBrowserAuthorizationTest extends WebTestCase
         $text = $crawler->filter('.content-cli-authorize')->text();
         self::assertStringContainsString('Back-office', $text);
         self::assertStringContainsString(self::ORIGIN, $text);
-        self::assertStringContainsString('8', $text);
+        self::assertStringContainsString('8 hours, renewed by the application up to 24 hours', $text);
 
         $client->submit($crawler->filter('button[name=decision][value=allow]')->form(['password' => PersonaStory::TEST_PASSWORD]));
         self::assertResponseStatusCodeSame(302);
@@ -122,6 +122,8 @@ final class WebBrowserAuthorizationTest extends WebTestCase
         self::assertSame(ApiTokenOrigin::WEB->value, $data['createdFrom']);
         // web_token_lifetime: 8 hours, not token_default_lifetime days.
         self::assertEqualsWithDelta((new \DateTimeImmutable('+8 hours'))->getTimestamp(), (new \DateTimeImmutable($data['expiresAt']))->getTimestamp(), 60);
+        // web_session_max_lifetime: 24 hours from the consent.
+        self::assertEqualsWithDelta((new \DateTimeImmutable('+24 hours'))->getTimestamp(), (new \DateTimeImmutable($data['sessionExpiresAt']))->getTimestamp(), 60);
 
         $client->request('GET', '/api/admin/me', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$data['token'], 'HTTP_ORIGIN' => self::ORIGIN]);
         self::assertResponseIsSuccessful();

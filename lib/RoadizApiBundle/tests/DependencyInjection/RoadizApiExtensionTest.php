@@ -152,6 +152,18 @@ final class RoadizApiExtensionTest extends TestCase
 
         self::assertSame(['https://admin.example.com/auth/callback'], $container->getParameter('roadiz_api.admin.web_redirect_uris'));
         self::assertSame(8, $container->getParameter('roadiz_api.admin.web_token_lifetime'));
+        self::assertSame(24, $container->getParameter('roadiz_api.admin.web_session_max_lifetime'));
+    }
+
+    /**
+     * A site that only sets web_token_lifetime, up to its maximum, keeps a valid configuration.
+     */
+    public function testLongestTokenLifetimeFitsInTheDefaultSession(): void
+    {
+        $container = new ContainerBuilder();
+        (new RoadizApiExtension())->load([['admin' => ['web_token_lifetime' => 24]]], $container);
+
+        self::assertSame(24, $container->getParameter('roadiz_api.admin.web_token_lifetime'));
     }
 
     /**
@@ -170,6 +182,8 @@ final class RoadizApiExtensionTest extends TestCase
         yield 'plain http' => [['web_redirect_uris' => ['http://admin.example.com/auth/callback']] + $origins];
         yield 'lifetime above a day' => [['web_token_lifetime' => 25]];
         yield 'zero lifetime' => [['web_token_lifetime' => 0]];
+        yield 'session above a week' => [['web_session_max_lifetime' => 169]];
+        yield 'session shorter than its token' => [['web_token_lifetime' => 8, 'web_session_max_lifetime' => 7]];
     }
 
     /**

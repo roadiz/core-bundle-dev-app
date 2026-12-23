@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Security;
 use RZ\Roadiz\ApiBundle\Entity\ApiToken;
 use RZ\Roadiz\ApiBundle\Repository\ApiTokenRepository;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
+use RZ\Roadiz\ApiBundle\Token\ApiTokenRotator;
 use Symfony\Component\Security\Core\Exception\BadCredentialsException;
 use Symfony\Component\Security\Http\AccessToken\AccessTokenHandlerInterface;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
@@ -15,6 +16,8 @@ use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
  * `access_token` handler of the `api_admin` firewall: accepts active personal tokens (`rzp_…`)
  * only, never a JWT. The firewall provider reloads the User entity, and the badge attributes are
  * copied onto the security token by AdminTokenAttributesListener.
+ *
+ * A rotated token is accepted for ApiToken::ROTATION_GRACE seconds; later, it revokes its session (ApiTokenRotator).
  */
 final readonly class ApiTokenHandler implements AccessTokenHandlerInterface
 {
@@ -23,6 +26,7 @@ final readonly class ApiTokenHandler implements AccessTokenHandlerInterface
 
     public function __construct(
         private ApiTokenRepository $apiTokenRepository,
+        private ApiTokenRotator $apiTokenRotator,
     ) {
     }
 
@@ -36,6 +40,9 @@ final readonly class ApiTokenHandler implements AccessTokenHandlerInterface
         // revokedAt in SQL: a managed instance may predate a bulk revocation (ApiTokenRevocationListener).
         $token = $this->apiTokenRepository->findOneNotRevokedBySecretHash(ApiTokenIssuer::hashSecret($accessToken));
         $now = new \DateTimeImmutable();
+        if (true === $token?->isGraceOver($now)) {
+            $this->apiTokenRotator->revokeReplayed($token);
+        }
         if (null === $token || null === $token->getId() || !$token->isActive($now)) {
             throw new BadCredentialsException('Invalid credentials.');
         }
@@ -44,6 +51,7 @@ final readonly class ApiTokenHandler implements AccessTokenHandlerInterface
 
         return new UserBadge($token->getUser()->getUserIdentifier(), null, [
             AdminAuthentication::TOKEN_ID => $token->getId(),
+            AdminAuthentication::TOKEN_FAMILY => $token->getFamily(),
             AdminAuthentication::TOKEN_NAME => $token->getName(),
             AdminAuthentication::READ_ONLY => $token->isReadOnly(),
             AdminAuthentication::NO_ADMIN => !$token->hasAdministration(),

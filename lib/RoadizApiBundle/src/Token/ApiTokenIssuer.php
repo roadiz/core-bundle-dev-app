@@ -50,9 +50,11 @@ final readonly class ApiTokenIssuer
     }
 
     /**
-     * @param int|null $lifetime       in days, defaults to `roadiz_api.admin.token_default_lifetime`
-     * @param int|null $lifetimeHours  in hours, replaces $lifetime (browser applications)
-     * @param bool     $administration false: the token is never granted `roadiz_api.admin.administration_roles`
+     * @param int|null                $lifetime         in days, defaults to `roadiz_api.admin.token_default_lifetime`
+     * @param int|null                $lifetimeHours    in hours, replaces $lifetime (browser applications)
+     * @param bool                    $administration   false: the token is never granted `roadiz_api.admin.administration_roles`
+     * @param \DateTimeImmutable|null $sessionExpiresAt opens a session (browser applications), whose token may be
+     *                                                  rotated (ApiTokenRotator) but never lives beyond this date
      *
      * @return array{token: ApiToken, secret: string} the secret is never stored: show it once
      *
@@ -67,6 +69,7 @@ final readonly class ApiTokenIssuer
         ?int $lifetime = null,
         ?int $lifetimeHours = null,
         bool $administration = true,
+        ?\DateTimeImmutable $sessionExpiresAt = null,
     ): array {
         $name = trim($name);
         if ('' === $name || mb_strlen($name) > 255) {
@@ -79,21 +82,20 @@ final readonly class ApiTokenIssuer
         if (null !== $lifetimeHours && ($lifetimeHours < 1 || $lifetimeHours > 24 * $this->maxLifetime)) {
             throw new \InvalidArgumentException(\sprintf('Token lifetime must be between 1 and %d hours.', 24 * $this->maxLifetime));
         }
-        if (!\in_array('ROLE_BACKEND_USER', $this->roleHierarchy->getReachableRoleNames($user->getRoles()), true)) {
-            throw new CustomUserMessageAccountStatusException('API tokens are only issued to back-office users.');
-        }
-        $this->userChecker->checkPreAuth($user);
-        $this->userChecker->checkPostAuth($user);
+        $this->checkOwner($user);
 
-        $secret = self::SECRET_PREFIX.bin2hex(random_bytes(32));
+        $secret = self::generateSecret();
+        $expiresAt = new \DateTimeImmutable(null !== $lifetimeHours ? \sprintf('+%d hours', $lifetimeHours) : \sprintf('+%d days', $lifetime));
         $token = new ApiToken(
             $user,
             $name,
             self::hashSecret($secret),
             $readOnly,
-            new \DateTimeImmutable(null !== $lifetimeHours ? \sprintf('+%d hours', $lifetimeHours) : \sprintf('+%d days', $lifetime)),
+            null !== $sessionExpiresAt ? min($expiresAt, $sessionExpiresAt) : $expiresAt,
             $origin,
             $administration,
+            null !== $sessionExpiresAt ? bin2hex(random_bytes(16)) : null,
+            $sessionExpiresAt,
         );
         $this->entityManager->persist($token);
         $this->entityManager->flush();
@@ -102,5 +104,22 @@ final readonly class ApiTokenIssuer
         $this->messageBus->dispatch(new ApiTokenIssuedMessage($token->getId() ?? throw new \LogicException('Token was not persisted.')));
 
         return ['token' => $token, 'secret' => $secret];
+    }
+
+    public static function generateSecret(): string
+    {
+        return self::SECRET_PREFIX.bin2hex(random_bytes(32));
+    }
+
+    /**
+     * @throws AuthenticationException when the user is not a back-office user or the UserChecker refuses it
+     */
+    public function checkOwner(User $user): void
+    {
+        if (!\in_array('ROLE_BACKEND_USER', $this->roleHierarchy->getReachableRoleNames($user->getRoles()), true)) {
+            throw new CustomUserMessageAccountStatusException('API tokens are only issued to back-office users.');
+        }
+        $this->userChecker->checkPreAuth($user);
+        $this->userChecker->checkPostAuth($user);
     }
 }

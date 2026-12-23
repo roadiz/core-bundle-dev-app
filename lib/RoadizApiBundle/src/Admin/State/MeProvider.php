@@ -61,6 +61,7 @@ final readonly class MeProvider implements ProviderInterface
                 'readOnly' => $this->adminAuthentication->isReadOnly(),
                 'administration' => $this->adminAuthentication->hasAdministration(),
                 'expiresAt' => $token->getExpiresAt()->format(\DATE_ATOM),
+                'sessionExpiresAt' => $token->getSessionExpiresAt()?->format(\DATE_ATOM),
             ],
             ['unread' => $this->inboxManager->countUnread($user)],
         );

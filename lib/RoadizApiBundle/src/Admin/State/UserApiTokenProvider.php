@@ -65,8 +65,8 @@ final readonly class UserApiTokenProvider implements AdminFilteredCollectionProv
         }
 
         $tokenId = AdminQueryFilters::itemId($uriVariables['tokenId'] ?? null);
-        $token = null !== $tokenId ? $this->apiTokenRepository->findOneOwnedBy($tokenId, $user) : null;
+        $token = null !== $tokenId ? $this->apiTokenRepository->findOneActiveOwnedBy($tokenId, $user) : null;
 
-        return null !== $token && $token->isActive() ? AdminUserApiToken::fromEntity($token) : null;
+        return null !== $token ? AdminUserApiToken::fromEntity($token) : null;
     }
 }

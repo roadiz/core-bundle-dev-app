@@ -15,7 +15,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
 /**
- * Inactive tokens are kept for a while to investigate an incident. Authorization codes, valid 60 seconds and deleted by
+ * Inactive tokens are kept for a while to investigate an incident; those replaced by a rotation, until their session
+ * may no longer last. Authorization codes, valid 60 seconds and deleted by
  * their exchange, are not: the expired ones are those never exchanged.
  *
  * @internal
@@ -41,7 +42,7 @@ final class ApiTokensPurgeCommand extends Command
     {
         $before = new \DateTimeImmutable(\sprintf('-%d days', $this->retentionDays));
         (new SymfonyStyle($input, $output))->success(\sprintf(
-            '%d personal API tokens expired or revoked before %s and %d expired authorization codes deleted.',
+            '%d personal API tokens (expired or revoked before %s, or rotated in a finished session) and %d expired authorization codes deleted.',
             $this->apiTokenRepository->deleteInactiveSince($before),
             $before->format('Y-m-d H:i'),
             $this->authorizationCodeRepository->deleteExpired(new \DateTimeImmutable()),

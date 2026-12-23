@@ -13,7 +13,7 @@ resources:
                 uriVariables: [id]
                 requirements: { id: '\d+' }
                 description: |
-                    Active personal tokens of the user, newest first: `name`, `readOnly`, `administration`,
+                    Active personal tokens of the user, newest first, one per browser application session: `name`, `readOnly`, `administration`,
                     `createdFrom`, `createdAt`, `expiresAt` and `lastUsedAt`, never the secret nor its hash. 403 unless
                     superadmin (checked first), 404 for an unknown user.
                 security: "is_granted('ROLE_SUPERADMIN')"
@@ -35,9 +35,9 @@ resources:
                 security: "is_granted('ADMINISTER', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\UserApiTokenProvider
                 extraProperties:
-                    # Touched by each authentication of the token, without any write.
+                    # Touched by each authentication or rotation of the token, without any write.
                     roadiz_api.etag:
-                        ignore: [lastUsedAt]
+                        ignore: [id, expiresAt, lastUsedAt]
             admin_user_tokens_delete:
                 class: ApiPlatform\Metadata\Delete
                 uriTemplate: /admin/users/{id}/tokens/{tokenId}
@@ -48,8 +48,8 @@ resources:
                 openapi:
                     summary: Revokes a personal token of a user.
                 description: |
-                    Revokes the token (404 as the item, then ApiTokenVoter::ADMINISTER: superadmins only): it no longer
-                    authenticates (401). Logged on the user. 204; `dryRun=1` checks only.
+                    Revokes the token (404 as the item, then ApiTokenVoter::ADMINISTER: superadmins only), with its whole
+                    session for a browser application: it no longer authenticates (401). Logged on the user. 204; `dryRun=1` checks only.
                 security: "is_granted('ADMINISTER', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\UserApiTokenProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\UserApiTokenRevokeProcessor

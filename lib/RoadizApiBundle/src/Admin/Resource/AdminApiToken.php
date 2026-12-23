@@ -26,18 +26,16 @@ final readonly class AdminApiToken implements AdminResourceInterface
         public \DateTimeImmutable $createdAt,
         public \DateTimeImmutable $expiresAt,
         public ?\DateTimeImmutable $lastUsedAt,
-        /** Whether this token authenticates the current request. */
+        /** Whether this token, or a former one of its session, authenticates the current request. */
         public bool $current,
     ) {
     }
 
-    public static function fromEntity(ApiToken $token, int $currentTokenId): self
+    public static function fromEntity(ApiToken $token, bool $current): self
     {
-        $id = $token->getId() ?? throw new \LogicException('Only persisted tokens are exposed.');
-
         return new self(
             $token,
-            $id,
+            $token->getId() ?? throw new \LogicException('Only persisted tokens are exposed.'),
             $token->getName(),
             $token->isReadOnly(),
             $token->hasAdministration(),
@@ -45,7 +43,7 @@ final readonly class AdminApiToken implements AdminResourceInterface
             $token->getCreatedAt(),
             $token->getExpiresAt(),
             $token->getLastUsedAt(),
-            $id === $currentTokenId,
+            $current,
         );
     }
 

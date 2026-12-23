@@ -18,11 +18,11 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 final readonly class AdminMe implements AdminResourceInterface
 {
     /**
-     * @param list<array{name: string, version: string, creatable: list<string>}>                   $extensions
-     * @param list<string>                                                                          $roles      effective roles (role hierarchy applied)
-     * @param array{id: int, nodeName: string}|null                                                 $chroot
-     * @param array{id: int, name: string, readOnly: bool, administration: bool, expiresAt: string} $token
-     * @param array{unread: int}                                                                    $inbox
+     * @param list<array{name: string, version: string, creatable: list<string>}>                                                  $extensions
+     * @param list<string>                                                                                                         $roles      effective roles (role hierarchy applied)
+     * @param array{id: int, nodeName: string}|null                                                                                $chroot
+     * @param array{id: int, name: string, readOnly: bool, administration: bool, expiresAt: string, sessionExpiresAt: string|null} $token
+     * @param array{unread: int}                                                                                                   $inbox
      */
     public function __construct(
         private ApiToken $currentToken,
@@ -42,7 +42,7 @@ final readonly class AdminMe implements AdminResourceInterface
         public array $roles,
         /** Node chroot of the current user: only this node and its descendants are readable. */
         public ?array $chroot,
-        /** Personal token authenticating the request: id, name, readOnly, administration, expiresAt. */
+        /** Personal token authenticating the request: id, name, readOnly, administration, expiresAt, sessionExpiresAt (null unless it may be rotated). */
         public array $token,
         /** Inbox of the current user: unread entries, archived ones excluded. */
         public array $inbox,

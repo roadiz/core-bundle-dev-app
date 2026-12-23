@@ -27,7 +27,8 @@ roadiz_api:
         enabled: true
         cors_allow_origins: ['https://admin.example.com']
         web_redirect_uris: ['https://admin.example.com/auth/callback']
-        web_token_lifetime: 8 # hours, 24 at most
+        web_token_lifetime: 1 # hours, 24 at most: the session ends after this time without a rotation (8 by default)
+        web_session_max_lifetime: 24 # hours from the consent, 168 at most
 ```
 
 - `cors_allow_origins` requires `nelmio/cors-bundle`. It allows `GET`, `POST`, `PUT`, `PATCH` and `DELETE` with the
@@ -54,12 +55,111 @@ A browser application logs in with the **authorization code flow with PKCE** (`S
    `redirect_uri`. The code is valid once, for 60 seconds. The `201` response holds the `token`
    (`"createdFrom": "web"`), its `id` and `expiresAt`.
 
-There is no refresh token: the token lives `web_token_lifetime` hours, then the client runs the flow again. Keep it in
-memory, or at most in `sessionStorage`. To log out, revoke the current token with `DELETE /api/admin/me/tokens/{id}`
-(its id is `token.id` in `GET /api/admin/me`). Tokens are also revoked when the user's password or email changes, when
+There is no refresh token: the client [rotates its token](#keeping-the-session-alive) before it expires, until the
+session ends, then runs the flow again. Keep the token in memory, or at most in `sessionStorage`. To log out, revoke
+the current token with `DELETE /api/admin/me/tokens/{id}` (its id is `token.id` in `GET /api/admin/me`; the id of a
+token replaced by a rotation works too): the whole session ends at once. Tokens are also revoked when the user's password or email changes, when
 the account is disabled or locked, and when two-factor authentication is activated or disabled: treat a `401`
 carrying `WWW-Authenticate: Bearer error="invalid_token"` as "log in again". Details in
 [Browser application login](./api-bundle.md#web-login) and [Automatic revocation](./api-bundle.md#automatic-revocation).
+
+### Keeping the session alive {#keeping-the-session-alive}
+
+A token lives `web_token_lifetime` hours. Before it expires, exchange it for a new one, without the user:
+
+```http
+POST /api/cli/token/rotate
+Authorization: Bearer rzp_…
+```
+
+The `201` response is the one of the code exchange: a new `token` with its own `id`, `expiresAt` and the
+`sessionExpiresAt` of the session. The request has no body: name, read-only access and administration are those the
+user consented to. Replace the stored token at once.
+
+- **The session has an end**: `sessionExpiresAt`, `web_session_max_lifetime` hours after the consent, never moves. Close
+  to it, `expiresAt` equals `sessionExpiresAt`: stop rotating, and ask the user to log in again before that time, so
+  that no unsaved work is lost. `GET /api/admin/me` gives both dates in `token`, after a page reload.
+- **The former token still works for 30 seconds**, for the requests already sent and the other tabs. Rotating it again
+  during this time gives the **same** new token: after a network error, a timeout or a `5xx`, just retry.
+- **Later, using the former token revokes the whole session**, on any endpoint: the server cannot tell a late tab from a
+  stolen token. Never keep a former token, and share the new one with the other tabs.
+- `401` with `error="invalid_token"`: the session is over (expired, revoked, account disabled…), log in again. `403`: the
+  token does not belong to a session (command-line or manually created token, or issued before this version). `429`: wait
+  for `Retry-After` (30 rotations per minute and per IP by default).
+
+Rotate at half of the lifetime, from one tab at a time, and give the new token to the others:
+
+```js
+// { token, id, expiresAt, sessionExpiresAt }, in memory
+let session = null
+const channel = new BroadcastChannel('roadiz-session')
+
+channel.onmessage = ({ data }) => {
+    if (data.type === 'ask' && session) channel.postMessage({ type: 'session', session })
+    // Keep the most recent token: ids increase
+    if (data.type === 'session' && data.session.id > (session?.id ?? 0)) session = data.session
+    if (data.type === 'end') session = null
+}
+
+// New tab, or tab waking up: ask the others before any request
+async function syncSession() {
+    channel.postMessage({ type: 'ask' })
+    await new Promise((resolve) => setTimeout(resolve, 200))
+}
+
+// A lost response (network error, 5xx) may hide a completed rotation: ask again at once, within the 30 seconds during
+// which the former token gives the same new one. At most 24 seconds here.
+async function requestRotation(token) {
+    for (let attempt = 1; attempt <= 5; attempt++) {
+        try {
+            const response = await fetch(`${site}/api/cli/token/rotate`, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${token}` },
+                signal: AbortSignal.timeout(4_000),
+            })
+            // Read here: the connection may also break during the body
+            if (response.ok) return { status: response.status, session: await response.json() }
+            if (response.status < 500) return { status: response.status }
+        } catch {
+            // Network error or timeout
+        }
+        if (attempt < 5) await new Promise((resolve) => setTimeout(resolve, 1_000))
+    }
+    return { status: 0 }
+}
+
+function rotateIfDue(lifetime) {
+    return navigator.locks.request('roadiz-rotation', async () => {
+        if (!session || session.expiresAt === session.sessionExpiresAt) return
+        // Already rotated by another tab
+        if (Date.parse(session.expiresAt) - Date.now() > lifetime / 2) return
+
+        const result = await requestRotation(session.token)
+        if (result.status === 401) {
+            session = null
+            channel.postMessage({ type: 'end' })
+            return login()
+        }
+        // 429: nothing was rotated, try again later. 0: unknown, the next request tells whether the session is over
+        if (!result.session) return
+
+        session = result.session
+        channel.postMessage({ type: 'session', session })
+    })
+}
+
+setInterval(() => rotateIfDue(lifetime), 60_000)
+document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible') return
+    await syncSession()
+    await rotateIfDue(lifetime)
+})
+```
+
+`lifetime` is the time between the login (or the last rotation) and `expiresAt`, in milliseconds. A tab suspended by the
+browser or the system may wake up with a former token: call `syncSession()` before its first request. Use a channel name
+per site when the client connects to several ones, and send `end` on logout. A client that never rotates keeps working:
+its session ends with its first token.
 
 A **read-only** token gets a `403` on every `POST`, `PUT`, `PATCH` and `DELETE`, except revoking itself and `?dryRun=1`
 on the operations that support a dry run (see [Read-only tokens](./api-bundle.md#read-only-tokens)).

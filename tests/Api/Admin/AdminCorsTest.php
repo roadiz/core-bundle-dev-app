@@ -29,6 +29,8 @@ final class AdminCorsTest extends ApiTestCase
     {
         yield 'admin, allowed origin' => ['/api/admin/me', self::ALLOWED, self::ALLOWED];
         yield 'cli exchange, allowed origin' => ['/api/cli/token/exchange', self::ALLOWED, self::ALLOWED];
+        yield 'cli rotation, allowed origin' => ['/api/cli/token/rotate', self::ALLOWED, self::ALLOWED];
+        yield 'cli rotation, other origin' => ['/api/cli/token/rotate', 'https://evil.example.test', null];
         yield 'admin, other origin' => ['/api/admin/me', 'https://evil.example.test', null];
         yield 'admin, allowed origin as prefix' => ['/api/admin/me', self::ALLOWED.'.evil.test', null];
         yield 'admin, allowed host over http' => ['/api/admin/me', 'http://admin.example.test', null];

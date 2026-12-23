@@ -114,6 +114,10 @@
                 <source>api_token.cli.lifetime.%hours%</source>
                 <target state="final">%hours% heures</target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%hours%.renewed.%max%" approved="yes">
+                <source>api_token.cli.lifetime.%hours%.renewed.%max%</source>
+                <target state="final">%hours% heures, renouvelables par l’application jusqu’à %max% heures</target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.title" approved="yes">
                 <source>api_token.cli.reauthenticate.title</source>
                 <target state="final">Reconnectez-vous</target>
@@ -189,6 +193,10 @@
             <trans-unit xml:space="preserve" id="api_token.%name%.of.%user%.revoked" approved="yes">
                 <source>api_token.%name%.of.%user%.revoked</source>
                 <target state="final">Le jeton d’API personnel « %name% » de l’utilisateur « %user% » a été révoqué.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.%name%.replayed" approved="yes">
+                <source>api_token.%name%.replayed</source>
+                <target state="final">La session de l’application web « %name% » a été révoquée : un jeton déjà remplacé a été réutilisé.</target>
             </trans-unit>
         </body>
     </file>

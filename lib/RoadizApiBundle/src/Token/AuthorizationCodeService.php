@@ -16,7 +16,8 @@ use Symfony\Component\Security\Core\Exception\AuthenticationException;
  * Authorization codes of the browser login flow: issued on consent, exchanged once, within
  * CODE_LIFETIME seconds, for a personal API token (ApiTokenIssuer). A command-line client
  * (loopback redirect URI) gets a BROWSER token of the lifetime it asked for; a browser application
- * (declared redirect URI) gets a WEB token of `roadiz_api.admin.web_token_lifetime` hours.
+ * (declared redirect URI) gets a WEB token of `roadiz_api.admin.web_token_lifetime` hours, which it may rotate
+ * (ApiTokenRotator) during `roadiz_api.admin.web_session_max_lifetime` hours from the consent.
  *
  * @internal
  */
@@ -30,6 +31,8 @@ final readonly class AuthorizationCodeService
         private ApiTokenIssuer $issuer,
         #[Autowire('%roadiz_api.admin.web_token_lifetime%')]
         private int $webTokenLifetime,
+        #[Autowire('%roadiz_api.admin.web_session_max_lifetime%')]
+        private int $webSessionMaxLifetime,
     ) {
     }
 
@@ -93,6 +96,8 @@ final readonly class AuthorizationCodeService
                 $web ? null : $authorizationCode->getLifetime(),
                 $web ? $this->webTokenLifetime : null,
                 $authorizationCode->hasAdministration(),
+                // From the consent, CODE_LIFETIME seconds before the code expires.
+                $web ? $authorizationCode->getExpiresAt()->modify(\sprintf('-%d seconds +%d hours', self::CODE_LIFETIME, $this->webSessionMaxLifetime)) : null,
             );
         } catch (\InvalidArgumentException|AuthenticationException) {
             return null;

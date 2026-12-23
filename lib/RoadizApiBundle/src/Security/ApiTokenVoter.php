@@ -15,7 +15,7 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  * Votes on personal tokens.
  *
  * - VIEW_OWN: the token belongs to the current user (`me/tokens`);
- * - REVOKE_OWN: the same, and a read-only token may only revoke itself (logout):
+ * - REVOKE_OWN: the same, and a read-only token may only revoke itself, or its session (logout):
  *   revoking another token requires a writable one;
  * - ADMINISTER: any user's token (`users/{id}/tokens`), superadmins only (ROLE_SUPERADMIN, never granted to a token
  *   without administration).
@@ -61,7 +61,7 @@ final class ApiTokenVoter extends Voter
             return true;
         }
 
-        // Read-only token: only the token serving the request.
-        return null !== $subject->getId() && $subject->getId() === ($attributes[AdminAuthentication::TOKEN_ID] ?? null);
+        // Read-only token: only the token serving the request, or the one that has just replaced it.
+        return $subject->isOfSession($attributes[AdminAuthentication::TOKEN_ID] ?? null, $attributes[AdminAuthentication::TOKEN_FAMILY] ?? null);
     }
 }

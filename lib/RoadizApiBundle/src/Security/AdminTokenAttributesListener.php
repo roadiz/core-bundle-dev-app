@@ -26,6 +26,7 @@ final readonly class AdminTokenAttributesListener
 {
     private const array ATTRIBUTES = [
         AdminAuthentication::TOKEN_ID,
+        AdminAuthentication::TOKEN_FAMILY,
         AdminAuthentication::TOKEN_NAME,
         AdminAuthentication::READ_ONLY,
         AdminAuthentication::NO_ADMIN,

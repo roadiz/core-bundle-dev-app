@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\DependencyInjection;
 use RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor;
 use RZ\Roadiz\ApiBundle\Controller\CliPagesController;
 use RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController;
+use RZ\Roadiz\ApiBundle\Controller\CliTokenRotateController;
 use RZ\Roadiz\ApiBundle\Controller\DocumentPreviewController;
 use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
 use Symfony\Component\Config\Definition\Processor;
@@ -78,6 +79,12 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
                     'limit' => 10,
                     'interval' => '1 minute',
                 ],
+                // Rotations of browser application tokens, per IP.
+                CliTokenRotateController::LIMITER => [
+                    'policy' => 'sliding_window',
+                    'limit' => 30,
+                    'interval' => '1 minute',
+                ],
                 // Password typed again on the token pages, or to change its own credentials (UserManager), per user. Same as RoadizRozierBundle.
                 CliPagesController::SUDO_LIMITER => [
                     'policy' => 'sliding_window',
@@ -132,6 +139,7 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
         $container->setParameter('roadiz_api.admin.tree_max_nodes', $config['admin']['tree_max_nodes']);
         $container->setParameter('roadiz_api.admin.web_redirect_uris', $config['admin']['web_redirect_uris']);
         $container->setParameter('roadiz_api.admin.web_token_lifetime', $config['admin']['web_token_lifetime']);
+        $container->setParameter('roadiz_api.admin.web_session_max_lifetime', $config['admin']['web_session_max_lifetime']);
         $container->setParameter('roadiz_api.admin.preferences_max_size', $config['admin']['preferences_max_size']);
         $container->setParameter('roadiz_api.admin.batch_max_operations', $config['admin']['batch_max_operations']);
         // ROLE_SUPERADMIN grants everything: no configuration leaves it to a token without administration.

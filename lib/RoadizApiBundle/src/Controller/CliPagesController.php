@@ -66,6 +66,8 @@ final class CliPagesController extends AbstractController
         private readonly array $webRedirectUris,
         #[Autowire('%roadiz_api.admin.web_token_lifetime%')]
         private readonly int $webTokenLifetime,
+        #[Autowire('%roadiz_api.admin.web_session_max_lifetime%')]
+        private readonly int $webSessionMaxLifetime,
         private readonly ?RateLimiterFactoryInterface $sudoLimiter = null,
     ) {
     }
@@ -244,6 +246,7 @@ final class CliPagesController extends AbstractController
             'host' => $request->getHost(),
             'lifetime' => $authorizationRequest->lifetime ?? $this->defaultLifetime,
             'lifetime_hours' => $authorizationRequest->web ? $this->webTokenLifetime : null,
+            'session_hours' => $this->webSessionMaxLifetime,
             'error' => $error,
             'requires_password' => '' !== $user->getPassword(),
             'csrf_token_id' => self::AUTHORIZE_CSRF,

@@ -114,6 +114,10 @@
                 <source>api_token.cli.lifetime.%hours%</source>
                 <target></target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%hours%.renewed.%max%">
+                <source>api_token.cli.lifetime.%hours%.renewed.%max%</source>
+                <target></target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.title">
                 <source>api_token.cli.reauthenticate.title</source>
                 <target></target>
@@ -188,6 +192,10 @@
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.%name%.of.%user%.revoked">
                 <source>api_token.%name%.of.%user%.revoked</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.%name%.replayed">
+                <source>api_token.%name%.replayed</source>
                 <target></target>
             </trans-unit>
         </body>

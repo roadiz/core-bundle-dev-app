@@ -20,6 +20,7 @@
     "prefer-stable": true,
     "require": {
         "php": ">=8.4",
+        "ext-sodium": "*",
         "api-platform/symfony": "^4.2",
         "league/commonmark": "^2.10.8",
         "roadiz/core-bundle": "2.8.*",

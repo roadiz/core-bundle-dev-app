@@ -30,17 +30,13 @@ final readonly class ApiTokenItemProvider implements ProviderInterface
     public function provide(Operation $operation, array $uriVariables = [], array $context = []): ?AdminApiToken
     {
         $user = $this->adminAuthentication->getUser();
-        $currentTokenId = $this->adminAuthentication->getApiTokenId();
         $id = $uriVariables['id'] ?? null;
         if (!is_numeric($id)) {
             return null;
         }
 
-        $token = $this->apiTokenRepository->findOneOwnedBy((int) $id, $user);
-        if (null === $token || !$token->isActive()) {
-            return null;
-        }
+        $token = $this->apiTokenRepository->findOneActiveOwnedBy((int) $id, $user);
 
-        return AdminApiToken::fromEntity($token, $currentTokenId);
+        return null !== $token ? AdminApiToken::fromEntity($token, $this->adminAuthentication->isCurrentSession($token)) : null;
     }
 }

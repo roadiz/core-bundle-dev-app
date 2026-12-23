@@ -67,6 +67,7 @@ final class MeTest extends ApiTestCase
             'readOnly' => $readOnly,
             'administration' => true,
             'expiresAt' => $token->getExpiresAt()->format(\DATE_ATOM),
+            'sessionExpiresAt' => null,
         ], $me['token']);
 
         $chroot = $user->getChroot();

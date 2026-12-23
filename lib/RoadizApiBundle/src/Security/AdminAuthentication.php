@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\Security;
 
 use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\ApiBundle\Entity\ApiToken;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use Symfony\Component\HttpKernel\Exception\UnauthorizedHttpException;
@@ -25,6 +26,8 @@ final readonly class AdminAuthentication
 {
     public const string FIREWALL = 'api_admin';
     public const string TOKEN_ID = 'rz_api_token_id';
+    /** Session of the token (ApiToken::getFamily()), null unless issued to a browser application. */
+    public const string TOKEN_FAMILY = 'rz_api_token_family';
     public const string TOKEN_NAME = 'rz_api_token_name';
     public const string READ_ONLY = Actor::READ_ONLY_ATTRIBUTE;
     /**
@@ -83,6 +86,18 @@ final readonly class AdminAuthentication
         \assert(\is_int($id));
 
         return $id;
+    }
+
+    /**
+     * Whether $apiToken serves the current request, or belongs to the session of the token serving it.
+     *
+     * @throws UnauthorizedHttpException
+     */
+    public function isCurrentSession(ApiToken $apiToken): bool
+    {
+        $family = $this->getToken()->getAttributes()[self::TOKEN_FAMILY] ?? null;
+
+        return $apiToken->isOfSession($this->getApiTokenId(), \is_string($family) ? $family : null);
     }
 
     /**

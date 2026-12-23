@@ -10,8 +10,8 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Security\Http\AccessMapInterface;
 
 /**
- * Firewall and access_control of the `api_cli` surface: PUBLIC_ACCESS on the exact token and
- * code exchange paths only, every other /api/cli/ path denied, back-office pages on `main`, and
+ * Firewall and access_control of the `api_cli` surface: PUBLIC_ACCESS on the exact token, code
+ * exchange and rotation paths only, every other /api/cli/ path denied, back-office pages on `main`, and
  * a public resource whose path starts with `/api/cli` (e.g. `/api/clients`) keeps the rules of
  * the `api` firewall.
  */
@@ -26,6 +26,8 @@ final class CliAccessControlTest extends KernelTestCase
         yield 'exchange path' => ['POST', '/api/cli/token/exchange', 'api_cli', ['PUBLIC_ACCESS']];
         yield 'exchange path prefix' => ['POST', '/api/cli/token/exchanges', 'api_cli', ['ROLE_BACKEND_USER']];
         yield 'exchange path with trailing slash' => ['POST', '/api/cli/token/exchange/', 'api_cli', ['ROLE_BACKEND_USER']];
+        yield 'rotation path' => ['POST', '/api/cli/token/rotate', 'api_cli', ['PUBLIC_ACCESS']];
+        yield 'rotation path with trailing slash' => ['POST', '/api/cli/token/rotate/', 'api_cli', ['ROLE_BACKEND_USER']];
         yield 'authorize page' => ['GET', '/rz-admin/cli/authorize', 'main', ['ROLE_BACKEND_USER']];
         yield 'token creation page' => ['POST', '/rz-admin/cli/tokens', 'main', ['ROLE_BACKEND_USER']];
         yield 'token path with trailing slash' => ['POST', '/api/cli/token/', 'api_cli', ['ROLE_BACKEND_USER']];

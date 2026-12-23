@@ -141,6 +141,7 @@ security:
         # Exact paths only: any other /api/cli/ path is denied (nobody is authenticated there).
         - { path: ^/api/cli/token$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/token/exchange$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/token/rotate$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/, roles: ROLE_BACKEND_USER }
         # Signed, short-lived preview URLs of private images (DocumentPreviewController).
         - { path: ^/api/admin/documents/[0-9]+/preview$, roles: PUBLIC_ACCESS }

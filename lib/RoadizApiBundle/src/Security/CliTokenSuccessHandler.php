@@ -80,6 +80,7 @@ final readonly class CliTokenSuccessHandler implements AuthenticationSuccessHand
             'administration' => $apiToken->hasAdministration(),
             'createdFrom' => $apiToken->getCreatedFrom()->value,
             'expiresAt' => $apiToken->getExpiresAt()->format(\DATE_ATOM),
+            'sessionExpiresAt' => $apiToken->getSessionExpiresAt()?->format(\DATE_ATOM),
         ], Response::HTTP_CREATED);
     }
 }

@@ -47,7 +47,8 @@ final class ApiTokenIssuedNotification extends Notification implements EmailNoti
                 'token_read_only' => $this->token->isReadOnly(),
                 'token_administration' => $this->token->hasAdministration(),
                 'token_created_at' => $this->token->getCreatedAt(),
-                'token_expires_at' => $this->token->getExpiresAt(),
+                // Rotations are not notified: the end of the session, not of its first token.
+                'token_expires_at' => $this->token->getSessionExpiresAt() ?? $this->token->getExpiresAt(),
             ])
             ->markAsPublic();
 

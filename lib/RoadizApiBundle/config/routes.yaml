@@ -26,6 +26,19 @@ roadiz_api_cli_token_exchange:
                 PKCE code, rate limited, ApiTokenIssuer conditions): tests/Api/Cli/CliBrowserAuthorizationTest.php,
                 CliAccessControlTest.php
 
+# A browser application renews its token here with the token itself (public path of the `api_cli`
+# firewall, which authenticates nobody: ApiTokenRotator checks the bearer token), rate limited.
+roadiz_api_cli_token_rotate:
+    path: /api/cli/token/rotate
+    methods: [POST]
+    controller: RZ\Roadiz\ApiBundle\Controller\CliTokenRotateController
+    options:
+        roadiz_api.audit:
+            route: >-
+                renewal of a browser application token of the api_cli firewall (PUBLIC_ACCESS on the exact path, active
+                bearer token, web tokens only, rate limited, ApiTokenIssuer conditions):
+                tests/Api/Cli/WebTokenRotationTest.php, CliAccessControlTest.php
+
 # Preview of a private image for an <img> (no bearer token): signed, short-lived URL issued in
 # the resource of a readable document; PUBLIC_ACCESS on this exact path (security.yaml).
 roadiz_api_admin_document_preview:

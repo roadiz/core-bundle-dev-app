@@ -14,6 +14,7 @@ use RZ\Roadiz\ApiBundle\Repository\ApiTokenRepository;
 use RZ\Roadiz\ApiBundle\Security\ApiTokenHandler;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
+use RZ\Roadiz\ApiBundle\Token\ApiTokenRotator;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\User\UserTwoFactorChangedEvent;
 use RZ\Roadiz\TwoFactorBundle\Security\Provider\TwoFactorUserProviderInterface;
@@ -149,7 +150,7 @@ final class ApiTokenRevocationTest extends ApiTestCase
         $this->em()->flush();
 
         $this->expectException(BadCredentialsException::class);
-        (new ApiTokenHandler(self::getContainer()->get(ApiTokenRepository::class)))->getUserBadgeFrom($secret);
+        (new ApiTokenHandler(self::getContainer()->get(ApiTokenRepository::class), self::getContainer()->get(ApiTokenRotator::class)))->getUserBadgeFrom($secret);
     }
 
     public function testRozierPasswordChangeRevokesTokens(): void

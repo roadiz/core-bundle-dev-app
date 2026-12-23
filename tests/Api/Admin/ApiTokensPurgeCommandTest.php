@@ -52,6 +52,13 @@ final class ApiTokensPurgeCommandTest extends KernelTestCase
                 self::connection()->update('api_tokens', ['revoked_at' => (new \DateTimeImmutable($revokedAt))->format('Y-m-d H:i:s')], ['id' => $token->getId()]);
             }
         }
+        // Rotated tokens stay as long as their session may last, however old, to detect their replay.
+        foreach (['rotated, session running' => '+1 hour', 'rotated, session over' => '-1 minute'] as $name => $sessionExpiresAt) {
+            $token = new ApiToken($user, self::PREFIX.$name, hash('sha256', random_bytes(8)), false, new \DateTimeImmutable('-91 days'), ApiTokenOrigin::WEB, true, bin2hex(random_bytes(16)), new \DateTimeImmutable($sessionExpiresAt));
+            self::em()->persist($token);
+            self::em()->flush();
+            self::connection()->update('api_tokens', ['rotated_at' => (new \DateTimeImmutable('-91 days'))->format('Y-m-d H:i:s')], ['id' => $token->getId()]);
+        }
         foreach (['pending' => '+1 minute', 'expired' => '-1 minute'] as $name => $expiresAt) {
             self::em()->persist(new ApiAuthorizationCode($user, hash('sha256', random_bytes(8)), self::PREFIX.$name, 'http://127.0.0.1:50000/callback', 'challenge', false, null, new \DateTimeImmutable($expiresAt)));
         }
@@ -61,7 +68,7 @@ final class ApiTokensPurgeCommandTest extends KernelTestCase
         self::assertSame(0, $tester->execute([]));
 
         $names = fn (string $table, string $column): array => self::connection()->fetchFirstColumn(\sprintf('SELECT %1$s FROM %2$s WHERE %1$s LIKE ? ORDER BY id', $column, $table), [self::PREFIX.'%']);
-        self::assertSame([self::PREFIX.'active', self::PREFIX.'expired recently', self::PREFIX.'revoked recently'], $names('api_tokens', 'name'));
+        self::assertSame([self::PREFIX.'active', self::PREFIX.'expired recently', self::PREFIX.'revoked recently', self::PREFIX.'rotated, session running'], $names('api_tokens', 'name'));
         self::assertSame([self::PREFIX.'pending'], $names('api_authorization_codes', 'client_name'));
     }
 }

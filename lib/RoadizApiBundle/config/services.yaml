@@ -59,6 +59,10 @@ services:
         arguments:
             $exchangeLimiter: '@?limiter.roadiz_api_cli_exchange'
 
+    RZ\Roadiz\ApiBundle\Controller\CliTokenRotateController:
+        arguments:
+            $rotateLimiter: '@?limiter.roadiz_api_cli_rotate'
+
     RZ\Roadiz\ApiBundle\Controller\DocumentPreviewController:
         arguments:
             $previewLimiter: '@?limiter.roadiz_api_document_preview'

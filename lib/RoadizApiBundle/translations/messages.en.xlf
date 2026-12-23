@@ -114,6 +114,10 @@
                 <source>api_token.cli.lifetime.%hours%</source>
                 <target state="final">%hours% hours</target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%hours%.renewed.%max%" approved="yes">
+                <source>api_token.cli.lifetime.%hours%.renewed.%max%</source>
+                <target state="final">%hours% hours, renewed by the application up to %max% hours</target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.title" approved="yes">
                 <source>api_token.cli.reauthenticate.title</source>
                 <target state="final">Log in again</target>
@@ -189,6 +193,10 @@
             <trans-unit xml:space="preserve" id="api_token.%name%.of.%user%.revoked" approved="yes">
                 <source>api_token.%name%.of.%user%.revoked</source>
                 <target state="final">Personal API token “%name%” of user “%user%” was revoked.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.%name%.replayed" approved="yes">
+                <source>api_token.%name%.replayed</source>
+                <target state="final">The session of the browser application “%name%” was revoked: a token already replaced was used again.</target>
             </trans-unit>
         </body>
     </file>
