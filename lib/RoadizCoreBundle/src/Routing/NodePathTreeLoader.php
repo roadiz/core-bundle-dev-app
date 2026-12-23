@@ -28,7 +28,10 @@ final readonly class NodePathTreeLoader
             $nodes += $level;
         }
         // ponytail: the whole branch is held in memory (scalars only), stream it if branches reach 100 000 nodes.
-        for ($ids = null !== $descendantsOf ? [$descendantsOf] : []; [] !== $ids; $ids = array_keys($level)) {
+        // Nodes already expanded are skipped: a cycle of parents in the database would never end.
+        $expanded = [];
+        for ($ids = null !== $descendantsOf ? [$descendantsOf] : []; [] !== $ids; $ids = array_keys(array_diff_key($level, $expanded))) {
+            $expanded += array_flip($ids);
             $level = $this->nodeRepository->findPathNodes($ids, true);
             $nodes += $level;
         }

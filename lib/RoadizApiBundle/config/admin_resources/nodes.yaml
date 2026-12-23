@@ -119,7 +119,10 @@ resources:
                     Moves the node and its descendants to the trash (NodeVoter::READ, else 404, then DELETE, and
                     EDIT_CONTENT and DELETE on each node), as the back-office; descendants where it is not
                     enabled are left unchanged. Already deleted or locked node: 422 with the workflow blocker
-                    `code`. 204; `dryRun=1` checks only. Use `/api/admin/nodes/{id}/undelete` to restore it.
+                    `code`. With `placements=1`, the placements of the shared block go to the trash too, all or
+                    nothing: the same rights are needed on each of them (403 without telling which one), and a locked
+                    placement is a 422. 204; `dryRun=1` checks only and answers the current status of each node in
+                    `changes`. Use `/api/admin/nodes/{id}/undelete` to restore it.
                 security: "is_granted('DELETE', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTransitionProcessor
@@ -226,6 +229,69 @@ resources:
                 input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeDuplicateInput
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeDuplicateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Shared blocks (SharedBlockManager), for the node-types declaring `sharedBlock`.
+            admin_node_placements_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/placements
+                uriVariables: [id]
+                openapi:
+                    summary: Places a shared block under a node.
+                description: |
+                    Creates a placement of `sharedBlock` (node id) under the node (NodeVoter::READ, else 404, then
+                    CREATE), as a draft, in the translations the node and the shared block have in common, or in
+                    `locales` among them: `placement` (`{position: first|last|before|after, sibling}`, last by
+                    default), `title` (those of the shared block by default), `nodeType` (only needed when several
+                    node-types declaring `sharedBlock` accept it there). A shared block that does not exist, or is
+                    neither published nor readable, a node inside a shared block, no translation in common or no
+                    node-type accepting it is a 422. 201 with the placement; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminSharedBlockPlacementInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SharedBlockProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_share:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/share
+                uriVariables: [id]
+                openapi:
+                    summary: Makes a shared block of a node.
+                description: |
+                    Moves the node and its descendants (NodeVoter::READ, else 404, then MOVE) under a node holding the
+                    shared blocks and creates a placement at its place (CREATE on both parents, EDIT_STATUS unless the
+                    node is a draft), with its status, visibility, translations and titles: `title` (new title of the
+                    shared block), `container` (node id, only needed when the user may create under several ones),
+                    `nodeType` (as for a placement). No container, a node holding a placement or inside a shared
+                    block, a locked node, or a realm the node would lose is a 422. 201 with the placement, the shared
+                    block keeps its id; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('MOVE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminSharedBlockShareInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SharedBlockProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_unpack:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/unpack
+                uriVariables: [id]
+                input: false
+                openapi:
+                    summary: Replaces a placement by a copy of its shared block.
+                description: |
+                    Duplicates the shared block and its descendants at the place of the placement (NodeVoter::READ,
+                    else 404, then DELETE on it, DUPLICATE on the shared block, CREATE on the parent and EDIT_STATUS
+                    unless the copy is a draft) and moves the placement to the trash. The copy takes the status (a
+                    draft when the shared block is not published) and the visibility of the placement. A node that is
+                    not the placement of one shared block, a locked placement or a locked shared block is a 422. 201
+                    with the copy; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SharedBlockProcessor
                 extraProperties:
                     roadiz_api.dry_run: true
             # Transtype (NodeTranstyperService): what the new type does not fit is only warned, the node keeps its place.

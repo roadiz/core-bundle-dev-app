@@ -10,6 +10,7 @@ use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Kernel\ProdRedirectionKernel;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Admin\Node\AddressEffects;
+use RZ\Roadiz\ApiBundle\Admin\Node\ReachablePages;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
@@ -20,6 +21,7 @@ use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\UrlAlias;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Routing\NodePathTreeLoader;
 use Symfony\Cmf\Component\Routing\RouteObjectInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -293,6 +295,19 @@ final class NodeAddressesTest extends ApiTestCase
             fn (array $row) => [$row['action'], $row['previousNodeSource']],
             $effects['redirections'],
         ));
+    }
+
+    public function testCycleOfParentsEnds(): void
+    {
+        $first = $this->node('first', nodeType: 'GroupBlock');
+        $second = $this->node('second', $first, nodeType: 'GroupBlock');
+        $this->em()->flush();
+        $ids = [$this->id($first), $this->id($second)];
+        $this->em()->getConnection()->executeStatement('UPDATE nodes SET parent_node_id = ? WHERE id = ?', [$ids[1], $ids[0]]);
+
+        $tree = self::getContainer()->get(NodePathTreeLoader::class)->load([$ids[0]], $ids[0]);
+        self::assertEqualsCanonicalizing($ids, array_keys($tree->nodes));
+        self::assertSame([$ids[0] => null], self::getContainer()->get(ReachablePages::class)->forNodes([$ids[0]], null));
     }
 
     public function testAddressesAreCapped(): void

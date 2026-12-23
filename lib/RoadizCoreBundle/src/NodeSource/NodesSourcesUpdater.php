@@ -13,6 +13,7 @@ use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
@@ -22,6 +23,7 @@ use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderInterface;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderLocator;
 use RZ\Roadiz\CoreBundle\Explorer\RoleAwareExplorerProviderInterface;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Node\NodeFieldRelationWriter;
 use RZ\Roadiz\CoreBundle\NodeSource\Exception\InvalidFieldValueException;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
@@ -52,7 +54,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * same violation as an unknown one. Values are checked by
  * NodeSourceFieldRules: `required` on the final state of the fields the actor may view (or of the fields sent
  * only, see NodesSourcesInput::$requiredOnSentFieldsOnly), the other rules on
- * changed values. Hidden and children-nodes fields sent are ignored with a warning; a universal field changed where
+ * changed values. A shared block cannot be placed inside itself. Hidden and children-nodes fields sent are ignored with a warning; a universal field changed where
  * universal fields are not edited (see NodeSourceEditableFields) is a violation.
  *
  * Changes are saved in one transaction: NodesSourcesPreUpdatedEvent is dispatched before the flush and
@@ -117,6 +119,14 @@ final readonly class NodesSourcesUpdater
             $this->eventDispatcher->dispatch(new NodesSourcesPreUpdatedEvent($source));
             $this->managerRegistry->getManagerForClass(NodesSources::class)?->flush();
             $this->eventDispatcher->dispatch(new NodesSourcesUpdatedEvent($source));
+            if (isset($writes[self::sharedBlockField($this->nodeTypes->get($source->getNodeTypeName())) ?? ''])) {
+                // Another shared block is shown in every translation of the placement.
+                foreach ($source->getNode()->getNodeSources() as $otherSource) {
+                    if ($otherSource !== $source) {
+                        $this->eventDispatcher->dispatch(new NodesSourcesUpdatedEvent($otherSource));
+                    }
+                }
+            }
 
             $this->logger->info($this->translator->trans('node_source.%node_source%.updated.%translation%', [
                 '%node_source%' => $source->getNode()->getNodeName(),
@@ -283,6 +293,10 @@ final readonly class NodesSourcesUpdater
                     $violations->add($this->violation($input, $name, $value, 'This value is not valid.'));
                     continue;
                 }
+                if ($name === self::sharedBlockField($nodeType) && \is_array($new) && $this->placesInsideItself($source->getNode(), $new, $current)) {
+                    $violations->add($this->violation($input, $name, $value, 'A shared block cannot be placed inside itself.'));
+                    continue;
+                }
                 if (\in_array($field->getType(), [FieldType::NODES_T, FieldType::CUSTOM_FORMS_T], true) && $source->getNode()->getNodeSources()->count() > 1) {
                     $warnings[] = $this->translator->trans('node_source.field.%field%.is.shared.by.all.translations', ['%field%' => $name]);
                 }
@@ -315,6 +329,34 @@ final readonly class NodesSourcesUpdater
         }
 
         return [new CheckResult($violations, $changes, $warnings), $writes];
+    }
+
+    /**
+     * Name of the field referencing the shared block a node of this type places (NodeType::getSharedBlock()).
+     */
+    private static function sharedBlockField(?NodeType $nodeType): ?string
+    {
+        return $nodeType?->getSharedBlock()['field'] ?? null;
+    }
+
+    /**
+     * Whether one of the newly referenced nodes is the placement itself or one of its ancestors.
+     *
+     * @param array<mixed> $new
+     */
+    private function placesInsideItself(Node $placement, array $new, mixed $current): bool
+    {
+        foreach ($new as $node) {
+            if (
+                $node instanceof Node
+                && !(\is_array($current) && \in_array($node, $current, true))
+                && (new LeafMoveInput($placement))->createsCycle($node)
+            ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -422,6 +422,54 @@
                 <source>redirection.query.path_of_another_page</source>
                 <target state="final">This path is the address of a page you cannot edit.</target>
             </trans-unit>
+            <trans-unit id="No shared block node type accepts this block under this parent node." xml:space="preserve" approved="yes">
+                <source>No shared block node type accepts this block under this parent node.</source>
+                <target state="final">No shared block node type accepts this block under this parent node.</target>
+            </trans-unit>
+            <trans-unit id="Several node types accept this block, choose one of them: {{ types }}." xml:space="preserve" approved="yes">
+                <source>Several node types accept this block, choose one of them: {{ types }}.</source>
+                <target state="final">Several node types accept this block, choose one of them: {{ types }}.</target>
+            </trans-unit>
+            <trans-unit id="A shared block cannot be placed inside itself." xml:space="preserve" approved="yes">
+                <source>A shared block cannot be placed inside itself.</source>
+                <target state="final">A shared block cannot be placed inside itself.</target>
+            </trans-unit>
+            <trans-unit id="A shared block cannot hold the placement of another shared block." xml:space="preserve" approved="yes">
+                <source>A shared block cannot hold the placement of another shared block.</source>
+                <target state="final">A shared block cannot hold the placement of another shared block.</target>
+            </trans-unit>
+            <trans-unit id="The parent node and the shared block have no translation in common." xml:space="preserve" approved="yes">
+                <source>The parent node and the shared block have no translation in common.</source>
+                <target state="final">The parent node and the shared block have no translation in common.</target>
+            </trans-unit>
+            <trans-unit id="The parent node and the shared block are not both translated in &quot;{{ locale }}&quot;." xml:space="preserve" approved="yes">
+                <source>The parent node and the shared block are not both translated in "{{ locale }}".</source>
+                <target state="final">The parent node and the shared block are not both translated in "{{ locale }}".</target>
+            </trans-unit>
+            <trans-unit id="There is no node to hold the shared blocks." xml:space="preserve" approved="yes">
+                <source>There is no node to hold the shared blocks.</source>
+                <target state="final">There is no node to hold the shared blocks.</target>
+            </trans-unit>
+            <trans-unit id="Several nodes hold shared blocks, choose one of them." xml:space="preserve" approved="yes">
+                <source>Several nodes hold shared blocks, choose one of them.</source>
+                <target state="final">Several nodes hold shared blocks, choose one of them.</target>
+            </trans-unit>
+            <trans-unit id="This node does not hold shared blocks." xml:space="preserve" approved="yes">
+                <source>This node does not hold shared blocks.</source>
+                <target state="final">This node does not hold shared blocks.</target>
+            </trans-unit>
+            <trans-unit id="The block inherits a realm that its new parent does not have: add the realm to the block first." xml:space="preserve" approved="yes">
+                <source>The block inherits a realm that its new parent does not have: add the realm to the block first.</source>
+                <target state="final">The block inherits a realm that its new parent does not have: add the realm to the block first.</target>
+            </trans-unit>
+            <trans-unit id="This node is not the placement of a single shared block." xml:space="preserve" approved="yes">
+                <source>This node is not the placement of a single shared block.</source>
+                <target state="final">This node is not the placement of a single shared block.</target>
+            </trans-unit>
+            <trans-unit id="A deleted node cannot be shared." xml:space="preserve" approved="yes">
+                <source>A deleted node cannot be shared.</source>
+                <target state="final">A deleted node cannot be shared.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

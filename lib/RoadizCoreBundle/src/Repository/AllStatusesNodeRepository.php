@@ -112,6 +112,23 @@ final class AllStatusesNodeRepository extends NodeRepository
     }
 
     /**
+     * Nodes of a node-type, deleted ones excepted.
+     *
+     * @return list<Node> sorted by id
+     */
+    public function findNotDeletedByNodeTypeName(string $nodeTypeName): array
+    {
+        return $this->createQueryBuilder('n')
+            ->andWhere('n.nodeTypeName = :nodeTypeName')
+            ->andWhere('n.status <> :deleted')
+            ->setParameter('nodeTypeName', $nodeTypeName)
+            ->setParameter('deleted', NodeStatus::DELETED)
+            ->orderBy('n.id')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
      * Parent and node-type of the given nodes, whatever their status, missing ones omitted.
      *
      * @param list<int> $ids

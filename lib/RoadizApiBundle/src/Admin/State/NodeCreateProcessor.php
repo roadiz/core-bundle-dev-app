@@ -14,7 +14,6 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeCreationInput;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
-use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use RZ\Roadiz\CoreBundle\Node\NodeCreationInput;
 use RZ\Roadiz\CoreBundle\Node\NodeCreator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
@@ -80,8 +79,7 @@ final readonly class NodeCreateProcessor implements ProcessorInterface
             throw new ValidationException($violations);
         }
 
-        $placement = $data->placement;
-        $sibling = null !== $placement?->sibling ? $this->nodeReferences->get($placement->sibling) : null;
+        $placement = $this->nodeReferences->placement($data->placement);
         $node = null;
         // Flags other than the defaults go through a prepared node, as with the back-office form.
         if (true === $data->hideChildren || true === $data->locked) {
@@ -95,13 +93,7 @@ final readonly class NodeCreateProcessor implements ProcessorInterface
             $data->title,
             node: $node,
             visible: $data->visible,
-            placement: match ($placement?->position) {
-                null => null,
-                PositionPlacement::FIRST => PositionPlacement::first(),
-                PositionPlacement::BEFORE => PositionPlacement::before($sibling ?? throw new \LogicException('Validated sibling.')),
-                PositionPlacement::AFTER => PositionPlacement::after($sibling ?? throw new \LogicException('Validated sibling.')),
-                default => PositionPlacement::last(),
-            },
+            placement: $placement,
         );
     }
 }

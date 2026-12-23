@@ -422,6 +422,54 @@
                 <source>redirection.query.path_of_another_page</source>
                 <target state="final">Ce chemin est l’adresse d’une page que vous ne pouvez pas modifier.</target>
             </trans-unit>
+            <trans-unit id="No shared block node type accepts this block under this parent node." xml:space="preserve" approved="yes">
+                <source>No shared block node type accepts this block under this parent node.</source>
+                <target state="final">Aucun type de nœud de bloc partagé n’accepte ce bloc sous ce nœud parent.</target>
+            </trans-unit>
+            <trans-unit id="Several node types accept this block, choose one of them: {{ types }}." xml:space="preserve" approved="yes">
+                <source>Several node types accept this block, choose one of them: {{ types }}.</source>
+                <target state="final">Plusieurs types de nœud acceptent ce bloc, choisissez l’un d’eux : {{ types }}.</target>
+            </trans-unit>
+            <trans-unit id="A shared block cannot be placed inside itself." xml:space="preserve" approved="yes">
+                <source>A shared block cannot be placed inside itself.</source>
+                <target state="final">Un bloc partagé ne peut pas être placé dans lui-même.</target>
+            </trans-unit>
+            <trans-unit id="A shared block cannot hold the placement of another shared block." xml:space="preserve" approved="yes">
+                <source>A shared block cannot hold the placement of another shared block.</source>
+                <target state="final">Un bloc partagé ne peut pas contenir le placement d’un autre bloc partagé.</target>
+            </trans-unit>
+            <trans-unit id="The parent node and the shared block have no translation in common." xml:space="preserve" approved="yes">
+                <source>The parent node and the shared block have no translation in common.</source>
+                <target state="final">Le nœud parent et le bloc partagé n’ont aucune traduction en commun.</target>
+            </trans-unit>
+            <trans-unit id="The parent node and the shared block are not both translated in &quot;{{ locale }}&quot;." xml:space="preserve" approved="yes">
+                <source>The parent node and the shared block are not both translated in "{{ locale }}".</source>
+                <target state="final">Le nœud parent et le bloc partagé ne sont pas tous deux traduits en « {{ locale }} ».</target>
+            </trans-unit>
+            <trans-unit id="There is no node to hold the shared blocks." xml:space="preserve" approved="yes">
+                <source>There is no node to hold the shared blocks.</source>
+                <target state="final">Il n’existe aucun nœud pour contenir les blocs partagés.</target>
+            </trans-unit>
+            <trans-unit id="Several nodes hold shared blocks, choose one of them." xml:space="preserve" approved="yes">
+                <source>Several nodes hold shared blocks, choose one of them.</source>
+                <target state="final">Plusieurs nœuds contiennent des blocs partagés, choisissez l’un d’eux.</target>
+            </trans-unit>
+            <trans-unit id="This node does not hold shared blocks." xml:space="preserve" approved="yes">
+                <source>This node does not hold shared blocks.</source>
+                <target state="final">Ce nœud ne contient pas de blocs partagés.</target>
+            </trans-unit>
+            <trans-unit id="The block inherits a realm that its new parent does not have: add the realm to the block first." xml:space="preserve" approved="yes">
+                <source>The block inherits a realm that its new parent does not have: add the realm to the block first.</source>
+                <target state="final">Le bloc hérite d’un domaine que son nouveau parent n’a pas : ajoutez d’abord ce domaine au bloc.</target>
+            </trans-unit>
+            <trans-unit id="This node is not the placement of a single shared block." xml:space="preserve" approved="yes">
+                <source>This node is not the placement of a single shared block.</source>
+                <target state="final">Ce nœud n’est pas le placement d’un seul bloc partagé.</target>
+            </trans-unit>
+            <trans-unit id="A deleted node cannot be shared." xml:space="preserve" approved="yes">
+                <source>A deleted node cannot be shared.</source>
+                <target state="final">Un nœud supprimé ne peut pas être partagé.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

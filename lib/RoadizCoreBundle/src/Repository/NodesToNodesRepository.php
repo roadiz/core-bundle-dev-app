@@ -80,6 +80,38 @@ final class NodesToNodesRepository extends EntityRepository
     }
 
     /**
+     * Nodes, deleted ones excepted, referencing one of the nodes in the given field of their node-type.
+     *
+     * @param list<int>             $nodeIds
+     * @param array<string, string> $fields  field name by referencing node-type name
+     *
+     * @return list<Node> distinct referencing nodes, sorted by id
+     */
+    public function findReferrers(array $nodeIds, array $fields): array
+    {
+        if ([] === $nodeIds || [] === $fields) {
+            return [];
+        }
+        $qb = $this->createQueryBuilder('ntn')
+            ->addSelect('a')
+            ->innerJoin('ntn.nodeA', 'a')
+            ->andWhere('IDENTITY(ntn.nodeB) IN (:nodes)')
+            ->andWhere('a.status <> :deleted')
+            ->setParameter('nodes', $nodeIds)
+            ->setParameter('deleted', NodeStatus::DELETED)
+            ->orderBy('a.id');
+        $this->restrictToFields($qb, $fields);
+
+        $referrers = [];
+        /** @var NodesToNodes $reference */
+        foreach ($qb->getQuery()->getResult() as $reference) {
+            $referrers[(int) $reference->getNodeA()->getId()] = $reference->getNodeA();
+        }
+
+        return array_values($referrers);
+    }
+
+    /**
      * @param non-empty-array<string, string> $fields field name by referencing node-type name
      */
     private function restrictToFields(QueryBuilder $qb, array $fields): void

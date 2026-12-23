@@ -93,7 +93,9 @@ final readonly class NodePathTree
     {
         $tokens = [$this->identifier($nodeId, $translationId)];
         $id = $this->nodes[$nodeId]['parent'];
-        while (null !== $id && null !== $node = $this->nodes[$id] ?? null) {
+        $seen = [$nodeId => true];
+        while (null !== $id && !isset($seen[$id]) && null !== $node = $this->nodes[$id] ?? null) {
+            $seen[$id] = true;
             $aliases = $node['aliases'][$translationId] ?? null;
             if (null !== $aliases && $node['visible'] && !$node['home']) {
                 array_push($tokens, ...([] !== $aliases ? $aliases : [$node['nodeName']]));
@@ -113,11 +115,14 @@ final readonly class NodePathTree
     {
         $children = [];
         foreach ($this->nodes as $id => $node) {
-            $children[$node['parent'] ?? 0][] = $id;
+            // Not below itself: a cycle of parents would never end.
+            if ($id !== $nodeId) {
+                $children[$node['parent'] ?? 0][] = $id;
+            }
         }
-        $ids = [];
-        for ($level = [$nodeId]; [] !== $level; $level = array_merge(...array_map(fn (int $id) => $children[$id] ?? [], $level))) {
-            array_push($ids, ...$level);
+        $ids = [$nodeId];
+        for ($i = 0; isset($ids[$i]); ++$i) {
+            array_push($ids, ...($children[$ids[$i]] ?? []));
         }
 
         return $ids;

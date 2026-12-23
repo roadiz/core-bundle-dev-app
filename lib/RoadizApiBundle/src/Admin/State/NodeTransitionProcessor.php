@@ -11,11 +11,13 @@ use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNode;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
 use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
+use RZ\Roadiz\CoreBundle\Node\SharedBlockManager;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
- * `DELETE /api/admin/nodes/{id}` (the `delete` transition, descendants included, 204) and
+ * `DELETE /api/admin/nodes/{id}` (the `delete` transition, descendants included, 204; with `?placements=1`,
+ * SharedBlockManager also deletes the placements of the shared block) and
  * `POST /api/admin/nodes/{id}/{transition}` (`?recursive=1` for descendants, 200 with the node): NodeStatusTransitioner,
  * which votes the transition on every node. A transition not enabled on the node is a 422. See AdminDryRun.
  *
@@ -29,6 +31,7 @@ final readonly class NodeTransitionProcessor implements ProcessorInterface
         private AdminAuthentication $adminAuthentication,
         private NodeStatusTransitioner $transitioner,
         private AdminNodeNormalizer $normalizer,
+        private SharedBlockManager $sharedBlockManager,
     ) {
     }
 
@@ -48,6 +51,18 @@ final readonly class NodeTransitionProcessor implements ProcessorInterface
         }
         // Delete always moves descendants to the trash, as the back-office and the bulk action.
         $recursive = $delete || '1' === $request->query->get('recursive');
+
+        if ($delete && '1' === $request->query->get('placements')) {
+            return AdminDryRun::run(
+                $context,
+                fn () => $this->sharedBlockManager->checkDelete($actor, $node),
+                function () use ($actor, $node): null {
+                    $this->sharedBlockManager->delete($actor, $node);
+
+                    return null;
+                },
+            );
+        }
 
         return AdminDryRun::run(
             $context,

@@ -1083,12 +1083,15 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/nodes`                                       | `NodeVoter::SEARCH`                | Readable nodes of any status but `deleted`, sorted by id, see [filters](#node-filters)                 |
 | GET    | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`)     | Node, node-sources and their field values                                                               |
 | PATCH  | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_CONTENT`, then a right per setting | Update the node settings, see [Node settings](#node-settings) |
-| DELETE | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`), `NodeVoter::DELETE` on each node | Move the node and its descendants to the trash, see [Node status and trash](#node-status-and-trash) |
+| DELETE | `/api/admin/nodes/{id}`                                  | `NodeVoter::READ` (else `404`), `NodeVoter::DELETE` on each node | Move the node and its descendants to the trash (`?placements=1`: its placements too), see [Node status and trash](#node-status-and-trash) |
 | POST   | `/api/admin/nodes/trash/empty`                           | `NodeVoter::EMPTY_TRASH`           | Remove the deleted nodes for good, `?limit=` (`?dryRun=1` warns about kept chroots), see [Node status and trash](#node-status-and-trash) |
 | POST   | `/api/admin/nodes`                                       | `NodeVoter::CREATE_AT_ROOT`        | Create a node at the root, see [Node creation](#node-creation)                                          |
 | POST   | `/api/admin/nodes/{id}/children`                         | `NodeVoter::READ` (else `404`), `NodeVoter::CREATE` | Create a node under the node, see [Node creation](#node-creation) |
 | POST   | `/api/admin/nodes/{id}/move`                             | `NodeVoter::READ` (else `404`), `NodeVoter::MOVE`, `NodeVoter::CREATE` on the parent | Move the node, see [Node move](#node-move) |
 | POST   | `/api/admin/nodes/{id}/duplicate`                        | `NodeVoter::READ` (else `404`), `NodeVoter::DUPLICATE`, `NodeVoter::CREATE` on the parent | Duplicate the node and its children, see [Node duplication](#node-duplication) |
+| POST   | `/api/admin/nodes/{id}/placements`                       | `NodeVoter::READ` (else `404`), `NodeVoter::CREATE` | Place a shared block under the node, see [Shared block writes](#shared-block-writes) |
+| POST   | `/api/admin/nodes/{id}/share`                            | `NodeVoter::READ` (else `404`), `NodeVoter::MOVE`, `NodeVoter::CREATE` on both parents | Make a shared block of the node, see [Shared block writes](#shared-block-writes) |
+| POST   | `/api/admin/nodes/{id}/unpack`                           | `NodeVoter::READ` (else `404`), `NodeVoter::DELETE`, `NodeVoter::DUPLICATE` on the shared block | Replace a placement by a copy of its shared block, see [Shared block writes](#shared-block-writes) |
 | POST   | `/api/admin/nodes/{id}/transtype`                        | `NodeVoter::READ` (else `404`), `NodeVoter::TRANSTYPE` | Change the node-type of the node (`?dryRun=1` lists the warnings), see [Node transtype](#node-transtype) |
 | POST   | `/api/admin/nodes/{id}/translate`                        | `NodeVoter::READ` (else `404`), `NodeVoter::TRANSLATE` on each node | Translate the node, and its descendants with `offspring` (`?dryRun=1` lists the warnings), see [Node translation](#node-translation) |
 | PUT    | `/api/admin/nodes/{id}/tags`                             | `NodeVoter::READ` (else `404`), `NodeVoter::EDIT_TAGS` | Replace the node tags, see [Node tags](#node-tags) |
@@ -1494,6 +1497,83 @@ curl -X POST 'https://example.com/api/admin/nodes/12/duplicate' \
   `warnings`.
 - The whole subtree is copied in the request, synchronously and without any size limit, as in the back-office:
   duplicating a large subtree may be slow or time out.
+
+### Shared block writes
+
+These operations need a node-type declaring `sharedBlock`, see
+[Shared blocks](../nodes-system/node_types.md#shared-blocks). Each one is a single transaction, accepts `?dryRun=1`, and
+purges the pages showing the nodes it changes. To create a shared block from scratch, create a node under a container
+(see [Node creation](#node-creation)); to show another shared block in a placement, `PATCH` the field of its node-source.
+
+```bash
+curl -X POST 'https://example.com/api/admin/nodes/12/placements' \
+    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"sharedBlock": 40, "placement": {"position": "after", "sibling": 15}}'
+```
+
+`POST /api/admin/nodes/{id}/placements` creates a placement under the node, as a draft, and answers it (`201`):
+
+| Property      | Description                                                                                        |
+|---------------|----------------------------------------------------------------------------------------------------|
+| `sharedBlock` | Node id of the shared block, published or readable by the user                                     |
+| `placement`   | `{position, sibling}` as for a [node creation](#node-creation), last by default                    |
+| `title`       | Title of the placement in each translation; default: those of the shared block                     |
+| `locales`     | Translations of the placement, among those the node and the shared block have in common; default: all of them |
+| `nodeType`    | Node-type of the placement, only needed when several ones accept the shared block under the node   |
+
+The placement shows the titles of the shared block, so it is as protected: it joins the [realms](#node-realms) the shared
+block joined itself and, as `none`, those the shared block inherits and the node does not pass down. It also has its
+publication dates, unless `title` is given. It keeps both when those of the shared block change later: declare the
+node-type of the placement `publishable` and `unpublishable` if yours are, so that editors can change its dates.
+
+`POST /api/admin/nodes/{id}/share` moves the node, with its descendants, last under a container, and answers the
+placement created at its place (`201`). The shared block keeps the id of the node:
+
+| Property    | Description                                                                                             |
+|-------------|---------------------------------------------------------------------------------------------------------|
+| `title`     | New title of the shared block, in the default translation if it has it; the placement keeps the former one |
+| `container` | Node id of the container, only needed when the user may create under several ones                       |
+| `nodeType`  | As above                                                                                                |
+
+- The placement takes the status, visibility, translations, titles and publication dates of the node: sharing changes
+  nothing but the identity of the block in public pages. `NodeVoter::EDIT_STATUS` is needed unless the node is a draft with the default
+  visibility of the placement node-type, and `NodeVoter::EDIT_BASE_CONTENT` to change the title.
+- A container outside the chroot of the user is a `403`, a `404` when it is given.
+- Moving a node removes the [realms](#node-realms) it inherits: when the container does not pass them down, sharing is
+  refused until the node joins them itself. The placement joins the realms the node joined itself: it shows its titles.
+
+`POST /api/admin/nodes/{id}/unpack` (no body) puts a copy of the shared block, with its descendants, at the place of the
+placement `{id}`, moved to the trash, and answers the copy (`201`). The copy has the translations and titles of the shared
+block, and the status and visibility of the placement; it is a draft when the shared block is not published. Rights:
+`NodeVoter::DELETE` on the placement, `NodeVoter::DUPLICATE` on the shared block, `NodeVoter::CREATE` on the parent, and
+`NodeVoter::EDIT_STATUS` unless the copy is a draft with the visibility of the shared block. The copy joins the realms the
+placement joined itself, and keeps those of the shared block: a realm it inherits, that neither the parent nor the
+placement passes down, to it or to one of its descendants, is a refusal. In each translation of the placement, the copy is
+published from the latest of their two publication dates to the earliest of their unpublication dates.
+
+`DELETE /api/admin/nodes/{id}?placements=1` moves a shared block and all its placements to the trash (`204`). The rights of
+the [trash](#node-status-and-trash) are needed on each of them: one refused, e.g. outside the chroot, is a `403` for the
+whole, which does not tell which one. Dry run `changes` list the current status of each node (`nodes/{id}/status`), to
+restore them: `undelete` brings nodes back as drafts. Without `placements=1`, placements stay and show nothing.
+
+Refusals are a `422`, with a `code` on the violation:
+
+| Code                       | Path                   | Reason                                                                              |
+|----------------------------|------------------------|-------------------------------------------------------------------------------------|
+| none                       | `sharedBlock`          | Unknown shared block, deleted, or neither published nor readable                    |
+| `shared_block_cycle`       | `sharedBlock`          | The shared block is the node or one of its ancestors                                |
+| `nested_shared_block`      | `sharedBlock`, none    | A placement in a shared block or in a container, or shared itself                   |
+| `no_placement_type`, `ambiguous_placement_type` | `nodeType` | No node-type, or several ones, accept the block there (field node-types, `allowedChildren`) |
+| `no_common_translation`    | `locales`              | The node and the shared block are not both translated in a locale                   |
+| `no_container`, `ambiguous_container`, `invalid_container` | `container` | No container, several ones to choose from, or not a container |
+| `realm_not_inherited`      | `container`, none      | The new place of the block does not pass down a realm it inherits                   |
+| `deleted_node`             | `status`               | The node to share is in the trash                                                   |
+| `not_a_placement`          | none                   | The node to unpack does not reference exactly one shared block                      |
+
+`share` and `unpack` lock their node and check it again before writing: the second of two simultaneous calls is refused.
+
+A locked shared block can be placed, but neither unpacked nor deleted, and a locked node cannot be shared (`locked`). A
+locked placement is neither unpacked (`status`) nor deleted with its shared block (`placements[{id}].status`).
 
 ### Node transtype
 

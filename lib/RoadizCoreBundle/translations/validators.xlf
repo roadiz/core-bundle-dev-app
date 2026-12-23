@@ -423,6 +423,54 @@
                 <source>redirection.query.path_of_another_page</source>
                 <target />
             </trans-unit>
+            <trans-unit id="No shared block node type accepts this block under this parent node." xml:space="preserve">
+                <source>No shared block node type accepts this block under this parent node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="Several node types accept this block, choose one of them: {{ types }}." xml:space="preserve">
+                <source>Several node types accept this block, choose one of them: {{ types }}.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A shared block cannot be placed inside itself." xml:space="preserve">
+                <source>A shared block cannot be placed inside itself.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A shared block cannot hold the placement of another shared block." xml:space="preserve">
+                <source>A shared block cannot hold the placement of another shared block.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The parent node and the shared block have no translation in common." xml:space="preserve">
+                <source>The parent node and the shared block have no translation in common.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The parent node and the shared block are not both translated in &quot;{{ locale }}&quot;." xml:space="preserve">
+                <source>The parent node and the shared block are not both translated in "{{ locale }}".</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="There is no node to hold the shared blocks." xml:space="preserve">
+                <source>There is no node to hold the shared blocks.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="Several nodes hold shared blocks, choose one of them." xml:space="preserve">
+                <source>Several nodes hold shared blocks, choose one of them.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This node does not hold shared blocks." xml:space="preserve">
+                <source>This node does not hold shared blocks.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The block inherits a realm that its new parent does not have: add the realm to the block first." xml:space="preserve">
+                <source>The block inherits a realm that its new parent does not have: add the realm to the block first.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This node is not the placement of a single shared block." xml:space="preserve">
+                <source>This node is not the placement of a single shared block.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A deleted node cannot be shared." xml:space="preserve">
+                <source>A deleted node cannot be shared.</source>
+                <target />
+            </trans-unit>
         </body>
     </file>
 </xliff>

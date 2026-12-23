@@ -46,8 +46,12 @@ final readonly class ReachablePages
                     continue;
                 }
                 $current = $id;
+                $seen = [];
                 while (null !== $current && isset($known[$current]) && !$this->isReachable($known[$current])) {
-                    $current = $known[$current]['parent'];
+                    $seen[$current] = true;
+                    $parent = $known[$current]['parent'];
+                    // A cycle of parents has no page.
+                    $current = null !== $parent && isset($seen[$parent]) ? null : $parent;
                 }
                 if (null !== $current && !isset($known[$current]) && !isset($fetched[$current])) {
                     $todo[] = $current;

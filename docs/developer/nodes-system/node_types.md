@@ -110,12 +110,15 @@ sharedBlock:
   shared blocks are in the tree. Rendering a placement stays up to your project (tree-walker definition, normalizer).
 - When a shared block, or a node inside it, changes, the pages of its published placements are purged from the reverse
   proxies and Cloudflare, in the translation that changed and once per message, as its own page is. Nested shared
-  blocks are followed. Beyond 500 placements (100 for
-  Cloudflare) the whole cache is cleared instead, with one request per proxy.
+  blocks are followed. Beyond 500 placements (100 for Cloudflare) the whole cache is cleared instead,
+  with one request per proxy.
+- A placement cannot reference itself nor one of its ancestors in this field, in the back-office as in the API.
+- The administration API places, shares and unpacks shared blocks, see
+  [Shared block writes](../optional-bundles/api-bundle.md#shared-block-writes).
 - Without `sharedBlock` on any node-type, nothing changes: only the closest reachable ancestor of a node is purged.
 
 Roadiz does not create the container: create its node-type and at least one node of it (e.g. at the root of the site,
-or one in each chroot), like any other node.
+or one in each chroot), like any other node. Without it, blocks can still be placed, but not shared.
 
 ## Delete node-type
 
