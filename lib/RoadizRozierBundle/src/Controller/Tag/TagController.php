@@ -40,7 +40,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -263,7 +262,7 @@ final class TagController extends AbstractController implements ResetInterface
         $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS_DELETE');
 
         if (empty($request->get('deleteForm')['tagsIds'])) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $tagsIds = trim((string) $request->get('deleteForm')['tagsIds']);
@@ -276,7 +275,7 @@ final class TagController extends AbstractController implements ResetInterface
             ]);
 
         if (0 === count($tags)) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $form = $this->buildBulkDeleteForm(
@@ -319,7 +318,7 @@ final class TagController extends AbstractController implements ResetInterface
         $translation = $this->managerRegistry->getRepository(Translation::class)->findDefault();
 
         if (null === $translation) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $tag = new Tag();
@@ -457,7 +456,7 @@ final class TagController extends AbstractController implements ResetInterface
         $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS_DELETE');
 
         if ($tag->isLocked()) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $form = $this->buildDeleteForm($tag);

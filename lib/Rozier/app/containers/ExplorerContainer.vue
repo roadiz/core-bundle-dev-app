@@ -48,7 +48,11 @@
 
                 <transition name="fade">
                     <ul class="uk-sortable" v-if="!isLoading">
-                        <draggable v-model="items" :options="{ group: { name: entity, put: false } }">
+                        <draggable
+                            v-model="items"
+                            :clone="cloneItem"
+                            :options="{ group: { name: entity, put: false } }"
+                        >
                             <transition-group class="sortable-inner">
                                 <component
                                     v-bind:is="currentListingView"
@@ -140,7 +144,11 @@ export default {
             this.explorerUpdateSearch({ searchTerms: this.searchTerms })
         },
         addItem(item) {
-            this.drawersAddItem({ item })
+            this.drawersAddItem({ item: this.cloneItem(item) })
+        },
+        // Drawers edit their items (hotspot, crop): never share one between two fields
+        cloneItem(item) {
+            return { ...item }
         },
     },
     components: {

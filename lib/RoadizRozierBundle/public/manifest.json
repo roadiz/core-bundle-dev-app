@@ -7,6 +7,13 @@
     "file": "jquery-Cs7-jZ1a.js",
     "name": "jquery"
   },
+  "_jquery-bootstrap-Dog5MiCM.js": {
+    "file": "jquery-bootstrap-Dog5MiCM.js",
+    "name": "jquery-bootstrap",
+    "imports": [
+      "_jquery-Cs7-jZ1a.js"
+    ]
+  },
   "_vue-BqDQd3Vv.js": {
     "file": "vue-BqDQd3Vv.js",
     "name": "vue"
@@ -55,7 +62,7 @@
     ]
   },
   "app/custom-elements/DocumentEditDialog.js": {
-    "file": "DocumentEditDialog-CRpyrMyc.js",
+    "file": "DocumentEditDialog-CE6U2U3x.js",
     "name": "DocumentEditDialog",
     "src": "app/custom-elements/DocumentEditDialog.js",
     "isDynamicEntry": true,
@@ -76,23 +83,25 @@
     "isDynamicEntry": true
   },
   "app/custom-elements/NodeSourceEditPage.js": {
-    "file": "NodeSourceEditPage-D5b9o7UE.js",
+    "file": "NodeSourceEditPage-z406OXOt.js",
     "name": "NodeSourceEditPage",
     "src": "app/custom-elements/NodeSourceEditPage.js",
     "isDynamicEntry": true,
     "imports": [
       "app/main.js",
+      "_jquery-bootstrap-Dog5MiCM.js",
       "_jquery-Cs7-jZ1a.js",
       "_vue-BqDQd3Vv.js"
     ]
   },
   "app/custom-elements/NodeTreeContextualMenu.js": {
-    "file": "NodeTreeContextualMenu-j7Tpz8Kt.js",
+    "file": "NodeTreeContextualMenu-Dudnpu-p.js",
     "name": "NodeTreeContextualMenu",
     "src": "app/custom-elements/NodeTreeContextualMenu.js",
     "isDynamicEntry": true,
     "imports": [
       "app/main.js",
+      "_jquery-bootstrap-Dog5MiCM.js",
       "_jquery-Cs7-jZ1a.js",
       "_vue-BqDQd3Vv.js"
     ]
@@ -107,13 +116,14 @@
     ]
   },
   "app/custom-elements/RzFileUpload.ts": {
-    "file": "RzFileUpload-D71bFmFp.js",
+    "file": "RzFileUpload-hI1XQknY.js",
     "name": "RzFileUpload",
     "src": "app/custom-elements/RzFileUpload.ts",
     "isDynamicEntry": true,
     "imports": [
       "_jquery-Cs7-jZ1a.js",
       "app/main.js",
+      "_jquery-bootstrap-Dog5MiCM.js",
       "_vue-BqDQd3Vv.js"
     ]
   },
@@ -169,22 +179,24 @@
     "isDynamicEntry": true
   },
   "app/custom-elements/TagEditPage.js": {
-    "file": "TagEditPage-s6SYYMDw.js",
+    "file": "TagEditPage-BvrR6wQr.js",
     "name": "TagEditPage",
     "src": "app/custom-elements/TagEditPage.js",
     "isDynamicEntry": true,
     "imports": [
       "app/main.js",
+      "_jquery-bootstrap-Dog5MiCM.js",
       "_jquery-Cs7-jZ1a.js",
       "_vue-BqDQd3Vv.js"
     ]
   },
   "app/main.js": {
-    "file": "main-bsOJ9ktc.js",
+    "file": "main-C_BIOlmI.js",
     "name": "main",
     "src": "app/main.js",
     "isEntry": true,
     "imports": [
+      "_jquery-bootstrap-Dog5MiCM.js",
       "_jquery-Cs7-jZ1a.js",
       "_vue-BqDQd3Vv.js"
     ],
@@ -209,15 +221,16 @@
       "app/custom-elements/TagEditPage.js"
     ],
     "css": [
-      "main-QW-VSvFC.css"
+      "main-W-X5Es5R.css"
     ]
   },
   "app/shared.js": {
-    "file": "shared-BC-ZjxDr.js",
+    "file": "shared-SJ0tQXkW.js",
     "name": "shared",
     "src": "app/shared.js",
     "isEntry": true,
     "imports": [
+      "_jquery-bootstrap-Dog5MiCM.js",
       "_jquery-Cs7-jZ1a.js"
     ],
     "css": [
@@ -237,7 +250,7 @@
     ]
   },
   "app/simple.js": {
-    "file": "simple-utnrOcuB.js",
+    "file": "simple-BVICW0--.js",
     "name": "simple",
     "src": "app/simple.js",
     "isEntry": true

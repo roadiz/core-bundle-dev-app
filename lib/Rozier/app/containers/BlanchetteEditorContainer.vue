@@ -294,13 +294,8 @@ export default {
                 this.canvasData = cropper.getCanvasData()
                 this.cropBoxData = cropper.getCropBoxData()
                 this.url = cropper
-                    .getCroppedCanvas(
-                        type === 'image/png'
-                            ? null
-                            : {
-                                  fillColor: '#fff',
-                              }
-                    )
+                    // JPEG has no transparency
+                    .getCroppedCanvas(type === 'image/jpeg' ? { fillColor: '#fff' } : {})
                     .toDataURL(type)
 
                 this.cropped = true

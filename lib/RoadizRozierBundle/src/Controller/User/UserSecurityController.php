@@ -13,7 +13,6 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
@@ -34,7 +33,7 @@ final class UserSecurityController extends AbstractController
         $user = $this->managerRegistry->getRepository(User::class)->find($userId);
 
         if (null === $user) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
 

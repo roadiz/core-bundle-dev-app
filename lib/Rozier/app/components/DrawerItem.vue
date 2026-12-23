@@ -133,6 +133,10 @@ export default {
             return false
         },
     },
+    beforeDestroy() {
+        // Do not submit a removed item while its leave transition is running
+        this.$el.querySelectorAll?.('input').forEach((input) => (input.disabled = true))
+    },
     methods: {
         onAddItemButtonClick: function () {
             // If document is in the explorer panel

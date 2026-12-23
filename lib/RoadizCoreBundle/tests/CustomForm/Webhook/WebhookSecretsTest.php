@@ -34,7 +34,6 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Exception\RecoverableMessageHandlingException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -104,7 +103,7 @@ final class WebhookSecretsTest extends TestCase
         try {
             $handler(new CustomFormWebhookMessage(1, $provider->getName(), [], $extraConfig));
             self::fail('The message must be retried.');
-        } catch (RecoverableMessageHandlingException $exception) {
+        } catch (\RuntimeException $exception) {
             self::assertNull($exception->getPrevious());
             self::assertStringContainsString('TransportException', $exception->getMessage());
             self::assertStringNotContainsString('s3cr3t', (string) $exception);

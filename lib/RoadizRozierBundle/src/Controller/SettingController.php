@@ -30,7 +30,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -74,7 +73,7 @@ final class SettingController extends AbstractController
             ->find($settingGroupId);
 
         if (null === $settingGroup) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $assignation['settingGroup'] = $settingGroup;
@@ -340,7 +339,7 @@ final class SettingController extends AbstractController
             ->find($settingId);
 
         if (null === $setting) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyUnlessCanChange($setting);
 

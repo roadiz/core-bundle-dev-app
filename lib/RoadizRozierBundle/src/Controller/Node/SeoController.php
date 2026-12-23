@@ -83,7 +83,7 @@ final class SeoController extends AbstractController
         $source = $node->getNodeSourcesByTranslation($translation)->first();
 
         if (false === $source) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         /*
          * URL aliases define node-source public URL, like title they are base content.

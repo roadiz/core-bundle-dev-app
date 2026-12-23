@@ -10,7 +10,6 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Twig\Error\RuntimeError;
 
 #[AsController]
@@ -32,7 +31,7 @@ final class NodeTypeFieldController extends AbstractController
         $nodeType = $this->nodeTypesBag->get($nodeTypeName);
 
         if (null === $nodeType) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $fields = $nodeType->getFields();

@@ -50,6 +50,20 @@
             {% if provider_class %}data-provider-class="{{ provider_class }}" {% endif %}
             {% if provider_options %}data-provider-options="{{ provider_options|json_encode }}" {% endif %}
              data-initial-items="{{ entityIds|json_encode }}">
+            {# Current values until Vue.js renders the drawer items: `v-if` drops them when this template is compiled. #}
+            <div v-if="false" hidden>
+                {%- for item in entityIds -%}
+                    {%- set itemName = form.vars.full_name ~ '[' ~ loop.index0 ~ ']' -%}
+                    {%- if item is iterable -%}
+                        {%- set hotspot = item.hotspot|default(null) -%}
+                        <input type="hidden" name="{{ itemName }}[document]" value="{{ item.document|default }}">
+                        <input type="hidden" name="{{ itemName }}[hotspot]" value="{{ hotspot is null or hotspot is iterable ? hotspot|json_encode : hotspot }}">
+                        <input type="hidden" name="{{ itemName }}[imageCropAlignment]" value="{{ item.imageCropAlignment|default }}">
+                    {%- else -%}
+                        <input type="hidden" name="{{ itemName }}" value="{{ item }}">
+                    {%- endif -%}
+                {%- endfor -%}
+            </div>
             {% if label is empty -%}
                 {% set label = name|humanize %}
             {%- endif -%}
