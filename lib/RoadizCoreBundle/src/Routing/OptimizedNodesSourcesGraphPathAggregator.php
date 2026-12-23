@@ -30,6 +30,10 @@ final readonly class OptimizedNodesSourcesGraphPathAggregator implements NodesSo
     #[\Override]
     public function aggregatePath(NodesSources $nodesSources, array $parameters = []): string
     {
+        if (null !== $tree = NodePathTree::fromParameters($parameters, $nodesSources)) {
+            return $tree->path((int) $nodesSources->getNode()->getId(), NodePathTree::translationId($nodesSources));
+        }
+
         if (
             isset($parameters[NodeRouter::NO_CACHE_PARAMETER])
             && true === $parameters[NodeRouter::NO_CACHE_PARAMETER]

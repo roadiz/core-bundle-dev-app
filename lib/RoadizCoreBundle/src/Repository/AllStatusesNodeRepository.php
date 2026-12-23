@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Repository;
 
+use Doctrine\ORM\Query;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 
@@ -108,5 +109,59 @@ final class AllStatusesNodeRepository extends NodeRepository
         }
 
         return $level;
+    }
+
+    /**
+     * What the paths of nodes are made of (see NodePathTree), without loading any entity.
+     *
+     * @param list<int> $ids
+     * @param bool      $children whether to read the children (deleted ones excluded) of these nodes instead
+     *
+     * @return array<int, array{parent: int|null, nodeName: string, nodeType: string, visible: bool, home: bool, shadow: bool, aliases: array<int, list<string>>}> by node id
+     */
+    public function findPathNodes(array $ids, bool $children = false): array
+    {
+        $nodes = [];
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $qb = $this->createQueryBuilder('n')
+                ->select('n.id AS id', 'IDENTITY(n.parent) AS parentId', 'n.nodeName AS nodeName', 'n.nodeTypeName AS nodeTypeName')
+                ->addSelect('n.visible AS visible', 'n.home AS home', 'n.shadow AS shadow')
+                ->addSelect('IDENTITY(ns.translation) AS translationId', 'ua.alias AS alias')
+                ->leftJoin('n.nodeSources', 'ns')
+                ->leftJoin('ns.urlAliases', 'ua')
+                ->setParameter('ids', $chunk)
+                ->addOrderBy('n.position', 'ASC')
+                ->addOrderBy('n.id', 'ASC')
+                ->addOrderBy('ns.id', 'ASC')
+                ->addOrderBy('ua.id', 'ASC');
+            if ($children) {
+                $qb->andWhere('n.parent IN (:ids)')
+                    ->andWhere('n.status <= :archived')
+                    ->setParameter('archived', NodeStatus::ARCHIVED->value);
+            } else {
+                $qb->andWhere('n.id IN (:ids)');
+            }
+            // Without this hint, every node-source table is joined.
+            foreach ($qb->getQuery()->setHint(Query::HINT_FORCE_PARTIAL_LOAD, true)->getScalarResult() as $row) {
+                $id = (int) $row['id'];
+                $nodes[$id] ??= [
+                    'parent' => null === $row['parentId'] ? null : (int) $row['parentId'],
+                    'nodeName' => (string) $row['nodeName'],
+                    'nodeType' => (string) $row['nodeTypeName'],
+                    'visible' => (bool) $row['visible'],
+                    'home' => (bool) $row['home'],
+                    'shadow' => (bool) $row['shadow'],
+                    'aliases' => [],
+                ];
+                if (null !== $row['translationId']) {
+                    $nodes[$id]['aliases'][(int) $row['translationId']] ??= [];
+                    if (null !== $row['alias']) {
+                        $nodes[$id]['aliases'][(int) $row['translationId']][] = (string) $row['alias'];
+                    }
+                }
+            }
+        }
+
+        return $nodes;
     }
 }

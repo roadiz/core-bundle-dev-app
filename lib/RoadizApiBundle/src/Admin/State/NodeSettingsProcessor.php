@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
+use RZ\Roadiz\ApiBundle\Admin\Node\AddressEffects;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNode;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSettingsInput;
@@ -33,6 +34,7 @@ final readonly class NodeSettingsProcessor implements ProcessorInterface
         private NodeUpdater $nodeUpdater,
         private TransactionRunner $transactionRunner,
         private AdminNodeNormalizer $normalizer,
+        private AddressEffects $addressEffects,
     ) {
     }
 
@@ -64,16 +66,37 @@ final readonly class NodeSettingsProcessor implements ProcessorInterface
             fn () => $this->check($actor, $node, $input, $stackTypes),
             function () use ($actor, $node, $input, $stackTypes): AdminNode {
                 // Checked first: a refusal leaves the transaction unopened.
-                $this->check($actor, $node, $input, $stackTypes)->throwIfInvalid($input);
-                $node = $this->transactionRunner->run(function () use ($actor, $node, $input, $stackTypes): Node {
+                $check = $this->check($actor, $node, $input, $stackTypes);
+                $check->throwIfInvalid($input);
+                [$node, $effects] = $this->addressEffects->apply($node, self::pathChanges($node, $check), fn (): Node => $this->transactionRunner->run(function () use ($actor, $node, $input, $stackTypes): Node {
                     $node = $this->nodeUpdater->update($actor, $node, $input);
 
                     return null !== $stackTypes ? $this->nodeUpdater->setStackTypes($actor, $node, $stackTypes) : $node;
-                });
+                }));
 
-                return $this->normalizer->toResource($node, true, null, $this->normalizer->ancestors($node, null));
+                return $this->normalizer->toResource($node, true, null, $this->normalizer->ancestors($node, null), addressEffects: $effects);
             },
+            fn (CheckResult $check) => ['addressEffects' => $this->addressEffects->preview($node, self::pathChanges($node, $check))],
         );
+    }
+
+    /**
+     * The changed settings that paths are made of.
+     *
+     * @return array{nodeName?: string, visible?: bool, home?: bool, shadow?: bool}
+     */
+    private static function pathChanges(Node $node, CheckResult $check): array
+    {
+        $changes = [];
+        foreach (['nodeName', 'visible', 'home', 'shadow'] as $setting) {
+            $change = $check->changes[\sprintf('nodes/%s/%s', $node->getId(), $setting)] ?? null;
+            if (null !== $change) {
+                $changes[$setting] = $change['to'];
+            }
+        }
+
+        /* @var array{nodeName?: string, visible?: bool, home?: bool, shadow?: bool} */
+        return $changes;
     }
 
     /**

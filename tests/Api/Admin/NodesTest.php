@@ -90,6 +90,7 @@ final class NodesTest extends ApiTestCase
             '@id', '@type', 'id', 'nodeName', 'dynamicNodeName', 'nodeType', 'status', 'visible', 'locked', 'shadow', 'home',
             'hideChildren', 'childrenOrder', 'childrenOrderDirection', 'ttl', 'position', 'parent',
             'createdAt', 'updatedAt', 'sources', 'ancestors', 'tags', 'attributeValues', 'realms', 'stackTypes',
+            'addresses', 'addressEffects',
         ], array_keys($member));
         // Fields are only read on the item.
         self::assertNull($member['sources'][0]['fields']);
@@ -247,7 +248,7 @@ final class NodesTest extends ApiTestCase
         self::assertSame($this->nodeId('Page level 1'), $node['parent']);
         self::assertCount(1, $node['sources']);
         $source = $node['sources'][0];
-        self::assertSame(['@id', '@type', 'id', 'node', 'locale', 'title', 'publishedAt', 'unpublishedAt', 'metaTitle', 'metaDescription', 'noIndex', 'fields', 'urlAliases'], array_keys($source));
+        self::assertSame(['@id', '@type', 'id', 'node', 'locale', 'title', 'publishedAt', 'unpublishedAt', 'metaTitle', 'metaDescription', 'noIndex', 'fields', 'urlAliases', 'addressEffects'], array_keys($source));
         self::assertSame('Fields test node', $source['title']);
         self::assertNull($source['unpublishedAt']);
         $fields = $source['fields'];

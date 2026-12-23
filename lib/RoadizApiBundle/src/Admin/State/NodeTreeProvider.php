@@ -9,6 +9,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\TraversablePaginator;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeTreeLoader;
+use RZ\Roadiz\ApiBundle\Admin\Node\NodeAddresses;
 use RZ\Roadiz\ApiBundle\Admin\Node\ProposedChildTypes;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminTreeNode;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
@@ -52,6 +53,7 @@ final readonly class NodeTreeProvider implements AdminFilteredCollectionProvider
         private AdminNodeTreeLoader $treeLoader,
         private ProposedChildTypes $proposedChildTypes,
         private AdminNodeNormalizer $normalizer,
+        private NodeAddresses $nodeAddresses,
         private AdminPagination $pagination,
         private UrlGeneratorInterface $urlGenerator,
     ) {
@@ -127,20 +129,23 @@ final readonly class NodeTreeProvider implements AdminFilteredCollectionProvider
         );
 
         $nodeTypes = [];
-        foreach (array_merge($roots, ...array_values($children)) as $node) {
+        $nodes = array_merge($roots, ...array_values($children));
+        foreach ($nodes as $node) {
             $nodeTypes[(int) $node->getId()] = $node->getNodeTypeName();
         }
         $proposed = $this->proposedChildTypes->forNodes($nodeTypes);
+        $addresses = $this->nodeAddresses->forNodes($nodes);
 
-        return array_map(fn (Node $root) => $this->toResource($root, $children, $counts, $proposed, $perPage), $roots);
+        return array_map(fn (Node $root) => $this->toResource($root, $children, $counts, $proposed, $addresses, $perPage), $roots);
     }
 
     /**
-     * @param array<int, list<Node>>   $children
-     * @param array<int, int>          $counts
-     * @param array<int, list<string>> $proposed proposed child types by node id
+     * @param array<int, list<Node>>                 $children
+     * @param array<int, int>                        $counts
+     * @param array<int, list<string>>               $proposed  proposed child types by node id
+     * @param array<int, array<string, string|null>> $addresses by locale, by node id
      */
-    private function toResource(Node $node, array $children, array $counts, array $proposed, int $perPage): AdminTreeNode
+    private function toResource(Node $node, array $children, array $counts, array $proposed, array $addresses, int $perPage): AdminTreeNode
     {
         $id = (int) $node->getId();
         $count = $counts[$id] ?? 0;
@@ -164,11 +169,12 @@ final readonly class NodeTreeProvider implements AdminFilteredCollectionProvider
             $count,
             $proposed[$id] ?? [],
             isset($children[$id])
-                ? array_map(fn (Node $child) => $this->toResource($child, $children, $counts, $proposed, $perPage), $children[$id])
+                ? array_map(fn (Node $child) => $this->toResource($child, $children, $counts, $proposed, $addresses, $perPage), $children[$id])
                 : null,
             null !== $nextPage
                 ? $this->urlGenerator->generate(self::CHILDREN_ROUTE, ['id' => $id, 'page' => $nextPage, 'itemsPerPage' => $perPage])
                 : null,
+            $addresses[$id],
         );
     }
 }

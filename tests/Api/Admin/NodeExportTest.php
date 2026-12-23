@@ -282,8 +282,8 @@ final class NodeExportTest extends ApiTestCase
      */
     private static function content(array $node): array
     {
-        // Ancestors, tags, attribute values, realms and stack types are only read on the item.
-        return array_diff_key($node, array_flip(['@context', '@id', '@type', 'children', 'ancestors', 'tags', 'attributeValues', 'realms', 'stackTypes']));
+        // Ancestors, tags, attribute values, realms, stack types and addresses are only read on the item.
+        return array_diff_key($node, array_flip(['@context', '@id', '@type', 'children', 'ancestors', 'tags', 'attributeValues', 'realms', 'stackTypes', 'addresses']));
     }
 
     /**

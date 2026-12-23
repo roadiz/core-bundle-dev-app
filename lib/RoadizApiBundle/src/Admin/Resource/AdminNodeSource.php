@@ -9,7 +9,7 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
  * A node-source, the content of a node in one translation (`/api/admin/nodes/{node}/sources/{locale}`), also listed
- * in the node `sources`. No signed URL nor other value computed at read time, so that its ETag only changes with its
+ * in the node `sources`. Its address is in the node `addresses`. No signed URL nor other value computed at read time, so that its ETag only changes with its
  * content and relations.
  *
  * @internal
@@ -17,8 +17,9 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 final readonly class AdminNodeSource implements AdminResourceInterface
 {
     /**
-     * @param array<string, mixed>|null                $fields
-     * @param list<array{id: int, alias: string}>|null $urlAliases
+     * @param array<string, mixed>|null                                                                                                                                                                                                                                                  $fields
+     * @param list<array{id: int, alias: string}>|null                                                                                                                                                                                                                                   $urlAliases
+     * @param array{addresses: list<array{node: int, nodeSource: int, locale: string, before: string|null, after: string|null}>, total: int, redirections: list<array{action: string, id: int|null, query: string, type: int, nodeSource: int|null, previousNodeSource: int|null}>}|null $addressEffects
      */
     public function __construct(
         private NodesSources $source,
@@ -43,6 +44,12 @@ final readonly class AdminNodeSource implements AdminResourceInterface
         public ?array $fields,
         /** Node-source item only (null in the node `sources`): URL aliases as `{id, alias}`, by id. */
         public ?array $urlAliases = null,
+        /**
+         * In the response of a write only (`PATCH`, URL aliases), null otherwise: `addresses`, the addresses changed as `{node, nodeSource, locale, before, after}`
+         * (descendants included, the first 100, `total` counts them all), and `redirections`, those `created`,
+         * `retargeted` or `removed` (`action`) as `{action, id, query, type, nodeSource, previousNodeSource}`.
+         */
+        public ?array $addressEffects = null,
     ) {
     }
 

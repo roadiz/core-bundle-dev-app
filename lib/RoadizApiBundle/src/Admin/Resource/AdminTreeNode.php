@@ -17,9 +17,10 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 final readonly class AdminTreeNode implements AdminResourceInterface
 {
     /**
-     * @param list<AdminNodeSource>    $sources
-     * @param list<string>             $proposedChildTypes
-     * @param list<AdminTreeNode>|null $children
+     * @param list<AdminNodeSource>      $sources
+     * @param list<string>               $proposedChildTypes
+     * @param list<AdminTreeNode>|null   $children
+     * @param array<string, string|null> $addresses
      */
     public function __construct(
         private Node $node,
@@ -57,6 +58,8 @@ final readonly class AdminTreeNode implements AdminResourceInterface
          * loaded (or there is none): non-null means the children level is partial.
          */
         public ?string $childrenNext,
+        /** Address by locale whatever the status, null when not reachable, as in `/api/admin/nodes/{id}`. */
+        public array $addresses,
     ) {
     }
 

@@ -59,17 +59,20 @@ final readonly class AdminNodeNormalizer
         private AdminDocumentNormalizer $documentNormalizer,
         private AdminTagReferences $tagReferences,
         private RealmNodeRepository $realmNodeRepository,
+        private NodeAddresses $nodeAddresses,
     ) {
     }
 
     /**
-     * @param bool                                                                              $withFields whether node-type fields are read (item only: relations cost queries)
-     * @param list<string>|null                                                                 $locales    locales of the node-sources to keep, null for all of them
-     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null}>|null $ancestors  see ancestors(); given for
-     *                                                                                                      the item only, which then also lists the tags
-     * @param string|null                                                                       $locale     locale of the tag labels, see tags()
+     * @param bool                                                                                                                                                                                                                                                                       $withFields     whether node-type fields are read (item only: relations cost queries)
+     * @param list<string>|null                                                                                                                                                                                                                                                          $locales        locales of the node-sources to keep, null for all of them
+     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null}>|null                                                                                                                                                                                          $ancestors      see ancestors(); given for
+     *                                                                                                                                                                                                                                                                                                   the item only, which then also lists the tags
+     * @param string|null                                                                                                                                                                                                                                                                $locale         locale of the tag labels, see tags()
+     * @param array<string, string|null>|null                                                                                                                                                                                                                                            $addresses      see NodeAddresses, read here for the item only: give those of a list, loaded at once
+     * @param array{addresses: list<array{node: int, nodeSource: int, locale: string, before: string|null, after: string|null}>, total: int, redirections: list<array{action: string, id: int|null, query: string, type: int, nodeSource: int|null, previousNodeSource: int|null}>}|null $addressEffects see AddressEffects
      */
-    public function toResource(Node $node, bool $withFields, ?array $locales = null, ?array $ancestors = null, ?string $locale = null): AdminNode
+    public function toResource(Node $node, bool $withFields, ?array $locales = null, ?array $ancestors = null, ?string $locale = null, ?array $addresses = null, ?array $addressEffects = null): AdminNode
     {
         $parent = $node->getParent();
 
@@ -98,6 +101,8 @@ final readonly class AdminNodeNormalizer
             null !== $ancestors ? $this->attributeValues($node) : null,
             null !== $ancestors ? $this->realms($node) : null,
             null !== $ancestors ? NodeUpdater::stackTypeNames($node) : null,
+            $addresses ?? (null !== $ancestors ? $this->nodeAddresses->forNodes([$node])[(int) $node->getId()] : null),
+            $addressEffects,
         );
     }
 
@@ -224,8 +229,10 @@ final readonly class AdminNodeNormalizer
 
     /**
      * The node-source item (`/api/admin/nodes/{id}/sources/{locale}`): its fields and URL aliases.
+     *
+     * @param array{addresses: list<array{node: int, nodeSource: int, locale: string, before: string|null, after: string|null}>, total: int, redirections: list<array{action: string, id: int|null, query: string, type: int, nodeSource: int|null, previousNodeSource: int|null}>}|null $addressEffects see AddressEffects
      */
-    public function source(NodesSources $source): AdminNodeSource
+    public function source(NodesSources $source, ?array $addressEffects = null): AdminNodeSource
     {
         $aliases = array_map(
             fn (UrlAlias $alias) => ['id' => (int) $alias->getId(), 'alias' => $alias->getAlias()],
@@ -237,14 +244,16 @@ final readonly class AdminNodeNormalizer
             $source,
             $this->normalizeFields($source, $this->nodeTypes->get($source->getNode()->getNodeTypeName())),
             $aliases,
+            $addressEffects,
         );
     }
 
     /**
-     * @param array<string, mixed>|null                $fields
-     * @param list<array{id: int, alias: string}>|null $urlAliases
+     * @param array<string, mixed>|null                                                                                                                                                                                                                                                  $fields
+     * @param list<array{id: int, alias: string}>|null                                                                                                                                                                                                                                   $urlAliases
+     * @param array{addresses: list<array{node: int, nodeSource: int, locale: string, before: string|null, after: string|null}>, total: int, redirections: list<array{action: string, id: int|null, query: string, type: int, nodeSource: int|null, previousNodeSource: int|null}>}|null $addressEffects
      */
-    private function toSource(NodesSources $source, ?array $fields, ?array $urlAliases = null): AdminNodeSource
+    private function toSource(NodesSources $source, ?array $fields, ?array $urlAliases = null, ?array $addressEffects = null): AdminNodeSource
     {
         return new AdminNodeSource(
             $source,
@@ -259,6 +268,7 @@ final readonly class AdminNodeNormalizer
             $source->isNoIndex(),
             $fields,
             $urlAliases,
+            $addressEffects,
         );
     }
 

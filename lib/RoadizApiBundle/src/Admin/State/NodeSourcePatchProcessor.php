@@ -6,13 +6,19 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
+use RZ\Roadiz\ApiBundle\Admin\Node\AddressEffects;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSource;
 use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\EventSubscriber\NodeNameSubscriber;
+use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
 use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesInput;
 use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesUpdater;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * `PATCH /api/admin/nodes/{id}/sources/{locale}`: the base fields (NodesSourcesInput::BASE_FIELDS) at the top of the
@@ -30,6 +36,10 @@ final readonly class NodeSourcePatchProcessor implements ProcessorInterface
         private AdminAuthentication $adminAuthentication,
         private NodesSourcesUpdater $nodesSourcesUpdater,
         private AdminNodeNormalizer $normalizer,
+        private AddressEffects $addressEffects,
+        private NodeNameSubscriber $nodeNameSubscriber,
+        private NodeNamePolicyInterface $nodeNamePolicy,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -55,7 +65,59 @@ final readonly class NodeSourcePatchProcessor implements ProcessorInterface
         return AdminDryRun::run(
             $context,
             fn () => $this->nodesSourcesUpdater->check($actor, $source, $input),
-            fn () => $this->normalizer->source($this->nodesSourcesUpdater->update($actor, $source, $input)),
+            function () use ($actor, $source, $input): AdminNodeSource {
+                $nodeName = null;
+                // Checked first, for the title it saves, when the node name follows it.
+                if ($source->getNode()->isDynamicNodeName() && $source->getTranslation()->isDefaultTranslation()) {
+                    $check = $this->nodesSourcesUpdater->check($actor, $source, $input);
+                    $check->throwIfInvalid($input);
+                    [$nodeName] = $this->newNodeName($source, $check);
+                }
+                [$source, $effects] = $this->addressEffects->apply(
+                    $source->getNode(),
+                    null !== $nodeName ? ['nodeName' => $nodeName] : [],
+                    fn (): NodesSources => $this->nodesSourcesUpdater->update($actor, $source, $input),
+                );
+
+                return $this->normalizer->source($source, $effects);
+            },
+            function (CheckResult $check) use ($source): array {
+                [$nodeName, $suffixed] = $this->newNodeName($source, $check);
+
+                return [
+                    'addressEffects' => $this->addressEffects->preview($source->getNode(), null !== $nodeName ? ['nodeName' => $nodeName] : []),
+                    'warnings' => [
+                        ...$check->warnings,
+                        ...$suffixed ? [$this->translator->trans('node_source.node_name.already_used.unique_suffix')] : [],
+                    ],
+                ];
+            },
         );
+    }
+
+    /**
+     * The name saving these changes gives to the node (NodeNameSubscriber), null when it keeps its name, and
+     * whether it has a unique suffix, another one being drawn on save.
+     *
+     * @return array{string|null, bool}
+     */
+    private function newNodeName(NodesSources $source, CheckResult $check): array
+    {
+        if ([] === $check->changes) {
+            return [null, false];
+        }
+        $title = $source->getTitle();
+        $change = $check->changes[\sprintf('nodes/%s/sources/%s/title', $source->getNode()->getId(), $source->getTranslation()->getLocale())] ?? null;
+        // The naming policy reads the title on the node-source: set it for this call only.
+        try {
+            if (null !== $change) {
+                $source->setTitle($change['to']);
+            }
+            $nodeName = $this->nodeNameSubscriber->getNewNodeName($source);
+
+            return [$nodeName, null !== $nodeName && $nodeName !== $this->nodeNamePolicy->getCanonicalNodeName($source)];
+        } finally {
+            $source->setTitle($title);
+        }
     }
 }

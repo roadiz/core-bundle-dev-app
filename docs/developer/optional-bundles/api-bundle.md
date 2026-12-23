@@ -707,7 +707,7 @@ curl -X PATCH 'https://example.com/api/admin/nodes/12' -H "Authorization: Bearer
 - Saved views, their signals, inbox entries and your tokens have no ETag: their counts, statuses, producer updates
   and `lastUsedAt` change without any write, so `If-Match` would fail for no reason.
 - The ETag of a document leaves out its `thumbnailUrl`: the signed preview URL of a private image changes at each
-  read.
+  read. The ETag of a node leaves out its `addresses`: they change with its ancestors.
 - The ETag is computed from the item as `GET` returns it in plain JSON, whatever the format and `properties[]`. It
   depends on what the user may read and on the query parameters the item reads (e.g. `locale` for the ancestors of a
   node): read and write with the same ones.
@@ -1175,6 +1175,8 @@ collections.
   `{id, nodeName, nodeType, title}`. It starts at the user's chroot: ancestors the user may not read are left out.
   `title` is the node-source title in `?locale=` (an unknown locale is a `400`), else in the default translation, else
   `null`.
+- `addresses` (items, collections and trees, `null` in exports) gives the address of the node by locale, whatever its
+  status, see [Addresses and redirections](#addresses-and-redirections).
 - `tags` (item only, `null` in collections and exports) lists the tags of the node in order, as `{id, label}`, `label`
   being the name in `?locale=`, else in the default translation, else the tag name. Tags the user may neither read
   nor attach (`TagVoter::READ`, `TagVoter::ATTACH`) are left out.
@@ -1320,6 +1322,57 @@ curl -X POST 'https://example.com/api/admin/nodes/12/move' \
   former node-source paths as `{id, query, type, nodeSourceId}`: they are only created in the `prod` environment,
   for a published and reachable node, so the list is often empty. It carries no `ETag`. Dry run changes are keyed
   `nodes/{id}/parent` and `nodes/{id}/position`.
+- `addressEffects` lists the addresses and redirections changed, in the dry run too, see
+  [Addresses and redirections](#addresses-and-redirections).
+
+### Addresses and redirections
+
+The `addresses` of a node are its absolute paths by locale, as the public website generates them (locale prefix, URL
+alias, `/` for the home), published or not. An address is `null` for a node-type that is not reachable and for a shadow
+node. It holds the names of the visible ancestors, as the public URL does, even unpublished or above the user's chroot.
+
+```json
+{"addresses": {"en": "/en/news/spring", "fr": "/actualites/printemps"}}
+```
+
+The writes below answer `addressEffects`: what they changed or, with `?dryRun=1`, next to `changes` and `warnings`,
+what they would change:
+
+| Write                                             | When addresses change                                               | Former addresses redirected |
+|---------------------------------------------------|---------------------------------------------------------------------|-----------------------------|
+| `POST /nodes/{id}/move`                           | Under a new parent                                                  | Yes                         |
+| `PATCH /nodes/{id}`                               | `nodeName`, `visible` (for the descendants), `home`, `shadow`       | Yes, unless home            |
+| `PATCH /nodes/{id}/sources/{locale}`              | The node name follows the title (`dynamicNodeName`, default translation) | Yes                    |
+| `POST`, `PATCH`, `DELETE …/url_aliases[/{aliasId}]` | Always, except for an alias coming after another one              | No                          |
+
+```json
+{
+    "addressEffects": {
+        "addresses": [
+            {"node": 12, "nodeSource": 31, "locale": "fr", "before": "/printemps", "after": "/actualites/printemps"}
+        ],
+        "total": 1,
+        "redirections": [
+            {"action": "created", "id": 8, "query": "/printemps", "type": 301, "nodeSource": 31, "previousNodeSource": null}
+        ]
+    }
+}
+```
+
+- `addresses` lists the node, then its descendants level by level (deleted ones excluded), at most 100; `total` counts
+  them all.
+- `redirections` lists those `created`, `retargeted` (an existing redirection from the former address now leads to the
+  node) or `removed` (a redirection from the new address, which would loop). The `id` of a redirection to create is
+  `null` in a dry run. `previousNodeSource` is `null` when the user may not read its node.
+- **Only the node itself is redirected, not its descendants**, and only in the `prod` environment, for a published node:
+  elsewhere, `redirections` is empty and none is created.
+- A title giving a node name already used gets a unique suffix drawn on save: the dry run warns that the addresses will
+  have another one.
+- `DELETE …/url_aliases/{aliasId}` answers a `204`: dry run it to know its effects.
+- Other writes (bulk visibility, version revert, transtype…) may change addresses without answering them: read the node
+  again.
+- A listener of `NodesSourcesPathGeneratingEvent` applies to every address. As it reads the node-source in its current
+  state, a dry run may announce the current address when the listener builds the path from the node itself.
 
 ### Node duplication
 
@@ -1547,6 +1600,8 @@ curl -X PATCH 'https://example.com/api/admin/nodes/12/sources/fr' \
   outside the default translation, where universal fields are edited. Hidden and `children-nodes` fields are ignored
   with a warning.
 - Dry run changes are keyed `nodes/{id}/sources/{locale}/{field}`.
+- `addressEffects` lists the addresses and redirections changed when the title renames the node, see
+  [Addresses and redirections](#addresses-and-redirections).
 
 Each node-source has its own `ETag` (see [Concurrency](#concurrency)): writing one translation, or reordering its
 documents, changes its ETag and the node one, not the ETag of the other translations (unless it changes what they
@@ -1576,6 +1631,8 @@ URL aliases are written through `NodeSeoManager`, as on the back-office SEO page
 - The alias is stored as a slug. A blank alias, one longer than 250 characters, or one already used by another alias
   or a node name is a `422` on `alias`.
 - `If-Match` takes the ETag of the node-source. Dry run changes are keyed `url_aliases/{aliasId or new}/alias`.
+- `addressEffects` lists the addresses changed, see [Addresses and redirections](#addresses-and-redirections). A former
+  address is not redirected.
 
 ```bash
 curl -X POST 'https://example.com/api/admin/nodes/12/sources/fr/url_aliases' \
@@ -1598,7 +1655,7 @@ curl -X POST 'https://example.com/api/admin/nodes/12/sources/fr/url_aliases' \
 
 ### Node tree
 
-Each tree node exposes `id`, `nodeName`, `nodeType`, `status`, `visible`, `position`, its translations (`sources`,
+Each tree node exposes `id`, `nodeName`, `nodeType`, `status`, `visible`, `position`, `addresses`, its translations (`sources`,
 with `id`, `locale` and `title`), `childrenCount`, `proposedChildTypes` (a hint, not enforced: defaults of the node-type
 `children-nodes` fields, then the node stack types, `allowedChildren` not applied: see `creatable` in
 `/api/admin/capabilities?node={id}`), `children` and `childrenNext`.

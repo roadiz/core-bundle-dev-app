@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
+use RZ\Roadiz\ApiBundle\Admin\Node\AddressEffects;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeReferences;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminNode;
@@ -34,6 +35,7 @@ final readonly class NodeMoveProcessor implements ProcessorInterface
         private AdminNodeReferences $nodeReferences,
         private AdminNodeNormalizer $normalizer,
         private RedirectionRepository $redirectionRepository,
+        private AddressEffects $addressEffects,
     ) {
     }
 
@@ -57,11 +59,15 @@ final readonly class NodeMoveProcessor implements ProcessorInterface
             null !== $data->before ? $this->nodeReferences->get($data->before) : null,
         );
 
+        $pathChanges = $node->getParent() !== $input->parent ? ['parent' => $input->parent?->getId()] : [];
+
         return AdminDryRun::run(
             $context,
             fn () => $this->nodeMover->check($actor, $node, $input),
-            function () use ($actor, $node, $input): AdminNodeMove {
-                $result = $this->nodeMover->moveAndReport($actor, $node, $input);
+            function () use ($actor, $node, $input, $pathChanges): AdminNodeMove {
+                // Checked first: only a valid move has effects to plan.
+                $this->nodeMover->check($actor, $node, $input)->throwIfInvalid($node);
+                [$result, $effects] = $this->addressEffects->apply($node, $pathChanges, fn () => $this->nodeMover->moveAndReport($actor, $node, $input));
                 // Only the redirections now pointing to the moved node: a hand-made redirection on a previous path is not
                 // part of the move.
                 $redirections = array_values(array_filter(
@@ -77,8 +83,10 @@ final readonly class NodeMoveProcessor implements ProcessorInterface
                         'type' => $redirection->getType(),
                         'nodeSourceId' => $redirection->getRedirectNodeSource()?->getId(),
                     ], $redirections),
+                    $effects,
                 );
             },
+            fn () => ['addressEffects' => $this->addressEffects->preview($node, $pathChanges)],
         );
     }
 }

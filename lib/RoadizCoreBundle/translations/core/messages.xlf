@@ -418,6 +418,10 @@
                 <source>node_source.field.%field%.is.shared.by.all.translations</source>
                 <target />
             </trans-unit>
+            <trans-unit id="node_source.node_name.already_used.unique_suffix" xml:space="preserve">
+                <source>node_source.node_name.already_used.unique_suffix</source>
+                <target />
+            </trans-unit>
             <trans-unit id="node_source.field.%field%.is.not.edited.and.ignored" xml:space="preserve">
                 <source>node_source.field.%field%.is.not.edited.and.ignored</source>
                 <target />

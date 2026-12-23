@@ -19,13 +19,9 @@ final readonly class NodesSourcesUrlGenerator
     ) {
     }
 
-    private function isNodeSourceHome(NodesSources $nodeSource): bool
+    private function isNodeSourceHome(NodesSources $nodeSource, ?NodePathTree $tree): bool
     {
-        if ($nodeSource->getNode()->isHome()) {
-            return true;
-        }
-
-        return false;
+        return $tree?->isHome((int) $nodeSource->getNode()->getId()) ?? $nodeSource->getNode()->isHome();
     }
 
     /**
@@ -40,7 +36,9 @@ final readonly class NodesSourcesUrlGenerator
             throw new \RuntimeException('Cannot generate an URL for a NULL NodesSources');
         }
 
-        if ($this->isNodeSourceHome($this->nodeSource)) {
+        $tree = NodePathTree::fromParameters($parameters, $this->nodeSource);
+
+        if ($this->isNodeSourceHome($this->nodeSource, $tree)) {
             if (
                 $this->nodeSource->getTranslation()->isDefaultTranslation()
                 && false === $this->forceLocale
@@ -57,7 +55,7 @@ final readonly class NodesSourcesUrlGenerator
          * If using node-name, we must use shortLocale when current
          * translation is not the default one.
          */
-        if ($this->urlNeedsLocalePrefix($this->nodeSource)) {
+        if ($this->urlNeedsLocalePrefix($this->nodeSource, $tree)) {
             $path = $this->nodeSource->getTranslation()->getPreferredLocale().'/'.$path;
         }
 
@@ -71,8 +69,14 @@ final readonly class NodesSourcesUrlGenerator
         return $path;
     }
 
-    private function useUrlAlias(NodesSources $nodesSources): bool
+    private function useUrlAlias(NodesSources $nodesSources, ?NodePathTree $tree): bool
     {
+        if (null !== $tree) {
+            $nodeId = (int) $nodesSources->getNode()->getId();
+
+            return $tree->identifier($nodeId, NodePathTree::translationId($nodesSources)) !== $tree->nodes[$nodeId]['nodeName'];
+        }
+
         if ($nodesSources->getIdentifier() !== $nodesSources->getNode()->getNodeName()) {
             return true;
         }
@@ -80,7 +84,7 @@ final readonly class NodesSourcesUrlGenerator
         return false;
     }
 
-    private function urlNeedsLocalePrefix(NodesSources $nodesSources): bool
+    private function urlNeedsLocalePrefix(NodesSources $nodesSources, ?NodePathTree $tree): bool
     {
         /*
          * Needs a prefix only if translation is not default AND nodeSource does not have an Url alias
@@ -90,11 +94,11 @@ final readonly class NodesSourcesUrlGenerator
          */
         if (
             (
-                !$this->useUrlAlias($nodesSources)
+                !$this->useUrlAlias($nodesSources, $tree)
                 && !$nodesSources->getTranslation()->isDefaultTranslation()
             )
             || (
-                $this->useUrlAlias($nodesSources)
+                $this->useUrlAlias($nodesSources, $tree)
                 && !$nodesSources->getTranslation()->isDefaultTranslation()
                 && true === $this->forceLocaleWithUrlAlias
             )

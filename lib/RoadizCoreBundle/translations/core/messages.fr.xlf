@@ -405,6 +405,10 @@
                 <source>node_source.field.%field%.is.shared.by.all.translations</source>
                 <target state="final">Le champ « %field% » est partagé par toutes les traductions de ce nœud : le modifier change toutes les traductions.</target>
             </trans-unit>
+            <trans-unit id="node_source.node_name.already_used.unique_suffix" xml:space="preserve" approved="yes">
+                <source>node_source.node_name.already_used.unique_suffix</source>
+                <target state="final">Un autre nœud porte déjà ce nom : l’enregistrement ajoute un suffixe unique au nom du nœud, différent de celui des adresses annoncées.</target>
+            </trans-unit>
             <trans-unit id="node_source.field.%field%.is.not.edited.and.ignored" xml:space="preserve" approved="yes">
                 <source>node_source.field.%field%.is.not.edited.and.ignored</source>
                 <target state="final">Le champ « %field% » ne se modifie pas sur les contenus et a été ignoré.</target>

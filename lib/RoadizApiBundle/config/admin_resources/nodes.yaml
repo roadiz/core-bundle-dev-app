@@ -31,6 +31,8 @@ resources:
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
                 extraProperties:
+                    # Computed at read time: they change with the ancestors.
+                    roadiz_api.etag: { ignore: [addresses] }
                     # /usage, /logs, /versions of the node, /versions of its node-sources (AdminBehaviorResourceExtractor).
                     roadiz_api.behaviors:
                         usage:
@@ -94,7 +96,9 @@ resources:
                     `visible`, `hideChildren`, `locked` and `shadow` the status right, `home` the home right (refused
                     to chrooted users): 403 for a changed property the user may not set. A node name already used,
                     an unknown `childrenOrder`, a negative `ttl` or an unknown node-type in `stackTypes` is a 422.
-                    Everything is saved in one transaction. 200 with the node; `dryRun=1` checks only.
+                    Everything is saved in one transaction. 200 with the node, whose `addressEffects` lists the
+                    addresses and redirections changed; `dryRun=1` checks only and answers the planned
+                    `addressEffects` too.
                 security: "is_granted('EDIT_CONTENT', object.getEntity())"
                 input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSettingsInput
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
@@ -187,7 +191,10 @@ resources:
                     `after` a sibling (a child of the parent), else at `position`. An unreadable parent or
                     sibling is a 404; a locked node, a move under the node itself or a descendant, an invalid
                     sibling or a node-type not allowed under the new parent is a 422. 200 with `node` and the
-                    `redirections` from its former paths; `dryRun=1` checks only.
+                    `redirections` from its former paths; `dryRun=1` checks only. Both answer `addressEffects`:
+                    the `addresses` changed (`{node, nodeSource, locale, before, after}`, descendants included,
+                    the first 100, `total` counts them all) and the `redirections` `created`, `retargeted` or
+                    `removed`. Only the moved node is redirected, in `prod` and when published.
                 throwOnNotFound: true
                 security: "is_granted('MOVE', object.getEntity())"
                 input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeMoveInput

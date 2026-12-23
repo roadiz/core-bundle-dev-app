@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\EventSubscriber;
 
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
+use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodePathChangedEvent;
 use RZ\Roadiz\CoreBundle\Node\NodeMover;
@@ -34,7 +35,19 @@ final readonly class NodeRedirectionSubscriber implements EventSubscriberInterfa
     }
 
     /**
-     * Empty nodeSources Url cache.
+     * Whether the former paths of this node are redirected when they change: only in `prod`, for a published node with a
+     * reachable node-type. Its descendants never are.
+     */
+    public function isRedirecting(Node $node): bool
+    {
+        return 'prod' === $this->kernelEnvironment
+            && !$this->previewResolver->isPreview()
+            && $node->isPublished()
+            && true === $this->nodeTypesBag->get($node->getNodeTypeName())?->isReachable();
+    }
+
+    /**
+     * Redirects the former paths of the node.
      */
     public function redirectOldPaths(
         NodePathChangedEvent $event,
@@ -42,13 +55,7 @@ final readonly class NodeRedirectionSubscriber implements EventSubscriberInterfa
         EventDispatcherInterface $dispatcher,
     ): void {
         $node = $event->getNode();
-        if (
-            'prod' === $this->kernelEnvironment
-            && !$this->previewResolver->isPreview()
-            && $node->isPublished()
-            && $this->nodeTypesBag->get($node->getNodeTypeName())?->isReachable()
-            && count($event->getPaths()) > 0
-        ) {
+        if ($this->isRedirecting($node) && count($event->getPaths()) > 0) {
             $this->nodeMover->redirectAll($node, $event->getPaths());
             $dispatcher->dispatch(new CachePurgeRequestEvent());
         }

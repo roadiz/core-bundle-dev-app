@@ -17,12 +17,14 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 readonly class AdminNode implements AdminResourceInterface
 {
     /**
-     * @param list<AdminNodeSource>                                                             $sources
-     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null}>|null $ancestors
-     * @param list<array{id: int, label: string}>|null                                          $tags
-     * @param list<array<string, mixed>>|null                                                   $attributeValues
-     * @param list<array<string, mixed>>|null                                                   $realms
-     * @param list<string>|null                                                                 $stackTypes
+     * @param list<AdminNodeSource>                                                                                                                                                                                                                                                      $sources
+     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null}>|null                                                                                                                                                                                          $ancestors
+     * @param list<array{id: int, label: string}>|null                                                                                                                                                                                                                                   $tags
+     * @param list<array<string, mixed>>|null                                                                                                                                                                                                                                            $attributeValues
+     * @param list<array<string, mixed>>|null                                                                                                                                                                                                                                            $realms
+     * @param list<string>|null                                                                                                                                                                                                                                                          $stackTypes
+     * @param array<string, string|null>|null                                                                                                                                                                                                                                            $addresses
+     * @param array{addresses: list<array{node: int, nodeSource: int, locale: string, before: string|null, after: string|null}>, total: int, redirections: list<array{action: string, id: int|null, query: string, type: int, nodeSource: int|null, previousNodeSource: int|null}>}|null $addressEffects
      */
     public function __construct(
         private Node $node,
@@ -83,6 +85,18 @@ readonly class AdminNode implements AdminResourceInterface
         public ?array $realms = null,
         /** Item only (null in collections and exports): node-type names of the stack, sorted; set them with `PATCH`. */
         public ?array $stackTypes = null,
+        /**
+         * Address by locale, as the public website generates it (`/en/about`, `/` for the home) whatever the status of the
+         * node, null when it has none (node-type not reachable, shadow node). Null in exports. Left out of the ETag: it
+         * changes with the ancestors.
+         */
+        public ?array $addresses = null,
+        /**
+         * In the response of `PATCH` only, null otherwise: `addresses`, the addresses changed as `{node, nodeSource, locale, before, after}`
+         * (descendants included, the first 100, `total` counts them all), and `redirections`, those `created`,
+         * `retargeted` or `removed` (`action`) as `{action, id, query, type, nodeSource, previousNodeSource}`.
+         */
+        public ?array $addressEffects = null,
     ) {
     }
 

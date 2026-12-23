@@ -98,7 +98,7 @@ final class NodeSourceWritesTest extends ApiTestCase
         $source = $response->toArray();
         self::assertSame([
             '@context', '@id', '@type', 'id', 'node', 'locale', 'title', 'publishedAt', 'unpublishedAt', 'metaTitle',
-            'metaDescription', 'noIndex', 'fields', 'urlAliases',
+            'metaDescription', 'noIndex', 'fields', 'urlAliases', 'addressEffects',
         ], array_keys($source));
         self::assertSame(['/api/admin/nodes/'.$node.'/sources/en', $node, 'en'], [$source['@id'], $source['node'], $source['locale']]);
         self::assertSame([['id' => (int) $alias->getId(), 'alias' => $alias->getAlias()]], $source['urlAliases']);
@@ -279,7 +279,7 @@ final class NodeSourceWritesTest extends ApiTestCase
         self::assertProblemJson(403);
         $result = $this->patch($uri.'?dryRun=1', Persona::EDITOR, ['title' => 'Read-only'], readOnly: true);
         self::assertResponseStatusCodeSame(200);
-        self::assertSame(['changes' => ['nodes/'.$node.'/sources/en/title' => ['from' => $title, 'to' => 'Read-only']], 'warnings' => []], $result);
+        self::assertSame([['nodes/'.$node.'/sources/en/title' => ['from' => $title, 'to' => 'Read-only']], []], [$result['changes'], $result['warnings']]);
         self::assertSame($title, $this->get($uri, Persona::EDITOR)['title']);
     }
 

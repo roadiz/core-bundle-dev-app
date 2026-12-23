@@ -270,7 +270,7 @@ final class NodeWritesTest extends ApiTestCase
         self::assertProblemJson(403);
         $result = $this->patch($uri.'?dryRun=1', Persona::PUBLISHER, ['visible' => false], readOnly: true);
         self::assertResponseStatusCodeSame(200);
-        self::assertSame(['changes' => ['nodes/'.$node.'/visible' => ['from' => true, 'to' => false]], 'warnings' => []], $result);
+        self::assertSame([['nodes/'.$node.'/visible' => ['from' => true, 'to' => false]], []], [$result['changes'], $result['warnings']]);
         // A dry run votes as the real request.
         $this->patch($uri.'?dryRun=1', Persona::PUBLISHER, ['ttl' => 5], readOnly: true);
         self::assertProblemJson(403);
@@ -372,7 +372,9 @@ final class NodeWritesTest extends ApiTestCase
         self::assertProblemJson(403);
         $result = $this->post($uri.'?dryRun=1', Persona::ADMIN, ['parent' => $target], readOnly: true);
         self::assertResponseStatusCodeSame(200);
-        self::assertSame(['changes' => ['nodes/'.$node.'/parent' => ['from' => null, 'to' => $target]], 'warnings' => []], $result);
+        self::assertSame([['nodes/'.$node.'/parent' => ['from' => null, 'to' => $target]], []], [$result['changes'], $result['warnings']]);
+        // Not in prod: addresses change, without any redirection.
+        self::assertSame([1, []], [$result['addressEffects']['total'], $result['addressEffects']['redirections']]);
         self::assertSame([], $this->children($target));
     }
 

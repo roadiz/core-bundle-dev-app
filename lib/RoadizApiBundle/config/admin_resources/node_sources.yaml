@@ -50,7 +50,9 @@ resources:
                     properties are ignored. References are ids, documents `{document, hotspot?, imageCropAlignment?}`
                     in order, a list replacing the whole relation. An unknown field, an invalid value, an empty
                     `required` field, a newly added reference refused by the field rules or a universal field outside
-                    the translation editing them is a 422 by field name. 200 with the node-source; `dryRun=1` checks only.
+                    the translation editing them is a 422 by field name. 200 with the node-source, whose
+                    `addressEffects` lists the addresses and redirections changed when the node name follows its
+                    title; `dryRun=1` checks only and answers the planned `addressEffects` too.
                 security: "is_granted('EDIT_CONTENT', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceItemProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\NodeSourcePatchProcessor
@@ -89,8 +91,9 @@ resources:
                 description: |
                     Adds the `alias` to the node-source (NodeVoter::READ, else 404, then EDIT_CONTENT, then
                     EDIT_BASE_CONTENT as its title). The alias is stored as a slug; a blank alias, one longer than 250
-                    characters or already used by an alias or a node name is a 422. 201 with the node-source;
-                    `dryRun=1` checks only.
+                    characters or already used by an alias or a node name is a 422. 201 with the node-source and
+                    the `addressEffects` (a former address is not redirected); `dryRun=1` checks only and
+                    answers the planned `addressEffects` too.
                 throwOnNotFound: true
                 security: "is_granted('EDIT_CONTENT', object.getEntity())"
                 input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminUrlAliasInput
@@ -110,8 +113,9 @@ resources:
                 description: |
                     Changes the URL alias of the node-source (NodeVoter::READ, else 404, then EDIT_CONTENT, then
                     EDIT_BASE_CONTENT) in `application/merge-patch+json`: `alias`, validated as on creation; other
-                    properties are ignored. An alias of another node-source is a 404. 200 with the node-source;
-                    `dryRun=1` checks only.
+                    properties are ignored. An alias of another node-source is a 404. 200 with the node-source and
+                    the `addressEffects` (a former address is not redirected); `dryRun=1` checks only and
+                    answers the planned `addressEffects` too.
                 security: "is_granted('EDIT_CONTENT', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceItemProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\UrlAliasProcessor
@@ -132,7 +136,8 @@ resources:
                     summary: Removes a URL alias from a node-source.
                 description: |
                     Removes the URL alias of the node-source (NodeVoter::READ, else 404, then EDIT_CONTENT, then
-                    EDIT_BASE_CONTENT). An alias of another node-source is a 404. 204; `dryRun=1` checks only.
+                    EDIT_BASE_CONTENT). An alias of another node-source is a 404. 204; `dryRun=1` checks only and
+                    answers the planned `addressEffects`.
                 security: "is_granted('EDIT_CONTENT', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeSourceItemProvider
                 processor: RZ\Roadiz\ApiBundle\Admin\State\UrlAliasProcessor

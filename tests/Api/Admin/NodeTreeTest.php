@@ -98,7 +98,7 @@ final class NodeTreeTest extends ApiTestCase
         $home = $response->toArray();
         self::assertSame([
             '@context', '@id', '@type', 'id', 'nodeName', 'nodeType', 'status', 'visible', 'position', 'sources',
-            'childrenCount', 'proposedChildTypes', 'children', 'childrenNext',
+            'childrenCount', 'proposedChildTypes', 'children', 'childrenNext', 'addresses',
         ], array_keys($home));
         self::assertSame('Page', $home['nodeType']);
         self::assertSame('published', $home['status']);

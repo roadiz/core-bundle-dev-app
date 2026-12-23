@@ -19,15 +19,16 @@ final class AdminDryRun
     /**
      * @template T
      *
-     * @param array<string, mixed>    $context processor context
-     * @param \Closure(): CheckResult $check
-     * @param \Closure(): T           $write
+     * @param array<string, mixed>                               $context processor context
+     * @param \Closure(): CheckResult                            $check
+     * @param \Closure(): T                                      $write
+     * @param (\Closure(CheckResult): array<string, mixed>)|null $extra   properties added to the dry run response
      *
      * @return T|JsonResponse
      *
      * @throws ValidationException when the check or the write has violations
      */
-    public static function run(array $context, \Closure $check, \Closure $write): mixed
+    public static function run(array $context, \Closure $check, \Closure $write, ?\Closure $extra = null): mixed
     {
         try {
             if (!self::isDryRun($context)) {
@@ -36,7 +37,7 @@ final class AdminDryRun
             $result = $check();
             $result->throwIfInvalid(null);
 
-            return self::response($result);
+            return self::response($result, null !== $extra ? $extra($result) : []);
         } catch (ValidationFailedException $exception) {
             throw new ValidationException($exception->getViolations());
         }
@@ -55,10 +56,12 @@ final class AdminDryRun
     }
 
     /**
-     * A 200 with the `changes` and `warnings` of a check.
+     * A 200 with the `changes` and `warnings` of a check, and other properties.
+     *
+     * @param array<string, mixed> $extra
      */
-    public static function response(CheckResult $result): JsonResponse
+    public static function response(CheckResult $result, array $extra = []): JsonResponse
     {
-        return new JsonResponse(['changes' => (object) $result->changes, 'warnings' => $result->warnings]);
+        return new JsonResponse([...['changes' => (object) $result->changes, 'warnings' => $result->warnings], ...$extra]);
     }
 }

@@ -405,6 +405,10 @@
                 <source>node_source.field.%field%.is.shared.by.all.translations</source>
                 <target state="final">Field “%field%” is shared by all the translations of this node: changing it changes every translation.</target>
             </trans-unit>
+            <trans-unit id="node_source.node_name.already_used.unique_suffix" xml:space="preserve" approved="yes">
+                <source>node_source.node_name.already_used.unique_suffix</source>
+                <target state="final">Another node already has this name: saving adds a unique suffix to the node name, other than the one of the announced addresses.</target>
+            </trans-unit>
             <trans-unit id="node_source.field.%field%.is.not.edited.and.ignored" xml:space="preserve" approved="yes">
                 <source>node_source.field.%field%.is.not.edited.and.ignored</source>
                 <target state="final">Field “%field%” is not edited on node-sources and was ignored.</target>

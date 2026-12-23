@@ -183,6 +183,7 @@ Every write is voted with the rights of the user, as in the back-office:
 | Node creation                   | `POST /nodes/{id}/children`, `POST /nodes` at the root ([Node creation](./api-bundle.md#node-creation))                                                |
 | Node settings and stack types   | `PATCH /nodes/{id}` in `application/merge-patch+json` ([Node settings](./api-bundle.md#node-settings))                                                 |
 | Node move                       | `POST /nodes/{id}/move` ([Node move](./api-bundle.md#node-move))                                                                                       |
+| Addresses and redirections      | `addresses` of a node, `addressEffects` of a move, a rename or an alias; dry run the write first to show them ([Addresses and redirections](./api-bundle.md#addresses-and-redirections)) |
 | Node duplication and paste      | `POST /nodes/{id}/duplicate` ([Node duplication](./api-bundle.md#node-duplication))                                                                    |
 | Node transtype                  | `POST /nodes/{id}/transtype`; dry run it first to show the warnings ([Node transtype](./api-bundle.md#node-transtype))                                  |
 | Node translation                | `POST /nodes/{id}/translate`, `offspring` for the descendants; dry run it first to show the warnings ([Node translation](./api-bundle.md#node-translation)) |
