@@ -131,6 +131,10 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
   strings, `?dryRun=1` on the revocation of your own token no longer revokes it, and the dry run of a custom form
   webhook no longer tells whether a configuration key is set. New `roadiz_api.admin` options: `token_retention_days`
   (`api:tokens:purge`, daily), `csv_export_max_sources` and `extra_administration_roles` ([details][u28-api-30]).
+- **Clients and bundles written against contract `0.30.0`**: `0.31.0` adds token rotation for browser applications, the
+  back-office context and menu, node addresses and the effects of moves on them, publication filters, more facets, the
+  grouped activity, the language of labels, and shared blocks. ⚠ Add the `^/api/cli/token/rotate$` rule to
+  `security.yaml` before the `^/api/cli/` one, and install the `sodium` PHP extension ([details][u28-api-31]).
 
 [u28-php]: https://docs.roadiz.io/developer/upgrade/2.8.html#php-8-4-minimum
 [u28-orm]: https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-orm-3
@@ -176,6 +180,7 @@ New optional bundle: an administration REST API under `/api/admin/*`, inactive u
 [u28-api-28]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-28-0
 [u28-api-29]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-29-0
 [u28-api-30]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-30-0
+[u28-api-31]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-31-0
 
 # Upgrade to 2.7
 
