@@ -68,3 +68,11 @@ roadiz_api_cli_reauthenticate:
     path: /rz-admin/cli/reauthenticate
     methods: [POST]
     controller: RZ\Roadiz\ApiBundle\Controller\CliPagesController::reauthenticate
+
+# Swagger UI and OpenAPI document of the administration operations (firewall `main`, back-office session).
+roadiz_api_admin_docs:
+    path: /rz-admin/api/docs.{_format}
+    methods: [GET]
+    defaults: { _format: html }
+    requirements: { _format: html|jsonopenapi }
+    controller: RZ\Roadiz\ApiBundle\Controller\AdminDocumentationController

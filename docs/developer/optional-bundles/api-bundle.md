@@ -655,7 +655,16 @@ public documentation: `/api/docs`, `/api/docs.jsonopenapi` and `api:openapi:expo
 Their JSON-LD contexts are not served either: `/api/contexts/Entrypoint` does not list admin-only resources, and
 `/api/contexts/{shortName}` answers `404` for them. Admin responses still reference their context IRI in `@context`;
 do not dereference it.
-An administration-only documentation may come later.
+
+They have their own documentation, for logged-in back-office users (`ROLE_BACKEND_USER`):
+
+- `/rz-admin/api/docs`: Swagger UI. The session only opens the page: to send requests from it,
+  [create a token](#token-creation-page) and paste it in **Authorize**;
+- `/rz-admin/api/docs.jsonopenapi`: the OpenAPI document, e.g. to generate a typed client.
+
+It describes the API Platform operations under `/api/admin/`, third-party ones included, except those declaring
+`openapi: false`. The `/api/cli/` endpoints are only described on this page. Both URLs answer `404` when the project
+sets `api_platform.enable_swagger: false`, and Swagger UI needs the assets of API Platform (`assets:install`).
 
 ### Errors
 

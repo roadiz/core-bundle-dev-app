@@ -22,7 +22,8 @@ use RZ\Roadiz\ApiBundle\Admin\Resource\AdminResourceInterface;
  * - collections paginated with a client `itemsPerPage` bounded by
  *   `paginationMaximumItemsPerPage` (the operation's, else MAXIMUM_ITEMS_PER_PAGE);
  * - left out of the project's public documentation (OpenAPI and Hydra): the operation, and the
- *   resource when all its operations are admin ones, so their schemas are not generated either;
+ *   resource when all its operations are admin ones, so their schemas are not generated either. The declared
+ *   `openapi` is kept for the administration documentation (AdminDocumentationResourceMetadataCollectionFactory);
  * - ETag and If-Match (AdminEtag): an unsafe item operation (Put, Patch, Delete, `POST /{id}/{verb}`) gets
  *   `roadiz_api.etag: {item: <name>}`, the item Get of its class whose path is the longest prefix of its own, and that
  *   Get gets its own name. A declared `roadiz_api.etag` (`{item: <Get name>}`, or `false` to disable) is kept. On
@@ -44,6 +45,8 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
 {
     public const string PROPERTY_FILTER = 'roadiz_api.admin.property_filter';
     public const string ETAG = 'roadiz_api.etag';
+    /** Declared `openapi` of the operation, given back in the administration documentation. */
+    public const string OPENAPI = 'roadiz_api.openapi';
     public const int MAXIMUM_ITEMS_PER_PAGE = 100;
 
     public function __construct(
@@ -69,7 +72,8 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
                 }
                 $this->assertServable($resourceClass, (string) $name, $operation);
                 // A Webhook is documentation only and has no route: replacing it would expose the operation.
-                if (!$operation->getOpenapi() instanceof Webhook) {
+                $openapi = $operation->getOpenapi();
+                if (!$openapi instanceof Webhook) {
                     $operation = $operation->withOpenapi(false);
                 }
                 $operation = $operation
@@ -77,6 +81,7 @@ final readonly class AdminConventionsResourceMetadataCollectionFactory implement
                     ->withExtraProperties([
                         ...($operation->getExtraProperties() ?? []),
                         'rfc_7807_compliant_errors' => true,
+                        ...null !== $openapi ? [self::OPENAPI => $openapi] : [],
                         ...isset($etags[$name]) ? [self::ETAG => $etags[$name]] : [],
                     ])
                     ->withNormalizationContext([...($operation->getNormalizationContext() ?? []), 'skip_null_values' => false])

@@ -89,6 +89,17 @@ services:
         decoration_priority: 300
         arguments: ['@.inner']
 
+    # Given to the OpenAPI factory of the administration documentation by AdminDocumentationPass.
+    RZ\Roadiz\ApiBundle\Admin\Metadata\AdminDocumentationResourceMetadataCollectionFactory:
+        arguments:
+            $decorated: '@api_platform.metadata.resource.metadata_collection_factory'
+
+    RZ\Roadiz\ApiBundle\Controller\AdminDocumentationController:
+        arguments:
+            # Missing when the project disables API Platform's OpenAPI support: the page answers 404.
+            $openApiFactory: '@?roadiz_api.admin.openapi_factory'
+            $normalizer: '@api_platform.serializer'
+
     # Given to the JSON-LD context action and context builder by AdminJsonLdContextPass.
     RZ\Roadiz\ApiBundle\Admin\Metadata\PublicResourceNameCollectionFactory:
         arguments:
