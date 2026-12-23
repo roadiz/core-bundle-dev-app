@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Repository;
 
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
+use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -51,5 +53,42 @@ final class NodesToNodesRepository extends EntityRepository
             ->setParameter('node', $node)
             ->getQuery()
             ->getResult();
+    }
+
+    /**
+     * Published nodes referencing one of the nodes in the given field of their node-type.
+     *
+     * @param non-empty-list<int>             $nodeIds
+     * @param non-empty-array<string, string> $fields  field name by referencing node-type name
+     *
+     * @return list<int> distinct ids of the referencing nodes, sorted
+     */
+    public function findPublishedReferrerIds(array $nodeIds, array $fields, int $limit): array
+    {
+        $qb = $this->createQueryBuilder('ntn')
+            ->select('DISTINCT a.id AS id')
+            ->innerJoin('ntn.nodeA', 'a')
+            ->andWhere('IDENTITY(ntn.nodeB) IN (:nodes)')
+            ->andWhere('a.status = :published')
+            ->setParameter('nodes', $nodeIds)
+            ->setParameter('published', NodeStatus::PUBLISHED)
+            ->orderBy('a.id')
+            ->setMaxResults($limit);
+        $this->restrictToFields($qb, $fields);
+
+        return array_values(array_map(intval(...), $qb->getQuery()->getSingleColumnResult()));
+    }
+
+    /**
+     * @param non-empty-array<string, string> $fields field name by referencing node-type name
+     */
+    private function restrictToFields(QueryBuilder $qb, array $fields): void
+    {
+        $conditions = [];
+        foreach (array_keys($fields) as $index => $nodeType) {
+            $conditions[] = \sprintf('(a.nodeTypeName = :type%1$d AND ntn.fieldName = :field%1$d)', $index);
+            $qb->setParameter('type'.$index, $nodeType)->setParameter('field'.$index, $fields[$nodeType]);
+        }
+        $qb->andWhere(implode(' OR ', $conditions));
     }
 }

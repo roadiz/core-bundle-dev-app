@@ -51,6 +51,15 @@ final class NodeType implements NodeTypeInterface, \Stringable
      */
     #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
     private ?array $allowedChildren = null;
+    /**
+     * Declares the nodes of this type as placements of shared blocks: `field` is the `nodes` field referencing the
+     * shared block, `container` the node-type of the nodes holding the new shared blocks (optional). Null for an
+     * ordinary node-type.
+     *
+     * @var array{field: string, container?: string}|null
+     */
+    #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
+    private ?array $sharedBlock = null;
     #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
     private bool $publishable = false;
     #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
@@ -182,6 +191,31 @@ final class NodeType implements NodeTypeInterface, \Stringable
     public function setAllowedChildren(?array $allowedChildren): static
     {
         $this->allowedChildren = $allowedChildren;
+
+        return $this;
+    }
+
+    /**
+     * @return array{field: string, container?: string}|null
+     */
+    public function getSharedBlock(): ?array
+    {
+        return $this->sharedBlock;
+    }
+
+    /**
+     * @param array{field: string, container?: string}|null $sharedBlock
+     */
+    public function setSharedBlock(?array $sharedBlock): static
+    {
+        // Same names as setName() and NodeTypeField::setName() give.
+        if (null !== $sharedBlock) {
+            $sharedBlock['field'] = StringHandler::variablize($sharedBlock['field']);
+            if (isset($sharedBlock['container'])) {
+                $sharedBlock['container'] = StringHandler::classify($sharedBlock['container']);
+            }
+        }
+        $this->sharedBlock = $sharedBlock;
 
         return $this;
     }

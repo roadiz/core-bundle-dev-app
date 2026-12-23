@@ -2,6 +2,9 @@ color: '#a66503'
 name: AliasBlock
 displayName: Alias
 visible: false
+sharedBlock:
+    field: block
+    container: SharedBlocks
 publishable: false
 attributable: false
 sortingAttributesByWeight: false

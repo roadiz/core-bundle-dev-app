@@ -41,6 +41,12 @@ To add a new node type, follow these steps:
    # the node-type of a node only warns.
    # allowedChildren: [Page, Article]
 
+   # 'sharedBlock' is optional (default: absent). It declares the nodes of this type as placements of shared blocks,
+   # see "Shared blocks" below.
+   # sharedBlock:
+   #     field: block
+   #     container: SharedBlocks
+
    # 'publishable' is an optional boolean.
    # When true, node-sources get a "publishedAt" date-time field (scheduled publication).
    publishable: false
@@ -85,6 +91,31 @@ Once validated, run the `app:migrate` command and verify:
 
 1. The `src/GeneratedEntity/NSNodeTypeName.php` file was correctly generated.
 2. The API configuration in `config/api_resources/nsnodetypename.yml` is correct (you can test it via <code v-pre>{{url}}/api/docs</code>).
+
+## Shared blocks
+
+A shared block is an ordinary node shown in several pages: each page holds a *placement*, a node (often called an alias)
+which references the shared block in a `nodes` field. Declare it on the node-type of the placements:
+
+```yaml
+name: AliasBlock
+sharedBlock:
+    # Required: name of the field referencing the shared block, a visible 'nodes' field of this node-type.
+    field: block
+    # Optional: node-type of the nodes holding the new shared blocks. Use a node-type dedicated to them.
+    container: SharedBlocks
+```
+
+- The declaration changes no data and no public API output: existing placements are recognized at once, wherever their
+  shared blocks are in the tree. Rendering a placement stays up to your project (tree-walker definition, normalizer).
+- When a shared block, or a node inside it, changes, the pages of its published placements are purged from the reverse
+  proxies and Cloudflare, in the translation that changed and once per message, as its own page is. Nested shared
+  blocks are followed. Beyond 500 placements (100 for
+  Cloudflare) the whole cache is cleared instead, with one request per proxy.
+- Without `sharedBlock` on any node-type, nothing changes: only the closest reachable ancestor of a node is purged.
+
+Roadiz does not create the container: create its node-type and at least one node of it (e.g. at the root of the site,
+or one in each chroot), like any other node.
 
 ## Delete node-type
 

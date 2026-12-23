@@ -18,8 +18,9 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 final readonly class AdminNodeType implements AdminResourceInterface
 {
     /**
-     * @param list<string>|null        $allowedChildren
-     * @param list<AdminNodeTypeField> $fields
+     * @param list<string>|null                                 $allowedChildren
+     * @param array{field: string, container: string|null}|null $sharedBlock
+     * @param list<AdminNodeTypeField>                          $fields
      */
     public function __construct(
         private NodeType $nodeType,
@@ -55,6 +56,12 @@ final readonly class AdminNodeType implements AdminResourceInterface
         /** Fields of the node-sources of this type, in their editing order. */
         #[ApiProperty(genId: false)]
         public array $fields,
+        /**
+         * Set when the nodes of this type are placements of shared blocks: `field` references the shared
+         * block, `container` is the node-type of the nodes holding the new ones (null when not declared).
+         * Null for an ordinary node-type, or when the user may not view the field.
+         */
+        public ?array $sharedBlock = null,
     ) {
     }
 

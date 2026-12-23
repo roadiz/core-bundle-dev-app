@@ -11,6 +11,7 @@ use App\GeneratedEntity\NSGroupBlock;
 use App\GeneratedEntity\NSMenu;
 use App\GeneratedEntity\NSMenuLink;
 use App\GeneratedEntity\NSPage;
+use App\GeneratedEntity\NSSharedBlocks;
 
 use function Zenstruck\Foundry\faker;
 
@@ -53,6 +54,9 @@ final class PageHierarchyStory extends AbstractNodeStory
         $menuLinkSection = $this->publishedNode('MenuLink', NSMenuLink::class, 'Section link', $menu->getNode(), '-1 day');
         $menuLinkExternal = $this->publishedNode('MenuLink', NSMenuLink::class, 'External link', $menu->getNode(), '-1 day');
         $menuLinkExternal->setLinkExternalUrl('https://example.org');
+
+        // Holds the new shared blocks, placed in pages by AliasBlock nodes.
+        $this->publishedNode('SharedBlocks', NSSharedBlocks::class, 'Shared blocks', null, '-1 day');
 
         $this->relate($homePage, $pages[1], 'node_references');
         $this->relate($aliasBlock, $heroBlock, 'block');

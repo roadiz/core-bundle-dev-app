@@ -85,4 +85,22 @@ final readonly class NodeUsageScope
 
         return $names;
     }
+
+    /**
+     * Names of the fields declared by the `sharedBlock` key of node-types that the actor may view.
+     *
+     * @return array<string, list<string>> field names (one) by placement node-type name
+     */
+    public function sharedBlockFieldNames(Actor $actor): array
+    {
+        $names = [];
+        foreach ($this->nodeTypes->all() as $nodeType) {
+            $field = $nodeType->getFieldByName($nodeType->getSharedBlock()['field'] ?? '');
+            if (null !== $field && $this->authorizationChecker->isGranted($actor, NodeTypeFieldVoter::VIEW, $field)) {
+                $names[$nodeType->getName()] = [$field->getName()];
+            }
+        }
+
+        return $names;
+    }
 }

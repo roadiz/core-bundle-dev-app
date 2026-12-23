@@ -1,0 +1,23 @@
+color: '#a66503'
+name: SharedBlocks
+displayName: Shared blocks
+description: Holds the shared blocks placed in pages by Alias nodes
+visible: true
+publishable: false
+attributable: false
+sortingAttributesByWeight: false
+reachable: false
+hidingNodes: false
+hidingNonReachableNodes: false
+fields:
+    -
+        name: blocks
+        label: Blocks
+        type: children-nodes
+        # Set here the same block list as in the AliasBlock node type
+        defaultValues:
+            - BasicBlock
+            - GroupBlock
+            - ArticleFeedBlock
+defaultTtl: 0
+searchable: true

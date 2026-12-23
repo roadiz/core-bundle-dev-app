@@ -161,6 +161,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
 | Document files           | `/documents/{id}/download`, and `POST /documents/download` `{ids}` for a zip archive, allowed to read-only tokens ([Document download](./api-bundle.md#document-download)) |
 | Node-type exports        | `/node_types/export/documentation` (zip of Markdown pages), `/node_types/export/typescript` (`.d.ts` declarations), with `ROLE_ACCESS_NODETYPES` ([Endpoint reference](./api-bundle.md#endpoint-reference)) |
 | Usage                    | `/documents/{id}/usage`, `/nodes/{id}/usage`, `/tags/{id}/usage`, `/custom_forms/{id}/usage` ([Usage](./api-bundle.md#usage))                           |
+| Shared blocks            | `/nodes?sharedBlock=1`, `/nodes/{id}/usage?group=placements`, `sharedBlock` of `/node_types` ([Shared blocks](../nodes-system/node_types.md#shared-blocks), [Usage](./api-bundle.md#usage)) |
 | Usage counts in listings | `/documents/usage_counts?id[]=`, same for `nodes`, `tags`, `custom_forms` ([Usage counts](./api-bundle.md#usage-counts))                              |
 | History and versions     | `/logs`, `…/{id}/logs`, `…/{id}/versions[/{version}]` ([History and versions](./api-bundle.md#history-and-versions))                                   |
 | Search, command palette  | `/search?search=` ([Search](./api-bundle.md#search))                                                                                                   |

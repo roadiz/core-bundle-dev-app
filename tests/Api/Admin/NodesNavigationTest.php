@@ -66,7 +66,7 @@ final class NodesNavigationTest extends ApiTestCase
     {
         $parents = $this->get('/api/admin/node_types/BasicBlock/parents', Persona::SUPERADMIN);
         self::assertSame('BasicBlock', $parents['name']);
-        self::assertSame(['Article', 'Fields', 'GroupBlock', 'Page'], $parents['parents']);
+        self::assertSame(['Article', 'Fields', 'GroupBlock', 'Page', 'SharedBlocks'], $parents['parents']);
         self::assertTrue($parents['root']);
 
         self::assertSame(['Menu'], $this->get('/api/admin/node_types/Menu/parents', Persona::SUPERADMIN)['parents']);

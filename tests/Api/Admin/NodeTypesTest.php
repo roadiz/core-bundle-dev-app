@@ -38,6 +38,8 @@ final class NodeTypesTest extends ApiTestCase
         self::assertFalse($this->getSchema('Neutral', Persona::EDITOR)['nodesVisibleByDefault']);
         self::assertNull($page['allowedChildren']);
         self::assertSame(['Menu', 'MenuLink', 'Page'], $this->getSchema('Menu', Persona::EDITOR)['allowedChildren']);
+        self::assertNull($page['sharedBlock']);
+        self::assertSame(['field' => 'block', 'container' => 'SharedBlocks'], $this->getSchema('AliasBlock', Persona::EDITOR)['sharedBlock']);
         $fields = array_column($page['fields'], null, 'name');
         self::assertSame([
             '@type' => 'AdminNodeTypeField',

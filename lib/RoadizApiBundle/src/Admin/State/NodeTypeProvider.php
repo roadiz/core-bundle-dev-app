@@ -67,6 +67,13 @@ final readonly class NodeTypeProvider implements ProviderInterface
             }
         }
 
+        $sharedBlock = $nodeType->getSharedBlock();
+        if (null !== $sharedBlock) {
+            $sharedBlock = \in_array($sharedBlock['field'], array_column($fields, 'name'), true)
+                ? ['field' => $sharedBlock['field'], 'container' => $sharedBlock['container'] ?? null]
+                : null;
+        }
+
         return new AdminNodeType(
             $nodeType,
             $nodeType->getName(),
@@ -85,6 +92,7 @@ final readonly class NodeTypeProvider implements ProviderInterface
             $nodeType->isAttributable(),
             $nodeType->getDefaultTtl(),
             $fields,
+            $sharedBlock,
         );
     }
 }

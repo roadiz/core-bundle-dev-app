@@ -232,7 +232,7 @@ final class UsageTest extends ApiTestCase
         );
 
         $usage = $this->get($uri, Persona::EDITOR);
-        self::assertEqualsCanonicalizing(['nodes', 'markdown_links'], array_column($usage['groups'], 'key'));
+        self::assertEqualsCanonicalizing(['nodes', 'markdown_links', 'placements'], array_column($usage['groups'], 'key'));
         $nodes = self::group($usage, 'nodes');
         self::assertSame(\count($references), $nodes['total']);
         self::assertContains('node_references', array_column($nodes['items'], 'field'));

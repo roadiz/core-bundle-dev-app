@@ -1,0 +1,6 @@
+resources:
+    App\GeneratedEntity\NSSharedBlocks:
+        shortName: SharedBlocks
+        types:
+            - SharedBlocks
+        operations: {  }

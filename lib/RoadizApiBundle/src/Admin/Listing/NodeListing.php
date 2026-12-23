@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\Listing;
 use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminQueryFilters;
+use RZ\Roadiz\ApiBundle\Admin\Usage\NodeUsageScope;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -16,6 +17,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Node\SharedBlockResolver;
 use RZ\Roadiz\CoreBundle\NodeType\NodeTypeClassLocator;
 use RZ\Roadiz\CoreBundle\Repository\NotPublishedNodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
@@ -64,6 +66,8 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
         private AdminNodeNormalizer $normalizer,
         private DecoratedNodeTypes $nodeTypes,
         private NodeTypeClassLocator $classLocator,
+        private NodeUsageScope $usageScope,
+        private SharedBlockResolver $sharedBlockResolver,
     ) {
     }
 
@@ -102,6 +106,7 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
             new AdminListingFilter('locked', 'boolean', 'Locked nodes.'),
             new AdminListingFilter('shadow', 'boolean', 'Shadow nodes.'),
             new AdminListingFilter('container', 'boolean', 'Container nodes (children hidden from the tree, listed by `parent`).'),
+            new AdminListingFilter('sharedBlock', 'boolean', 'Shared blocks: nodes placed by a readable node of a node-type declaring `sharedBlock`, or held by a readable container of shared blocks.'),
             new AdminListingFilter('createdAt', 'dateRange', 'Creation date.'),
             new AdminListingFilter('updatedAt', 'dateRange', 'Last update date.'),
             new AdminListingFilter('fields.{field}', 'map', 'Value of a node-type field of the single `nodeType`, by operator: `eq`, `in` and `contains` for texts, `eq`, `lt`, `gt` and `between` (`from..to`, inclusive) for numbers and dates, `eq` for booleans, `eq` and `in` for single choices. Relations, JSON and long texts cannot be filtered.', values: ['eq', 'in', 'lt', 'gt', 'between', 'contains']),
@@ -227,6 +232,14 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
             if (null !== $value = AdminQueryFilters::boolean($query, $name)) {
                 $filters[$name] = $value;
             }
+        }
+        if (null !== $shared = AdminQueryFilters::boolean($query, 'sharedBlock')) {
+            $filters['sharedBlock'] = [
+                'shared' => $shared,
+                'fields' => $this->usageScope->sharedBlockFieldNames($actor),
+                'containers' => $this->sharedBlockResolver->getContainerTypes(),
+                'placements' => array_keys($this->sharedBlockResolver->getPlacementFields()),
+            ];
         }
         foreach (['createdAt' => 'created', 'updatedAt' => 'updated'] as $name => $prefix) {
             foreach (AdminQueryFilters::map($query, $name) as $bound => $value) {

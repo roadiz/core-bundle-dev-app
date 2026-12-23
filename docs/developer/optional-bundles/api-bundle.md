@@ -1203,6 +1203,7 @@ collections.
 | `path`                                            | Path as in public URLs (`/en/about`, `/` for the home), drafts included     |
 | `visible`, `locked`, `shadow`                     | `true`/`1` or `false`/`0`                                                   |
 | `container`                                       | `true`/`1` or `false`/`0`: whether the node is a container (`hideChildren`: its children are not shown in the tree, list them with `parent`) |
+| `sharedBlock`                                     | `true`/`1` or `false`/`0`: whether the node is a [shared block](../nodes-system/node_types.md#shared-blocks): placed by a node the user may read (deleted ones excepted), or child of a container of shared blocks the user may read. Placements themselves are not shared blocks |
 | `createdAt[after\|before]`, `updatedAt[after\|before]` | Dates                                                                   |
 | `order[id\|nodeName\|position\|createdAt\|updatedAt]` | `asc` or `desc`                                                         |
 | `fields.{field}[operator]`                        | Value of a node-type field, with a single `nodeType` (see below)            |
@@ -2725,6 +2726,7 @@ read. The entity itself must be readable, else `404`.
 | document      | `custom_form_answers` | `id`, `customForm`, `label`            | Custom form answers it is linked to (`CustomFormAnswerVoter::READ`)      |
 | node          | `nodes`               | `node`, `nodeName`, `title`, `field`   | Nodes referencing it in a `nodes` field                                  |
 | node          | `markdown_links`      | `node`, `locale`, `title`, `field`     | Node-source Markdown fields linking to it (since `0.15.0`)               |
+| node          | `placements`          | `node`, `nodeName`, `nodeType`, `title`, `status`, `visible`, `locales`, `field` | Its placements as a [shared block](../nodes-system/node_types.md#shared-blocks), deleted ones excepted |
 | tag           | `nodes`               | `node`, `nodeName`, `title`            | Nodes tagged with it                                                     |
 | custom form   | `nodes`               | `node`, `nodeName`, `title`, `field`   | Nodes holding it in a `custom-forms` field                               |
 | any entity    | `node_relations`      | `node`, `locale`, `title`, `field`     | Node-sources referencing it in a `many-to-many` or `many-to-one` field   |
@@ -2738,6 +2740,11 @@ have a `node` id. The
 `node_relations` group appears for every entity class configured as the `classname` of a `many-to-many` or
 `many-to-one` node-type field (proxied fields included), so your own entities get it without code once they have a
 usage operation.
+
+The `placements` group only exists when a node-type declares `sharedBlock`, and not for a placement. Its items are in
+the `nodes` group too, so the `total` of [usage counts](#usage-counts) counts them twice: use `groups.placements`. Their
+`locales` tell the languages a placement lacks. `/api/admin/node_types` gives the declaration of each node-type
+(`sharedBlock`: `field` and `container`, or `null`, also when the user may not view the field).
 
 `markdown_links` resolves the internal links of the Markdown fields the user may view as the `broken_markdown_links`
 report does (root-relative path, optional locale prefix, node name or URL alias as last segment, see

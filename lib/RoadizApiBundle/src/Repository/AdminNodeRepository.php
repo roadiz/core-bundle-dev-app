@@ -85,10 +85,11 @@ final class AdminNodeRepository extends ServiceEntityRepository
      *     translation?: int,
      *     hasSource?: bool,
      *     hasTags?: bool,
+     *     sharedBlock?: array{shared: bool, fields: array<string, list<string>>, containers: list<string>, placements: list<string>},
      * } $filters `fields`: node-type field conditions, met together by one node-source of
      *            the node (in `translation` when given, else any), on the generated class of the
      *            node-type; `hasSource`: with a node-source (in `translation` when given) or without;
-     *            `hasTags`: tagged or not
+     *            `hasTags`: tagged or not; `sharedBlock`: see filterBySharedBlock()
      * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order
      */
     public function createAdminListQueryBuilder(?array $scope, bool $publishedOutsideScope, array $filters, array $order = []): QueryBuilder
@@ -179,6 +180,10 @@ final class AdminNodeRepository extends ServiceEntityRepository
             $this->filterByFieldValues($qb, $filters['fields']['class'], $filters['fields']['conditions'], $filters['translation'] ?? null);
         }
 
+        if (isset($filters['sharedBlock'])) {
+            $this->filterBySharedBlock($qb, $scope, ...$filters['sharedBlock']);
+        }
+
         foreach ($order as $field => $direction) {
             $qb->addOrderBy('n.'.$field, $direction);
         }
@@ -187,6 +192,134 @@ final class AdminNodeRepository extends ServiceEntityRepository
         }
 
         return $qb;
+    }
+
+    /**
+     * Keeps the shared blocks (or the other nodes): nodes placed by a node (all statuses but deleted) of the scope
+     * in one of the fields, or whose parent, in the scope too, is a container; a placement is never one. What the
+     * actor may not read outside the scope is not revealed.
+     *
+     * @param array<int>|null             $scope      ids bound as `:scope`, null for every node
+     * @param array<string, list<string>> $fields     viewable shared block field names by placement node-type name
+     * @param list<string>                $containers container node-type names
+     * @param list<string>                $placements placement node-type names
+     */
+    private function filterBySharedBlock(QueryBuilder $qb, ?array $scope, bool $shared, array $fields, array $containers, array $placements): void
+    {
+        $conditions = [];
+        if ([] !== $fields) {
+            $placed = $this->getEntityManager()->createQueryBuilder()
+                ->select('IDENTITY(sbr.nodeB)')
+                ->from(NodesToNodes::class, 'sbr')
+                ->innerJoin('sbr.nodeA', 'sbn')
+                ->andWhere('sbn.status <> :sharedBlockDeleted')
+                ->setParameter('sharedBlockDeleted', NodeStatus::DELETED);
+            $this->restrictToNodes($placed, 'sbn', 'sbr.fieldName', null, $fields);
+            if (null !== $scope) {
+                $placed->andWhere('sbn.id IN (:scope)');
+            }
+            foreach ($placed->getParameters() as $parameter) {
+                $qb->setParameter($parameter->getName(), $parameter->getValue());
+            }
+            $conditions[] = \sprintf('n.id IN (%s)', $placed->getDQL());
+        }
+        if ([] !== $containers) {
+            $held = $this->getEntityManager()->createQueryBuilder()
+                ->select('sbh.id')
+                ->from(Node::class, 'sbh')
+                ->innerJoin('sbh.parent', 'sbp')
+                ->andWhere('sbp.nodeTypeName IN (:sharedBlockContainers)');
+            if (null !== $scope) {
+                $held->andWhere('sbp.id IN (:scope)');
+            }
+            $qb->setParameter('sharedBlockContainers', $containers);
+            $conditions[] = \sprintf('n.id IN (%s)', $held->getDQL());
+        }
+        if ([] === $conditions) {
+            if ($shared) {
+                $qb->andWhere('1 = 0');
+            }
+
+            return;
+        }
+        $condition = \sprintf('((%s) AND n.nodeTypeName NOT IN (:sharedBlockPlacements))', implode(' OR ', $conditions));
+        $qb->andWhere($shared ? $condition : 'NOT '.$condition)->setParameter('sharedBlockPlacements', $placements);
+    }
+
+    /**
+     * Placements of the nodes: nodes of the scope (all statuses but deleted) referencing them in one of the
+     * fields, sorted by id: `{node, nodeName, nodeType, title, status, visible, locales, field}`, title of the default
+     * translation.
+     *
+     * @param list<int>|null              $scope  ids of the readable nodes, null for every node
+     * @param array<string, list<string>> $fields viewable shared block field names by placement node-type name
+     *
+     * @return array{list<array<string, mixed>>, int} a page and the total
+     */
+    public function findPlacements(int $nodeId, ?array $scope, array $fields, int $offset, int $limit): array
+    {
+        $qb = $this->createPlacementsQueryBuilder([$nodeId], $scope, $fields);
+        if (null === $qb) {
+            return [[], 0];
+        }
+        $total = $this->countPlacements([$nodeId], $scope, $fields)[$nodeId] ?? 0;
+        if ($limit < 1 || $offset >= $total) {
+            return [[], $total];
+        }
+        $this->joinDefaultSource($qb)
+            ->select('n.id AS node', 'n.nodeName AS nodeName', 'n.nodeTypeName AS nodeType', 'dns.title AS title', 'n.status AS status', 'n.visible AS visible')
+            ->distinct()
+            ->orderBy('n.id');
+        $rows = $this->nodeRows($qb->setFirstResult($offset)->setMaxResults($limit));
+        $locales = $this->findSourceLocales(array_column($rows, 'node'));
+
+        return [array_map(fn (array $row) => [
+            ...$row,
+            'status' => self::statusLabel($row['status']),
+            'locales' => $locales[$row['node']] ?? [],
+            'field' => $fields[$row['nodeType']][0],
+        ], $rows), $total];
+    }
+
+    /**
+     * Total of findPlacements() for each node, in one query.
+     *
+     * @param non-empty-list<int>         $nodeIds
+     * @param list<int>|null              $scope
+     * @param array<string, list<string>> $fields
+     *
+     * @return array<int, int> by node id, a node without placement missing
+     */
+    public function countPlacements(array $nodeIds, ?array $scope, array $fields): array
+    {
+        $qb = $this->createPlacementsQueryBuilder($nodeIds, $scope, $fields);
+
+        $counts = [];
+        if (null !== $qb) {
+            foreach ($this->countGroupedBy($qb->innerJoin('u.nodeB', 'b'), 'b.id', 'DISTINCT n.id') as $nodeId => $count) {
+                $counts[(int) $nodeId] = $count;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @param non-empty-list<int>         $nodeIds
+     * @param list<int>|null              $scope
+     * @param array<string, list<string>> $fields
+     */
+    private function createPlacementsQueryBuilder(array $nodeIds, ?array $scope, array $fields): ?QueryBuilder
+    {
+        $qb = $this->getEntityManager()->createQueryBuilder()
+            ->from(NodesToNodes::class, 'u')
+            ->innerJoin('u.nodeA', 'n')
+            ->andWhere('IDENTITY(u.nodeB) IN (:nodes)')
+            ->andWhere('n.status <> :deleted')
+            ->setParameter('nodes', $nodeIds)
+            ->setParameter('deleted', NodeStatus::DELETED);
+
+        return $this->restrictToNodes($qb, 'n', 'u.fieldName', $scope, $fields) ? $qb : null;
     }
 
     /**

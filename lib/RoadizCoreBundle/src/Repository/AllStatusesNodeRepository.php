@@ -112,6 +112,31 @@ final class AllStatusesNodeRepository extends NodeRepository
     }
 
     /**
+     * Parent and node-type of the given nodes, whatever their status, missing ones omitted.
+     *
+     * @param list<int> $ids
+     *
+     * @return array<int, array{parentId: int|null, nodeTypeName: string}> by node id
+     */
+    public function findParentsAndNodeTypes(array $ids): array
+    {
+        $nodes = [];
+        foreach ($this->createQueryBuilder('n')
+            ->select('n.id AS id', 'IDENTITY(n.parent) AS parentId', 'n.nodeTypeName AS nodeTypeName')
+            ->andWhere('n.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->getScalarResult() as $row) {
+            $nodes[(int) $row['id']] = [
+                'parentId' => null === $row['parentId'] ? null : (int) $row['parentId'],
+                'nodeTypeName' => (string) $row['nodeTypeName'],
+            ];
+        }
+
+        return $nodes;
+    }
+
+    /**
      * What the paths of nodes are made of (see NodePathTree), without loading any entity.
      *
      * @param list<int> $ids

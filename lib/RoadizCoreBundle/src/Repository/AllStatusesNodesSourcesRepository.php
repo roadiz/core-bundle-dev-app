@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Repository;
 
 use Doctrine\DBAL\LockMode;
+use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
+use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 
 final class AllStatusesNodesSourcesRepository extends NodesSourcesRepository
 {
@@ -55,5 +58,33 @@ final class AllStatusesNodesSourcesRepository extends NodesSourcesRepository
         }
 
         return (int) $query->getSingleScalarResult();
+    }
+
+    /**
+     * Node-sources of the published nodes among the given ones, in one translation, with their node and URL aliases.
+     *
+     * @param array<int> $nodeIds
+     *
+     * @return list<NodesSources>
+     */
+    public function findPublishedByNodeIdsAndTranslation(array $nodeIds, TranslationInterface $translation): array
+    {
+        if ([] === $nodeIds) {
+            return [];
+        }
+
+        return $this->createQueryBuilder(self::NODESSOURCES_ALIAS)
+            ->addSelect('n', 'ua')
+            ->innerJoin(self::NODESSOURCES_ALIAS.'.node', 'n')
+            ->leftJoin(self::NODESSOURCES_ALIAS.'.urlAliases', 'ua')
+            ->andWhere('n.id IN (:nodeIds)')
+            ->andWhere('n.status = :published')
+            ->andWhere(self::NODESSOURCES_ALIAS.'.translation = :translation')
+            ->orderBy('n.id')
+            ->setParameter('nodeIds', array_values($nodeIds))
+            ->setParameter('published', NodeStatus::PUBLISHED)
+            ->setParameter('translation', $translation)
+            ->getQuery()
+            ->getResult();
     }
 }

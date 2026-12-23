@@ -16,7 +16,8 @@ resources:
                     chroot), `tags[]` (ids, any), `exists[tags]`, `exists[source]` (a node-source in `locale`, any
                     language without it), `locale`, `nodeName`, `path` (as in public URLs, drafts included),
                     `visible`, `locked`, `shadow`, `container` (whether the node is a container: its children are
-                    hidden from the tree and listed by `parent`), `createdAt[after|before]`, `updatedAt[after|before]`;
+                    hidden from the tree and listed by `parent`), `sharedBlock` (whether the node is a shared block, see the
+                    `sharedBlock` key of node-types), `createdAt[after|before]`, `updatedAt[after|before]`;
                     `order[id|nodeName|position|createdAt|updatedAt]=asc|desc`.
                 security: "is_granted('SEARCH')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider
