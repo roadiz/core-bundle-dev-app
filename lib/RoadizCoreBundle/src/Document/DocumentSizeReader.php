@@ -20,6 +20,8 @@ final readonly class DocumentSizeReader
 {
     // Enough for the header of common formats; an image whose size or EXIF data comes later is left to the handler.
     private const int HEADER_LENGTH = 1048576;
+    // Image sizes are stored in signed SMALLINT columns.
+    private const int MAX_STORED_SIZE = 32767;
 
     public function __construct(
         private StoredImageReader $imageReader,
@@ -47,6 +49,11 @@ final readonly class DocumentSizeReader
      */
     public function readFromHeader(DocumentInterface $document): void
     {
+        $this->readHeader($document, $this->maxPixelSize);
+    }
+
+    private function readHeader(DocumentInterface $document, int $maxSize): void
+    {
         $mountPath = $document->getMountPath();
         if (!$document instanceof SizeableInterface || null === $mountPath || !$this->supports($document)) {
             return;
@@ -59,7 +66,7 @@ final readonly class DocumentSizeReader
         $header = (string) stream_get_contents($stream, self::HEADER_LENGTH);
         fclose($stream);
         $size = @getimagesizefromstring($header);
-        if (false === $size || max($size[0], $size[1]) > $this->maxPixelSize) {
+        if (false === $size || max($size[0], $size[1]) > $maxSize) {
             return;
         }
         $orientation = self::orientation($header, $size[2]);
@@ -129,7 +136,7 @@ final readonly class DocumentSizeReader
     /**
      * Sets the size of the document image, or leaves it unchanged when the document is not supported or its file
      * is not a readable image. An image with too many pixels to be decoded (StoredImageReader)
-     * gets the size of its header, when certain and not over the max pixel size.
+     * gets the size of its header, when certain, even over the max pixel size: it is not downscaled either.
      */
     public function read(DocumentInterface $document): void
     {
@@ -147,7 +154,7 @@ final readonly class DocumentSizeReader
                 'path' => $mountPath,
                 'message' => $exception->getMessage(),
             ]);
-            $this->readFromHeader($document);
+            $this->readHeader($document, self::MAX_STORED_SIZE);
         }
     }
 }
