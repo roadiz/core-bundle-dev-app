@@ -141,8 +141,7 @@ final class TagAccessTest extends WebTestCase
             $this->client->request('GET', '/rz-admin/tags/delete/'.$tag->getId());
 
             self::assertSame(
-                // The locked check throws a routing exception, rendered as a 500.
-                $this->isGranted($roles, ['ROLE_ACCESS_TAGS_DELETE']) ? 500 : 403,
+                $this->isGranted($roles, ['ROLE_ACCESS_TAGS_DELETE']) ? 404 : 403,
                 $this->client->getResponse()->getStatusCode(),
                 $label
             );

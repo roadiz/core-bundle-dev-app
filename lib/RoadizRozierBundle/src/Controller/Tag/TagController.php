@@ -36,7 +36,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -133,7 +132,7 @@ final class TagController extends AbstractController
                 $versionNumber = (int) $versionNumber;
                 // Previewed from the versioned values: the translation itself is left untouched.
                 $input = $versionReverter->versionInput($actor, $tagTranslation, $versionNumber)
-                    ?? throw new ResourceNotFoundException();
+                    ?? throw $this->createNotFoundException();
                 $readOnly = true;
                 $assignation['currentVersionNumber'] = $versionNumber;
                 foreach ($assignation['versions'] as $log) {
@@ -226,7 +225,7 @@ final class TagController extends AbstractController
         $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS_DELETE');
 
         if (empty($request->get('deleteForm')['tagsIds'])) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $tagsIds = trim((string) $request->get('deleteForm')['tagsIds']);
@@ -236,7 +235,7 @@ final class TagController extends AbstractController
         $tags = $tagRepository->findByIds($tagsIds);
 
         if (0 === count($tags)) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $form = $this->buildBulkDeleteForm(
@@ -280,7 +279,7 @@ final class TagController extends AbstractController
         $translation = $this->managerRegistry->getRepository(Translation::class)->findDefault();
 
         if (null === $translation) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $input = new TagInput();
@@ -419,7 +418,7 @@ final class TagController extends AbstractController
         $this->denyAccessUnlessGranted('ROLE_ACCESS_TAGS_DELETE');
 
         if ($tag->isLocked()) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyAccessUnlessGranted(TagVoter::DELETE, $tag);
 

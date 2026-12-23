@@ -221,7 +221,9 @@ $webhookManager->update($actor, $webhook, $input);
 
 `checkTrigger()` only looks at the throttle delay since the last trigger. `trigger()` also consumes the webhook rate
 limiter: a refusal is a `ValidationFailedException` (`webhook.too_many_triggered_in_period`). The last trigger date is
-saved right away, and the webhook message is sent once the transaction is committed. Automatic webhooks are still
+saved right away, and the webhook message is sent once the transaction is committed. A network error or an error status (5xx, 408, 425, 429) is
+retried as the Messenger transport retry strategy says, then the message goes to the failure transport; other 4xx
+statuses are not retried. Automatic webhooks are still
 triggered by content events, without any vote.
 
 ### Automatic webhooks {#automatic-webhooks}

@@ -6,6 +6,8 @@ namespace App\Tests;
 
 use App\Tests\Helper\DoctrineTrait;
 use App\Tests\Helper\EffectsCollectorTrait;
+use App\Tests\Helper\IdResettingUser;
+use Doctrine\ORM\Events;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -22,6 +24,7 @@ use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
  * The back-office node-source and SEO forms save through NodesSourcesUpdater: violations are reported on the
@@ -193,14 +196,7 @@ final class NodesSourcesFormTest extends WebTestCase
      */
     public function testClearedManyToOneIsChecked(): void
     {
-        $user = new User();
-        $user->setUsername('ns-form-ref-'.uniqid().'@test.test');
-        $user->setEmail($user->getUsername());
-        $user->setPassword('not-used');
-        $this->em()->persist($user);
-        $this->em()->flush();
-        // Removed after the node-source referencing it.
-        $this->created[] = [User::class, (int) $user->getId()];
+        $user = $this->createUser();
         $source = $this->createSource('Page');
         $source->setMainUser($user);
         $this->em()->flush();
@@ -214,6 +210,38 @@ final class NodesSourcesFormTest extends WebTestCase
         self::assertResponseStatusCodeSame(422);
         $response = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertArrayHasKey('mainUser', $response['errors']);
+    }
+
+    /**
+     * A reference whose id is reset by a clone is shown, kept by an unchanged save, changed and cleared.
+     */
+    public function testManyToOneResettingItsIdOnCloneIsSaved(): void
+    {
+        [$user, $other] = [$this->createUser(), $this->createUser()];
+        $source = $this->createSource('Page');
+        $source->setMainUser($user);
+        $this->em()->flush();
+        $this->login([...self::ROLES, 'ROLE_ACCESS_DOCUMENTS', 'ROLE_ACCESS_USERS']);
+        // Page fields are required in the dev app; the bag is reset between requests.
+        static::getContainer()->get('event_dispatcher')->addListener(KernelEvents::REQUEST, function (): void {
+            foreach (static::getContainer()->get(DecoratedNodeTypes::class)->get('Page')?->getFields() ?? [] as $field) {
+                $field->setRequired(false);
+            }
+        });
+
+        $listener = IdResettingUser::listenTo($this->em());
+        $crawler = $this->client->request('GET', $this->editUrl($source));
+        self::assertResponseIsSuccessful();
+        $this->em()->getEventManager()->removeEventListener(Events::postLoad, $listener);
+        // The drawer posts back the ids it is given.
+        $items = json_decode((string) $crawler->filter('.form-col-mainUser [data-initial-items]')->attr('data-initial-items'), true, flags: \JSON_THROW_ON_ERROR);
+        $values = $crawler->filter('#edit-node-source-form')->form()->getPhpValues();
+        foreach ([[$items, $user->getId()], [[(string) $other->getId()], $other->getId()], [[], null]] as [$posted, $expected]) {
+            $values['source']['mainUser'] = $posted;
+            $this->client->request('POST', $this->editUrl($source), $values);
+            self::assertResponseRedirects();
+            self::assertSame($expected, $this->reload($source)->getMainUser()?->getId());
+        }
     }
 
     public function testFieldsActorCannotViewAreKept(): void
@@ -336,6 +364,22 @@ final class NodesSourcesFormTest extends WebTestCase
         $this->created[] = [Document::class, (int) $document->getId()];
 
         return $document;
+    }
+
+    /**
+     * To create before the node-source referencing it: it is removed after it.
+     */
+    private function createUser(): User
+    {
+        $user = new User();
+        $user->setUsername('ns-form-ref-'.uniqid().'@test.test');
+        $user->setEmail($user->getUsername());
+        $user->setPassword('not-used');
+        $this->em()->persist($user);
+        $this->em()->flush();
+        $this->created[] = [User::class, (int) $user->getId()];
+
+        return $user;
     }
 
     private function editUrl(NodesSources $source): string

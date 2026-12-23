@@ -39,7 +39,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  * Votes ROLE_ACCESS_DOCUMENTS, and FolderVoter::ATTACH on the target folder. A file already stored (same hash) is
  * not stored twice: its public document is reused when the actor may read it (and edit it, to add it to a folder),
  * else a duplicate is created. The MIME type is detected from the file content, the declared one being only a
- * fallback. A file imported from a URL is downloaded without reaching private networks (DownloadedFile::fromUrl), at
+ * fallback. A file imported from a URL is downloaded without reaching private networks (DownloadedFile::fromUrlWithLimits), at
  * most as large as an uploaded file may be, then uploaded. A created document dispatches DocumentCreatedEvent; a reused one DocumentInFolderEvent when it was added
  * to the folder; both after the flush, inside the transaction. The stored file is deleted if the transaction rolls
  * back.
@@ -169,7 +169,7 @@ final readonly class DocumentUploader
     {
         $this->authorizationChecker->denyUnlessWritable($actor);
         $this->checkImport($actor, $url, $folder)->throwIfInvalid($url);
-        $file = $this->downloadedFileClass::fromUrl($url, maxSize: (int) UploadedFile::getMaxFilesize(), maxDuration: self::IMPORT_MAX_DURATION);
+        $file = $this->downloadedFileClass::fromUrlWithLimits($url, maxSize: (int) UploadedFile::getMaxFilesize(), maxDuration: self::IMPORT_MAX_DURATION);
         if (null === $file) {
             throw new ValidationFailedException($url, new ConstraintViolationList([$this->urlViolation($url, 'The file could not be downloaded.')]));
         }

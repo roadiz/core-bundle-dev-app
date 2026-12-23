@@ -28,12 +28,6 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
     #[\Override]
     public function prepend(ContainerBuilder $container): void
     {
-        if ($container->hasExtension('doctrine_migrations')) {
-            $container->prependExtensionConfig('doctrine_migrations', [
-                'migrations_paths' => [self::MIGRATIONS_NAMESPACE => '@RoadizApiBundle/migrations'],
-            ]);
-        }
-
         $admin = self::staticAdminConfig($container);
         if (true !== $admin['enabled']) {
             return;

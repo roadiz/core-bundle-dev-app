@@ -73,6 +73,10 @@ final class NodeTypeDecoratorController extends AbstractAdminController
         $this->denyAccessUnlessItemGranted($decorator);
 
         $input = NodeTypeDecoratorInput::fromNodeTypeDecorator($decorator);
+        // The form needs the node-type: without it, the decorator can only be deleted.
+        if (null === $this->nodeTypesBag->get(explode('.', $input->path)[0])) {
+            throw $this->createNotFoundException('The node type of this decorator does not exist.');
+        }
 
         return $this->handleEdition(
             $request,

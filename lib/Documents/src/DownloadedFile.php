@@ -66,11 +66,16 @@ class DownloadedFile extends File
         ;
     }
 
+    public static function fromUrl(string $url, ?string $originalName = null): ?DownloadedFile
+    {
+        return static::fromUrlWithLimits($url, $originalName);
+    }
+
     /**
      * @param int|null   $maxSize     maximum size in bytes, null for none: a larger file is not downloaded further (null)
      * @param float|null $maxDuration maximum duration of the whole download in seconds, null for none (null beyond)
      */
-    public static function fromUrl(string $url, ?string $originalName = null, ?int $maxSize = null, ?float $maxDuration = null): ?DownloadedFile
+    public static function fromUrlWithLimits(string $url, ?string $originalName = null, ?int $maxSize = null, ?float $maxDuration = null): ?DownloadedFile
     {
         try {
             if (!self::isSafeRemoteScheme($url)) {

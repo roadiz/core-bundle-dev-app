@@ -24,13 +24,9 @@ final class SvgSizeResolver
      */
     private function getViewBoxAttributes(): ?array
     {
-        try {
-            $viewBox = $this->getSvgNodeAttributes()->getNamedItem('viewBox');
-            if (null !== $viewBox && '' !== $viewBox->textContent) {
-                return explode(' ', $viewBox->textContent);
-            }
-        } catch (\RuntimeException) {
-            return null;
+        $viewBox = $this->getSvgNodeAttributes()->getNamedItem('viewBox');
+        if (null !== $viewBox && '' !== $viewBox->textContent) {
+            return explode(' ', $viewBox->textContent);
         }
 
         return null;
@@ -38,24 +34,22 @@ final class SvgSizeResolver
 
     private function getIntegerAttribute(string $name): ?int
     {
-        try {
-            $attribute = $this->getSvgNodeAttributes()->getNamedItem($name);
-            if (
-                null !== $attribute
-                && '' !== $attribute->textContent
-                && !\str_contains($attribute->textContent, '%')
-            ) {
-                return (int) $attribute->textContent;
-            }
-        } catch (\RuntimeException) {
-            return null;
+        $attribute = $this->getSvgNodeAttributes()->getNamedItem($name);
+        if (
+            null !== $attribute
+            && '' !== $attribute->textContent
+            && !\str_contains($attribute->textContent, '%')
+        ) {
+            return (int) $attribute->textContent;
         }
 
         return null;
     }
 
     /**
-     * First, find width attr, then resolve width from viewBox.
+     * First, find width attr, then resolve width from viewBox, 0 when the SVG has neither.
+     *
+     * @throws \RuntimeException when the file cannot be read or is not an SVG
      */
     public function getWidth(): int
     {
@@ -75,7 +69,9 @@ final class SvgSizeResolver
     }
 
     /**
-     * First, find height attr, then resolve height from viewBox.
+     * First, find height attr, then resolve height from viewBox, 0 when the SVG has neither.
+     *
+     * @throws \RuntimeException when the file cannot be read or is not an SVG
      */
     public function getHeight(): int
     {
@@ -122,15 +118,13 @@ final class SvgSizeResolver
             if (null === $mountPath) {
                 throw new \RuntimeException('SVG does not have file.');
             }
-            $this->xmlDocument = new \DOMDocument();
+            $xmlDocument = new \DOMDocument();
             $svgSource = $this->documentsStorage->read($mountPath);
-            // LIBXML_NONET prevents network entity resolution; LIBXML_NOENT keeps
-            // entities unexpanded (defense-in-depth against XXE on PHP < 8 and any
-            // future regression — PHP 8 disables external entities by default but
-            // explicit flags make the intent clear and version-independent).
-            if (false === $this->xmlDocument->loadXML($svgSource, \LIBXML_NONET | \LIBXML_NOENT)) {
+            // No network access, and entities are not expanded (LIBXML_NOENT would expand them).
+            if ('' === $svgSource || false === @$xmlDocument->loadXML($svgSource, \LIBXML_NONET)) {
                 throw new \RuntimeException(sprintf('SVG (%s) could not be loaded.', $mountPath));
             }
+            $this->xmlDocument = $xmlDocument;
         }
 
         return $this->xmlDocument;

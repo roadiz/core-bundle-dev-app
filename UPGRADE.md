@@ -70,7 +70,8 @@ the operations to perform. Why, diffs and edge cases: [Upgrading to 2.8: details
 11. **Publish the assets, clear the caches and the Redis sessions, restart the workers**: `bin/console assets:install`,
     `bin/console cache:clear`, `bin/console cache:pool:clear --all`, `bin/console messenger:stop-workers`.
 12. **Coming from 2.7.66 or older**: run `bin/console realms:inheritance:rebuild` and `bin/console documents:size`
-    ([2.7 notes](#search-and-realms-since-2764)).
+    ([2.7 notes](#search-and-realms-since-2764)). The documents storage must be reachable: `documents:size` lists the
+    images it cannot read, and keeps their size.
 13. **With the Solr bundle**: run `bin/console solr:reindex`, even from the latest 2.7: the indexed text of pages
     changes ([details][u28-deploy]).
 14. **Run `bin/console users:duplicates`**, and rename one account of each pair it lists ([details][u28-deploy]).

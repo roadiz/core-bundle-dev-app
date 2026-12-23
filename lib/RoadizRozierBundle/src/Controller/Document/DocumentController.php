@@ -59,7 +59,7 @@ final class DocumentController extends AbstractController
         $document = $this->managerRegistry->getRepository(Document::class)->find($documentId);
 
         if (null === $document) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyAccessUnlessGranted(DocumentVoter::DELETE, $document);
 
@@ -107,7 +107,7 @@ final class DocumentController extends AbstractController
         }
 
         if (!is_array($documentsIds) || count($documentsIds) <= 0) {
-            throw new ResourceNotFoundException('No selected documents to delete.');
+            throw $this->createNotFoundException('No selected documents to delete.');
         }
 
         // Raw documents are deleted with their document only.
@@ -117,7 +117,7 @@ final class DocumentController extends AbstractController
         ));
 
         if (0 === count($documents)) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         foreach ($documents as $document) {
             $this->denyAccessUnlessGranted(DocumentVoter::DELETE, $document);
@@ -163,10 +163,14 @@ final class DocumentController extends AbstractController
             /** @var DocumentHandler $handler */
             $handler = $this->handlerFactory->getHandler($document);
 
-            return $handler->getDownloadResponse();
+            try {
+                return $handler->getDownloadResponse();
+            } catch (ResourceNotFoundException $exception) {
+                throw $this->createNotFoundException('Document file does not exist.', $exception);
+            }
         }
 
-        throw new ResourceNotFoundException();
+        throw $this->createNotFoundException();
     }
 
     /**
@@ -188,10 +192,14 @@ final class DocumentController extends AbstractController
             /** @var DocumentHandler $handler */
             $handler = $this->handlerFactory->getHandler($document);
 
-            return $handler->getDownloadResponse(false);
+            try {
+                return $handler->getDownloadResponse(false);
+            } catch (ResourceNotFoundException $exception) {
+                throw $this->createNotFoundException('Document file does not exist.', $exception);
+            }
         }
 
-        throw new ResourceNotFoundException();
+        throw $this->createNotFoundException();
     }
 
     public function uploadAction(

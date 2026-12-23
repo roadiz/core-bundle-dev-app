@@ -18,7 +18,6 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
@@ -97,7 +96,7 @@ final class UserRoleController extends AbstractController
     private function findUser(int $userId): User
     {
         return $this->managerRegistry->getRepository(User::class)->find($userId)
-            ?? throw new ResourceNotFoundException();
+            ?? throw $this->createNotFoundException();
     }
 
     private function buildEditRolesForm(User $user): FormInterface

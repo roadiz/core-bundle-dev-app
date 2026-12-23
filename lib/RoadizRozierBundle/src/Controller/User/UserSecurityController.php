@@ -19,7 +19,6 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -45,7 +44,7 @@ final class UserSecurityController extends AbstractController
     {
         // Only user managers can review security
         $this->denyAccessUnlessGranted('ROLE_ACCESS_USERS');
-        $user = $this->userRepository->find($userId) ?? throw new ResourceNotFoundException();
+        $user = $this->userRepository->find($userId) ?? throw $this->createNotFoundException();
         $this->denyAccessUnlessGranted(UserVoter::EDIT_SECURITY, $user);
         $canChroot = $this->isGranted(UserVoter::EDIT_CHROOT, $user);
 

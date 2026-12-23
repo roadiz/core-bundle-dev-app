@@ -7,7 +7,10 @@ namespace App\Tests;
 use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -110,6 +113,39 @@ final class CustomFormAnswerAccessTest extends WebTestCase
             self::assertResponseHeaderSame('Content-Type', 'text/csv; charset=UTF-8', $label);
             self::assertStringContainsString($answer->getIp(), (string) $this->client->getInternalResponse()->getContent(), $label);
         }
+    }
+
+    /**
+     * An empty date is shown and exported empty, not as the current date.
+     */
+    public function testEmptyDatesStayEmpty(): void
+    {
+        $customForm = $this->createCustomForm();
+        $answer = $this->createAnswer($customForm);
+        $customForm = $answer->getCustomForm();
+        foreach (['Birth' => FieldType::DATE_T, 'Meeting' => FieldType::DATETIME_T] as $label => $type) {
+            $field = (new CustomFormField())->setLabel($label)->setType($type);
+            $field->setName(strtolower($label));
+            $field->setCustomForm($customForm);
+            $customForm->addField($field);
+            $this->em()->persist($field);
+            $attribute = (new CustomFormFieldAttribute())->setCustomFormAnswer($answer)->setCustomFormField($field)->setValue('');
+            $answer->addAnswerField($attribute);
+            $this->em()->persist($attribute);
+            self::assertSame('', $attribute->getValue());
+        }
+        $this->em()->flush();
+        $this->client->loginUser($this->createUser([self::CUSTOMFORMS]), 'main');
+
+        $crawler = $this->client->request('GET', '/rz-admin/custom-form-answers/fields/'.$answer->getId());
+        self::assertResponseIsSuccessful();
+        foreach (['Birth', 'Meeting'] as $label) {
+            self::assertSame('', $crawler->filterXPath(sprintf('//tr[td[1][normalize-space()="%s"]]/td[2]', $label))->text());
+        }
+
+        $this->client->request('GET', '/rz-admin/custom-forms/export/'.$customForm->getId());
+        self::assertResponseIsSuccessful();
+        self::assertStringEndsWith(';;', rtrim((string) $this->client->getInternalResponse()->getContent()), 'Both dates are the last columns.');
     }
 
     public function testExportOfUnknownCustomFormChecksRoleFirst(): void

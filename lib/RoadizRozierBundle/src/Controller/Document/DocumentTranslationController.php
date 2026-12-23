@@ -23,7 +23,6 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Error\RuntimeError;
 
@@ -60,14 +59,14 @@ final class DocumentTranslationController extends AbstractController
             ->find($documentId);
 
         if (null === $document) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyAccessUnlessGranted(DocumentVoter::EDIT, $document);
 
         $translationRepository = $this->managerRegistry->getRepository(Translation::class);
         $translation = null === $translationId ? $translationRepository->findDefault() : $translationRepository->find($translationId);
         if (!$translation instanceof Translation) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $routeParams = ['documentId' => $document->getId(), 'translationId' => $translation->getId()];
 
@@ -84,7 +83,7 @@ final class DocumentTranslationController extends AbstractController
                 $versionNumber = (int) $versionNumber;
                 // Previewed from the versioned values: the translation itself is left untouched.
                 $input = $versionReverter->versionInput($actor, $documentTr, $versionNumber)
-                    ?? throw new ResourceNotFoundException();
+                    ?? throw $this->createNotFoundException();
                 $readOnly = true;
                 $assignation['currentVersionNumber'] = $versionNumber;
                 foreach ($assignation['versions'] as $log) {

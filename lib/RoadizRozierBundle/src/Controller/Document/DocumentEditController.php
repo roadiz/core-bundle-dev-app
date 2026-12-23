@@ -20,7 +20,6 @@ use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class DocumentEditController extends AbstractController
@@ -48,7 +47,7 @@ final class DocumentEditController extends AbstractController
             ->getRepository(Document::class)
             ->find($documentId);
         if (null === $document) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyAccessUnlessGranted(DocumentVoter::EDIT, $document);
         // Custom form answer attachments also require reading their answer.

@@ -77,7 +77,7 @@ DocumentUploader::import(Actor $actor, string $url, ?Folder $folder = null, bool
 - **Files**: the stored file is deleted if the transaction rolls back. When a document is reused, the uploaded file is
   deleted.
 - **Import**: `import()` downloads the URL (`http` or `https`, public addresses only, at most the upload size limit
-  and 60 seconds) with `DownloadedFile::fromUrl()`, then uploads it as `upload()` does; violations are on `url`.
+  and 60 seconds) with `DownloadedFile::fromUrlWithLimits()`, then uploads it as `upload()` does; violations are on `url`.
   `checkImport()` only checks the rights and the URL, without any network request.
 
 ## Importing an external media {#importing-an-external-media}

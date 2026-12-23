@@ -15,6 +15,7 @@ use RZ\Roadiz\SolrBundle\Solarium\SolariumDocumentTranslation;
 use RZ\Roadiz\SolrBundle\Solarium\SolariumNodeSource;
 use RZ\Roadiz\SolrBundle\SolrFullReindexer;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Exception\RuntimeException;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -76,8 +77,8 @@ class SolrReindexCommand extends SolrCommand implements ThemeAwareCommandInterfa
                 $batchCount = (int) ($input->getOption('batch-count') ?? 1);
                 $batchNumber = (int) ($input->getOption('batch-number') ?? 0);
                 $this->executeForNodes($stopwatch, $batchCount, $batchNumber);
-            } elseif (!$this->executeForAll($stopwatch)) {
-                return 1;
+            } else {
+                $this->executeForAll($stopwatch);
             }
         }
 
@@ -85,22 +86,20 @@ class SolrReindexCommand extends SolrCommand implements ThemeAwareCommandInterfa
     }
 
     /**
-     * @return bool false when another full reindex is running: the index is left untouched
+     * The return type stays void: bundles override this method.
+     *
+     * @throws RuntimeException when another full reindex is running (exit code 1): the index is left untouched
      */
-    protected function executeForAll(Stopwatch $stopwatch): bool
+    protected function executeForAll(Stopwatch $stopwatch): void
     {
         $fullReindexer = $this->fullReindexer ?? throw new \LogicException(sprintf('%s requires %s.', self::class, SolrFullReindexer::class));
         if (!$fullReindexer->reindex($this->io)) {
-            $this->io?->warning('Another full reindex is running: nothing was done.');
-
-            return false;
+            throw new RuntimeException('Another full reindex is running: nothing was done.');
         }
 
         $stopwatch->stop('global');
         $duration = $stopwatch->getEvent('global')->getDuration();
         $this->io?->success(sprintf('Node and document database has been re-indexed in %.2d ms.', $duration));
-
-        return true;
     }
 
     protected function executeForDocuments(Stopwatch $stopwatch): void

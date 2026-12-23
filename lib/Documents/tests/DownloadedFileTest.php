@@ -152,9 +152,9 @@ class DownloadedFileTest extends TestCase
     public function testFromUrlStopsAboveMaxSize(): void
     {
         MockDownloadedFile::$responses = [new MockResponse(['pay', 'load'], ['primary_ip' => '93.184.216.34'])];
-        $this->assertNull(MockDownloadedFile::fromUrl('https://93.184.216.34/test.jpg', maxSize: 6));
+        $this->assertNull(MockDownloadedFile::fromUrlWithLimits('https://93.184.216.34/test.jpg', maxSize: 6));
 
         MockDownloadedFile::$responses = [new MockResponse('payload', ['primary_ip' => '93.184.216.34'])];
-        $this->assertSame(7, MockDownloadedFile::fromUrl('https://93.184.216.34/test.jpg', maxSize: 7)?->getSize());
+        $this->assertSame(7, MockDownloadedFile::fromUrlWithLimits('https://93.184.216.34/test.jpg', maxSize: 7)?->getSize());
     }
 }

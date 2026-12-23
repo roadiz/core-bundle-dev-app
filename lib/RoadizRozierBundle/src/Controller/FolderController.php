@@ -25,7 +25,6 @@ use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Error\RuntimeError;
 
@@ -106,7 +105,7 @@ final class FolderController extends AbstractController
         $folder = $this->managerRegistry->getRepository(Folder::class)->find($folderId);
 
         if (null === $folder || $folder->isLocked()) {
-            throw new ResourceNotFoundException('Folder does not exist or is locked');
+            throw $this->createNotFoundException('Folder does not exist or is locked');
         }
         $this->denyAccessUnlessGranted(FolderVoter::DELETE, $folder);
 
@@ -144,7 +143,7 @@ final class FolderController extends AbstractController
         $folder = $this->managerRegistry->getRepository(Folder::class)->find($folderId);
 
         if (null === $folder) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyAccessUnlessGranted(FolderVoter::EDIT, $folder);
 
@@ -198,7 +197,7 @@ final class FolderController extends AbstractController
         $translation = $this->managerRegistry->getRepository(Translation::class)->find($translationId);
 
         if (null === $folder || null === $translation) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyAccessUnlessGranted(FolderVoter::EDIT, $folder);
 
@@ -244,7 +243,7 @@ final class FolderController extends AbstractController
         $folder = $this->managerRegistry->getRepository(Folder::class)->find($folderId);
 
         if (null === $folder) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyAccessUnlessGranted(FolderVoter::READ, $folder);
 

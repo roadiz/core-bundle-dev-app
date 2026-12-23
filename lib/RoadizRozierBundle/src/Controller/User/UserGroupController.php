@@ -20,7 +20,6 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -91,7 +90,7 @@ final class UserGroupController extends AbstractController
         $this->denyAccessUnlessGranted('ROLE_ACCESS_USERS');
         $user = $this->findUser($userId);
         $group = $this->managerRegistry->getRepository(Group::class)->find($groupId)
-            ?? throw new ResourceNotFoundException();
+            ?? throw $this->createNotFoundException();
         $groups = array_values(array_filter($user->getGroups()->toArray(), fn (Group $userGroup) => $userGroup->getId() !== $group->getId()));
         // Votes USER_EDIT_GROUPS and GROUP_ASSIGN before showing the page.
         $check = $this->userGroupManager->checkSetUserGroups($actor, $user, $groups);
@@ -123,7 +122,7 @@ final class UserGroupController extends AbstractController
     private function findUser(int $userId): User
     {
         return $this->managerRegistry->getRepository(User::class)->find($userId)
-            ?? throw new ResourceNotFoundException();
+            ?? throw $this->createNotFoundException();
     }
 
     private function buildEditGroupsForm(User $user): FormInterface

@@ -27,7 +27,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -79,7 +78,7 @@ final class SettingController extends AbstractController
             ->find($settingGroupId);
 
         if (null === $settingGroup) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyAccessUnlessGranted(SettingVoter::READ, $settingGroup);
 
@@ -270,7 +269,7 @@ final class SettingController extends AbstractController
             ->find($settingId);
 
         if (null === $setting) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->settingManager->checkDelete($this->getActor(), $setting);
 

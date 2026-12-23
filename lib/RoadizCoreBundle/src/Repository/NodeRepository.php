@@ -826,8 +826,19 @@ EOT,
         $qb->select('n.id')
             ->andWhere($qb->expr()->in('n.nodeTypeName', ':nodeTypeNames'))
             ->setParameter('nodeTypeNames', $nodeTypeNames);
+
+        return $this->findIdsWithAncestors(array_map(intval(...), $qb->getQuery()->getSingleColumnResult()));
+    }
+
+    /**
+     * @param array<int> $nodeIds
+     *
+     * @return array<int> these node ids and the ids of all their ancestors
+     */
+    public function findIdsWithAncestors(array $nodeIds): array
+    {
         $ids = [];
-        $in = array_map(intval(...), $qb->getQuery()->getSingleColumnResult());
+        $in = array_values(array_unique($nodeIds));
         // One query per tree level
         while ([] !== $in) {
             $ids = [...$ids, ...$in];

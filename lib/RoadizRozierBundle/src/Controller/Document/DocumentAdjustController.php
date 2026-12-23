@@ -18,7 +18,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\File;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -38,11 +37,11 @@ final class DocumentAdjustController extends AbstractController
 
         $document = $this->managerRegistry->getRepository(Document::class)->find($documentId);
         if (!$document instanceof Document) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyAccessUnlessGranted(DocumentVoter::EDIT, $document);
         if (!$document->isLocal()) {
-            throw new ResourceNotFoundException('Document is not local');
+            throw $this->createNotFoundException('Document is not local');
         }
         // Custom form answer attachments also require reading their answer.
         $this->denyAccessUnlessGranted(DocumentVoter::READ, $document);

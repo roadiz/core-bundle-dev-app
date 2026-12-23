@@ -51,7 +51,7 @@ nothing: every item is processed in the same transaction.
 
 - **`UserInput`** holds the email, username, locale, a new `plainPassword` (null or empty keeps the current one) and
   the `currentPassword`. The password must match the `User` constraints: 12 to 120 characters, medium strength, and not
-  compromised.
+  compromised (not checked when the HaveIBeenPwned API cannot be reached).
 - **Identifiers**: email and username are unique, and a username cannot be another account's email, nor an email
   another account's username.
 - **Own account**: changing your own email, username or password requires `currentPassword`. `checkUpdate()` only
@@ -152,8 +152,9 @@ These commands act as the system actor through the services, so they log their c
 and refuse what the services refuse (exit code `1`):
 
 - `users:create`, `users:password` (`UserManager::create()`, `update()`): the password is validated as in the
-  back-office. The not-compromised check calls the HaveIBeenPwned API: on a server without outbound access, it makes
-  the command fail; disable it with `framework.validation.not_compromised_password: false`.
+  back-office. The not-compromised check calls the HaveIBeenPwned API, and is skipped when it cannot be reached: a
+  compromised password is then accepted. On a server without outbound access, disable it with
+  `framework.validation.not_compromised_password: false`, to avoid waiting for the API.
 - `users:enable`, `users:disable`, `users:lock`, `users:unlock`, `users:expire`, `users:unexpire`
   (`updateSecurity()`), `users:delete` and `users:inactive --purge` (`delete()`);
 - `users:roles` (`UserGroupManager::setUserRoles()`);

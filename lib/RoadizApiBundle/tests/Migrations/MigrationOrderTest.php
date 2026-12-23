@@ -50,6 +50,7 @@ final class MigrationOrderTest extends KernelTestCase
     {
         $directories = $this->getDependencyFactory()->getConfiguration()->getMigrationDirectories();
 
+        self::assertSame('DoctrineMigrations', array_key_first($directories), '`doctrine:migrations:diff -n` writes in the first directory.');
         self::assertArrayHasKey(RoadizApiExtension::MIGRATIONS_NAMESPACE, $directories);
         self::assertSame(
             realpath(\dirname(__DIR__, 2).'/migrations'),

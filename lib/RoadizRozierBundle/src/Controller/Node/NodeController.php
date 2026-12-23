@@ -54,7 +54,6 @@ use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -349,7 +348,7 @@ final class NodeController extends AbstractController
 
         $type = $this->nodeTypesBag->get($typeName);
         if (null === $type) {
-            throw new ResourceNotFoundException(sprintf('NodeType #%s does not exist.', $typeName));
+            throw $this->createNotFoundException(sprintf('NodeType #%s does not exist.', $typeName));
         }
 
         $nodeUpdater->removeStackType($actor, $node, $type);
@@ -500,7 +499,7 @@ final class NodeController extends AbstractController
     private function createFromForm(NodeCreator $nodeCreator, Actor $actor, FormInterface $form, TranslationInterface $translation, Node $node): Node
     {
         $nodeType = $this->nodeTypesBag->get($node->getNodeTypeName())
-            ?? throw new ResourceNotFoundException(sprintf('Node-type "%s" does not exist.', $node->getNodeTypeName()));
+            ?? throw $this->createNotFoundException(sprintf('Node-type "%s" does not exist.', $node->getNodeTypeName()));
 
         return $nodeCreator->create($actor, new NodeCreationInput(
             nodeType: $nodeType,
@@ -811,6 +810,6 @@ final class NodeController extends AbstractController
 
     protected function getDefaultTranslation(): TranslationInterface
     {
-        return $this->translationRepository->findDefault() ?? throw new ResourceNotFoundException('Default translation does not exist');
+        return $this->translationRepository->findDefault() ?? throw $this->createNotFoundException('Default translation does not exist');
     }
 }

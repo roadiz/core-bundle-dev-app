@@ -20,7 +20,6 @@ use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class RealmNodeController extends AbstractController
@@ -55,7 +54,7 @@ final class RealmNodeController extends AbstractController
         $realmNode->setInheritanceType(RealmInterface::INHERITANCE_ROOT);
         $nodeSource = $node->getNodeSources()->first();
         if (!$nodeSource instanceof NodesSources) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $form = $this->createForm(RealmNodeType::class, $realmNode);
@@ -122,7 +121,7 @@ final class RealmNodeController extends AbstractController
 
         $nodeSource = $node->getNodeSources()->first();
         if (!$nodeSource instanceof NodesSources) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $form = $this->createForm(FormType::class);

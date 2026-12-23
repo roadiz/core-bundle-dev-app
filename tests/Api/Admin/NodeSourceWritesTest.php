@@ -6,7 +6,9 @@ namespace App\Tests\Api\Admin;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\GeneratedEntity\NSArticle;
+use App\GeneratedEntity\NSPage;
 use App\Story\Persona;
+use App\Tests\Helper\IdResettingUser;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\DBAL\ArrayParameterType;
@@ -14,6 +16,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
+use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -210,6 +213,42 @@ final class NodeSourceWritesTest extends ApiTestCase
         self::assertSame(['images[0].hotspot'], array_column($this->lastProblem(422), 'propertyPath'));
     }
 
+    /**
+     * A many-to-one reference is kept when unchanged or not sent, changed and cleared; a dry run writes nothing.
+     */
+    public function testManyToOneReferenceIsKeptChangedAndCleared(): void
+    {
+        $ids = [];
+        foreach (range(0, 1) as $index) {
+            $this->createUser([]);
+            $ids[$index] = $this->users[$index];
+        }
+        $node = $this->createNode('Page');
+        $uri = '/api/admin/nodes/'.$node.'/sources/en';
+        $path = sprintf('nodes/%s/sources/en/main_user', $node);
+        $source = $this->source($node, 'en');
+        \assert($source instanceof NSPage);
+        $source->setMainUser($this->em()->find(User::class, $ids[0]));
+        $this->em()->flush();
+
+        foreach ([
+            [['title' => 'Reference kept'], $ids[0], false],
+            [['fields' => ['main_user' => $ids[0]]], $ids[0], false],
+            [['fields' => ['main_user' => $ids[1]]], $ids[1], true],
+            [['fields' => ['main_user' => null]], null, true],
+        ] as [$body, $expected, $changed]) {
+            $before = $this->mainUserId($node);
+            $result = $this->patchPage($uri.'?dryRun=1', $body);
+            self::assertResponseStatusCodeSame(200);
+            self::assertSame($changed, \array_key_exists($path, $result['changes']));
+            self::assertSame($before, $this->mainUserId($node));
+
+            $this->patchPage($uri, $body);
+            self::assertResponseStatusCodeSame(200);
+            self::assertSame($expected, $this->mainUserId($node));
+        }
+    }
+
     public function testAddedReferenceOutsideFieldTypesIsRefusedAndExistingOnesKept(): void
     {
         $node = $this->createNode('Article');
@@ -301,6 +340,39 @@ final class NodeSourceWritesTest extends ApiTestCase
         self::assertProblemJson(422);
         $this->get('/api/admin/nodes/'.$node.'/sources/en', Persona::DELETER);
         self::assertResponseIsSuccessful();
+    }
+
+    /**
+     * Page fields are required in the dev app. A dry run reads a reference which loses its id when cloned.
+     *
+     * @param array<string, mixed> $body
+     *
+     * @return array<string, mixed>
+     */
+    private function patchPage(string $uri, array $body): array
+    {
+        $this->em()->clear();
+        $secret = self::personaApiToken(Persona::SUPERADMIN)['secret'];
+        $client = self::createClient();
+        foreach (static::getContainer()->get(DecoratedNodeTypes::class)->get('Page')?->getFields() ?? [] as $field) {
+            $field->setRequired(false);
+        }
+        if (str_contains($uri, 'dryRun')) {
+            IdResettingUser::listenTo($this->em());
+        }
+
+        return $client->request('PATCH', $uri, [
+            'auth_bearer' => $secret,
+            'headers' => ['Accept' => 'application/json', 'Content-Type' => 'application/merge-patch+json'],
+            'body' => json_encode($body, \JSON_THROW_ON_ERROR),
+        ])->toArray();
+    }
+
+    private function mainUserId(int $node): ?int
+    {
+        $id = $this->connection()->fetchOne('SELECT main_user_id FROM nodes_sources WHERE node_id = ?', [$node]);
+
+        return null !== $id ? (int) $id : null;
     }
 
     /**

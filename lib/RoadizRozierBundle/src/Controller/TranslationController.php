@@ -17,7 +17,6 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -181,7 +180,7 @@ final class TranslationController extends AbstractController
             ->find($translationId);
 
         if (!$translation instanceof Translation) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         return $translation;

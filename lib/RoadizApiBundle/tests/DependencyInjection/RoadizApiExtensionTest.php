@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Tests\DependencyInjection;
 
-use Doctrine\Bundle\MigrationsBundle\DependencyInjection\DoctrineMigrationsExtension;
 use Nelmio\CorsBundle\DependencyInjection\NelmioCorsExtension;
 use PHPUnit\Framework\TestCase;
 use RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor;
@@ -19,12 +18,9 @@ final class RoadizApiExtensionTest extends TestCase
     /**
      * @param array<string, mixed> $config
      */
-    private function prepend(array $config, bool $withMigrations = true, bool $withCors = true): ContainerBuilder
+    private function prepend(array $config, bool $withCors = true): ContainerBuilder
     {
         $container = new ContainerBuilder();
-        if ($withMigrations) {
-            $container->registerExtension(new DoctrineMigrationsExtension());
-        }
         if ($withCors) {
             $container->registerExtension(new NelmioCorsExtension());
         }
@@ -77,15 +73,6 @@ final class RoadizApiExtensionTest extends TestCase
         $this->expectException(InvalidConfigurationException::class);
 
         $this->prepend(['admin' => ['enabled' => '%env(bool:ROADIZ_API_ADMIN_ENABLED)%']]);
-    }
-
-    public function testMigrationsPathIsPrependedWhenDoctrineMigrationsIsRegistered(): void
-    {
-        self::assertSame(
-            [['migrations_paths' => [RoadizApiExtension::MIGRATIONS_NAMESPACE => '@RoadizApiBundle/migrations']]],
-            $this->prepend([])->getExtensionConfig('doctrine_migrations')
-        );
-        self::assertSame([], $this->prepend([], false)->getExtensionConfig('doctrine_migrations'));
     }
 
     public function testLoadAlwaysRegistersRouteLoader(): void

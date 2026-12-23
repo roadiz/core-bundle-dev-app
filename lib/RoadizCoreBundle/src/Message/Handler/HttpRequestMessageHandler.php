@@ -36,8 +36,13 @@ final readonly class HttpRequestMessageHandler
                 $message->getUri(),
                 $message->getOptions() + ['max_duration' => 30],
             );
-            $response->getStatusCode();
+            // Throws on an error status, unlike getStatusCode().
+            $response->getHeaders();
         } catch (ClientExceptionInterface $exception) {
+            // Request timeout, too early, too many requests: retried.
+            if (\in_array($exception->getResponse()->getStatusCode(), [408, 425, 429], true)) {
+                throw new TransportException(HttpFailure::describe($exception, $message->getUri()));
+            }
             throw new UnrecoverableMessageHandlingException(HttpFailure::describe($exception, $message->getUri()));
         } catch (ExceptionInterface $exception) {
             // Retried, without the original exception: its message holds the URL, which may be a credential.

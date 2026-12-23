@@ -34,7 +34,6 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class SeoController extends AbstractController
@@ -82,7 +81,7 @@ final class SeoController extends AbstractController
         $source = $node->getNodeSourcesByTranslation($translation)->first();
 
         if (false === $source) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         /*
          * URL aliases define node-source public URL, like title they are base content.

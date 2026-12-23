@@ -100,6 +100,7 @@ final class CustomFormAnswersTest extends ApiTestCase
         $values = array_column($answer['values'], null, 'name');
         self::assertSame(self::FORMULA, $values['message']['value']);
         self::assertNull($values['file']['value']);
+        self::assertSame('', $values['date']['value'], 'An empty date is not the current date.');
         self::assertSame([$this->documents[0]], array_column($values['file']['documents'], 'id'));
         self::assertSame(['id', 'label', 'accessible'], array_keys($values['file']['documents'][0]));
         self::assertStringNotContainsString('apitest/', $response->getContent());
@@ -190,7 +191,7 @@ final class CustomFormAnswersTest extends ApiTestCase
             self::assertResponseHeaderSame('Content-Type', 'text/csv; charset=UTF-8');
             self::assertStringStartsWith('attachment; filename='.$customForm->getName().'_', (string) ($response->getHeaders()['content-disposition'][0] ?? ''));
             $lines = explode("\n", trim($response->getContent()));
-            self::assertSame('ip,submitted.date,Email,Message,File', $lines[0]);
+            self::assertSame('ip,submitted.date,Email,Message,Date,File', $lines[0]);
             self::assertCount(2, $lines);
             self::assertStringContainsString("'".self::FORMULA, $lines[1]);
             self::assertStringNotContainsString(','.self::FORMULA, $lines[1]);
@@ -272,7 +273,7 @@ final class CustomFormAnswersTest extends ApiTestCase
         if (null === $customForm) {
             $customForm = (new CustomForm())->setDisplayName($this->token.' form');
             $em->persist($customForm);
-            foreach (['email' => FieldType::EMAIL_T, 'message' => FieldType::STRING_T, 'file' => FieldType::DOCUMENTS_T] as $name => $type) {
+            foreach (['email' => FieldType::EMAIL_T, 'message' => FieldType::STRING_T, 'date' => FieldType::DATE_T, 'file' => FieldType::DOCUMENTS_T] as $name => $type) {
                 $field = new CustomFormField();
                 $field->setCustomForm($customForm);
                 $field->setName($name);
@@ -299,6 +300,7 @@ final class CustomFormAnswersTest extends ApiTestCase
             match ($field->getName()) {
                 'email' => $attribute->setValue($email),
                 'message' => $attribute->setValue($message),
+                'date' => $attribute->setValue(''),
                 default => $private ? $attribute->getDocuments()->add($this->createDocument()) : null,
             };
             $answer->addAnswerField($attribute);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\NodeSource;
 
+use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
@@ -49,7 +50,10 @@ final class NodesSourcesInput
         /** @var NodeTypeField $field */
         foreach ($nodeType->getFields() as $field) {
             if ((!$field->isVirtual() || $field->isManyToMany() || $field->isManyToOne()) && method_exists($source, $field->getGetterName())) {
-                $values[$field->getName()] = $source->{$field->getGetterName()}();
+                $value = $source->{$field->getGetterName()}();
+                // By id: forms clone the objects they are given (by_reference: false), and an entity resetting its id
+                // in __clone() would be shown, then saved, as an empty reference.
+                $values[$field->getName()] = $field->isManyToOne() && $value instanceof PersistableInterface ? $value->getId() : $value;
             }
         }
 

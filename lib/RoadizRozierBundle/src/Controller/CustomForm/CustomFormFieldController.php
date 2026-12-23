@@ -22,7 +22,6 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -52,7 +51,7 @@ final class CustomFormFieldController extends AbstractController
         $customForm = $this->managerRegistry->getRepository(CustomForm::class)->find($customFormId);
 
         if (null === $customForm) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyAccessUnlessGranted(CustomFormVoter::READ, $customForm);
 
@@ -101,7 +100,7 @@ final class CustomFormFieldController extends AbstractController
         $field = $this->findField($customFormFieldId);
         $this->denyAccessUnlessGranted(CustomFormVoter::EDIT, $field);
         $translationRepository = $this->managerRegistry->getRepository(Translation::class);
-        $translation = $translationRepository->find($translationId) ?? throw new ResourceNotFoundException();
+        $translation = $translationRepository->find($translationId) ?? throw $this->createNotFoundException();
         if ($translation->isDefaultTranslation()) {
             return $this->redirectToRoute('customFormFieldsEditPage', ['customFormFieldId' => $field->getId()]);
         }
@@ -143,7 +142,7 @@ final class CustomFormFieldController extends AbstractController
             ->find($customFormId);
 
         if (null === $customForm) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         // Adding a field changes the custom form structure.
         $this->denyAccessUnlessGranted(CustomFormVoter::EDIT, $customForm);
@@ -206,7 +205,7 @@ final class CustomFormFieldController extends AbstractController
     private function findField(int $customFormFieldId): CustomFormField
     {
         return $this->managerRegistry->getRepository(CustomFormField::class)->find($customFormFieldId)
-            ?? throw new ResourceNotFoundException();
+            ?? throw $this->createNotFoundException();
     }
 
     private function buildDeleteForm(CustomFormField $field): FormInterface

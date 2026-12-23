@@ -62,6 +62,10 @@ class CustomFormFieldAttribute implements \Stringable, PersistableInterface
         if ($this->getCustomFormField()->isDocuments()) {
             return implode(', ', $this->getDocuments()->map(fn (Document $document) => $document->getRelativePath())->toArray());
         }
+        // An empty date would be read as now.
+        if ('' === $this->value) {
+            return '';
+        }
         if ($this->getCustomFormField()->isDate()) {
             return (new \DateTime($this->value))->format('Y-m-d');
         }
