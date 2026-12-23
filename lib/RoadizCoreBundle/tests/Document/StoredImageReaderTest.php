@@ -114,6 +114,15 @@ final class StoredImageReaderTest extends TestCase
         $reader->read(self::pngHeader(1001, 1000));
     }
 
+    public function testSizeThatCannotBeStoredIsRefused(): void
+    {
+        $reader = new ImageSizeReader(new ImageManager(GdDriver::class));
+
+        $this->expectException(DecoderException::class);
+        $this->expectExceptionMessage('32768 x 1');
+        $reader->read(self::gif(32768, 1, [[1, 1]]));
+    }
+
     public function testSizeOfAnImageIsReadFromAStreamOrAPath(): void
     {
         $path = (string) tempnam(sys_get_temp_dir(), 'image_size_');

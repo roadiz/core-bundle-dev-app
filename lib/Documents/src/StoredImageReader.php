@@ -22,6 +22,8 @@ final readonly class StoredImageReader
     public const int DEFAULT_MAX_PIXELS = 64_000_000;
     // Memory used by a frame, in pixels, whatever its size.
     private const int FRAME_COST = 10_000;
+    /** Image sizes are stored in signed SMALLINT columns. */
+    private const int MAX_STORED_SIZE = 32767;
 
     public function __construct(
         private ImageManager $imageManager,
@@ -69,6 +71,9 @@ final readonly class StoredImageReader
     {
         // Never rotated: the header is enough, whatever the number of frames.
         $size = @getimagesizefromstring($content);
+        if (false !== $size && max($size[0], $size[1]) > self::MAX_STORED_SIZE) {
+            throw new DecoderException(sprintf('The image is too large for its size to be stored: %d x %d.', $size[0], $size[1]));
+        }
         if (false !== $size && (\IMAGETYPE_GIF === $size[2] || (\IMAGETYPE_WEBP === $size[2] && !str_contains($content, 'EXIF')))) {
             return [$size[0], $size[1]];
         }
