@@ -93,7 +93,8 @@ phpunit-mariadb:
         - *mailpit
         - *varnish
         # Ephemeral test database: no durability (no flush/doublewrite, no binary log).
-        - name: mariadb:11.8.3
+        - &mariadb
+          name: mariadb:11.8.3
           alias: mariadb
           command: ['--innodb-flush-log-at-trx-commit=0', '--innodb-doublewrite=0', '--skip-log-bin', '--innodb-buffer-pool-size=512M']
           variables:
@@ -135,3 +136,29 @@ upgrade-mysql:
     parallel: null
     script:
         - tests/Upgrade/upgrade.sh
+
+# Back office in a real browser (tests/E2E), with the assets committed in lib/RoadizRozierBundle/public.
+browser-tests:
+    extends: .php
+    stage: test
+    services:
+        - *redis
+        - *mariadb
+    variables:
+        DATABASE_URL: 'mysql://db_user:db_password@mariadb:3306/db_name?serverVersion=mariadb-11.8.3&charset=utf8mb4'
+        NODE_VERSION: '24.24.0'
+        NODE_SHA256: 'e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17'
+    script:
+        - curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz"
+        - echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c
+        - tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1
+        - cd tests/E2E
+        - npm ci --no-audit --no-fund
+        - npx playwright install --with-deps --only-shell chromium
+        - npm test
+    artifacts:
+        when: on_failure
+        expire_in: 1 week
+        paths:
+            - tests/E2E/test-results/
+            - var/log/e2e.log

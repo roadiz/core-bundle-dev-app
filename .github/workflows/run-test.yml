@@ -171,3 +171,61 @@ jobs:
             - name: Run XLIFF lint
               run: |
                   php -d "memory_limit=-1" bin/console lint:xliff ./lib/DocGenerator/src/Resources/translations ./lib/RoadizApiBundle/translations ./lib/RoadizCoreBundle/translations ./lib/RoadizRozierBundle/translations ./lib/RoadizTwoFactorBundle/translations ./lib/RoadizUserBundle/translations
+
+    # Back office in a real browser (tests/E2E), with the assets committed in lib/RoadizRozierBundle/public.
+    browser-tests:
+        runs-on: ubuntu-latest
+        services:
+            mariadb:
+                image: mariadb:11.8.3
+                env:
+                    MARIADB_ROOT_PASSWORD: db_password
+                    MARIADB_DATABASE: db_name_test
+                    MARIADB_USER: db_user
+                    MARIADB_PASSWORD: db_password
+                ports:
+                    - 3306:3306
+                options: >-
+                    --health-cmd="healthcheck.sh --connect --innodb_initialized"
+                    --health-interval=10s --health-timeout=5s --health-retries=10
+            redis:
+                image: redis:7-alpine
+                ports:
+                    - 6379:6379
+                options: >-
+                    --health-cmd="redis-cli ping"
+                    --health-interval=10s --health-timeout=5s --health-retries=5
+        env:
+            REDIS_DSN: redis://127.0.0.1:6379
+            DATABASE_URL: "mysql://db_user:db_password@127.0.0.1:3306/db_name?serverVersion=mariadb-11.8.3&charset=utf8mb4"
+            VARNISH_URL: http://varnish
+            JWT_PASSPHRASE: 6e5690ad7417d7b8dea7d497e6d552f1
+        steps:
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.4'
+                  coverage: none
+            - uses: actions/checkout@v3
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: '24.24.0'
+            - name: Install Dependencies
+              run: composer install --no-scripts --no-ansi --no-interaction --no-progress
+            - name: Generate JWT keypair
+              run: php bin/console lexik:jwt:generate-keypair --overwrite -n
+            - name: Install Chromium
+              working-directory: tests/E2E
+              run: |
+                  npm ci --no-audit --no-fund
+                  npx playwright install --with-deps --only-shell chromium
+            - name: Run browser tests
+              working-directory: tests/E2E
+              run: npm test
+            - uses: actions/upload-artifact@v4
+              if: failure()
+              with:
+                  name: browser-tests
+                  path: |
+                      tests/E2E/test-results/
+                      var/log/e2e.log
+                  retention-days: 7

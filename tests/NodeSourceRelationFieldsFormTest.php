@@ -159,10 +159,23 @@ final class NodeSourceRelationFieldsFormTest extends WebTestCase
         self::assertCount(1, $this->em()->getRepository(NodesToNodes::class)->findBy(['nodeA' => $source->getNode()->getId(), 'nodeB' => $related->getId()]));
     }
 
-    private function createArticle(): NodesSources
+    /**
+     * Without a placeholder in the node-type, the first country was selected, then saved with the form.
+     */
+    public function testEmptyCountryStaysEmpty(): void
+    {
+        $source = $this->createArticle('Page');
+        $this->login();
+
+        $crawler = $this->client->request('GET', '/rz-admin/nodes/edit/'.$source->getNode()->getId().'/source/'.$source->getTranslation()->getId());
+        self::assertResponseIsSuccessful();
+        self::assertSame('', $crawler->filter('#edit-node-source-form')->form()->getPhpValues()['source']['country']);
+    }
+
+    private function createArticle(string $type = 'Article'): NodesSources
     {
         $container = self::getContainer();
-        $nodeType = $container->get(NodeTypes::class)->get('Article');
+        $nodeType = $container->get(NodeTypes::class)->get($type);
         $translation = $container->get(TranslationRepository::class)->findDefault();
         self::assertNotNull($nodeType);
         self::assertNotNull($translation);
