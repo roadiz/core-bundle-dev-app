@@ -23,6 +23,10 @@ use Doctrine\Persistence\ManagerRegistry;
  * deferred effects and its rollback compensations are dropped and logged, none of them runs. Only its cache
  * invalidations do: they are harmless.
  *
+ * A rollback refused by the server, which already rolled the whole transaction back (deadlock), closes the connection
+ * and never hides the failure of the operation. A caller catching the failure of an inner run must not write anything
+ * more, raw SQL included: no transaction is left to roll it back.
+ *
  * The outermost run must open the transaction itself: it refuses to start
  * inside a transaction opened elsewhere, whose later rollback could not drop the
  * effects.
@@ -76,6 +80,10 @@ final readonly class TransactionRunner
                 if ($connection->isTransactionActive()) {
                     $connection->rollBack();
                 }
+            } catch (\Throwable) {
+                // Already rolled back by the server (deadlock: no savepoint left) or connection lost. Closing drops
+                // what remains and resets the nesting level: the next operation opens a new connection.
+                $connection->close();
             } finally {
                 // Its unit of work still holds the rolled-back changes.
                 $entityManager->close();

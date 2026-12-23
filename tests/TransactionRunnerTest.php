@@ -137,6 +137,32 @@ final class TransactionRunnerTest extends KernelTestCase
         self::assertNull($this->reloadWebhook($webhook)->getLastTriggeredAt());
     }
 
+    public function testServerRollbackKeepsTheFailureAndTheConnectionUsable(): void
+    {
+        $connection = $this->em()->getConnection();
+        try {
+            $this->runner()->run(function () use ($connection): void {
+                $this->dispatchNodeUpdated();
+                $this->runner()->run(function () use ($connection): void {
+                    // As a deadlock does: the savepoint of this run is gone.
+                    $connection->executeStatement('ROLLBACK');
+                    throw new \RuntimeException('Deadlock');
+                });
+            });
+            self::fail('The exception must reach the caller.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Deadlock', $exception->getMessage());
+        }
+
+        self::assertFalse($connection->isTransactionActive());
+        $this->effects()->drain();
+        self::assertSame([], self::sentMessages());
+
+        self::getContainer()->get(ManagerRegistry::class)->resetManager();
+        $this->runner()->run(fn () => $this->dispatchNodeUpdated());
+        self::assertSame(1, $this->sentCount(SolrReindexMessage::class));
+    }
+
     public function testFailureLeavesNothingForALaterFlush(): void
     {
         $webhook = $this->createWebhook();
