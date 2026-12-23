@@ -26,6 +26,8 @@ readonly class AdminFolder implements AdminResourceInterface
         public string $folderName,
         /** Name in the default translation, else the folder name. */
         public string $name,
+        /** Locale of `name`, null when it is the folder name. */
+        public ?string $nameLocale,
         public string $color,
         public bool $visible,
         public bool $locked,
@@ -57,6 +59,7 @@ readonly class AdminFolder implements AdminResourceInterface
             $folder->getId() ?? throw new \LogicException('Only persisted folders are exposed.'),
             $folder->getFolderName(),
             self::nameOf($folder),
+            self::nameLocaleOf($folder),
             $folder->getColor(),
             $folder->isVisible(),
             $folder->isLocked(),
@@ -79,6 +82,16 @@ readonly class AdminFolder implements AdminResourceInterface
         $name = $folder->getTranslatedFoldersByDefaultTranslation()?->getName();
 
         return null !== $name && '' !== $name ? $name : $folder->getFolderName();
+    }
+
+    /**
+     * Locale of nameOf(), null when it is the folder name.
+     */
+    public static function nameLocaleOf(Folder $folder): ?string
+    {
+        $translation = $folder->getTranslatedFoldersByDefaultTranslation();
+
+        return !\in_array($translation?->getName(), [null, ''], true) ? $translation->getTranslation()->getLocale() : null;
     }
 
     #[\Override]

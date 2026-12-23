@@ -20,6 +20,8 @@ final readonly class AdminViewItem implements AdminResourceInterface
         /** Identifier of the listed entity, e.g. a node id. */
         public int|string $id,
         public string $label,
+        /** Locale of `label`, null when it is not translated (name, code…) or unknown. */
+        public ?string $labelLocale = null,
     ) {
     }
 

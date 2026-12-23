@@ -100,6 +100,30 @@ final class AdminQueryFilters
     }
 
     /**
+     * Bounds of a date range, in the time zone of the server: Doctrine binds dates as they are, without converting them.
+     *
+     * @param array<string, mixed> $query
+     *
+     * @return array{after?: \DateTimeImmutable, before?: \DateTimeImmutable}
+     */
+    public static function dateRange(array $query, string $name): array
+    {
+        $range = [];
+        foreach (self::map($query, $name) as $bound => $value) {
+            if (!\in_array($bound, ['after', 'before'], true) || !\is_string($value)) {
+                throw new BadRequestHttpException(\sprintf('"%s" accepts "after" and "before" dates.', $name));
+            }
+            try {
+                $range[$bound] = (new \DateTimeImmutable($value))->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+            } catch (\Exception) {
+                throw new BadRequestHttpException(\sprintf('"%s[%s]" must be a date.', $name, $bound));
+            }
+        }
+
+        return $range;
+    }
+
+    /**
      * @param array<string, mixed> $query
      */
     public static function boolean(array $query, string $name): ?bool

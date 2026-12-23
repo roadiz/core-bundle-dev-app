@@ -6,6 +6,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\Listing;
 
 use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
+use RZ\Roadiz\ApiBundle\Admin\Node\NodePublication;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminQueryFilters;
 use RZ\Roadiz\ApiBundle\Admin\Usage\NodeUsageScope;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
@@ -14,6 +15,7 @@ use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
@@ -40,11 +42,15 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * column (relations, JSON, long texts) and fields the actor may not view
  * (NodeTypeFieldVoter::VIEW) are the same 400.
  *
- * Facets: `status`, `visible` and `fields.{field}`, a boolean or single-choice field of the single
- * `nodeType` (same rules and 400 as field filters), counted on the filtered query: a node counts
- * once per distinct value of its node-sources (in `locale` when given).
+ * `publication` (published, scheduled, unpublished) and `website` (whether a visitor finds the page) are computed for a
+ * node-source by NodePublication: a node matches when one of its node-sources (in `locale` when given) has the value,
+ * and meets the publication date and field conditions too.
  *
- * `locale` is the language of `exists[source]`, field filters and field facets, every language
+ * Facets: `status`, `visible`, `publication`, `website` and `fields.{field}`, a boolean or single-choice field of the single
+ * `nodeType` (same rules and 400 as field filters), counted on the filtered query: a node counts
+ * once per distinct value of its node-sources meeting the filters (in `locale` when given).
+ *
+ * `locale` is the language of `exists[source]`, node-source filters and facets, every language
  * without it; it filters nothing alone. An unknown locale is a 400.
  *
  * @experimental the contract may still change
@@ -98,7 +104,7 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
             new AdminListingFilter('status', 'enums', 'Statuses (all but deleted by default).', values: array_keys(NodeStatus::allLabelsAndValues())),
             new AdminListingFilter('parent', 'id', 'Parent node id (404 when not readable).'),
             new AdminListingFilter('tags', 'ids', 'Tag ids (any of them).'),
-            new AdminListingFilter('locale', 'locale', 'Language of `exists[source]`, `fields.{field}` filters and facets (every language by default), see /api/admin/translations.'),
+            new AdminListingFilter('locale', 'locale', 'Language of `exists[source]`, `publication`, `website`, `publishedAt`, `unpublishedAt`, `fields.{field}` filters and facets (every language by default), see /api/admin/translations.'),
             new AdminListingFilter('exists', 'map', '`exists[source]`: nodes with a node-source (in `locale` when given) or without; `exists[tags]`: tagged nodes or untagged ones.', values: ['source', 'tags']),
             new AdminListingFilter('nodeName', 'string', 'Exact node name.'),
             new AdminListingFilter('path', 'string', 'Path as in public URLs (`/en/about`, `/` for the home), drafts included.'),
@@ -109,6 +115,10 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
             new AdminListingFilter('sharedBlock', 'boolean', 'Shared blocks: nodes placed by a readable node of a node-type declaring `sharedBlock`, or held by a readable container of shared blocks.'),
             new AdminListingFilter('createdAt', 'dateRange', 'Creation date.'),
             new AdminListingFilter('updatedAt', 'dateRange', 'Last update date.'),
+            new AdminListingFilter('publishedAt', 'dateRange', 'Publication date of a node-source (in `locale` when given), whatever the node status.'),
+            new AdminListingFilter('unpublishedAt', 'dateRange', 'Unpublication date of a node-source (in `locale` when given), whatever the node status.'),
+            new AdminListingFilter('publication', 'enums', 'Nodes with a node-source (in `locale` when given) shown now (`published`), later (`scheduled`: published node, publication date ahead) or not (`unpublished`).', values: NodePublication::PUBLICATIONS),
+            new AdminListingFilter('website', 'enums', 'Whether a visitor finds the page at its address (in `locale` when given): `yes`, `scheduled`, `no`, or `none` without an address of its own (node-type not reachable, shadow node). An unavailable translation is `no`.', values: NodePublication::WEBSITE),
             new AdminListingFilter('fields.{field}', 'map', 'Value of a node-type field of the single `nodeType`, by operator: `eq`, `in` and `contains` for texts, `eq`, `lt`, `gt` and `between` (`from..to`, inclusive) for numbers and dates, `eq` for booleans, `eq` and `in` for single choices. Relations, JSON and long texts cannot be filtered.', values: ['eq', 'in', 'lt', 'gt', 'between', 'contains']),
             new AdminListingFilter('order', 'map', 'Sort, `asc` or `desc` (then by id).', values: AdminNodeRepository::ORDER_FIELDS),
         ];
@@ -117,7 +127,7 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
     #[\Override]
     public function getFacets(): array
     {
-        return ['status', 'visible', 'fields.{field}'];
+        return ['status', 'visible', 'publication', 'website', 'fields.{field}'];
     }
 
     #[\Override]
@@ -126,7 +136,7 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
         // Every name is checked before the first query.
         $facets = [];
         foreach (array_unique($names) as $name) {
-            if (\in_array($name, AdminNodeRepository::FACET_FIELDS, true)) {
+            if (\in_array($name, [...AdminNodeRepository::FACET_FIELDS, ...AdminNodeRepository::SOURCE_STATES], true)) {
                 $facets[$name] = [$name, null, null];
                 continue;
             }
@@ -139,11 +149,11 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
             $facets[$name] = [$field->getVarName(), $class, $field->getType()];
         }
 
-        $qb = $this->createQueryBuilder($actor, $filters);
-        $translationId = $this->translationId($filters);
+        [$scope, $listFilters] = $this->listFilters($actor, $filters, isset($facets['website']));
+        $qb = null !== $listFilters ? $this->nodeRepository->createAdminListQueryBuilder($scope, false, $listFilters) : null;
         $result = [];
         foreach ($facets as $name => [$property, $class, $type]) {
-            $rows = null !== $qb ? $this->nodeRepository->countFacetValues($qb, $property, $class, self::MAX_FACET_VALUES + 1, $translationId) : [];
+            $rows = null !== $qb ? $this->nodeRepository->countFacetValues($qb, $property, $class, self::MAX_FACET_VALUES + 1, $listFilters) : [];
             $result[$name] = [
                 'values' => array_map(fn (array $row) => [
                     'value' => self::facetValue($property, $type, $row['value']),
@@ -164,7 +174,7 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
         return match (true) {
             null === $value => null,
             null === $type && 'status' === $property => ($value instanceof NodeStatus ? $value : NodeStatus::from((int) $value))->getLabel(),
-            null === $type || FieldType::BOOLEAN_T === $type => (bool) $value,
+            FieldType::BOOLEAN_T === $type || 'visible' === $property && null === $type => (bool) $value,
             default => (string) $value,
         };
     }
@@ -180,7 +190,7 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
     {
         \assert($item instanceof Node);
 
-        return ['id' => (int) $item->getId(), 'label' => $this->normalizer->nodeLabel($item)];
+        return ['id' => (int) $item->getId(), 'label' => $this->normalizer->nodeLabel($item), 'labelLocale' => $this->normalizer->nodeLabelLocale($item)];
     }
 
     /**
@@ -190,6 +200,21 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
      */
     #[\Override]
     protected function createQueryBuilder(Actor $actor, array $query): ?QueryBuilder
+    {
+        [$scope, $filters] = $this->listFilters($actor, $query);
+        $order = AdminQueryFilters::order($query, AdminNodeRepository::ORDER_FIELDS, 'Nodes');
+
+        return null !== $filters ? $this->nodeRepository->createAdminListQueryBuilder($scope, false, $filters, $order) : null;
+    }
+
+    /**
+     * Scope and filters of AdminNodeRepository::createAdminListQueryBuilder(), null filters when no node can match.
+     *
+     * @param array<string, mixed> $query
+     *
+     * @return array{array<int>|null, array<string, mixed>|null}
+     */
+    private function listFilters(Actor $actor, array $query, bool $withWebsite = false): array
     {
         $chroot = $this->chrootResolver->getChroot($actor->token?->getUser());
         $scope = null !== $chroot ? $this->offspringResolver->getAllOffspringIds($chroot) : null;
@@ -241,28 +266,34 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
                 'placements' => array_keys($this->sharedBlockResolver->getPlacementFields()),
             ];
         }
-        foreach (['createdAt' => 'created', 'updatedAt' => 'updated'] as $name => $prefix) {
-            foreach (AdminQueryFilters::map($query, $name) as $bound => $value) {
-                if (!\in_array($bound, ['after', 'before'], true) || !\is_string($value)) {
-                    throw new BadRequestHttpException(\sprintf('"%s" accepts "after" and "before" dates.', $name));
-                }
-                try {
-                    $filters[$prefix.ucfirst($bound)] = (new \DateTimeImmutable($value))->setTimezone(new \DateTimeZone(date_default_timezone_get()));
-                } catch (\Exception) {
-                    throw new BadRequestHttpException(\sprintf('"%s[%s]" must be a date.', $name, $bound));
-                }
+        foreach (['createdAt' => 'created', 'updatedAt' => 'updated', 'publishedAt' => 'published', 'unpublishedAt' => 'unpublished'] as $name => $prefix) {
+            foreach (AdminQueryFilters::dateRange($query, $name) as $bound => $date) {
+                $filters[$prefix.ucfirst($bound)] = $date;
             }
         }
-        $order = AdminQueryFilters::order($query, AdminNodeRepository::ORDER_FIELDS, 'Nodes');
+        foreach (['publication' => NodePublication::PUBLICATIONS, 'website' => NodePublication::WEBSITE] as $name => $accepted) {
+            if (null === $values = AdminQueryFilters::strings($query, $name)) {
+                continue;
+            }
+            if ([] !== $unknown = array_diff($values, $accepted)) {
+                throw new BadRequestHttpException(\sprintf('Unknown %s "%s", expected %s.', $name, implode('", "', $unknown), implode(', ', $accepted)));
+            }
+            $filters[$name] = array_values(array_unique($values));
+        }
+        if ($withWebsite || isset($filters['website'])) {
+            $filters['reachableNodeTypes'] = array_map(fn (NodeType $nodeType) => $nodeType->getName(), $this->nodeTypes->allReachable());
+            // Not findAllAvailable(), cached half an hour: a scheduled count must follow the setting.
+            $filters['availableTranslations'] = array_map(fn (Translation $translation) => (int) $translation->getId(), $this->translationRepository->findBy(['available' => true]));
+        }
         if (null !== $path = AdminQueryFilters::string($query, 'path')) {
             $nodeId = $this->resolvePath($path);
             if (null === $nodeId) {
-                return null;
+                return [$scope, null];
             }
             $filters['id'] = $nodeId;
         }
 
-        return $this->nodeRepository->createAdminListQueryBuilder($scope, false, $filters, $order);
+        return [$scope, $filters];
     }
 
     /**

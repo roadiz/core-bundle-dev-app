@@ -65,13 +65,13 @@ final readonly class AdminDocumentNormalizer
     /**
      * @param string|null $locale label translation (default: the default translation)
      *
-     * @return array{id: int|null, label: string|null, accessible: bool}
+     * @return array{id: int|null, label: string|null, labelLocale: string|null, accessible: bool}
      */
     public function reference(Document $document, ?string $locale = null): array
     {
         return $this->canRead($document)
-            ? ['id' => $document->getId(), 'label' => $this->label($document, $locale), 'accessible' => true]
-            : ['id' => $document->getId(), 'label' => null, 'accessible' => false];
+            ? ['id' => $document->getId(), 'label' => $this->label($document, $locale), 'labelLocale' => $this->labelLocale($document, $locale), 'accessible' => true]
+            : ['id' => $document->getId(), 'label' => null, 'labelLocale' => null, 'accessible' => false];
     }
 
     /**
@@ -80,16 +80,31 @@ final readonly class AdminDocumentNormalizer
      */
     public function label(Document $document, ?string $locale = null): string
     {
+        return $this->namedTranslation($document, $locale)?->getName()
+            ?? ('' !== $document->getFilename() ? $document->getFilename() : (string) $document->getEmbedId());
+    }
+
+    /**
+     * Locale of label(), null when it is the file name or the embed id.
+     */
+    public function labelLocale(Document $document, ?string $locale = null): ?string
+    {
+        return $this->namedTranslation($document, $locale)?->getTranslation()->getLocale();
+    }
+
+    private function namedTranslation(Document $document, ?string $locale): ?DocumentTranslation
+    {
         foreach ($document->getDocumentTranslations() as $translation) {
             if (
-                (null === $locale ? $translation->getTranslation()->isDefaultTranslation() : $translation->getTranslation()->getLocale() === $locale)
+                $translation instanceof DocumentTranslation
+                && (null === $locale ? $translation->getTranslation()->isDefaultTranslation() : $translation->getTranslation()->getLocale() === $locale)
                 && null !== $translation->getName() && '' !== $translation->getName()
             ) {
-                return $translation->getName();
+                return $translation;
             }
         }
 
-        return '' !== $document->getFilename() ? $document->getFilename() : (string) $document->getEmbedId();
+        return null;
     }
 
     /**
@@ -129,7 +144,7 @@ final readonly class AdminDocumentNormalizer
             $this->thumbnailUrl($document),
             $original instanceof Document && $this->canRead($original) ? $original->getId() : null,
             array_values(array_map(
-                fn (Folder $folder) => ['id' => $folder->getId(), 'label' => AdminFolder::nameOf($folder)],
+                fn (Folder $folder) => ['id' => $folder->getId(), 'label' => AdminFolder::nameOf($folder), 'labelLocale' => AdminFolder::nameLocaleOf($folder)],
                 array_filter($document->getFolders()->toArray(), fn (mixed $folder) => $folder instanceof Folder && $this->authorizationChecker->isGranted(FolderVoter::READ, $folder)),
             )),
             array_map(fn (DocumentTranslation $translation) => [

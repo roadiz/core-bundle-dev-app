@@ -170,7 +170,7 @@ final class DocumentsTest extends ApiTestCase
         $item = $this->get('/api/admin/documents/'.$document->getId(), Persona::EDITOR);
 
         self::assertSame('http://localhost/files/apitest/'.$this->token.'_public.pdf', $item['url']);
-        self::assertSame([['id' => $folder->getId(), 'label' => $folder->getFolderName()]], $item['folders']);
+        self::assertSame([['id' => $folder->getId(), 'label' => $folder->getFolderName(), 'labelLocale' => null]], $item['folders']);
         self::assertSame('pdf', $item['type']);
     }
 
@@ -525,7 +525,7 @@ final class DocumentsTest extends ApiTestCase
             ['total' => 1, 'items' => [['node' => $this->nodeId('Page level 3'), 'locale' => 'en', 'title' => 'Page level 3', 'field' => 'images', 'page' => $this->nodeId('Page level 3')]]],
             array_intersect_key($this->usageGroup($document, 'nodes', Persona::EDITOR_CHROOTED), ['total' => 0, 'items' => 0]),
         );
-        self::assertSame([['id' => $tagId, 'label' => $this->tagLabel($tagId)]], $this->usageGroup($document, 'tags', Persona::EDITOR_CHROOTED)['items']);
+        self::assertSame([['id' => $tagId, 'label' => $this->tagLabel($tagId), 'labelLocale' => 'en']], $this->usageGroup($document, 'tags', Persona::EDITOR_CHROOTED)['items']);
         self::assertSame(0, $this->usageGroup($document, 'custom_form_answers', Persona::EDITOR_CHROOTED)['total']);
         // Attributes need ROLE_ACCESS_ATTRIBUTES, whatever they hold.
         self::assertSame(0, $this->usageGroup($document, 'attributes', Persona::EDITOR_CHROOTED)['total']);
@@ -564,8 +564,8 @@ final class DocumentsTest extends ApiTestCase
         $fields = $response->toArray()['sources'][0]['fields'];
 
         self::assertSame([
-            ['id' => $public->getId(), 'label' => 'Public document', 'accessible' => true, 'hotspot' => ['x' => 0.5, 'y' => 0.25], 'imageCropAlignment' => null],
-            ['id' => $attachment->getId(), 'label' => null, 'accessible' => false, 'hotspot' => null, 'imageCropAlignment' => null],
+            ['id' => $public->getId(), 'label' => 'Public document', 'labelLocale' => 'en', 'accessible' => true, 'hotspot' => ['x' => 0.5, 'y' => 0.25], 'imageCropAlignment' => null],
+            ['id' => $attachment->getId(), 'label' => null, 'labelLocale' => null, 'accessible' => false, 'hotspot' => null, 'imageCropAlignment' => null],
         ], $fields['images']);
         self::assertSame([], $fields['header_image']);
         self::assertStringNotContainsString($this->token.'_answer', (string) self::getClient()->getResponse()->getContent());
@@ -581,8 +581,8 @@ final class DocumentsTest extends ApiTestCase
         $tag = $this->get('/api/admin/tags/'.$tagId, Persona::EDITOR);
 
         self::assertSame([
-            ['id' => $public->getId(), 'label' => $this->token.'_public.pdf', 'accessible' => true],
-            ['id' => $attachment->getId(), 'label' => null, 'accessible' => false],
+            ['id' => $public->getId(), 'label' => $this->token.'_public.pdf', 'labelLocale' => null, 'accessible' => true],
+            ['id' => $attachment->getId(), 'label' => null, 'labelLocale' => null, 'accessible' => false],
         ], $tag['translations'][0]['documents']);
     }
 

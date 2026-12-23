@@ -26,8 +26,10 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  *
  * @internal
  */
-final readonly class LogListing extends AbstractQueryBuilderListing
+final readonly class LogListing extends AbstractQueryBuilderListing implements AdminFacetedListingInterface
 {
+    use QueryBuilderFacetsTrait;
+
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
         private NodeChrootResolver $chrootResolver,
@@ -92,8 +94,51 @@ final readonly class LogListing extends AbstractQueryBuilderListing
         );
     }
 
+    private function facetItem(): string
+    {
+        return 'l.id';
+    }
+
+    private function facetExpressions(): array
+    {
+        return [
+            'day' => ['value' => 'SUBSTRING(l.datetime, 1, 10)', 'cast' => strval(...)],
+            'user' => ['value' => 'l.userId', 'cast' => fn (string $id) => ctype_digit($id) ? (int) $id : $id],
+            'entityClass' => ['value' => 'l.entityClass', 'cast' => strval(...)],
+            'level' => ['value' => 'l.level', 'cast' => fn (string $level) => array_flip(self::levels())[(int) $level] ?? $level],
+            'channel' => ['value' => 'l.channel', 'cast' => strval(...)],
+        ];
+    }
+
+    /**
+     * Period of the `day` and `loggedAt` filters, the narrowest bound winning.
+     *
+     * @param array<string, mixed> $query
+     *
+     * @return array{after?: \DateTimeImmutable, before?: \DateTimeImmutable}
+     */
+    public static function period(array $query): array
+    {
+        $period = [];
+        if (null !== $day = AdminQueryFilters::string($query, 'day')) {
+            $start = \DateTimeImmutable::createFromFormat('!Y-m-d', $day);
+            if (false === $start || $start->format('Y-m-d') !== $day) {
+                throw new BadRequestHttpException('"day" must be a date, e.g. 2026-12-31.');
+            }
+            $period = ['after' => $start, 'before' => $start->modify('+1 day -1 second')];
+        }
+        foreach (AdminQueryFilters::dateRange($query, 'loggedAt') as $bound => $date) {
+            $period[$bound] = isset($period[$bound]) ? ('after' === $bound ? max($period[$bound], $date) : min($period[$bound], $date)) : $date;
+        }
+
+        return $period;
+    }
+
+    /**
+     * Also the entries grouped by the ActivityListing: same rights and filters.
+     */
     #[\Override]
-    protected function createQueryBuilder(Actor $actor, array $query): QueryBuilder
+    public function createQueryBuilder(Actor $actor, array $query): QueryBuilder
     {
         $chroot = $this->chrootResolver->getChroot($actor->token?->getUser());
         // NodeVoter::READ_LOGS: inside the chroot, not on it.
@@ -101,27 +146,7 @@ final readonly class LogListing extends AbstractQueryBuilderListing
             ? array_values(array_diff(array_map(intval(...), $this->offspringResolver->getAllOffspringIds($chroot)), [(int) $chroot->getId()]))
             : null;
 
-        $filters = [];
-        if (null !== $day = AdminQueryFilters::string($query, 'day')) {
-            $start = \DateTimeImmutable::createFromFormat('!Y-m-d', $day);
-            if (false === $start || $start->format('Y-m-d') !== $day) {
-                throw new BadRequestHttpException('"day" must be a date, e.g. 2026-12-31.');
-            }
-            $filters['after'] = $start;
-            $filters['before'] = $start->modify('+1 day -1 second');
-        }
-        foreach (AdminQueryFilters::map($query, 'loggedAt') as $bound => $value) {
-            if (!\in_array($bound, ['after', 'before'], true) || !\is_string($value)) {
-                throw new BadRequestHttpException('"loggedAt" accepts "after" and "before" dates.');
-            }
-            try {
-                $date = new \DateTimeImmutable($value);
-            } catch (\Exception) {
-                throw new BadRequestHttpException(\sprintf('"loggedAt[%s]" must be a date.', $bound));
-            }
-            // Combined with `day`, the narrowest bound wins.
-            $filters[$bound] = isset($filters[$bound]) ? ('after' === $bound ? max($filters[$bound], $date) : min($filters[$bound], $date)) : $date;
-        }
+        $filters = self::period($query);
         if (null !== $users = AdminQueryFilters::strings($query, 'user')) {
             $filters['users'] = array_map(fn (string $id) => (string) AdminQueryFilters::id($id), $users);
         }

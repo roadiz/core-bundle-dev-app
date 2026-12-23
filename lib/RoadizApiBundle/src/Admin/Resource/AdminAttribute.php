@@ -30,6 +30,8 @@ final readonly class AdminAttribute implements AdminResourceInterface
         public string $code,
         /** Label in the default translation, else the code. */
         public string $label,
+        /** Locale of `label`, null when it is the code. */
+        public ?string $labelLocale,
         /** Value type: 0 string, 1 date-time, 2 boolean, 3 integer, 4 decimal, 5 percent, 6 email, 7 color, 8 enum, 9 date, 10 country. */
         public int $type,
         public ?string $color,
@@ -72,6 +74,7 @@ final readonly class AdminAttribute implements AdminResourceInterface
             $attribute->getId() ?? throw new \LogicException('Only persisted attributes are exposed.'),
             $attribute->getCode(),
             self::labelOf($attribute),
+            self::labelLocaleOf($attribute),
             $attribute->getType(),
             $attribute->getColor(),
             $attribute->isSearchable(),
@@ -98,6 +101,20 @@ final readonly class AdminAttribute implements AdminResourceInterface
         }
 
         return $attribute->getCode();
+    }
+
+    /**
+     * Locale of labelOf(), null when it is the code.
+     */
+    public static function labelLocaleOf(Attribute $attribute): ?string
+    {
+        foreach ($attribute->getAttributeTranslations() as $translation) {
+            if (true === $translation->getTranslation()?->isDefaultTranslation() && !empty($translation->getLabel())) {
+                return $translation->getTranslation()->getLocale();
+            }
+        }
+
+        return null;
     }
 
     #[\Override]

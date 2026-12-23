@@ -64,7 +64,7 @@ final class NodeTypeFieldCandidatesTest extends ApiTestCase
         $collection = $response->toArray();
         self::assertSame(5, $collection['hydra:totalItems']);
         self::assertCount(2, $collection['hydra:member']);
-        self::assertSame(['@id', '@type', 'id', 'label'], array_keys($collection['hydra:member'][0]));
+        self::assertSame(['@id', '@type', 'id', 'label', 'labelLocale'], array_keys($collection['hydra:member'][0]));
         self::assertSame(['Page level 1', 'Page level 2'], array_column($collection['hydra:member'], 'label'));
         self::assertSame($this->nodeId('Page level 1'), $collection['hydra:member'][0]['id']);
     }

@@ -66,7 +66,7 @@ final readonly class AttributeGroupListing extends AbstractQueryBuilderListing
     {
         \assert($item instanceof AttributeGroup);
 
-        return ['id' => (int) $item->getId(), 'label' => AdminAttributeGroup::nameOf($item)];
+        return ['id' => (int) $item->getId(), 'label' => AdminAttributeGroup::nameOf($item), 'labelLocale' => AdminAttributeGroup::nameLocaleOf($item)];
     }
 
     #[\Override]

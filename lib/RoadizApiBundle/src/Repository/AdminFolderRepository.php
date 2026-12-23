@@ -34,8 +34,8 @@ final class AdminFolderRepository extends ServiceEntityRepository
      * Sorted folder list, with a unique tiebreaker (id) for a stable pagination. FolderVoter::READ
      * of Core only needs ROLE_ACCESS_DOCUMENTS (required by the operation): no restriction here.
      *
-     * @param array{search?: string, parent?: int, root?: true} $filters
-     * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order
+     * @param array{search?: string, parent?: int, root?: true, visible?: bool, locked?: bool} $filters
+     * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'>                                $order
      */
     public function createAdminListQueryBuilder(array $filters, array $order = []): QueryBuilder
     {
@@ -54,6 +54,11 @@ final class AdminFolderRepository extends ServiceEntityRepository
         }
         if (isset($filters['root'])) {
             $qb->andWhere('f.parent IS NULL');
+        }
+        foreach (['visible', 'locked'] as $flag) {
+            if (isset($filters[$flag])) {
+                $qb->andWhere(\sprintf('f.%1$s = :%1$s', $flag))->setParameter($flag, $filters[$flag]);
+            }
         }
 
         foreach ($order as $field => $direction) {

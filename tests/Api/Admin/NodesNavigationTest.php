@@ -32,6 +32,7 @@ final class NodesNavigationTest extends ApiTestCase
             'nodeName' => 'page-level-1',
             'nodeType' => 'Page',
             'title' => 'Page level 1',
+            'titleLocale' => 'en',
         ], $node['ancestors'][0]);
 
         // The chroot (page-level-2) is the first readable ancestor.
@@ -40,6 +41,8 @@ final class NodesNavigationTest extends ApiTestCase
 
         $locale = (string) $this->connection()->fetchOne('SELECT locale FROM translations ORDER BY id LIMIT 1');
         self::assertCount(3, $this->get($uri.'?locale='.$locale, Persona::EDITOR)['ancestors']);
+        // The language used is given: these ancestors have no French title.
+        self::assertSame(['en', 'en', 'en'], array_column($this->get($uri.'?locale=fr', Persona::EDITOR)['ancestors'], 'titleLocale'));
         self::createClient()->request('GET', $uri.'?locale=xx', ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret']]);
         self::assertResponseStatusCodeSame(400);
     }

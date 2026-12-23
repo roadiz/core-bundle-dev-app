@@ -26,6 +26,8 @@ final readonly class AdminTagTreeNode implements AdminResourceInterface
         public string $tagName,
         /** Name in the default translation, else the tag name. */
         public string $name,
+        /** Locale of `name`, null when it is the tag name. */
+        public ?string $nameLocale,
         public string $color,
         public bool $visible,
         public bool $locked,

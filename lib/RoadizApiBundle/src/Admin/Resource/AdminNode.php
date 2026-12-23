@@ -18,11 +18,12 @@ readonly class AdminNode implements AdminResourceInterface
 {
     /**
      * @param list<AdminNodeSource>                                                                                                                                                                                                                                                      $sources
-     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null}>|null                                                                                                                                                                                          $ancestors
-     * @param list<array{id: int, label: string}>|null                                                                                                                                                                                                                                   $tags
+     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null, titleLocale: string|null}>|null                                                                                                                                                                $ancestors
+     * @param list<array{id: int, label: string, labelLocale: string|null}>|null                                                                                                                                                                                                         $tags
      * @param list<array<string, mixed>>|null                                                                                                                                                                                                                                            $attributeValues
      * @param list<array<string, mixed>>|null                                                                                                                                                                                                                                            $realms
      * @param list<string>|null                                                                                                                                                                                                                                                          $stackTypes
+     * @param array<string, 'yes'|'scheduled'|'no'|'none'>|null                                                                                                                                                                                                                          $website
      * @param array<string, string|null>|null                                                                                                                                                                                                                                            $addresses
      * @param array{addresses: list<array{node: int, nodeSource: int, locale: string, before: string|null, after: string|null}>, total: int, redirections: list<array{action: string, id: int|null, query: string, type: int, nodeSource: int|null, previousNodeSource: int|null}>}|null $addressEffects
      */
@@ -60,13 +61,13 @@ readonly class AdminNode implements AdminResourceInterface
         public array $sources,
         /**
          * Item only (null in collections and exports): readable ancestors, root first, as `{id, nodeName,
-         * nodeType, title}`, title in the `locale` query parameter (default translation otherwise). They stop
+         * nodeType, title, titleLocale}`, title in the `locale` query parameter (default translation otherwise). They stop
          * below the first ancestor the user may not read (above its chroot).
          */
         public ?array $ancestors = null,
         /**
-         * Item only (null in collections and exports): tags the user may read or attach, in order, as `{id, label}`
-         * (name in the `locale` query parameter, else in the default translation, else the tag name); set them with
+         * Item only (null in collections and exports): tags the user may read or attach, in order, as `{id, label,
+         * labelLocale}` (name in the `locale` query parameter, else in the default translation, else the tag name); set them with
          * `PUT /api/admin/nodes/{id}/tags`.
          */
         public ?array $tags = null,
@@ -85,6 +86,12 @@ readonly class AdminNode implements AdminResourceInterface
         public ?array $realms = null,
         /** Item only (null in collections and exports): node-type names of the stack, sorted; set them with `PATCH`. */
         public ?array $stackTypes = null,
+        /**
+         * Whether a visitor finds the page at its address now, by locale of its node-sources: `yes`, `scheduled`, `no`,
+         * or `none` without an address of its own (node-type not reachable, shadow node). Computed at read time: left out
+         * of the ETag, null in exports.
+         */
+        public ?array $website = null,
         /**
          * Address by locale, as the public website generates it (`/en/about`, `/` for the home) whatever the status of the
          * node, null when it has none (node-type not reachable, shadow node). Null in exports. Left out of the ETag: it

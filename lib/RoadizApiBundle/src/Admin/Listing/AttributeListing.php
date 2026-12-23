@@ -67,7 +67,7 @@ final readonly class AttributeListing extends AbstractQueryBuilderListing
     {
         \assert($item instanceof Attribute);
 
-        return ['id' => (int) $item->getId(), 'label' => AdminAttribute::labelOf($item)];
+        return ['id' => (int) $item->getId(), 'label' => AdminAttribute::labelOf($item), 'labelLocale' => AdminAttribute::labelLocaleOf($item)];
     }
 
     #[\Override]

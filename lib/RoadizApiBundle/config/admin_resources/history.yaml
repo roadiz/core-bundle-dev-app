@@ -6,7 +6,8 @@
 # `is_granted('ROLE_ACCESS_LOGS')`) does; the IP address and raw data need ROLE_ACCESS_LOGS too.
 # Every admin item `/admin/{resource}/{id}` of an entity has its logs (AdminSurfaceAuditor).
 # The global history `/admin/logs` is served by the LogListing (ROLE_ACCESS_LOGS), which leaves out
-# the entries about entities the user may not read; never the IP address.
+# the entries about entities the user may not read; never the IP address. `/admin/activity` groups the same
+# entries (ActivityListing).
 resources:
     RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog:
         shortName: AdminLog
@@ -32,3 +33,30 @@ resources:
             admin_logs_not_exposed:
                 class: ApiPlatform\Metadata\NotExposed
                 uriTemplate: /admin/logs/{id}
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminActivity:
+        shortName: AdminActivity
+        description: Changes of a record by an author during a day, counted from the global history.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_activity_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/activity
+                description: |
+                    Entries of `/api/admin/logs` (same rights and filters) grouped by record, author and day, the
+                    latest change first: number of entries, first and last one. The changes of a node, its
+                    node-sources and its blocks are grouped under the page holding them when the user may read it
+                    (`blocks` counts the other nodes changed), else under the node itself. Last 30 days without
+                    `day` nor `loggedAt[after]`, at most 366 days (400 beyond); 422 when more than 20000 records were
+                    changed. Totals by `day` and `user`: `/api/admin/listings/{key}/facets`.
+                security: "is_granted('ROLE_ACCESS_LOGS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminActivityProvider
+                extraProperties:
+                    roadiz_api.costly: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Logger\Entity\Log
+                        operation: activity
+            # Groups are no resources of their own: their IRI is not dereferenceable.
+            admin_activity_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/activity/{id}

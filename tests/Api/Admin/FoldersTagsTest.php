@@ -72,7 +72,7 @@ final class FoldersTagsTest extends ApiTestCase
         self::assertSame([$parent->getId(), $child->getId()], array_column($collection['hydra:member'], 'id'));
         $member = $collection['hydra:member'][0];
         self::assertSame([
-            '@id', '@type', 'id', 'folderName', 'name', 'color', 'visible', 'locked', 'position', 'parent',
+            '@id', '@type', 'id', 'folderName', 'name', 'nameLocale', 'color', 'visible', 'locked', 'position', 'parent',
             'translations', 'createdAt', 'updatedAt',
         ], array_keys($member));
         self::assertSame('Parent folder', $member['name']);
@@ -93,7 +93,7 @@ final class FoldersTagsTest extends ApiTestCase
         self::assertSame(['api', 'backend', 'devops', 'frontend'], array_column($collection['hydra:member'], 'tagName'));
         $member = $collection['hydra:member'][0];
         self::assertSame([
-            '@id', '@type', 'id', 'tagName', 'name', 'color', 'visible', 'locked', 'position', 'parent',
+            '@id', '@type', 'id', 'tagName', 'name', 'nameLocale', 'color', 'visible', 'locked', 'position', 'parent',
             'childrenOrder', 'childrenOrderDirection', 'translations', 'createdAt', 'updatedAt',
         ], array_keys($member));
         self::assertSame($themesId, $member['parent']);

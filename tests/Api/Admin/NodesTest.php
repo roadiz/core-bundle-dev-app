@@ -89,7 +89,7 @@ final class NodesTest extends ApiTestCase
         self::assertSame([
             '@id', '@type', 'id', 'nodeName', 'dynamicNodeName', 'nodeType', 'status', 'visible', 'locked', 'shadow', 'home',
             'hideChildren', 'childrenOrder', 'childrenOrderDirection', 'ttl', 'position', 'parent',
-            'createdAt', 'updatedAt', 'sources', 'ancestors', 'tags', 'attributeValues', 'realms', 'stackTypes',
+            'createdAt', 'updatedAt', 'sources', 'ancestors', 'tags', 'attributeValues', 'realms', 'stackTypes', 'website',
             'addresses', 'addressEffects',
         ], array_keys($member));
         // Fields are only read on the item.
@@ -264,7 +264,7 @@ final class NodesTest extends ApiTestCase
         self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/', $fields['datetime']);
         self::assertIsArray($fields['geolocation']);
         self::assertCount(2, $fields['multi_geolocation']);
-        self::assertSame([['id' => $this->nodeId('Page level 2'), 'label' => 'Page level 2', 'accessible' => true]], $fields['node_references']);
+        self::assertSame([['id' => $this->nodeId('Page level 2'), 'label' => 'Page level 2', 'labelLocale' => 'en', 'accessible' => true]], $fields['node_references']);
         self::assertSame([], $fields['custom_form']);
         self::assertNull($fields['main_user']);
         self::assertSame([], $fields['images']);
@@ -320,7 +320,7 @@ final class NodesTest extends ApiTestCase
 
         try {
             $fields = $this->getNode($homeId, Persona::EDITOR)['sources'][0]['fields'];
-            self::assertSame(['id' => $user->getId(), 'label' => Persona::EDITOR->username(), 'accessible' => true], $fields['main_user']);
+            self::assertSame(['id' => $user->getId(), 'label' => Persona::EDITOR->username(), 'labelLocale' => null, 'accessible' => true], $fields['main_user']);
             self::assertStringNotContainsString('@example.test', (string) json_encode($fields));
         } finally {
             $this->setHomeMainUser($homeId, null);
@@ -347,13 +347,13 @@ final class NodesTest extends ApiTestCase
         try {
             $chrooted = $this->getNode($insideId, Persona::EDITOR_CHROOTED)['sources'][0]['fields']['node_references'];
             self::assertSame([
-                ['id' => $draftId, 'label' => null, 'accessible' => false],
-                ['id' => $homeId, 'label' => 'Page level 1', 'accessible' => true],
+                ['id' => $draftId, 'label' => null, 'labelLocale' => null, 'accessible' => false],
+                ['id' => $homeId, 'label' => 'Page level 1', 'labelLocale' => 'en', 'accessible' => true],
             ], $chrooted);
             self::assertStringNotContainsString('Draft article', (string) self::getClient()->getResponse()->getContent());
 
             $editor = $this->getNode($insideId, Persona::EDITOR)['sources'][0]['fields']['node_references'];
-            self::assertSame(['id' => $draftId, 'label' => 'Draft article', 'accessible' => true], $editor[0]);
+            self::assertSame(['id' => $draftId, 'label' => 'Draft article', 'labelLocale' => 'en', 'accessible' => true], $editor[0]);
         } finally {
             $this->connection()->executeStatement('DELETE FROM nodes_to_nodes WHERE node_a_id = ?', [$insideId]);
         }

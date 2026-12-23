@@ -81,7 +81,9 @@ interface AdminListingInterface
      *
      * @param object|array<string, mixed> $item
      *
-     * @return array{id: int|string, label: string}
+     * `labelLocale` is the locale of the label, null or absent when it is not translated (name, code…)
+     *
+     * @return array{id: int|string, label: string, labelLocale?: string|null}
      */
     public function row(object|array $item): array;
 }

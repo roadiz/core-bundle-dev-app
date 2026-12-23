@@ -96,6 +96,7 @@ final readonly class DocumentsWithoutMetadataReport implements AdminReportInterf
         return [array_map(fn (array $row) => [
             'id' => $row['document']->getId(),
             'label' => $this->normalizer->label($row['document']),
+            'labelLocale' => $this->normalizer->labelLocale($row['document']),
             'filename' => $row['document']->getFilename(),
             'missing' => array_keys(array_filter(
                 ['description' => $row['description'], 'copyright' => $row['copyright']],
@@ -110,6 +111,6 @@ final readonly class DocumentsWithoutMetadataReport implements AdminReportInterf
     {
         \assert(\is_array($item));
 
-        return ['id' => $item['id'], 'label' => $item['label']];
+        return ['id' => $item['id'], 'label' => $item['label'], 'labelLocale' => $item['labelLocale']];
     }
 }

@@ -26,6 +26,8 @@ final readonly class AdminFolderTreeNode implements AdminResourceInterface
         public string $folderName,
         /** Name in the default translation, else the folder name. */
         public string $name,
+        /** Locale of `name`, null when it is the folder name. */
+        public ?string $nameLocale,
         public string $color,
         public bool $visible,
         public bool $locked,

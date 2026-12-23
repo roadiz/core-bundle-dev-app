@@ -20,8 +20,10 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  *
  * @internal
  */
-final readonly class TagListing extends AbstractQueryBuilderListing
+final readonly class TagListing extends AbstractQueryBuilderListing implements AdminFacetedListingInterface
 {
+    use QueryBuilderFacetsTrait;
+
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
         private AdminTagRepository $repository,
@@ -52,6 +54,8 @@ final readonly class TagListing extends AbstractQueryBuilderListing
         return [
             new AdminListingFilter('search', 'string', 'Tags names and translated names.'),
             new AdminListingFilter('parent', 'id', 'Parent tag id.'),
+            new AdminListingFilter('visible', 'boolean', 'Visible tags.'),
+            new AdminListingFilter('locked', 'boolean', 'Locked tags.'),
             new AdminListingFilter('order', 'map', 'Sort, `asc` or `desc` (then by id).', values: AdminTagRepository::ORDER_FIELDS),
         ];
     }
@@ -67,7 +71,21 @@ final readonly class TagListing extends AbstractQueryBuilderListing
     {
         \assert($item instanceof Tag);
 
-        return ['id' => (int) $item->getId(), 'label' => AdminTag::nameOf($item)];
+        return ['id' => (int) $item->getId(), 'label' => AdminTag::nameOf($item), 'labelLocale' => AdminTag::nameLocaleOf($item)];
+    }
+
+    private function facetItem(): string
+    {
+        return 't.id';
+    }
+
+    private function facetExpressions(): array
+    {
+        return [
+            'parent' => ['value' => 'IDENTITY(t.parent)', 'cast' => intval(...)],
+            'visible' => ['value' => 't.visible', 'cast' => boolval(...)],
+            'locked' => ['value' => 't.locked', 'cast' => boolval(...)],
+        ];
     }
 
     #[\Override]
@@ -79,6 +97,11 @@ final readonly class TagListing extends AbstractQueryBuilderListing
         }
         if (null !== $parent = AdminQueryFilters::string($query, 'parent')) {
             $filters['parent'] = AdminQueryFilters::id($parent);
+        }
+        foreach (['visible', 'locked'] as $name) {
+            if (null !== $value = AdminQueryFilters::boolean($query, $name)) {
+                $filters[$name] = $value;
+            }
         }
 
         return $this->repository->createAdminListQueryBuilder($filters, AdminQueryFilters::order($query, AdminTagRepository::ORDER_FIELDS, 'Tags'));

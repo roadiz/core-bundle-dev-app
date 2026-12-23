@@ -93,7 +93,7 @@ final class FolderTagTreeTest extends ApiTestCase
         $themes = $this->get('/api/admin/tags/'.$themesId.'/tree', Persona::EDITOR_CHROOTED);
 
         self::assertSame([
-            '@context', '@id', '@type', 'id', 'tagName', 'name', 'color', 'visible', 'locked', 'position',
+            '@context', '@id', '@type', 'id', 'tagName', 'name', 'nameLocale', 'color', 'visible', 'locked', 'position',
             'childrenCount', 'children', 'childrenNext',
         ], array_keys($themes));
         self::assertSame('/api/admin/tags/'.$themesId.'/tree', $themes['@id']);
@@ -145,7 +145,7 @@ final class FolderTagTreeTest extends ApiTestCase
         $tree = $this->get('/api/admin/folders/'.$parent->getId().'/tree?depth=2', Persona::EDITOR_CHROOTED);
 
         self::assertSame([
-            '@context', '@id', '@type', 'id', 'folderName', 'name', 'color', 'visible', 'locked', 'position',
+            '@context', '@id', '@type', 'id', 'folderName', 'name', 'nameLocale', 'color', 'visible', 'locked', 'position',
             'childrenCount', 'children', 'childrenNext',
         ], array_keys($tree));
         self::assertSame('/api/admin/folders/'.$parent->getId().'/tree', $tree['@id']);

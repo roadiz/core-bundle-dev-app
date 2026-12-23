@@ -57,7 +57,7 @@ final readonly class ViewItemProvider implements AdminFilteredCollectionProvider
             return [array_map(function (object|array $item) use ($listing, $view): AdminViewItem {
                 $row = $listing->row($item);
 
-                return new AdminViewItem($view, $row['id'], $row['label']);
+                return new AdminViewItem($view, $row['id'], $row['label'], $row['labelLocale'] ?? null);
             }, $items), $total];
         }, $operation, $context);
     }

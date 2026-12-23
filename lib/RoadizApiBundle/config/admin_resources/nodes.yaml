@@ -17,7 +17,9 @@ resources:
                     language without it), `locale`, `nodeName`, `path` (as in public URLs, drafts included),
                     `visible`, `locked`, `shadow`, `container` (whether the node is a container: its children are
                     hidden from the tree and listed by `parent`), `sharedBlock` (whether the node is a shared block, see the
-                    `sharedBlock` key of node-types), `createdAt[after|before]`, `updatedAt[after|before]`;
+                    `sharedBlock` key of node-types), `createdAt[after|before]`, `updatedAt[after|before]`,
+                    `publishedAt[after|before]`, `unpublishedAt[after|before]`, `publication[]` (`published`,
+                    `scheduled`, `unpublished`), `website[]` (`yes`, `scheduled`, `no`, `none`);
                     `order[id|nodeName|position|createdAt|updatedAt]=asc|desc`.
                 security: "is_granted('SEARCH')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider
@@ -32,8 +34,8 @@ resources:
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
                 extraProperties:
-                    # Computed at read time: they change with the ancestors.
-                    roadiz_api.etag: { ignore: [addresses] }
+                    # Computed at read time: they change with the ancestors, or with time.
+                    roadiz_api.etag: { ignore: [addresses, website] }
                     # /usage, /logs, /versions of the node, /versions of its node-sources (AdminBehaviorResourceExtractor).
                     roadiz_api.behaviors:
                         usage:

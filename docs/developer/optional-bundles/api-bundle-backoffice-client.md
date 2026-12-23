@@ -208,9 +208,16 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   `bulkActions` (URI templates, `null` or empty without one), the listings and actions of installed bundles included:
   build the list screens and their bulk menus from them. See [Listings](./api-bundle.md#listings).
 - **Facets**: `GET /api/admin/listings/{key}/facets?facets[]=…` counts the readable items of a listing by value, with
-  the same filters as its collection (node listing: `status`, `visible`, `fields.{field}`). `{key}` is the listing
+  the same filters as its collection (nodes, documents, tags, folders, logs, users, redirections and custom form
+  answers: see `facets` in the catalogue). `{key}` is the listing
   key, the FQCN of the listed entity, URL-encoded (`RZ%5CRoadiz%5CCoreBundle%5CEntity%5CNode`), not a collection path
   such as `nodes`. See [Facets](./api-bundle.md#facets).
+- **Publication**: filter and count nodes by what a visitor gets now with `publication` (`published`, `scheduled`,
+  `unpublished`, any node) and `website` (`yes`, `scheduled`, `no`, `none` without an address of its own), in one
+  language with `locale`. Each node also gives its `website` value by locale. See
+  [Node filters](./api-bundle.md#node-filters).
+- **Language of labels**: next to a label or a title which may fall back to another language, `labelLocale`,
+  `titleLocale` or `nameLocale` gives the language used. See [Language of labels](./api-bundle.md#language-of-labels).
 - **Usage counts**: to show how often each row of a listing is used (per kind: nodes, tags…), request
   `GET /api/admin/{resource}/usage_counts?id[]=…` once for the ids of the page (at most 100), not `/usage` per row.
   Each count equals the group `total` of `/usage`; rows the user may not read are missing from `items`. Unused
@@ -263,7 +270,7 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
 | Usage                    | `/documents/{id}/usage`, `/nodes/{id}/usage`, `/tags/{id}/usage`, `/custom_forms/{id}/usage` ([Usage](./api-bundle.md#usage))                           |
 | Shared blocks            | `/nodes?sharedBlock=1`, `/nodes/{id}/usage?group=placements`, `sharedBlock` of `/node_types` ([Shared blocks](../nodes-system/node_types.md#shared-blocks), [Usage](./api-bundle.md#usage)) |
 | Usage counts in listings | `/documents/usage_counts?id[]=`, same for `nodes`, `tags`, `custom_forms` ([Usage counts](./api-bundle.md#usage-counts))                              |
-| History and versions     | `/logs`, `…/{id}/logs`, `…/{id}/versions[/{version}]` ([History and versions](./api-bundle.md#history-and-versions))                                   |
+| History and versions     | `/logs`, `/activity`, `…/{id}/logs`, `…/{id}/versions[/{version}]` ([History and versions](./api-bundle.md#history-and-versions))                                   |
 | Search, command palette  | `/search?search=` ([Search](./api-bundle.md#search))                                                                                                   |
 | Dashboard                | `/stats`, `/reports/{key}`, `/me/inbox` ([Statistics](./api-bundle.md#statistics), [Reports](./api-bundle.md#reports), [Inbox](./api-bundle.md#inbox)) |
 

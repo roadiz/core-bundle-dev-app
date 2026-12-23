@@ -57,7 +57,7 @@ final readonly class TagTranslationDocumentsDescriber implements AdminReferrerDe
     public function describe(QueryBuilder $qb, string $alias, string $item, int $offset, int $limit): array
     {
         return array_map(
-            fn (Tag $tag) => ['id' => $tag->getId(), 'label' => AdminTag::nameOf($tag)],
+            fn (Tag $tag) => ['id' => $tag->getId(), 'label' => AdminTag::nameOf($tag), 'labelLocale' => AdminTag::nameLocaleOf($tag)],
             $this->referenceRepository->findItems($qb, $item, Tag::class, $offset, $limit),
         );
     }

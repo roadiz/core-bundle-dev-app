@@ -609,7 +609,7 @@ are looked up and checked on every request; the startup guard enforces it.
   once authenticated, before it is processed: refused ones (`403`, `404`, `422`…) count too. Beyond, a `429` with a
   `Retry-After` header. Exhausting one budget does not affect the other. Costly reads use the
   `roadiz_api_admin_costly` limiter instead of the read one, a sliding window of 30 requests per minute: usage and
-  usage counts (`…/usage`, `…/usage_counts`), reports (`/api/admin/reports` and `/api/admin/reports/{key}`),
+  usage counts (`…/usage`, `…/usage_counts`), reports (`/api/admin/reports` and `/api/admin/reports/{key}`), the [activity](#activity),
   exports (`…/export`) and [document downloads](#document-download) (the zip archive `POST` included), any operation
   declaring `roadiz_api.costly: true` (see [Costly operations](#costly-operations)). An on-demand
   [signal evaluation](#signals) also consumes the `roadiz_api_signal_evaluate` limiter, a sliding window of 10
@@ -753,7 +753,8 @@ curl -X PATCH 'https://example.com/api/admin/nodes/12' -H "Authorization: Bearer
 - Saved views, their signals, inbox entries and your tokens have no ETag: their counts, statuses, producer updates
   and `lastUsedAt` change without any write, so `If-Match` would fail for no reason.
 - The ETag of a document leaves out its `thumbnailUrl`: the signed preview URL of a private image changes at each
-  read. The ETag of a node leaves out its `addresses`: they change with its ancestors.
+  read. The ETag of a node leaves out its `addresses`, which change with its
+  ancestors, and its `website`, which changes with time.
 - The ETag is computed from the item as `GET` returns it in plain JSON, whatever the format and `properties[]`. It
   depends on what the user may read and on the query parameters the item reads (e.g. `locale` for the ancestors of a
   node): read and write with the same ones.
@@ -1075,7 +1076,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST, PATCH, DELETE | `/api/admin/translations[/{id}]`, `POST /api/admin/translations/{id}/make_default` | `TranslationVoter` (`CREATE`, `EDIT`, `DELETE`, `MAKE_DEFAULT`: `ROLE_ACCESS_TRANSLATIONS`) | Translation writes, see [Translations](#translations) |
 | GET    | `/api/admin/node_types`, `/api/admin/node_types/{name}`  | `ROLE_ACCESS_NODES`                | Node-type schemas, decorators applied, fields filtered by `NodeTypeFieldVoter::VIEW`                    |
 | GET    | `/api/admin/node_types/{name}/parents`                   | `ROLE_ACCESS_NODES`                | Node-types proposing it as children, and whether the user may create at the root, see [Creation places](#creation-places) |
-| GET    | `/api/admin/node_types/{name}/fields/{field}/candidates` | `ROLE_ACCESS_NODES`                | Values a relation field accepts (`id`, `label`), `?search=`                                             |
+| GET    | `/api/admin/node_types/{name}/fields/{field}/candidates` | `ROLE_ACCESS_NODES`                | Values a relation field accepts (`id`, `label`, `labelLocale`), `?search=`                                             |
 | GET    | `/api/admin/node_types/export/{type}`                    | `ROLE_ACCESS_NODETYPES`            | Every node-type as the back-office exports it, as an attachment: `documentation` (zip of Markdown pages) or `typescript` (`.d.ts` declarations); costly |
 | GET    | `/api/admin/node_type_decorators`, `/api/admin/node_type_decorators/{id}` | `NodeTypeDecoratorVoter::READ` (`ROLE_ACCESS_NODETYPES`) | Node-type decorators (`?nodeType=`, `?property=`), see [Node-type decorators](#node-type-decorators) |
 | POST, PATCH, DELETE | `/api/admin/node_type_decorators[/{id}]`            | `NodeTypeDecoratorVoter` (`CREATE`, `EDIT`, `DELETE`) | Decorator writes, see [Node-type decorators](#node-type-decorators) |
@@ -1115,9 +1116,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/documents/{id}/download`                     | `DocumentVoter::READ` (else `404`), `DOWNLOAD` | File of the document, as an attachment, see [Document download](#document-download) |
 | POST   | `/api/admin/documents/download`                          | each document as above             | Zip archive of the files of `ids`, all or nothing, see [Document download](#document-download)         |
 | DELETE | `/api/admin/documents/{id}`                              | `DocumentVoter::DELETE`            | Delete a document and its raw copy (`?dryRun=1` checks only, with a warning when still used), see [Document deletion](#document-deletion) |
-| GET    | `/api/admin/folders`, `/api/admin/folders/{id}`          | `FolderVoter::READ`                | Document folders, `?search=`, `?parent=`                                                                |
+| GET    | `/api/admin/folders`, `/api/admin/folders/{id}`          | `FolderVoter::READ`                | Document folders, `?search=`, `?parent=`, `?visible=`, `?locked=`                                                                |
 | POST, PATCH, DELETE | `/api/admin/folders[/{id}[/children\|/move\|/translations/{locale}]]`, `PUT /api/admin/documents/{id}/folders` | `FolderVoter` (`CREATE`, `EDIT`, `DELETE`, `MOVE`), `DocumentVoter::EDIT` | Folder writes, see [Folder writes](#folder-writes) |
-| GET    | `/api/admin/tags`, `/api/admin/tags/{id}`                | `TagVoter::READ`                   | Tags, `?search=`, `?parent=`; the item holds the documents of its translations                          |
+| GET    | `/api/admin/tags`, `/api/admin/tags/{id}`                | `TagVoter::READ`                   | Tags, `?search=`, `?parent=`, `?visible=`, `?locked=`; the item holds the documents of its translations                          |
 | POST, PATCH, DELETE | `/api/admin/tags[/{id}[/children\|/move\|/translations/{locale}]]` | `TagVoter` (`CREATE`, `EDIT`, `DELETE`) | Tag writes, see [Tag writes](#tag-writes) |
 | GET    | `/api/admin/attributes`, `/api/admin/attributes/{id}`, `/api/admin/attribute_groups`, `/api/admin/attribute_groups/{id}` | `AttributeVoter::READ` (`ROLE_ACCESS_ATTRIBUTES`) | Attributes (`?search=`, `?group=`) and attribute groups (`?search=`); the attribute item holds its documents |
 | POST, PATCH, DELETE | `/api/admin/attributes[/{id}[/translations/{locale}]]`, `/api/admin/attribute_groups[/{id}[/translations/{locale}]]`, `POST /api/admin/attributes/import` | `AttributeVoter` (`CREATE`, `EDIT`, `DELETE`) | Attribute writes and import, see [Attribute writes](#attribute-writes) |
@@ -1184,6 +1185,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | GET    | `/api/admin/custom_forms/{id}/usage`                     | `CustomFormVoter::READ` (else `404`) | Nodes holding the custom form in a `custom-forms` field, see [Usage](#usage)                          |
 | GET    | `/api/admin/{documents\|nodes\|tags\|custom_forms}/usage_counts` | `ROLE_BACKEND_USER`, each entity as its `/usage` | Usage group totals of `?id[]=` (at most 100), unreadable entities left out, see [Usage counts](#usage-counts) |
 | GET    | `/api/admin/logs`                                        | `ROLE_ACCESS_LOGS`                 | Global history, newest first, entries about unreadable entities left out, see [Global history](#global-history) |
+| GET    | `/api/admin/activity`                                    | `ROLE_ACCESS_LOGS`                 | Global history grouped by page or record, author and day, see [Activity](#activity)                     |
 | GET    | `/api/admin/nodes/{id}/logs`                             | `NodeVoter::READ` (else `404`), `READ_LOGS` (else `403`) | Logs of the node and its node-sources, newest first, see [History and versions](#history-and-versions) |
 | GET    | `/api/admin/node_sources/{id}/logs`                      | `NodeVoter::READ` on its node (else `404`), `READ_LOGS` (else `403`) | Logs of one node-source                                                  |
 | GET    | `/api/admin/documents/{id}/logs`, `/api/admin/folders/{id}/logs`, `/api/admin/tags/{id}/logs` | `ROLE_ACCESS_DOCUMENTS` or `ROLE_ACCESS_TAGS` (else `403`), readable entity (else `404`), `ROLE_ACCESS_LOGS` (else `403`) | Logs of the entity, see [History and versions](#history-and-versions) |
@@ -1203,6 +1205,16 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/admin/document_translations/{id}/versions/{version}/revert` | as its versions, then `DocumentVoter::EDIT` on its document | Restores a version of the translated metadata of a document |
 | POST   | `/api/admin/tag_translations/{id}/versions/{version}/revert` | as its versions, then `TagVoter::EDIT` on its tag | Restores a version of a tag translation |
 
+### Language of labels
+
+A label or a title falls back when the requested translation has none: to the default translation, then to a name or a
+code. The language used is given next to it, under the name of the field followed by `Locale`: `label` and `labelLocale`,
+`title` and `titleLocale` (node ancestors), `name` and `nameLocale` (tags, folders, attribute groups, their trees). It is
+`null` when the text belongs to no translation (node name, tag name, file name, code…), or when the provider of the label
+does not tell its language. Compare it with the language of the interface to show, for example, `About us (en)`.
+
+Items holding a `locale` (node-sources, translations, usage and search items) are in this language and have no such field.
+
 ### Nodes
 
 A node exposes its settings (`nodeName`, `dynamicNodeName`, `nodeType`, `status`, `visible`, `locked`, `shadow`, `home`,
@@ -1212,19 +1224,20 @@ A node exposes its settings (`nodeName`, `dynamicNodeName`, `nodeType`, `status`
 collections.
 
 - Fields the user may not view (`NodeTypeFieldVoter::VIEW`) are omitted.
-- Relations are lists of `{id, label, accessible}` (a single object or `null` for a many-to-one field). A related node
-  the user cannot read is `{id, label: null, accessible: false}`.
-- `documents` fields are lists of `{id, label, accessible, hotspot, imageCropAlignment}` in position order, `hotspot`
+- Relations are lists of `{id, label, labelLocale, accessible}` (a single object or `null` for a many-to-one field). A
+  related node the user cannot read is `{id, label: null, labelLocale: null, accessible: false}`. Labels are in the
+  language of the node-source when they can, see [Language of labels](#language-of-labels).
+- `documents` fields are lists of `{id, label, labelLocale, accessible, hotspot, imageCropAlignment}` in position order, `hotspot`
   and `imageCropAlignment` being those of the node-source. A document the user cannot read (see
   [Documents](#documents-folders-and-tags)) has a `null` label and `accessible: false`.
 - `parent` is `null` at root or when the parent is outside the user's chroot.
 - `ancestors` (item only, `null` in collections and exports) lists the ancestors for a breadcrumb, root first, as
-  `{id, nodeName, nodeType, title}`. It starts at the user's chroot: ancestors the user may not read are left out.
+  `{id, nodeName, nodeType, title, titleLocale}`. It starts at the user's chroot: ancestors the user may not read are left out.
   `title` is the node-source title in `?locale=` (an unknown locale is a `400`), else in the default translation, else
   `null`.
 - `addresses` (items, collections and trees, `null` in exports) gives the address of the node by locale, whatever its
   status, see [Addresses and redirections](#addresses-and-redirections).
-- `tags` (item only, `null` in collections and exports) lists the tags of the node in order, as `{id, label}`, `label`
+- `tags` (item only, `null` in collections and exports) lists the tags of the node in order, as `{id, label, labelLocale}`, `label`
   being the name in `?locale=`, else in the default translation, else the tag name. Tags the user may neither read
   nor attach (`TagVoter::READ`, `TagVoter::ATTACH`) are left out.
 - `attributeValues` (item only, `null` in collections and exports) lists the attribute values of the node in order, as
@@ -1233,6 +1246,9 @@ collections.
   as `{id, realm, name, inheritanceType}`, see [Node realms](#node-realms).
 - `stackTypes` (item only, `null` in collections and exports) lists the node-type names of the stack, sorted; set them
   with [`PATCH /api/admin/nodes/{id}`](#node-settings).
+- `website` (`null` in exports) tells whether a visitor finds the page at its address now, by locale of its
+  node-sources, e.g. `{"en": "yes", "fr": "scheduled"}`, see [Publication](#node-publication). Realms are not taken into
+  account. It changes with time, so the ETag of the node leaves it out.
 
 #### Node filters
 
@@ -1245,17 +1261,45 @@ collections.
 | `tags[]`                                          | Tag ids (any of them)                                                       |
 | `exists[tags]`                                    | `true`: tagged nodes; `false`: untagged nodes                               |
 | `exists[source]`                                  | `true`: nodes with a node-source in `locale` (any language without it); `false`: nodes without, e.g. `locale=en&exists[source]=false` for missing English translations |
-| `locale`                                          | Language of `exists[source]`, `fields.{field}` filters and facets (every language by default; an unknown locale is a `400`). It filters nothing alone |
+| `locale`                                          | Language of `exists[source]`, `publication`, `website`, `publishedAt`, `unpublishedAt` and `fields.{field}` filters and facets (every language by default; an unknown locale is a `400`). It filters nothing alone |
 | `nodeName`                                        | Exact node name                                                             |
 | `path`                                            | Path as in public URLs (`/en/about`, `/` for the home), drafts included     |
 | `visible`, `locked`, `shadow`                     | `true`/`1` or `false`/`0`                                                   |
 | `container`                                       | `true`/`1` or `false`/`0`: whether the node is a container (`hideChildren`: its children are not shown in the tree, list them with `parent`) |
 | `sharedBlock`                                     | `true`/`1` or `false`/`0`: whether the node is a [shared block](../nodes-system/node_types.md#shared-blocks): placed by a node the user may read (deleted ones excepted), or child of a container of shared blocks the user may read. Placements themselves are not shared blocks |
 | `createdAt[after\|before]`, `updatedAt[after\|before]` | Dates                                                                   |
+| `publishedAt[after\|before]`, `unpublishedAt[after\|before]` | Publication and unpublication dates of a node-source (in `locale` when given), whatever the node status |
+| `publication` / `publication[]`                   | `published`, `scheduled` or `unpublished`, see below                        |
+| `website` / `website[]`                           | `yes`, `scheduled`, `no` or `none`, see below                               |
 | `order[id\|nodeName\|position\|createdAt\|updatedAt]` | `asc` or `desc`                                                         |
 | `fields.{field}[operator]`                        | Value of a node-type field, with a single `nodeType` (see below)            |
 
 An invalid filter value answers `400`.
+
+##### Publication {#node-publication}
+
+`publication` and `website` say what a visitor gets now, from the node status and the publication dates of the
+node-source:
+
+| `publication` | Node-source                                                                                             |
+|---------------|---------------------------------------------------------------------------------------------------------|
+| `published`   | The node is published, `publishedAt` is past, `unpublishedAt` is empty or ahead                          |
+| `scheduled`   | The node is published, `publishedAt` is ahead (and before `unpublishedAt`)                              |
+| `unpublished` | Anything else: other status, no publication date, expired                                               |
+
+| `website`   | Page                                                                                                      |
+|-------------|-----------------------------------------------------------------------------------------------------------|
+| `yes`       | `published`, in an available translation                                                                  |
+| `scheduled` | `scheduled`, in an available translation                                                                  |
+| `no`        | `unpublished`, or in a translation which is not available                                                 |
+| `none`      | No address of its own: its node-type is not reachable (a block), or it is a shadow node                   |
+
+- A node matches when one of its node-sources (any translation, or the `locale` one) has the value: without `locale`, a
+  page published in English and scheduled in French is in both. A node without node-source in `locale` matches no value:
+  list it with `exists[source]=false`.
+- `publication`, `website`, both dates and `fields.{field}` filters are met together by one node-source.
+
+##### Field filters
 
 `fields.{field}[operator]` filters on a field of the single `nodeType` given (`{field}` being its name, as in
 `/api/admin/node_types`) stored in a column of the node-sources:
@@ -1755,7 +1799,7 @@ field values, filtered and serialized the same way), plus `children`.
 - `?locale[]=fr&locale[]=en` (or `?locale=fr`) keeps the node-sources of these locales only, default: all. A node
   without a node-source in these locales is exported with empty `sources`; an unknown locale answers `400`.
 - A chrooted user exports its chroot or one of its descendants (else `404`). Related nodes the user cannot read are
-  `{id, label: null, accessible: false}`, as on the node item.
+  `{id, label: null, labelLocale: null, accessible: false}`, as on the node item.
 - A subtree of more than `roadiz_api.admin.tree_max_nodes` nodes is refused with a `422`, before its nodes are loaded:
   lower `depth`, or export the children one by one.
 
@@ -1879,8 +1923,8 @@ fields the user may not view answer `404`.
 
 A document exposes its file (`filename`, `mimeType`, `type`, `filesize`, `imageWidth`, `imageHeight`,
 `mediaDuration`, `imageAverageColor`), `private`, its embed (`embedId`, `embedPlatform`), its default `hotspot` and
-`imageCropAlignment`, its copyright dates, `url`, `original` (the document it is a thumbnail of), `folders` (`id` and
-`label`) and its translated metadata (`translations`, default translation first, with `id`, `locale`, `name`,
+`imageCropAlignment`, its copyright dates, `url`, `original` (the document it is a thumbnail of), `folders` (`id`,
+`label` and `labelLocale`) and its translated metadata (`translations`, default translation first, with `id`, `locale`, `name`,
 `description`, `copyright` and `externalUrl`; `id` reads their [versions](#versions)).
 
 - A document is readable with `DocumentVoter::READ`, plus `READ_PRIVATE` when it is private. A private document
@@ -2045,12 +2089,12 @@ A folder exposes `folderName`, `name` (default translation, else the folder name
 `position`, `parent` and its translated names. List the documents of a folder with
 `/api/admin/documents?folder={id}`.
 
-A tag exposes `tagName`, `name`, `color`, `visible`, `locked`, `position`, `parent`, `childrenOrder`,
+A tag exposes `tagName`, `name`, `nameLocale`, `color`, `visible`, `locked`, `position`, `parent`, `childrenOrder`,
 `childrenOrderDirection` and its `translations` (`id`, `locale`, `name`, `description` and `documents`). Translation
-`documents` are references (`{id, label, accessible}`) read on the item only, `null` in collections. List the nodes
+`documents` are references (`{id, label, labelLocale, accessible}`) read on the item only, `null` in collections. List the nodes
 of a tag with `/api/admin/nodes?tags[]={id}`.
 
-Both collections accept `search` (names and translated names), `parent` (id) and
+Both collections accept `search` (names and translated names), `parent` (id), `visible`, `locked` and
 `order[id|folderName or tagName|position|createdAt|updatedAt]`, and are sorted by id by default.
 
 ```bash
@@ -2262,7 +2306,7 @@ Answers hold personal data (IP address, email, values, attachments). They are re
 - **An answer** holds `customForm` (the IRI `/api/admin/custom_forms/{id}`), `locale`, `ip`, `email` (the first email
   field, when valid), `submittedAt`, `processedAt`, `processedBy` and, on the item only, `values`: `field` (id), `name`,
   `label`, `type`, `groupName`, `value` and, for a documents field, `documents` instead of a value. Attachments are
-  private documents, given as references (`id`, `label`, `accessible`) and never as file paths nor URLs: read them with
+  private documents, given as references (`id`, `label`, `labelLocale`, `accessible`) and never as file paths nor URLs: read them with
   `/documents/{id}` and `/documents/{id}/download`, which vote on the user again.
 - **Processing** is idempotent: processing an answer already processed keeps its first date and user, and logs
   nothing; its dry run lists no change. `processedBy` is the user identifier of a local account (`system` for the
@@ -2308,7 +2352,7 @@ only), each with the content of `/api/admin/tags/{id}` or `/api/admin/folders/{i
 
 - `children` is sorted by position then id. It is `null` when the requested depth is reached, `[]` for an item without
   children. Folders and tags are not chrooted: descendants are not filtered.
-- A tag keeps the documents of its translations as `{id, label, accessible}`, opaque when not readable, as on the
+- A tag keeps the documents of its translations as `{id, label, labelLocale, accessible}`, opaque when not readable, as on the
   tag item.
 - A folder adds `documents`: the documents filed in it, sorted by id, each with the content of
   `/api/admin/documents/{id}` (metadata, folders and public `url`; never the file itself). Only readable documents are
@@ -2769,7 +2813,7 @@ read. The entity itself must be readable, else `404`.
 | Entity        | Group                 | Items                                  | Lists                                                                    |
 |---------------|-----------------------|----------------------------------------|--------------------------------------------------------------------------|
 | document      | `nodes`               | `node`, `locale`, `title`, `field`     | Node-source fields holding the document                                  |
-| document      | `tags`                | `id`, `label`                          | Tags whose translations hold it (`TagVoter::READ`)                       |
+| document      | `tags`                | `id`, `label`, `labelLocale`           | Tags whose translations hold it (`TagVoter::READ`)                       |
 | document      | `attributes`          | `id`, `label` (code)                   | Attributes holding it (`ROLE_ACCESS_ATTRIBUTES`)                         |
 | document      | `custom_form_answers` | `id`, `customForm`, `label`            | Custom form answers it is linked to (`CustomFormAnswerVoter::READ`)      |
 | node          | `nodes`               | `node`, `nodeName`, `title`, `field`   | Nodes referencing it in a `nodes` field                                  |
@@ -3038,14 +3082,18 @@ read, one group per kind of content, with the grouped shape and paging of [Usage
 | Group           | Items                                                                  | Searches                                                                                     |
 |-----------------|------------------------------------------------------------------------|----------------------------------------------------------------------------------------------|
 | `nodes_sources` | `node`, `nodeSource`, `locale`, `title`, `nodeType`, `status`, `matches` | Titles and `string`, `text`, `markdown`, `rich-text` and `email` fields (`ROLE_ACCESS_NODES`) |
-| `documents`     | `id`, `label`, `filename`, `mimeType`, `private`                       | As `/api/admin/documents?search=` (`ROLE_ACCESS_DOCUMENTS`)                                  |
-| `tags`          | `id`, `tagName`, `name`                                                | As `/api/admin/tags?search=` (`ROLE_ACCESS_TAGS`)                                            |
-| `folders`       | `id`, `folderName`, `name`                                             | As `/api/admin/folders?search=` (`ROLE_ACCESS_DOCUMENTS`)                                    |
+| `documents`     | `id`, `label`, `labelLocale`, `matchLocale`, `filename`, `mimeType`, `private` | As `/api/admin/documents?search=` (`ROLE_ACCESS_DOCUMENTS`)                                  |
+| `tags`          | `id`, `tagName`, `name`, `nameLocale`, `matchLocale`                   | As `/api/admin/tags?search=` (`ROLE_ACCESS_TAGS`)                                            |
+| `folders`       | `id`, `folderName`, `name`, `nameLocale`, `matchLocale`                | As `/api/admin/folders?search=` (`ROLE_ACCESS_DOCUMENTS`)                                    |
 | `custom_forms`  | `id`, `name`, `displayName`                                            | Names and display names, never answers (`ROLE_ACCESS_CUSTOMFORMS`)                           |
 | `node_types`    | `name`, `displayName`, `color`                                         | Names and display names (`ROLE_ACCESS_NODES`)                                                |
 | `settings`      | `id`, `name`, `settingGroup`                                           | Names and descriptions, never values (`ROLE_ACCESS_SETTINGS`)                                |
 | `users`         | `id`, `username`, `publicName`                                         | Usernames, emails, public, first and last names (`ROLE_ACCESS_USERS`)                        |
 
+- **Language**: `locale` is that of the node-source found. `matchLocale` is that of the first translation holding the
+  searched text (the default one first), which may differ from the language of the label: a tag found by its French name
+  is shown under its English one. It is `null` when the text was found elsewhere (tag name, file name), or only matches
+  through the collation of the database (accents).
 - **Security**: as for usage, items the user may not read are left out and not counted, and a group needing a role
   the user lacks is empty. Node-sources are filtered as `/api/admin/nodes` (node chroot, every status but `deleted`),
   and only the fields the user may view (`NodeTypeFieldVoter::VIEW`) are searched: `matches` lists the matching
@@ -3168,6 +3216,41 @@ Entries have the shape of the entity logs, `clientIp` being always `null`. Filte
 curl 'https://example.com/api/admin/logs?day=2026-12-10&level[]=warning&level[]=error' \
     -H 'Authorization: Bearer rzp_…'
 ```
+
+#### Activity
+
+`/api/admin/activity` groups the entries of the global history by record, author and day, the latest change first. Same
+role, same entries left out and same filters as `/api/admin/logs`.
+
+```json
+{
+    "id": 81234,
+    "day": "2026-12-10",
+    "userId": 7,
+    "username": "editor@example.com",
+    "entityClass": "RZ\\Roadiz\\CoreBundle\\Entity\\Node",
+    "entityId": "12",
+    "label": "Opening season",
+    "labelLocale": "en",
+    "entries": 14,
+    "blocks": 3,
+    "firstAt": "2026-12-10T09:12:04+01:00",
+    "lastAt": "2026-12-10T11:40:31+01:00",
+    "lastMessage": "Node-source “Opening season” updated"
+}
+```
+
+- The changes of a node, of its node-sources and of its blocks are grouped under the page holding them (the closest
+  node of a reachable type which is not a shadow node), `blocks` counting the other nodes changed. A page the user may
+  not read (above their chroot, or without `ROLE_ACCESS_NODES`) is never given: the changes stay under the node itself.
+- `id` is the last entry of the group, so it changes with the next one. `label` is the title of the node, else the title
+  logged with the last entry; `null` when neither is known: show `lastMessage`.
+- Without `day` nor `loggedAt[after]`, the period is the last 30 days (before `loggedAt[before]` when given). It is
+  limited to 366 days (`400`), and to 20000 distinct records by author and day (`422`: narrow the filters).
+- The facets `day` and `user` of the `RZ\Roadiz\CoreBundle\Logger\Entity\Log::activity` listing count the groups; those
+  of the `RZ\Roadiz\CoreBundle\Logger\Entity\Log` listing, with the same filters, count the entries. See
+  [Facets](#facets).
+- This collection uses the limiter of the [costly operations](#costly-operations).
 
 #### Adding logs to your entity
 
@@ -3654,7 +3737,7 @@ listings the user may read, sorted by resource class then operation:
     "filters": [
         {"name": "status", "type": "enums", "description": "Statuses (all but deleted by default).", "required": false, "values": ["draft", "pending", "published", "archived", "deleted"]}
     ],
-    "facets": ["status", "visible", "fields.{field}"],
+    "facets": ["status", "visible", "publication", "website", "fields.{field}"],
     "collectionPath": "/api/admin/nodes",
     "bulkPath": "/api/admin/nodes/bulk/{action}",
     "bulkActions": ["publish", "reject", "review", "archive", "unarchive", "delete", "undelete", "show", "hide", "tag", "untag"]
@@ -3683,8 +3766,22 @@ listings the user may read, sorted by resource class then operation:
 
 #### Facets
 
-A listing declaring `facets` in the catalogue (the `Node` listing: `status`, `visible`, `fields.{field}`) counts its
-readable items by value, with the same filters as its collection. `key` is the listing key, the FQCN of the listed
+A listing declaring `facets` in the catalogue counts its readable items by value, with the same filters as its
+collection:
+
+| Listing            | Facets                                                                      |
+|--------------------|-----------------------------------------------------------------------------|
+| `Node`             | `status`, `visible`, `publication`, `website`, `fields.{field}`             |
+| `Document`         | `private`, `mimeType` (exact type), `embedPlatform`                         |
+| `Tag`, `Folder`    | `parent` (id), `visible`, `locked`                                          |
+| `Log`              | `day`, `user` (id), `entityClass`, `level`, `channel`                       |
+| `Log::activity`    | `day`, `user` (id)                                                          |
+| `User`             | `enabled`, `group` (id, a user counted once in each of its groups)          |
+| `Redirection`      | `type`                                                                      |
+| `CustomFormAnswer` | `processed`, `locale`, with the required `customForm` filter                |
+
+A facet has the name of the filter accepting its values, and each count is the total of the collection filtered on the
+value. `key` is the listing key, the FQCN of the listed
 entity (URL-encoded), not a collection path such as `nodes`:
 
 ```bash
@@ -3703,10 +3800,12 @@ curl 'https://example.com/api/admin/listings/RZ%5CRoadiz%5CCoreBundle%5CEntity%5
 }
 ```
 
-- Values are sorted by count, then by value, as a filter accepts them (status label, boolean, choice); at most 50 per
-  facet, `capped` listing the facets holding more.
-- `fields.{field}`: a `boolean` or `single-choice` field of the single `nodeType`, as field filters. A node counts once
-  per distinct value of its node-sources (translations), only the `locale` ones when the filters hold a `locale`.
+- Values are sorted by count, then by value, as a filter accepts them (status label, boolean, choice, id); at most 50
+  per facet, `capped` listing the facets holding more. `null` counts the items without value (a root tag, a file which
+  is no embed, an entry without user): no filter value stands for it.
+- `fields.{field}`: a `boolean` or `single-choice` field of the single `nodeType`, as field filters. For these facets,
+  `publication` and `website`, a node counts once per distinct value of its node-sources (translations) meeting the
+  filters, only the `locale` ones when the filters hold a `locale`.
 - An unknown listing or a listing without facets is a `404`, a listing the user may not read a `403`. An unknown facet,
   a field the user may not view and an invalid filter answer the same `400`.
 
@@ -3720,10 +3819,13 @@ A listing is a service implementing `AdminListingInterface` (autoconfigured): st
 `getOperation()` (a pair used twice makes the container fail to compile), `getLabel()`, `getDescription()`, the
 `getFilters()` it accepts (`AdminListingFilter`), `isGranted(Actor)` (the roles the whole listing needs),
 `count(Actor, $filters)`, `page(Actor, $filters, $offset, $limit)`, which returns one page of entities and their
-total, and `row($item)`, the `id` and `label` of an item of the page (see [saved views](#saved-views)).
+total, and `row($item)`, the `id` and `label` of an item of the page (see [saved views](#saved-views)), with
+  its `labelLocale` when the label is translated.
 
 A listing also implementing `AdminFacetedListingInterface` declares `getFacets()` and counts its items by value in
-`facets(Actor, $filters, $names)`, filtered as `count()`, at most `MAX_FACET_VALUES` values per facet.
+`facets(Actor, $filters, $names)`, filtered as `count()`, at most `MAX_FACET_VALUES` values per facet. A listing
+extending `AbstractQueryBuilderListing` uses `QueryBuilderFacetsTrait` and only declares the DQL expression of each
+facet: they are counted from its own query.
 
 The listing receives the `Actor` it evaluates for: it votes with `ActorAuthorizationChecker` and resolves the chroot
 from `$actor->token`, **never** from the security token of the request, so that it can be evaluated for another user (a
@@ -3793,7 +3895,7 @@ Content-Type: application/json
   signal), `?signal=false` (without) or `?signal=open` (the current user's entry is open).
 - **Items.** `GET /api/admin/views/{id}/items` returns one page (`page`, `itemsPerPage`) of the listing with the
   filters of the view, evaluated for the current user as the collection of the listing would be, each item as its
-  `id` and `label` (`{"id": 12, "label": "About us"}`): open the item with the collection of the listing (e.g.
+  `id`, `label` and `labelLocale` (`{"id": 12, "label": "About us", "labelLocale": "en"}`): open the item with the collection of the listing (e.g.
   `/api/admin/nodes/12`). A view the user may not read is a `404`; a view whose listing is no longer registered or
   not granted to the user a `403`; filters the listing refuses for the user a `400` or `404`.
 - **Dry run** (see [Writes](#writes)). Changes are keyed `views/{id or new}/{property}`, `views/{id}` for a deletion.
@@ -4621,7 +4723,7 @@ too, but their contract may still change in a later release.
 |------|---------|
 | Bundle setup | `RoadizApiBundle`, `RoadizApiExtension::isAdminEnabled()`, `AdminResourceInterface` |
 | Contributors (autoconfigured) | `AdminUsageContributorInterface`, `AdminUsageCounterInterface`, `AdminReferrerDescriberInterface` (with `AdminReferenceRepository`), `AdminSearchContributorInterface` (with `AdminSearchQuery`), `AdminGroupContributorInterface`, `AdminLogScopeInterface`, `AdminVersionNormalizerInterface`, `AdminVersionReverterInterface`, `AdminTranslationsHandlerInterface`, `AdminServiceTranslationsHandlerInterface`, `AdminReportInterface` (with `AdminReportListingTrait`, `NodeReportScope`), `AdminExtensionInterface`, `InboxProducerInterface` (with `InboxManager`, `InboxRaise`, `InboxPriority`, `InboxEntryDescription`) |
-| Listings and bulk actions | `AdminListingInterface`, `AdminFacetedListingInterface`, `AbstractQueryBuilderListing`, `AdminListingFilter`, `AdminListingFilters`, `AdminListingQuery`, `AdminListingRegistry` (`EXTRA_PROPERTY`, `forOperation()`), `AdminBulkActionInterface`, `AbstractDeleteBulkAction`, `AdminBulkInput` |
+| Listings and bulk actions | `AdminListingInterface`, `AdminFacetedListingInterface`, `AbstractQueryBuilderListing`, `QueryBuilderFacetsTrait`, `AdminListingFilter`, `AdminListingFilters`, `AdminListingQuery`, `AdminListingRegistry` (`EXTRA_PROPERTY`, `forOperation()`), `AdminBulkActionInterface`, `AbstractDeleteBulkAction`, `AdminBulkInput` |
 | Operations on generic resources | `AdminUsage`, `AdminUsageCounts`, `AdminLog`, `AdminVersion`, `AdminEntityTranslations`, `AdminBulkResult`, and the providers and processors named in their operations, by class name and `EXTRA_PROPERTY` constant: `AdminUsageProvider`, `AdminUsageCountsProvider`, `AdminLogProvider`, `AdminVersionProvider`, `AdminVersionRevertProcessor`, `AdminTranslationsProvider`, `AdminTranslationsProcessor`, `AdminBulkProcessor` |
 | Operations on a user | `AdminUser` with its provider `UserProvider`, to add an operation under `/api/admin/users/{id}`, as RoadizTwoFactorBundle does |
 | Your own providers and processors | `AdminFilteredCollectionProviderInterface`, `AdminAuthentication`, `AdminSubject`, `AdminPagination`, `AdminQueryFilters`, `AdminDryRun`, `AdminMergePatch`, `AdminReferences`, `AdminDocumentNormalizer::reference()`, `AdminDocumentReferences`, `AdminFolderReferences`, `AdminNodeReferences`, `AdminTagReferences`, `ProblemJsonResponse` |

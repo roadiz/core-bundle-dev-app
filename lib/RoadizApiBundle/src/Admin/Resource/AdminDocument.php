@@ -16,7 +16,7 @@ final readonly class AdminDocument implements AdminResourceInterface
 {
     /**
      * @param array<string, mixed>|null                                                                                                           $hotspot
-     * @param list<array{id: int|null, label: string|null}>                                                                                       $folders
+     * @param list<array{id: int|null, label: string|null, labelLocale: string|null}>                                                             $folders
      * @param list<array{id: int, locale: string, name: string|null, description: string|null, copyright: string|null, externalUrl: string|null}> $translations
      */
     public function __construct(

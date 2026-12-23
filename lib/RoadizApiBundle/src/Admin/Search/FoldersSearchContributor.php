@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\Search;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminFolder;
 use RZ\Roadiz\ApiBundle\Repository\AdminFolderRepository;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
+use RZ\Roadiz\CoreBundle\Entity\FolderTranslation;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
@@ -49,6 +50,8 @@ final readonly class FoldersSearchContributor implements AdminSearchContributorI
             'id' => $folder->getId(),
             'folderName' => $folder->getFolderName(),
             'name' => AdminFolder::nameOf($folder),
+            'nameLocale' => AdminFolder::nameLocaleOf($folder),
+            'matchLocale' => $query->matchLocale($folder->getTranslatedFolders(), fn (FolderTranslation $translation) => [$translation->getName()]),
         ], $folders), $total];
     }
 }

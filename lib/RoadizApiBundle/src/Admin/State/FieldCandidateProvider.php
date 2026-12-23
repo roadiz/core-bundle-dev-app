@@ -97,7 +97,7 @@ final readonly class FieldCandidateProvider implements AdminFilteredCollectionPr
                     true,
                     array_filter(['search' => $search, 'nodeTypes' => [] !== $nodeTypes ? $nodeTypes : null]),
                 ),
-                fn (Node $node) => new AdminFieldCandidate($node, (int) $node->getId(), $this->normalizer->nodeLabel($node)),
+                fn (Node $node) => new AdminFieldCandidate($node, (int) $node->getId(), $this->normalizer->nodeLabel($node), $this->normalizer->nodeLabelLocale($node)),
                 $operation,
                 $context,
             );
@@ -268,7 +268,7 @@ final readonly class FieldCandidateProvider implements AdminFilteredCollectionPr
                 // Nodes the user may neither read nor pick are left out.
                 if ($reference['accessible'] && null !== $reference['id']) {
                     $original = $item->getOriginal();
-                    $candidates[] = new AdminFieldCandidate(\is_object($original) ? $original : $item, $reference['id'], (string) $reference['label']);
+                    $candidates[] = new AdminFieldCandidate(\is_object($original) ? $original : $item, $reference['id'], (string) $reference['label'], $reference['labelLocale']);
                 }
             }
             $itemCount = $provider->getFilters($options)['itemCount'] ?? null;

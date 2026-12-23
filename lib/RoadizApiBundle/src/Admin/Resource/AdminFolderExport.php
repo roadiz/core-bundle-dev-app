@@ -35,6 +35,7 @@ final readonly class AdminFolderExport extends AdminFolder
             $folder->id,
             $folder->folderName,
             $folder->name,
+            $folder->nameLocale,
             $folder->color,
             $folder->visible,
             $folder->locked,

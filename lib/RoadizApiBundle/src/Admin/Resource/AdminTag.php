@@ -28,6 +28,8 @@ readonly class AdminTag implements AdminResourceInterface
         public string $tagName,
         /** Name in the default translation, else the tag name. */
         public string $name,
+        /** Locale of `name`, null when it is the tag name. */
+        public ?string $nameLocale,
         public string $color,
         public bool $visible,
         public bool $locked,
@@ -63,6 +65,7 @@ readonly class AdminTag implements AdminResourceInterface
             $tag->getId() ?? throw new \LogicException('Only persisted tags are exposed.'),
             $tag->getTagName(),
             self::nameOf($tag),
+            self::nameLocaleOf($tag),
             $tag->getColor(),
             $tag->isVisible(),
             $tag->isLocked(),
@@ -93,6 +96,16 @@ readonly class AdminTag implements AdminResourceInterface
         $name = $tag->getTranslatedTagsByDefaultTranslation()?->getName();
 
         return null !== $name && '' !== $name ? $name : $tag->getTagName();
+    }
+
+    /**
+     * Locale of nameOf(), null when it is the tag name.
+     */
+    public static function nameLocaleOf(Tag $tag): ?string
+    {
+        $translation = $tag->getTranslatedTagsByDefaultTranslation();
+
+        return !\in_array($translation?->getName(), [null, ''], true) ? $translation->getTranslation()->getLocale() : null;
     }
 
     #[\Override]

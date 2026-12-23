@@ -66,7 +66,7 @@ final readonly class AdminNodeNormalizer
     /**
      * @param bool                                                                                                                                                                                                                                                                       $withFields     whether node-type fields are read (item only: relations cost queries)
      * @param list<string>|null                                                                                                                                                                                                                                                          $locales        locales of the node-sources to keep, null for all of them
-     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null}>|null                                                                                                                                                                                          $ancestors      see ancestors(); given for
+     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null, titleLocale: string|null}>|null                                                                                                                                                                $ancestors      see ancestors(); given for
      *                                                                                                                                                                                                                                                                                                   the item only, which then also lists the tags
      * @param string|null                                                                                                                                                                                                                                                                $locale         locale of the tag labels, see tags()
      * @param array<string, string|null>|null                                                                                                                                                                                                                                            $addresses      see NodeAddresses, read here for the item only: give those of a list, loaded at once
@@ -101,9 +101,32 @@ final readonly class AdminNodeNormalizer
             null !== $ancestors ? $this->attributeValues($node) : null,
             null !== $ancestors ? $this->realms($node) : null,
             null !== $ancestors ? NodeUpdater::stackTypeNames($node) : null,
+            $this->website($node, $locales),
             $addresses ?? (null !== $ancestors ? $this->nodeAddresses->forNodes([$node])[(int) $node->getId()] : null),
             $addressEffects,
         );
+    }
+
+    /**
+     * Whether a visitor finds each node-source at its address (NodePublication::WEBSITE), by locale.
+     *
+     * @param list<string>|null $locales locales to keep, null for all of them
+     *
+     * @return array<string, value-of<NodePublication::WEBSITE>>|null null without node-source
+     */
+    private function website(Node $node, ?array $locales): ?array
+    {
+        $reachable = $this->nodeTypes->get($node->getNodeTypeName())?->isReachable() ?? false;
+        $website = [];
+        foreach ($node->getNodeSources() as $source) {
+            $locale = $source->getTranslation()->getLocale();
+            if (null === $locales || \in_array($locale, $locales, true)) {
+                $website[$locale] = NodePublication::website($source, $reachable);
+            }
+        }
+        ksort($website);
+
+        return [] !== $website ? $website : null;
     }
 
     /**
@@ -157,7 +180,7 @@ final readonly class AdminNodeNormalizer
      * Tags of a node the actor may read or attach (AdminTagReferences), in order. Label: the name in `$locale`, else in
      * the default translation, else the tag name.
      *
-     * @return list<array{id: int, label: string}>
+     * @return list<array{id: int, label: string, labelLocale: string|null}>
      */
     public function tags(Node $node, ?string $locale): array
     {
@@ -169,7 +192,9 @@ final readonly class AdminNodeNormalizer
             $name = null !== $locale
                 ? $tag->getTranslatedTags()->findFirst(fn (int $key, TagTranslation $translation) => $translation->getTranslation()->getLocale() === $locale)?->getName()
                 : null;
-            $tags[] = ['id' => (int) $tag->getId(), 'label' => null !== $name && '' !== $name ? $name : AdminTag::nameOf($tag)];
+            $tags[] = ['id' => (int) $tag->getId()] + (null !== $name && '' !== $name
+                ? ['label' => $name, 'labelLocale' => $locale]
+                : ['label' => AdminTag::nameOf($tag), 'labelLocale' => AdminTag::nameLocaleOf($tag)]);
         }
 
         return $tags;
@@ -180,7 +205,7 @@ final readonly class AdminNodeNormalizer
      * first unreadable one, above the actor's chroot. Title in `$locale`, else in the default
      * translation, else null.
      *
-     * @return list<array{id: int, nodeName: string, nodeType: string, title: string|null}>
+     * @return list<array{id: int, nodeName: string, nodeType: string, title: string|null, titleLocale: string|null}>
      */
     public function ancestors(Node $node, ?string $locale): array
     {
@@ -190,16 +215,21 @@ final readonly class AdminNodeNormalizer
             $titles = [];
             foreach ($parent->getNodeSources() as $source) {
                 $translation = $source->getTranslation();
-                $titles[$translation->getLocale()] = $source->getTitle();
+                if (null === $source->getTitle()) {
+                    continue;
+                }
+                $titles[$translation->getLocale()] = [$source->getTitle(), $translation->getLocale()];
                 if ($translation->isDefaultTranslation()) {
-                    $titles[''] = $source->getTitle();
+                    $titles[''] = $titles[$translation->getLocale()];
                 }
             }
+            [$title, $titleLocale] = (null !== $locale ? $titles[$locale] ?? null : null) ?? $titles[''] ?? [null, null];
             $ancestors[] = [
                 'id' => (int) $parent->getId(),
                 'nodeName' => $parent->getNodeName(),
                 'nodeType' => $parent->getNodeTypeName(),
-                'title' => (null !== $locale ? $titles[$locale] ?? null : null) ?? $titles[''] ?? null,
+                'title' => $title,
+                'titleLocale' => $titleLocale,
             ];
         }
 
@@ -286,13 +316,28 @@ final readonly class AdminNodeNormalizer
      */
     public function nodeLabel(Node $node, ?NodesSources $context = null): string
     {
+        return $this->labelSource($node, $context)?->getTitle() ?? $node->getNodeName();
+    }
+
+    /**
+     * Locale of nodeLabel(), null when it is the node name.
+     */
+    public function nodeLabelLocale(Node $node, ?NodesSources $context = null): ?string
+    {
+        $source = $this->labelSource($node, $context);
+
+        return null !== $source?->getTitle() ? $source->getTranslation()->getLocale() : null;
+    }
+
+    private function labelSource(Node $node, ?NodesSources $context): ?NodesSources
+    {
         foreach ($node->getNodeSources() as $source) {
             if (null === $context || $source->getTranslation()->getId() === $context->getTranslation()->getId()) {
-                return $source->getTitle() ?? $node->getNodeName();
+                return $source;
             }
         }
 
-        return $node->getNodeName();
+        return null;
     }
 
     /**
@@ -338,7 +383,7 @@ final readonly class AdminNodeNormalizer
                     $this->nodesSourcesDocumentsRepository->findByNodesSourcesAndFieldName($source, $field->getName()),
                 ),
                 FieldType::CUSTOM_FORMS_T => array_map(
-                    fn (CustomForm $customForm) => ['id' => $customForm->getId(), 'label' => $customForm->getDisplayName(), 'accessible' => true],
+                    fn (CustomForm $customForm) => ['id' => $customForm->getId(), 'label' => $customForm->getDisplayName(), 'labelLocale' => null, 'accessible' => true],
                     $this->customFormRepository->findByNodeAndFieldName($source->getNode(), $field->getName()),
                 ),
                 FieldType::MANY_TO_MANY_T, FieldType::MANY_TO_ONE_T => $this->joinReferences($source, $field, $value()),
@@ -354,7 +399,7 @@ final readonly class AdminNodeNormalizer
      * A document of a node-source field, opaque when not readable, with the hotspot and crop
      * alignment of the node-source.
      *
-     * @return array{id: int|null, label: string|null, accessible: bool, hotspot: array<string, mixed>|null, imageCropAlignment: string|null}
+     * @return array{id: int|null, label: string|null, labelLocale: string|null, accessible: bool, hotspot: array<string, mixed>|null, imageCropAlignment: string|null}
      */
     private function documentReference(NodesSourcesDocuments $usage, NodesSources $source): array
     {
@@ -363,7 +408,7 @@ final readonly class AdminNodeNormalizer
         return [
             ...($document instanceof Document
                 ? $this->documentNormalizer->reference($document, $source->getTranslation()->getLocale())
-                : ['id' => null, 'label' => null, 'accessible' => false]),
+                : ['id' => null, 'label' => null, 'labelLocale' => null, 'accessible' => false]),
             'hotspot' => $usage->getHotspot(),
             'imageCropAlignment' => $usage->getImageCropAlignment(),
         ];
@@ -375,13 +420,13 @@ final readonly class AdminNodeNormalizer
     }
 
     /**
-     * @return array{id: int|string|null, label: string|null, accessible: bool}
+     * @return array{id: int|string|null, label: string|null, labelLocale: string|null, accessible: bool}
      */
     private function nodeReference(Node $node, ?NodesSources $context = null): array
     {
         return $this->isAccessible($node)
-            ? ['id' => $node->getId(), 'label' => $this->nodeLabel($node, $context), 'accessible' => true]
-            : ['id' => $node->getId(), 'label' => null, 'accessible' => false];
+            ? ['id' => $node->getId(), 'label' => $this->nodeLabel($node, $context), 'labelLocale' => $this->nodeLabelLocale($node, $context), 'accessible' => true]
+            : ['id' => $node->getId(), 'label' => null, 'labelLocale' => null, 'accessible' => false];
     }
 
     /**
@@ -403,6 +448,7 @@ final readonly class AdminNodeNormalizer
             return [
                 'id' => self::id(method_exists($entity, 'getId') ? $entity->getId() : null),
                 'label' => \is_scalar($label) || $label instanceof \Stringable ? (string) $label : null,
+                'labelLocale' => null,
                 'accessible' => true,
             ];
         };
@@ -427,7 +473,7 @@ final readonly class AdminNodeNormalizer
         if (null === $provider) {
             $references = [];
         } elseif ($provider instanceof RoleAwareExplorerProviderInterface && !$this->authorizationChecker->isGranted($provider->getRequiredRole())) {
-            $references = array_map(fn (int|string $id) => ['id' => $id, 'label' => null, 'accessible' => false], $ids);
+            $references = array_map(fn (int|string $id) => ['id' => $id, 'label' => null, 'labelLocale' => null, 'accessible' => false], $ids);
         } else {
             $references = array_map(
                 fn (ExplorerItemInterface $item) => $this->explorerItemReference($item, $source),
@@ -439,7 +485,7 @@ final readonly class AdminNodeNormalizer
     }
 
     /**
-     * @return array{id: int|string|null, label: string|null, accessible: bool}
+     * @return array{id: int|string|null, label: string|null, labelLocale: string|null, accessible: bool}
      */
     public function explorerItemReference(ExplorerItemInterface $item, ?NodesSources $context = null): array
     {
@@ -448,10 +494,10 @@ final readonly class AdminNodeNormalizer
             $original = $original->getNode();
         }
         if ($original instanceof Node && !$this->isAccessible($original)) {
-            return ['id' => $original->getId(), 'label' => null, 'accessible' => false];
+            return ['id' => $original->getId(), 'label' => null, 'labelLocale' => null, 'accessible' => false];
         }
 
-        return ['id' => self::id($item->getId()), 'label' => $item->getDisplayable(), 'accessible' => true];
+        return ['id' => self::id($item->getId()), 'label' => $item->getDisplayable(), 'labelLocale' => null, 'accessible' => true];
     }
 
     /**

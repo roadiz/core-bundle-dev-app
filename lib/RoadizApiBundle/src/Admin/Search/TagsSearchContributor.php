@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\Search;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminTag;
 use RZ\Roadiz\ApiBundle\Repository\AdminTagRepository;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
@@ -48,6 +49,8 @@ final readonly class TagsSearchContributor implements AdminSearchContributorInte
             'id' => $tag->getId(),
             'tagName' => $tag->getTagName(),
             'name' => AdminTag::nameOf($tag),
+            'nameLocale' => AdminTag::nameLocaleOf($tag),
+            'matchLocale' => $query->matchLocale($tag->getTranslatedTags(), fn (TagTranslation $translation) => [$translation->getName()]),
         ], $tags), $total];
     }
 }

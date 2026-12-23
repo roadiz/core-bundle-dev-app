@@ -28,6 +28,7 @@ final readonly class AdminTagExport extends AdminTag
             $tag->id,
             $tag->tagName,
             $tag->name,
+            $tag->nameLocale,
             $tag->color,
             $tag->visible,
             $tag->locked,

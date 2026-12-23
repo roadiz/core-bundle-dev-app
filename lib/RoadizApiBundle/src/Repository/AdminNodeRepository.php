@@ -10,6 +10,9 @@ use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\ApiBundle\Admin\Listing\AdminListingQuery;
+use RZ\Roadiz\ApiBundle\Admin\Node\NodePublication;
+use RZ\Roadiz\CoreBundle\Doctrine\ORM\PublicationWindow;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesCustomForms;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
@@ -40,6 +43,17 @@ final class AdminNodeRepository extends ServiceEntityRepository
 
     /** Node properties counted by value (countFacetValues()). */
     public const array FACET_FIELDS = ['status', 'visible'];
+
+    /** Values computed for a node-source, filtered and counted by value (sourceStateDql()). */
+    public const array SOURCE_STATES = ['publication', 'website'];
+
+    /** Filters on the columns of a node-source, met together by one of them. */
+    private const array SOURCE_CONDITIONS = [
+        'publishedAfter' => '%s.publishedAt >= :publishedAfter',
+        'publishedBefore' => '%s.publishedAt <= :publishedBefore',
+        'unpublishedAfter' => '%s.unpublishedAt >= :unpublishedAfter',
+        'unpublishedBefore' => '%s.unpublishedAt <= :unpublishedBefore',
+    ];
 
     public function __construct(ManagerRegistry $registry)
     {
@@ -82,13 +96,21 @@ final class AdminNodeRepository extends ServiceEntityRepository
      *     updatedAfter?: \DateTimeImmutable,
      *     updatedBefore?: \DateTimeImmutable,
      *     fields?: array{class: class-string<NodesSources>, conditions: non-empty-list<array{property: string, operator: 'eq'|'in'|'lt'|'gt'|'between'|'contains', value: mixed}>},
+     *     publishedAfter?: \DateTimeImmutable,
+     *     publishedBefore?: \DateTimeImmutable,
+     *     unpublishedAfter?: \DateTimeImmutable,
+     *     unpublishedBefore?: \DateTimeImmutable,
+     *     publication?: non-empty-list<value-of<NodePublication::PUBLICATIONS>>,
+     *     website?: non-empty-list<value-of<NodePublication::WEBSITE>>,
+     *     reachableNodeTypes?: list<string>,
+     *     availableTranslations?: list<int>,
      *     translation?: int,
      *     hasSource?: bool,
      *     hasTags?: bool,
      *     sharedBlock?: array{shared: bool, fields: array<string, list<string>>, containers: list<string>, placements: list<string>},
-     * } $filters `fields`: node-type field conditions, met together by one node-source of
-     *            the node (in `translation` when given, else any), on the generated class of the
-     *            node-type; `hasSource`: with a node-source (in `translation` when given) or without;
+     * } $filters `fields` (node-type field conditions, on the generated class of the node-type), publication dates,
+     *            `publication` and `website` are met together by one node-source of the node (in `translation`
+     *            when given, else any); `website` needs `reachableNodeTypes` and `availableTranslations`; `hasSource`: with a node-source (in `translation` when given) or without;
      *            `hasTags`: tagged or not; `sharedBlock`: see filterBySharedBlock()
      * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order
      */
@@ -176,8 +198,11 @@ final class AdminNodeRepository extends ServiceEntityRepository
             }
         }
 
-        if (isset($filters['fields'])) {
-            $this->filterByFieldValues($qb, $filters['fields']['class'], $filters['fields']['conditions'], $filters['translation'] ?? null);
+        if ([] !== array_intersect_key($filters, ['fields' => true, 'publication' => true, 'website' => true] + self::SOURCE_CONDITIONS)) {
+            $conditions = $this->sourceConditions($qb, 'fv', $filters);
+            $qb->andWhere(null !== $conditions
+                ? $qb->expr()->in('n.id', \sprintf('SELECT IDENTITY(fv.node) FROM %s fv WHERE %s', $filters['fields']['class'] ?? NodesSources::class, implode(' AND ', $conditions)))
+                : '1 = 0');
         }
 
         if (isset($filters['sharedBlock'])) {
@@ -323,89 +348,148 @@ final class AdminNodeRepository extends ServiceEntityRepository
     }
 
     /**
-     * Keeps the nodes with a node-source of the class meeting every condition. Properties are
-     * checked against the Doctrine mapping, values are bound: a property the class does not map
-     * (node-type not regenerated yet) matches nothing.
+     * Conditions of the filters on one node-source (`$source`, of the class of `fields` when given), its values bound
+     * to the query: field values, publication dates, `publication`, `website` and `translation`. Properties are checked
+     * against the Doctrine mapping: null, nothing matches, when the class does not map one (node-type not regenerated yet).
      *
-     * @param class-string<NodesSources>                                                                                $class
-     * @param non-empty-list<array{property: string, operator: 'eq'|'in'|'lt'|'gt'|'between'|'contains', value: mixed}> $conditions
-     * @param int|null                                                                                                  $translationId node-sources of this translation only, null for any
+     * @param array{
+     *     fields?: array{class: class-string<NodesSources>, conditions: non-empty-list<array{property: string, operator: 'eq'|'in'|'lt'|'gt'|'between'|'contains', value: mixed}>},
+     *     publication?: list<string>,
+     *     website?: list<string>,
+     *     translation?: int,
+     *     ...
+     * } $filters see createAdminListQueryBuilder()
+     *
+     * @return list<string>|null
      */
-    private function filterByFieldValues(QueryBuilder $qb, string $class, array $conditions, ?int $translationId = null): void
+    private function sourceConditions(QueryBuilder $qb, string $source, array $filters): ?array
     {
-        $metadata = class_exists($class) ? $this->getEntityManager()->getClassMetadata($class) : null;
         $where = [];
-        foreach ($conditions as $index => ['property' => $property, 'operator' => $operator, 'value' => $value]) {
-            if (null === $metadata || !$metadata->hasField($property)) {
-                $qb->andWhere('1 = 0');
+        if (isset($filters['fields'])) {
+            $class = $filters['fields']['class'];
+            $metadata = class_exists($class) ? $this->getEntityManager()->getClassMetadata($class) : null;
+            foreach ($filters['fields']['conditions'] as $index => ['property' => $property, 'operator' => $operator, 'value' => $value]) {
+                if (null === $metadata || !$metadata->hasField($property)) {
+                    return null;
+                }
+                $column = $source.'.'.$property;
+                $parameter = 'fieldValue'.$index;
+                $where[] = match ($operator) {
+                    'eq' => $column.' = :'.$parameter,
+                    'in' => $column.' IN (:'.$parameter.')',
+                    'lt' => $column.' < :'.$parameter,
+                    'gt' => $column.' > :'.$parameter,
+                    'between' => \sprintf('%1$s BETWEEN :%2$sFrom AND :%2$sTo', $column, $parameter),
+                    'contains' => \sprintf('LOWER(%s) LIKE :%s', $column, $parameter),
+                };
+                if ('between' === $operator && \is_array($value)) {
+                    $qb->setParameter($parameter.'From', $value[0])->setParameter($parameter.'To', $value[1]);
+                } elseif ('contains' === $operator && \is_string($value)) {
+                    $qb->setParameter($parameter, '%'.addcslashes(mb_strtolower($value), '%_\\').'%');
+                } else {
+                    $qb->setParameter($parameter, $value);
+                }
+            }
+        }
+        foreach (self::SOURCE_CONDITIONS as $filter => $condition) {
+            if (isset($filters[$filter])) {
+                $where[] = \sprintf($condition, $source);
+                $qb->setParameter($filter, $filters[$filter]);
+            }
+        }
+        foreach (self::SOURCE_STATES as $state) {
+            if (isset($filters[$state])) {
+                // DQL has no `CASE … END IN (…)`.
+                $dql = $this->sourceStateDql($qb, $source, $state, $filters);
+                $where[] = '('.implode(' OR ', array_map(function (int $index, string $value) use ($qb, $dql, $state): string {
+                    $qb->setParameter($state.$index, $value);
 
-                return;
-            }
-            $column = 'fv.'.$property;
-            $parameter = 'fieldValue'.$index;
-            $where[] = match ($operator) {
-                'eq' => $column.' = :'.$parameter,
-                'in' => $column.' IN (:'.$parameter.')',
-                'lt' => $column.' < :'.$parameter,
-                'gt' => $column.' > :'.$parameter,
-                'between' => \sprintf('%1$s BETWEEN :%2$sFrom AND :%2$sTo', $column, $parameter),
-                'contains' => \sprintf('LOWER(%s) LIKE :%s', $column, $parameter),
-            };
-            if ('between' === $operator && \is_array($value)) {
-                $qb->setParameter($parameter.'From', $value[0])->setParameter($parameter.'To', $value[1]);
-            } elseif ('contains' === $operator && \is_string($value)) {
-                $qb->setParameter($parameter, '%'.addcslashes(mb_strtolower($value), '%_\\').'%');
-            } else {
-                $qb->setParameter($parameter, $value);
+                    return \sprintf('%s = :%s%d', $dql, $state, $index);
+                }, array_keys($filters[$state]), $filters[$state])).')';
             }
         }
-        if (null !== $translationId) {
-            $where[] = 'IDENTITY(fv.translation) = :translation';
-            $qb->setParameter('translation', $translationId);
+        if (isset($filters['translation'])) {
+            $where[] = \sprintf('IDENTITY(%s.translation) = :translation', $source);
+            $qb->setParameter('translation', $filters['translation']);
         }
-        $qb->andWhere($qb->expr()->in('n.id', \sprintf('SELECT IDENTITY(fv.node) FROM %s fv WHERE %s', $class, implode(' AND ', $where))));
+
+        return $where;
+    }
+
+    /**
+     * Value of a node-source as NodePublication computes it, for the node `n` of the query.
+     *
+     * @param value-of<self::SOURCE_STATES>                                                    $state
+     * @param array{reachableNodeTypes?: list<string>, availableTranslations?: list<int>, ...} $filters
+     */
+    private function sourceStateDql(QueryBuilder $qb, string $source, string $state, array $filters): string
+    {
+        $published = (string) PublicationWindow::published($qb, 'n', $source);
+        $scheduled = \sprintf(
+            'n.status = :publication_window_status AND %1$s.publishedAt > :publication_window_now AND (%1$s.unpublishedAt IS NULL OR %1$s.unpublishedAt > %1$s.publishedAt)',
+            $source,
+        );
+        if ('publication' === $state) {
+            return \sprintf(
+                "CASE WHEN %s THEN '%s' WHEN %s THEN '%s' ELSE '%s' END",
+                $published,
+                NodePublication::PUBLISHED,
+                $scheduled,
+                NodePublication::SCHEDULED,
+                NodePublication::UNPUBLISHED,
+            );
+        }
+
+        // An empty IN () would be invalid SQL: no node-type has an empty name, 0 is no id.
+        $qb->setParameter('reachableNodeTypes', ['', ...$filters['reachableNodeTypes'] ?? []], ArrayParameterType::STRING)
+            ->setParameter('availableTranslations', [0, ...$filters['availableTranslations'] ?? []], ArrayParameterType::INTEGER);
+
+        return \sprintf(
+            "CASE WHEN n.shadow = true OR n.nodeTypeName NOT IN (:reachableNodeTypes) THEN '%s' WHEN IDENTITY(%s.translation) NOT IN (:availableTranslations) THEN '%s' WHEN %s THEN '%s' WHEN %s THEN '%s' ELSE '%s' END",
+            NodePublication::WEBSITE_NONE,
+            $source,
+            NodePublication::WEBSITE_NO,
+            $published,
+            NodePublication::WEBSITE_YES,
+            $scheduled,
+            NodePublication::WEBSITE_SCHEDULED,
+            NodePublication::WEBSITE_NO,
+        );
     }
 
     /**
      * Number of distinct nodes of a createAdminListQueryBuilder() query by value of a node
-     * property (FACET_FIELDS), or of a node-source property of the class (a node counted once
-     * per distinct value of its node-sources), the most frequent first, then by value. A property
-     * the class does not map (node-type not regenerated yet) has no value.
+     * property (FACET_FIELDS), or of a node-source: a computed value (SOURCE_STATES) or a property of the class, a node
+     * counted once per distinct value of its node-sources meeting the filters. The most frequent first, then by value.
+     * A property the class does not map (node-type not regenerated yet) has no value.
      *
-     * @param class-string<NodesSources>|null $sourceClass   null for a node property
-     * @param int|null                        $translationId node-sources of this translation only, null for any
+     * @param class-string<NodesSources>|null $sourceClass null for a node property or a computed value
+     * @param array<string, mixed>            $filters     those of the query
      *
      * @return list<array{value: mixed, count: int}>
      */
-    public function countFacetValues(QueryBuilder $listQueryBuilder, string $property, ?string $sourceClass, int $limit, ?int $translationId = null): array
+    public function countFacetValues(QueryBuilder $listQueryBuilder, string $property, ?string $sourceClass, int $limit, array $filters): array
     {
-        $qb = (clone $listQueryBuilder)->resetDQLPart('orderBy');
-        if (null === $sourceClass) {
-            if (!\in_array($property, self::FACET_FIELDS, true)) {
-                throw new \InvalidArgumentException(\sprintf('"%s" is not a node facet.', $property));
-            }
-            $value = 'n.'.$property;
-        } else {
-            if (!class_exists($sourceClass) || !$this->getEntityManager()->getClassMetadata($sourceClass)->hasField($property)) {
-                return [];
-            }
-            $qb->innerJoin($sourceClass, 'facet', 'WITH', null !== $translationId ? 'facet.node = n AND IDENTITY(facet.translation) = :facetTranslation' : 'facet.node = n');
-            if (null !== $translationId) {
-                $qb->setParameter('facetTranslation', $translationId);
-            }
-            $value = 'facet.'.$property;
+        $qb = clone $listQueryBuilder;
+        if (null === $sourceClass && \in_array($property, self::FACET_FIELDS, true)) {
+            return AdminListingQuery::countByValue($qb, 'n.'.$property, 'n.id', $limit);
         }
 
-        /** @var list<array{facetValue: mixed, facetCount: int|string}> $rows */
-        $rows = $qb->select($value.' AS facetValue', 'COUNT(DISTINCT n.id) AS facetCount')
-            ->groupBy($value)
-            ->orderBy('facetCount', 'DESC')
-            ->addOrderBy($value, 'ASC')
-            ->setMaxResults($limit)
-            ->getQuery()
-            ->getScalarResult();
+        $state = null === $sourceClass;
+        if ($state && !\in_array($property, self::SOURCE_STATES, true)) {
+            throw new \InvalidArgumentException(\sprintf('"%s" is not a node facet.', $property));
+        }
+        $class = $sourceClass ?? $filters['fields']['class'] ?? NodesSources::class;
+        if (!class_exists($class) || (!$state && !$this->getEntityManager()->getClassMetadata($class)->hasField($property))) {
+            return [];
+        }
+        $conditions = $this->sourceConditions($qb, 'facet', $filters);
+        if (null === $conditions) {
+            return [];
+        }
+        $qb->innerJoin($class, 'facet', 'WITH', implode(' AND ', ['facet.node = n', ...$conditions]));
 
-        return array_map(fn (array $row) => ['value' => $row['facetValue'], 'count' => (int) $row['facetCount']], $rows);
+        return AdminListingQuery::countByValue($qb, $state ? $this->sourceStateDql($qb, 'facet', $property, $filters) : 'facet.'.$property, 'n.id', $limit);
     }
 
     /**
@@ -557,6 +641,30 @@ final class AdminNodeRepository extends ServiceEntityRepository
 
         /* @var list<NodesSources> */
         return $qb->getQuery()->getResult();
+    }
+
+    /**
+     * Node id of the given node-sources, missing ones omitted.
+     *
+     * @param list<int> $sourceIds
+     *
+     * @return array<int, int> by node-source id
+     */
+    public function findNodeIdsOfSources(array $sourceIds): array
+    {
+        if ([] === $sourceIds) {
+            return [];
+        }
+        /** @var list<array{source: int, node: int|string}> $rows */
+        $rows = $this->getEntityManager()->createQueryBuilder()
+            ->select('ns.id AS source', 'IDENTITY(ns.node) AS node')
+            ->from(NodesSources::class, 'ns')
+            ->andWhere('ns.id IN (:sources)')
+            ->setParameter('sources', $sourceIds, ArrayParameterType::INTEGER)
+            ->getQuery()
+            ->getScalarResult();
+
+        return array_map(intval(...), array_column($rows, 'node', 'source'));
     }
 
     /**

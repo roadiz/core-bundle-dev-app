@@ -30,4 +30,27 @@ final class AdminListingQuery
 
         return [iterator_to_array($paginator, false), \count($paginator)];
     }
+
+    /**
+     * Number of distinct items of a listing query by value of a DQL expression, the most frequent first, then by value.
+     *
+     * @param string $value DQL expression
+     * @param string $item  DQL path of the identifier of the item
+     *
+     * @return list<array{value: mixed, count: int}>
+     */
+    public static function countByValue(QueryBuilder $queryBuilder, string $value, string $item, int $limit): array
+    {
+        /** @var list<array{facetValue: mixed, facetCount: int|string}> $rows */
+        $rows = (clone $queryBuilder)
+            ->select($value.' AS facetValue', 'COUNT(DISTINCT '.$item.') AS facetCount')
+            ->groupBy('facetValue')
+            ->orderBy('facetCount', 'DESC')
+            ->addOrderBy('facetValue', 'ASC')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getScalarResult();
+
+        return array_map(fn (array $row) => ['value' => $row['facetValue'], 'count' => (int) $row['facetCount']], $rows);
+    }
 }

@@ -92,7 +92,7 @@ resources:
                 uriVariables: [id]
                 requirements: { id: '\d+' }
                 description: |
-                    Items of the listing of the view (`id`, `label`), filtered by the view and evaluated for the
+                    Items of the listing of the view (`id`, `label`, `labelLocale`), filtered by the view and evaluated for the
                     current user, sorted as the listing. 404 unless the user may read the view, 403 when its
                     listing is no longer registered or not granted to the user, 400 or 404 when the listing
                     refuses the filters for the user (as `status: unavailable` on the view).

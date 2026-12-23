@@ -30,8 +30,10 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *
  * @internal
  */
-final readonly class DocumentListing extends AbstractQueryBuilderListing
+final readonly class DocumentListing extends AbstractQueryBuilderListing implements AdminFacetedListingInterface
 {
+    use QueryBuilderFacetsTrait;
+
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
         private AdminDocumentRepository $documentRepository,
@@ -87,7 +89,21 @@ final readonly class DocumentListing extends AbstractQueryBuilderListing
     {
         \assert($item instanceof Document);
 
-        return ['id' => (int) $item->getId(), 'label' => $this->normalizer->label($item)];
+        return ['id' => (int) $item->getId(), 'label' => $this->normalizer->label($item), 'labelLocale' => $this->normalizer->labelLocale($item)];
+    }
+
+    private function facetItem(): string
+    {
+        return 'd.id';
+    }
+
+    private function facetExpressions(): array
+    {
+        return [
+            'private' => ['value' => 'd.private', 'cast' => boolval(...)],
+            'mimeType' => ['value' => 'd.mimeType', 'cast' => strval(...)],
+            'embedPlatform' => ['value' => "NULLIF(d.embedPlatform, '')", 'cast' => strval(...)],
+        ];
     }
 
     #[\Override]

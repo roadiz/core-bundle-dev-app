@@ -22,8 +22,10 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
  *
  * @internal
  */
-final readonly class UserListing extends AbstractQueryBuilderListing
+final readonly class UserListing extends AbstractQueryBuilderListing implements AdminFacetedListingInterface
 {
+    use QueryBuilderFacetsTrait;
+
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
         private NodeChrootResolver $chrootResolver,
@@ -73,6 +75,19 @@ final readonly class UserListing extends AbstractQueryBuilderListing
         \assert($item instanceof User);
 
         return ['id' => (int) $item->getId(), 'label' => $item->getUsername()];
+    }
+
+    private function facetItem(): string
+    {
+        return 'u.id';
+    }
+
+    private function facetExpressions(): array
+    {
+        return [
+            'enabled' => ['value' => 'u.enabled', 'cast' => boolval(...)],
+            'group' => ['value' => 'fg.id', 'cast' => intval(...), 'join' => ['u.groups', 'fg']],
+        ];
     }
 
     #[\Override]

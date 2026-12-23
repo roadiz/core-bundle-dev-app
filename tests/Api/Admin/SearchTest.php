@@ -18,6 +18,8 @@ use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use Zenstruck\Foundry\Test\Factories;
 
@@ -246,8 +248,8 @@ final class SearchTest extends ApiTestCase
 
         self::assertSame(2, $group['total']);
         self::assertEqualsCanonicalizing([
-            ['id' => $public->getId(), 'label' => $public->getFilename(), 'filename' => $public->getFilename(), 'mimeType' => 'application/pdf', 'private' => false],
-            ['id' => $private->getId(), 'label' => $private->getFilename(), 'filename' => $private->getFilename(), 'mimeType' => 'application/pdf', 'private' => true],
+            ['id' => $public->getId(), 'label' => $public->getFilename(), 'labelLocale' => null, 'matchLocale' => null, 'filename' => $public->getFilename(), 'mimeType' => 'application/pdf', 'private' => false],
+            ['id' => $private->getId(), 'label' => $private->getFilename(), 'labelLocale' => null, 'matchLocale' => null, 'filename' => $private->getFilename(), 'mimeType' => 'application/pdf', 'private' => true],
         ], $group['items']);
         self::assertSame($group['total'], $this->get('/api/admin/documents?search='.$this->token, Persona::EDITOR)['hydra:totalItems']);
     }
@@ -261,8 +263,30 @@ final class SearchTest extends ApiTestCase
         $this->created['tags'][] = (int) $tag->getId();
 
         self::assertSame(
-            ['key' => 'tags', 'label' => 'Tags', 'total' => 1, 'items' => [['id' => $tag->getId(), 'tagName' => $tag->getTagName(), 'name' => $tag->getTagName()]], 'next' => null],
+            ['key' => 'tags', 'label' => 'Tags', 'total' => 1, 'items' => [['id' => $tag->getId(), 'tagName' => $tag->getTagName(), 'name' => $tag->getTagName(), 'nameLocale' => null, 'matchLocale' => null]], 'next' => null],
             self::group($this->get('/api/admin/search?search='.$this->token, Persona::EDITOR), 'tags'),
+        );
+    }
+
+    /**
+     * The label is in the default language, `matchLocale` tells where the text was found.
+     */
+    public function testLanguageOfTheMatchIsGiven(): void
+    {
+        $em = $this->em();
+        $tag = (new Tag())->setTagName('tag-'.uniqid());
+        $em->persist($tag);
+        foreach (['en' => 'English name', 'fr' => 'Nom '.$this->token] as $locale => $name) {
+            $translation = $em->getRepository(Translation::class)->findOneBy(['locale' => $locale]);
+            self::assertNotNull($translation);
+            $em->persist((new TagTranslation($tag, $translation))->setName($name));
+        }
+        $em->flush();
+        $this->created['tags'][] = (int) $tag->getId();
+
+        self::assertSame(
+            [['id' => $tag->getId(), 'tagName' => $tag->getTagName(), 'name' => 'English name', 'nameLocale' => 'en', 'matchLocale' => 'fr']],
+            self::group($this->get('/api/admin/search?search='.strtoupper($this->token), Persona::EDITOR), 'tags')['items'],
         );
     }
 
@@ -280,7 +304,7 @@ final class SearchTest extends ApiTestCase
 
         $admin = $this->get('/api/admin/search?search='.$this->token, Persona::ADMIN);
         self::assertSame(
-            ['key' => 'folders', 'label' => 'Folders', 'total' => 1, 'items' => [['id' => $folder->getId(), 'folderName' => $folder->getFolderName(), 'name' => $folder->getFolderName()]], 'next' => null],
+            ['key' => 'folders', 'label' => 'Folders', 'total' => 1, 'items' => [['id' => $folder->getId(), 'folderName' => $folder->getFolderName(), 'name' => $folder->getFolderName(), 'nameLocale' => null, 'matchLocale' => null]], 'next' => null],
             self::group($admin, 'folders'),
         );
         self::assertSame([['id' => $customForm->getId(), 'name' => $customForm->getName(), 'displayName' => 'Form '.$this->token]], self::group($admin, 'custom_forms')['items']);

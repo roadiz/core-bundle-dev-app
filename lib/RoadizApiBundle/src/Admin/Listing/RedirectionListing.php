@@ -23,8 +23,10 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *
  * @internal
  */
-final readonly class RedirectionListing extends AbstractQueryBuilderListing
+final readonly class RedirectionListing extends AbstractQueryBuilderListing implements AdminFacetedListingInterface
 {
+    use QueryBuilderFacetsTrait;
+
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
         private AdminRedirectionRepository $repository,
@@ -73,6 +75,18 @@ final readonly class RedirectionListing extends AbstractQueryBuilderListing
         \assert($item instanceof Redirection);
 
         return ['id' => (int) $item->getId(), 'label' => $item->getQuery()];
+    }
+
+    private function facetItem(): string
+    {
+        return 'r.id';
+    }
+
+    private function facetExpressions(): array
+    {
+        return [
+            'type' => ['value' => 'r.type', 'cast' => strval(...)],
+        ];
     }
 
     #[\Override]

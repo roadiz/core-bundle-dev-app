@@ -138,7 +138,7 @@ final readonly class LeafTreeProvider implements AdminFilteredCollectionProvider
             $tagChildren = $loaded;
 
             return new AdminTagTreeNode(
-                $item, $id, $item->getTagName(), AdminTag::nameOf($item), $item->getColor(), $item->isVisible(),
+                $item, $id, $item->getTagName(), AdminTag::nameOf($item), AdminTag::nameLocaleOf($item), $item->getColor(), $item->isVisible(),
                 $item->isLocked(), $item->getPosition(), $count, $tagChildren, $next,
             );
         }
@@ -147,7 +147,7 @@ final readonly class LeafTreeProvider implements AdminFilteredCollectionProvider
         $folderChildren = $loaded;
 
         return new AdminFolderTreeNode(
-            $item, $id, $item->getFolderName(), AdminFolder::nameOf($item), $item->getColor(), $item->isVisible(),
+            $item, $id, $item->getFolderName(), AdminFolder::nameOf($item), AdminFolder::nameLocaleOf($item), $item->getColor(), $item->isVisible(),
             $item->isLocked(), $item->getPosition(), $count, $folderChildren, $next,
         );
     }

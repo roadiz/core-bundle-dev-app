@@ -343,7 +343,7 @@ final class ReportsTest extends ApiTestCase
             $blankDescription => ['description'],
             $untranslated => ['description', 'copyright'],
         ], array_column($editor, 'missing', 'id'));
-        self::assertSame(['id', 'label', 'filename', 'missing'], array_keys($editor[0]));
+        self::assertSame(['id', 'label', 'labelLocale', 'filename', 'missing'], array_keys($editor[0]));
         self::assertSame($this->token.'_1.bin', $editor[0]['filename']);
         self::assertSame($this->token.'_1.bin', $editor[0]['label']);
 

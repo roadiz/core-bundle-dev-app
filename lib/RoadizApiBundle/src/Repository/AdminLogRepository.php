@@ -111,6 +111,28 @@ final class AdminLogRepository extends ServiceEntityRepository
     }
 
     /**
+     * Entries of a createAdminListQueryBuilder() query counted by entity, author and day (server time zone).
+     *
+     * @param int $limit maximum number of rows
+     *
+     * @return list<array{entityClass: string|null, entityId: string|null, userId: string|null, username: string|null, day: string, entries: int, firstAt: string, lastAt: string, lastId: int}>
+     */
+    public function countByEntityAuthorAndDay(QueryBuilder $queryBuilder, int $limit): array
+    {
+        /** @var list<array{entityClass: string|null, entityId: string|null, userId: string|null, username: string|null, day: string, entries: int|string, firstAt: string, lastAt: string, lastId: int|string}> $rows */
+        $rows = (clone $queryBuilder)
+            ->select('l.entityClass', 'l.entityId', 'l.userId', 'l.username', 'SUBSTRING(l.datetime, 1, 10) AS day')
+            ->addSelect('COUNT(l.id) AS entries', 'MIN(l.datetime) AS firstAt', 'MAX(l.datetime) AS lastAt', 'MAX(l.id) AS lastId')
+            ->groupBy('l.entityClass', 'l.entityId', 'l.userId', 'l.username', 'day')
+            ->resetDQLPart('orderBy')
+            ->setMaxResults($limit)
+            ->getQuery()
+            ->getScalarResult();
+
+        return array_map(fn (array $row) => ['entries' => (int) $row['entries'], 'lastId' => (int) $row['lastId']] + $row, $rows);
+    }
+
+    /**
      * Logs of these entities, newest first with the id as tiebreaker for a stable pagination.
      * Ids are compared as strings (`entity_id` column) to use the `entity_class, entity_id, datetime`
      * index.

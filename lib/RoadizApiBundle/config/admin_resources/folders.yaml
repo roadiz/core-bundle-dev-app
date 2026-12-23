@@ -11,7 +11,7 @@ resources:
                 uriTemplate: /admin/folders
                 description: |
                     Folders, sorted by id. Filters: `search` (folder names and translated names),
-                    `parent` (id); `order[id|folderName|position|createdAt|updatedAt]=asc|desc`. List
+                    `parent` (id), `visible`, `locked`; `order[id|folderName|position|createdAt|updatedAt]=asc|desc`. List
                     the documents of a folder with `/api/admin/documents?folder={id}`.
                 security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\FolderProvider

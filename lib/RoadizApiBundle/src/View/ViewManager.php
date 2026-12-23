@@ -21,6 +21,7 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Exception\ReadOnlyActorException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -174,7 +175,7 @@ final readonly class ViewManager
      * Number of items of the view's listing the actor may read (no vote on the view itself).
      *
      * @return int|null null when the listing is no longer registered, is not granted to the actor, or refuses the
-     *                  filters for the actor (e.g. a parent node out of their chroot)
+     *                  filters for the actor (e.g. a parent node out of their chroot, too many records)
      */
     public function count(Actor $actor, View $view): ?int
     {
@@ -184,7 +185,7 @@ final readonly class ViewManager
         }
         try {
             return $listing->count($actor, $view->getFilters());
-        } catch (BadRequestHttpException|NotFoundHttpException) {
+        } catch (BadRequestHttpException|NotFoundHttpException|UnprocessableEntityHttpException) {
             return null;
         }
     }
@@ -239,7 +240,7 @@ final readonly class ViewManager
         // Evaluated once for the actor: invalid values and items out of the actor's reach are refused now.
         try {
             $listing->count($actor, $filters);
-        } catch (BadRequestHttpException $exception) {
+        } catch (BadRequestHttpException|UnprocessableEntityHttpException $exception) {
             $violations->add(self::violation($input, 'filters', $exception->getMessage()));
         } catch (NotFoundHttpException) {
             $violations->add(self::violation($input, 'filters', 'A filter references an item that does not exist or that you cannot read.'));

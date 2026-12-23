@@ -19,6 +19,8 @@ final readonly class AdminFieldCandidate implements AdminResourceInterface
         /** Id of the related entity (node, user, provider item…). */
         public int|string $id,
         public string $label,
+        /** Locale of `label`, null when it is not translated or unknown. */
+        public ?string $labelLocale = null,
     ) {
     }
 

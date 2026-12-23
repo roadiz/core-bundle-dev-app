@@ -129,8 +129,8 @@ final class FolderTagExportTest extends ApiTestCase
         }
         $api = $themes['children'][array_search($this->tagId('api'), array_column($themes['children'], 'id'), true)];
         self::assertSame([
-            ['id' => $public->getId(), 'label' => $this->token.'_public.pdf', 'accessible' => true],
-            ['id' => $attachment->getId(), 'label' => null, 'accessible' => false],
+            ['id' => $public->getId(), 'label' => $this->token.'_public.pdf', 'labelLocale' => null, 'accessible' => true],
+            ['id' => $attachment->getId(), 'label' => null, 'labelLocale' => null, 'accessible' => false],
         ], $api['translations'][0]['documents']);
         self::assertStringNotContainsString($this->token.'_answer', (string) self::getClient()->getResponse()->getContent());
     }

@@ -25,8 +25,10 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  *
  * @internal
  */
-final readonly class CustomFormAnswerListing extends AbstractQueryBuilderListing
+final readonly class CustomFormAnswerListing extends AbstractQueryBuilderListing implements AdminFacetedListingInterface
 {
+    use QueryBuilderFacetsTrait;
+
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
         private AdminCustomFormAnswerRepository $repository,
@@ -79,6 +81,19 @@ final readonly class CustomFormAnswerListing extends AbstractQueryBuilderListing
         return ['id' => (int) $item->getId(), 'label' => $item->getSubmittedAt()?->format(\DateTimeInterface::ATOM) ?? (string) $item->getId()];
     }
 
+    private function facetItem(): string
+    {
+        return 'cfa.id';
+    }
+
+    private function facetExpressions(): array
+    {
+        return [
+            'processed' => ['value' => 'CASE WHEN cfa.processedAt IS NULL THEN 0 ELSE 1 END', 'cast' => boolval(...)],
+            'locale' => ['value' => 'cfa.locale', 'cast' => strval(...)],
+        ];
+    }
+
     #[\Override]
     protected function createQueryBuilder(Actor $actor, array $query): QueryBuilder
     {
@@ -95,16 +110,7 @@ final readonly class CustomFormAnswerListing extends AbstractQueryBuilderListing
         if (null !== $processed = AdminQueryFilters::boolean($query, 'processed')) {
             $filters['processed'] = $processed;
         }
-        foreach (AdminQueryFilters::map($query, 'submittedAt') as $bound => $value) {
-            if (!\in_array($bound, ['after', 'before'], true) || !\is_string($value)) {
-                throw new BadRequestHttpException('"submittedAt" accepts "after" and "before" dates.');
-            }
-            try {
-                $filters[$bound] = new \DateTimeImmutable($value);
-            } catch (\Exception) {
-                throw new BadRequestHttpException(\sprintf('"submittedAt[%s]" must be a date.', $bound));
-            }
-        }
+        $filters += AdminQueryFilters::dateRange($query, 'submittedAt');
 
         return $this->repository->createAdminListQueryBuilder($customForm, $filters, AdminQueryFilters::order($query, AdminCustomFormAnswerRepository::ORDER_FIELDS, 'Answers'));
     }

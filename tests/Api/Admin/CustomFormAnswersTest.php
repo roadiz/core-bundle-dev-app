@@ -102,7 +102,7 @@ final class CustomFormAnswersTest extends ApiTestCase
         self::assertNull($values['file']['value']);
         self::assertSame('', $values['date']['value'], 'An empty date is not the current date.');
         self::assertSame([$this->documents[0]], array_column($values['file']['documents'], 'id'));
-        self::assertSame(['id', 'label', 'accessible'], array_keys($values['file']['documents'][0]));
+        self::assertSame(['id', 'label', 'labelLocale', 'accessible'], array_keys($values['file']['documents'][0]));
         self::assertStringNotContainsString('apitest/', $response->getContent());
         self::assertNotSame('', $response->getHeaders()['etag'][0] ?? '');
     }

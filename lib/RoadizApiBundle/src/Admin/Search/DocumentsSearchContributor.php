@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\Search;
 use RZ\Roadiz\ApiBundle\Admin\Document\AdminDocumentNormalizer;
 use RZ\Roadiz\ApiBundle\Repository\AdminDocumentRepository;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Entity\DocumentTranslation;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
@@ -52,6 +53,8 @@ final readonly class DocumentsSearchContributor implements AdminSearchContributo
         return [array_map(fn (Document $document) => [
             'id' => $document->getId(),
             'label' => $this->normalizer->label($document),
+            'labelLocale' => $this->normalizer->labelLocale($document),
+            'matchLocale' => $query->matchLocale($document->getDocumentTranslations(), fn (DocumentTranslation $translation) => [$translation->getName(), $translation->getDescription(), $translation->getCopyright()]),
             'filename' => $document->getFilename(),
             'mimeType' => $document->getMimeType(),
             'private' => $document->isPrivate(),

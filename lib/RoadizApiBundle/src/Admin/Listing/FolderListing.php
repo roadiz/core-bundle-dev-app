@@ -20,8 +20,10 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
  *
  * @internal
  */
-final readonly class FolderListing extends AbstractQueryBuilderListing
+final readonly class FolderListing extends AbstractQueryBuilderListing implements AdminFacetedListingInterface
 {
+    use QueryBuilderFacetsTrait;
+
     public function __construct(
         private ActorAuthorizationChecker $authorizationChecker,
         private AdminFolderRepository $repository,
@@ -52,6 +54,8 @@ final readonly class FolderListing extends AbstractQueryBuilderListing
         return [
             new AdminListingFilter('search', 'string', 'Folders names and translated names.'),
             new AdminListingFilter('parent', 'id', 'Parent folder id.'),
+            new AdminListingFilter('visible', 'boolean', 'Visible folders.'),
+            new AdminListingFilter('locked', 'boolean', 'Locked folders.'),
             new AdminListingFilter('order', 'map', 'Sort, `asc` or `desc` (then by id).', values: AdminFolderRepository::ORDER_FIELDS),
         ];
     }
@@ -67,7 +71,21 @@ final readonly class FolderListing extends AbstractQueryBuilderListing
     {
         \assert($item instanceof Folder);
 
-        return ['id' => (int) $item->getId(), 'label' => AdminFolder::nameOf($item)];
+        return ['id' => (int) $item->getId(), 'label' => AdminFolder::nameOf($item), 'labelLocale' => AdminFolder::nameLocaleOf($item)];
+    }
+
+    private function facetItem(): string
+    {
+        return 'f.id';
+    }
+
+    private function facetExpressions(): array
+    {
+        return [
+            'parent' => ['value' => 'IDENTITY(f.parent)', 'cast' => intval(...)],
+            'visible' => ['value' => 'f.visible', 'cast' => boolval(...)],
+            'locked' => ['value' => 'f.locked', 'cast' => boolval(...)],
+        ];
     }
 
     #[\Override]
@@ -79,6 +97,11 @@ final readonly class FolderListing extends AbstractQueryBuilderListing
         }
         if (null !== $parent = AdminQueryFilters::string($query, 'parent')) {
             $filters['parent'] = AdminQueryFilters::id($parent);
+        }
+        foreach (['visible', 'locked'] as $name) {
+            if (null !== $value = AdminQueryFilters::boolean($query, $name)) {
+                $filters[$name] = $value;
+            }
         }
 
         return $this->repository->createAdminListQueryBuilder($filters, AdminQueryFilters::order($query, AdminFolderRepository::ORDER_FIELDS, 'Folders'));

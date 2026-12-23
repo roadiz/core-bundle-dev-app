@@ -24,6 +24,8 @@ final readonly class AdminAttributeGroup implements AdminResourceInterface
         public string $canonicalName,
         /** Name in the default translation, else the canonical name. */
         public string $name,
+        /** Locale of `name`, null when it is the canonical name. */
+        public ?string $nameLocale,
         /** Translated names, default translation first. */
         public array $translations,
     ) {
@@ -46,6 +48,7 @@ final readonly class AdminAttributeGroup implements AdminResourceInterface
             $group->getId() ?? throw new \LogicException('Only persisted attribute groups are exposed.'),
             $group->getCanonicalName() ?? '',
             self::nameOf($group),
+            self::nameLocaleOf($group),
             array_column($translations, 1),
         );
     }
@@ -62,6 +65,20 @@ final readonly class AdminAttributeGroup implements AdminResourceInterface
         }
 
         return $group->getCanonicalName() ?? '';
+    }
+
+    /**
+     * Locale of nameOf(), null when it is the canonical name.
+     */
+    public static function nameLocaleOf(AttributeGroup $group): ?string
+    {
+        foreach ($group->getAttributeGroupTranslations() as $translation) {
+            if (true === $translation->getTranslation()?->isDefaultTranslation() && '' !== $translation->getName()) {
+                return $translation->getTranslation()->getLocale();
+            }
+        }
+
+        return null;
     }
 
     #[\Override]

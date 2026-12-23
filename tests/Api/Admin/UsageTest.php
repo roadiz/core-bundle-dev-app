@@ -146,7 +146,7 @@ final class UsageTest extends ApiTestCase
         foreach (['backend', 'frontend'] as $tagName) {
             $tag = $em->getRepository(Tag::class)->findOneBy(['tagName' => $tagName]);
             self::assertInstanceOf(Tag::class, $tag);
-            $tags[(int) $tag->getId()] = ['id' => $tag->getId(), 'label' => AdminTag::nameOf($tag)];
+            $tags[(int) $tag->getId()] = ['id' => $tag->getId(), 'label' => AdminTag::nameOf($tag), 'labelLocale' => AdminTag::nameLocaleOf($tag)];
             foreach ($tag->getTranslatedTags() as $tagTranslation) {
                 $em->persist((new TagTranslationDocuments($tagTranslation, $document))->setPosition(99));
             }

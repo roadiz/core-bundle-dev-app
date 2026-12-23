@@ -126,6 +126,9 @@ final class LogsTest extends ApiTestCase
         self::assertSame([$third, $second, $first], $ids('&day=2001-02-03'));
         self::assertSame([$third, $second], $ids('&loggedAt[after]=2001-02-03T08:30:00&loggedAt[before]=2001-02-03T23:00:00'));
         self::assertSame([$second], $ids('&day=2001-02-03&loggedAt[before]=2001-02-03T09:00:00&level[]=warning'));
+        // Bounds with a time zone are the same instants.
+        $utc = fn (string $local): string => rawurlencode((new \DateTimeImmutable($local))->setTimezone(new \DateTimeZone('+05:30'))->format(\DateTimeInterface::ATOM));
+        self::assertSame([$third, $second], $ids('&loggedAt[after]='.$utc('2001-02-03T08:30:00').'&loggedAt[before]='.$utc('2001-02-03T23:00:00')));
         self::assertSame([$fourth, $first], $ids('&user[]=7'));
         self::assertSame([$third, $second], $ids('&entityClass[]='.urlencode(Tag::class)));
         self::assertSame([$fourth, $third, $first], $ids('&level[]=info&level[]=error'));
@@ -165,6 +168,10 @@ final class LogsTest extends ApiTestCase
         $logs = self::createClient()->request('GET', $this->uri(''), ['auth_bearer' => $chrooted])->toArray();
         self::assertSame(\count($visible), $logs['hydra:totalItems']);
         self::assertEqualsCanonicalizing($visible, array_column($logs['hydra:member'], 'id'));
+        // Nor do the facets.
+        $facets = self::createClient()->request('GET', '/api/admin/listings/'.rawurlencode(Log::class).'/facets?facets[]=entityClass&facets[]=day&channel[]='.$this->channel, ['auth_bearer' => $chrooted])->toArray()['facets'];
+        self::assertEqualsCanonicalizing([Node::class => 1, NodesSources::class => 1, '' => 1], array_column($facets['entityClass'], 'count', 'value'));
+        self::assertSame([['value' => '2001-02-03', 'count' => \count($visible)]], $facets['day']);
         // Filtering on a hidden class does not reveal it either.
         $logs = self::createClient()->request('GET', $this->uri('&entityClass[]='.urlencode(NSPage::class)), ['auth_bearer' => $chrooted])->toArray();
         self::assertSame(0, $logs['hydra:totalItems']);
@@ -222,6 +229,116 @@ final class LogsTest extends ApiTestCase
         self::assertSame(2, $total);
         self::assertSame(2, $listing->count($actor, ['channel' => [$this->channel]]));
         self::assertSame([$this->get($this->uri('&itemsPerPage=1'), Persona::ADMIN)['hydra:member'][0]['id']], array_map(fn (object $log) => $log instanceof Log ? $log->getId() : null, $items));
+    }
+
+    /**
+     * Entries grouped by page, author and day: the changes of a block belong to its page.
+     */
+    public function testActivityGroupsEntriesByPageAuthorAndDay(): void
+    {
+        $page = $this->createPage(null);
+        $pageId = (int) $page->getNode()->getId();
+        $page->setTitle('Activity page');
+        $this->em()->flush();
+        $block = $this->createBlock($this->createBlock($pageId));
+        $tag = $this->createTag();
+
+        $this->insertLog(Node::class, $pageId, 'Page', '2001-02-03 08:00:00', userId: '7');
+        $this->insertLog(NodesSources::class, (int) $page->getId(), 'Source', '2001-02-03 09:00:00', userId: '7');
+        $this->insertLog(NSPage::class, (int) $page->getId(), 'Source', '2001-02-03 09:30:00', userId: '7');
+        $last = $this->insertLog(Node::class, $block, 'Block', '2001-02-03 10:00:00', userId: '7');
+        $other = $this->insertLog(Node::class, $block, 'Block', '2001-02-03 11:00:00', userId: '8');
+        $nextDay = $this->insertLog(Node::class, $block, 'Block', '2001-02-04 00:00:00', userId: '7');
+        $tagLog = $this->insertLog(Tag::class, (int) $tag->getId(), 'Tag', '2001-02-03 07:00:00', level: 400, userId: '7');
+        $deleted = $this->insertLog(NodesSources::class, \PHP_INT_MAX, 'Deleted', '2001-02-03 06:00:00', userId: '7');
+        $this->insertLog(null, null, 'Logged in', '2001-02-03 05:00:00');
+        $login = $this->insertLog(null, null, 'Logged in', '2001-02-03 05:00:01');
+
+        $activity = $this->get($this->activityUri('&loggedAt[after]=2001-01-10&loggedAt[before]=2001-02-05'), Persona::ADMIN);
+        self::assertSame(6, $activity['hydra:totalItems']);
+        self::assertSame([$nextDay, $other, $last, $tagLog, $deleted, $login], array_column($activity['hydra:member'], 'id'));
+        $group = $activity['hydra:member'][2];
+        self::assertSame(['@id', '@type', 'id', 'day', 'userId', 'username', 'entityClass', 'entityId', 'label', 'labelLocale', 'entries', 'blocks', 'firstAt', 'lastAt', 'lastMessage'], array_keys($group));
+        self::assertSame(
+            ['2001-02-03', 7, 'logs_user_7', Node::class, (string) $pageId, 'Activity page', $page->getTranslation()->getLocale(), 4, 1, 'Block'],
+            array_map(fn (string $key) => $group[$key], ['day', 'userId', 'username', 'entityClass', 'entityId', 'label', 'labelLocale', 'entries', 'blocks', 'lastMessage']),
+        );
+        self::assertStringStartsWith('2001-02-03T08:00:00', $group['firstAt']);
+        self::assertStringStartsWith('2001-02-03T10:00:00', $group['lastAt']);
+        self::assertSame([NodesSources::class, (string) \PHP_INT_MAX, null, 0], [$activity['hydra:member'][4]['entityClass'], $activity['hydra:member'][4]['entityId'], $activity['hydra:member'][4]['label'], $activity['hydra:member'][4]['blocks']]);
+        self::assertSame([null, null, null, 2], [$activity['hydra:member'][5]['entityClass'], $activity['hydra:member'][5]['userId'], $activity['hydra:member'][5]['label'], $activity['hydra:member'][5]['entries']]);
+
+        // Paginated on the groups; same filters as the entries, by default without the old ones.
+        $second = $this->get($this->activityUri('&itemsPerPage=2&page=2&loggedAt[after]=2001-01-10&loggedAt[before]=2001-02-05'), Persona::ADMIN);
+        self::assertSame([6, [$last, $tagLog]], [$second['hydra:totalItems'], array_column($second['hydra:member'], 'id')]);
+        self::assertSame([$other], array_column($this->get($this->activityUri('&day=2001-02-03&user[]=8'), Persona::ADMIN)['hydra:member'], 'id'));
+        self::assertSame([$tagLog], array_column($this->get($this->activityUri('&day=2001-02-03&level[]=error'), Persona::ADMIN)['hydra:member'], 'id'));
+        self::assertSame(0, $this->get($this->activityUri(''), Persona::ADMIN)['hydra:totalItems']);
+        self::assertSame(6, $this->get($this->activityUri('&loggedAt[before]=2001-02-05'), Persona::ADMIN)['hydra:totalItems']);
+
+        // Counts by day and author, equal to the filtered totals.
+        $facets = $this->get('/api/admin/listings/'.rawurlencode(Log::class.'::activity').'/facets?facets[]=day&facets[]=user&loggedAt[before]=2001-02-05&channel[]='.$this->channel, Persona::ADMIN)['facets'];
+        self::assertSame([['value' => '2001-02-03', 'count' => 5], ['value' => '2001-02-04', 'count' => 1]], $facets['day']);
+        self::assertSame([['value' => 7, 'count' => 4], ['value' => null, 'count' => 1], ['value' => 8, 'count' => 1]], $facets['user']);
+        self::assertSame(4, $this->get($this->activityUri('&loggedAt[before]=2001-02-05&user[]=7'), Persona::ADMIN)['hydra:totalItems']);
+
+        // The period is bounded.
+        foreach (['&loggedAt[after]=2001-01-01', '&loggedAt[after]=1999-01-01&loggedAt[before]=2001-02-05', '&day=yesterday', '&level[]=loud'] as $query) {
+            $this->request($this->activityUri($query), Persona::ADMIN);
+            self::assertProblemJson(400);
+        }
+        foreach ([Persona::BACKEND_MINIMAL, Persona::EDITOR, Persona::EDITOR_CHROOTED] as $persona) {
+            $this->request($this->activityUri(''), $persona);
+            self::assertProblemJson(403);
+        }
+    }
+
+    /**
+     * Same entries as the global history; a page the user may not read is never given for its blocks.
+     */
+    public function testActivityFollowsTheRightsOfTheHistory(): void
+    {
+        $outside = $this->createPage(null);
+        $outsideId = (int) $outside->getNode()->getId();
+        $chrootId = $this->createBlock($outsideId);
+        $inside = $this->createBlock($chrootId);
+        $this->insertLog(Node::class, $outsideId, 'Page', '2001-02-03 08:00:00');
+        $this->insertLog(Node::class, $chrootId, 'Chroot', '2001-02-03 08:00:00');
+        $this->insertLog(Node::class, $inside, 'Inside', '2001-02-03 08:00:00');
+        $this->insertLog(Node::class, \PHP_INT_MAX, 'Deleted', '2001-02-03 08:00:00');
+
+        $labels = [];
+        $records = function (string $secret) use (&$labels): array {
+            $activity = self::createClient()->request('GET', $this->activityUri('&day=2001-02-03'), ['auth_bearer' => $secret])->toArray();
+            self::assertSame(\count($activity['hydra:member']), $activity['hydra:totalItems']);
+
+            $labels = array_column($activity['hydra:member'], 'label', 'entityId');
+
+            return array_column($activity['hydra:member'], 'entries', 'entityId');
+        };
+        self::assertEquals([$inside => 1], $records($this->createUser(['ROLE_ACCESS_LOGS', 'ROLE_ACCESS_NODES'], $chrootId)));
+        self::assertEquals([$outsideId => 3, \PHP_INT_MAX => 1], $records($this->createUser(['ROLE_ACCESS_LOGS', 'ROLE_ACCESS_NODES'], null)));
+        self::assertSame($outside->getTitle(), $labels[$outsideId]);
+        // The nodes are not readable without ROLE_ACCESS_NODES: the history as logged, no page.
+        self::assertEquals([$outsideId => 1, $chrootId => 1, $inside => 1, \PHP_INT_MAX => 1], $records($this->createUser(['ROLE_ACCESS_LOGS'], null)));
+        self::assertNotSame($outside->getTitle(), $labels[$outsideId]);
+    }
+
+    private function activityUri(string $query): string
+    {
+        return '/api/admin/activity?itemsPerPage=50&channel[]='.$this->channel.$query;
+    }
+
+    /**
+     * @return int id of a node of an unreachable type
+     */
+    private function createBlock(int $parentId): int
+    {
+        $source = $this->createPage($parentId);
+        $source->getNode()->setShadow(true);
+        $this->em()->flush();
+
+        return (int) $source->getNode()->getId();
     }
 
     private function uri(string $query): string

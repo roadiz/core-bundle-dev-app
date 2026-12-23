@@ -89,7 +89,7 @@ final class NodeExportTest extends ApiTestCase
         // Custom-form fields need ROLE_ACCESS_CUSTOMFORMS.
         self::assertArrayNotHasKey('custom_form', $fields['sources'][0]['fields']);
         self::assertSame(
-            [['id' => $this->nodeId('Page level 2'), 'label' => 'Page level 2', 'accessible' => true]],
+            [['id' => $this->nodeId('Page level 2'), 'label' => 'Page level 2', 'labelLocale' => 'en', 'accessible' => true]],
             $fields['sources'][0]['fields']['node_references'],
         );
     }
@@ -212,7 +212,7 @@ final class NodeExportTest extends ApiTestCase
             // The parent is outside the chroot.
             self::assertNull($export['parent']);
             self::assertSame(
-                [['id' => $draftId, 'label' => null, 'accessible' => false]],
+                [['id' => $draftId, 'label' => null, 'labelLocale' => null, 'accessible' => false]],
                 $export['children'][0]['sources'][0]['fields']['node_references'],
             );
             $content = (string) self::getClient()->getResponse()->getContent();
@@ -282,8 +282,8 @@ final class NodeExportTest extends ApiTestCase
      */
     private static function content(array $node): array
     {
-        // Ancestors, tags, attribute values, realms, stack types and addresses are only read on the item.
-        return array_diff_key($node, array_flip(['@context', '@id', '@type', 'children', 'ancestors', 'tags', 'attributeValues', 'realms', 'stackTypes', 'addresses']));
+        // Ancestors, tags, attribute values, realms, stack types, website and addresses are only read on the item.
+        return array_diff_key($node, array_flip(['@context', '@id', '@type', 'children', 'ancestors', 'tags', 'attributeValues', 'realms', 'stackTypes', 'website', 'addresses']));
     }
 
     /**
