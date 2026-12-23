@@ -10,6 +10,6 @@ final class UserInput extends AbstractUserInput
 {
     #[Assert\NotNull]
     #[Assert\NotBlank]
-    #[Assert\NotCompromisedPassword()]
+    #[Assert\NotCompromisedPassword(skipOnError: true)]
     public string $plainPassword = '';
 }

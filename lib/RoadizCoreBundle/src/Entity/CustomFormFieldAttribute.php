@@ -57,6 +57,10 @@ class CustomFormFieldAttribute extends AbstractEntity
                 return $document->getRelativePath();
             })->toArray());
         }
+        // An empty date would be read as now.
+        if ('' === $this->value) {
+            return '';
+        }
         if ($this->getCustomFormField()->isDate()) {
             return (new \DateTime($this->value))->format('Y-m-d');
         }

@@ -65,7 +65,7 @@ class DocumentSizeCommand extends AbstractDocumentCommand
                 $document->setImageWidth($svgSizeResolver->getWidth());
                 $document->setImageHeight($svgSizeResolver->getHeight());
             } catch (\RuntimeException $exception) {
-                $this->io->error($exception->getMessage());
+                $this->io->error($mountPath.' is not a readable image: '.$exception->getMessage());
             }
         } elseif ($document->isImage()) {
             try {

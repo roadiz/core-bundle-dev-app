@@ -7,7 +7,7 @@
             @mouseleave="onMouseleave"
             @mouseover="onMouseover">
 
-            <div class="preview-zoom" @click.prevent="onPreviewClick">
+            <div v-if="!document.isPlaceholder" class="preview-zoom" @click.prevent="onPreviewClick">
                 <i class="uk-icon-search-plus"></i>
             </div>
 
@@ -45,7 +45,7 @@
                                  width="80" height="80"
                                  src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="
                                  v-dynamic-img="document.thumbnail80" />
-                            <div class="document-platform-icon"><i :class="'uk-icon-file-' + document.icon +'-o'"></i></div>
+                            <div class="document-platform-icon"><i :class="document.icon ? 'uk-icon-file-' + document.icon + '-o' : 'uk-icon-file-o'"></i></div>
                         </template>
                     </template>
 
@@ -55,6 +55,7 @@
 
                     <div class="document-links">
                         <ajax-link
+                            v-if="!document.isPlaceholder"
                             :href="editUrl"
                             class="uk-button document-link uk-button-mini">
                             <i class="uk-icon-rz-pencil"></i>
@@ -94,21 +95,20 @@
 
     export default {
         props: ['item', 'isItemExplorer', 'drawerName', 'index', 'removeItem', 'addItem'],
-        data: function () {
-            return {
-                document: this.item
-            }
-        },
         directives: {
             DynamicImg
         },
         filters: filters,
         computed: {
+            // Not a data: the item is replaced once loaded
+            document: function () {
+                return this.item
+            },
             shortMimeType: function () {
                 return centralTruncate(this.document.shortMimeType, 13)
             },
             filename: function () {
-                return centralTruncate(this.document.classname, 12)
+                return centralTruncate(this.document.classname || this.document.displayable, 12)
             },
             name: function () {
                 return centralTruncate(this.document.displayable, 12)

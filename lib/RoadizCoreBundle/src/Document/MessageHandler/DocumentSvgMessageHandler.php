@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Document\MessageHandler;
 
 use enshrined\svgSanitize\Sanitizer;
+use League\Flysystem\FilesystemException;
 use RZ\Roadiz\CoreBundle\Document\Message\AbstractDocumentMessage;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\Documents\Models\SizeableInterface;
@@ -50,8 +51,14 @@ final class DocumentSvgMessageHandler extends AbstractLockingDocumentMessageHand
             $svgSizeResolver = new SvgSizeResolver($document, $this->documentsStorage);
             $document->setImageWidth($svgSizeResolver->getWidth());
             $document->setImageHeight($svgSizeResolver->getHeight());
+        } catch (FilesystemException $exception) {
+            // A storage failure is retried.
+            throw $exception;
         } catch (\RuntimeException $exception) {
-            $this->messengerLogger->error($exception->getMessage());
+            $this->messengerLogger->warning('Document file is not a readable image.', [
+                'path' => $document->getMountPath(),
+                'message' => $exception->getMessage(),
+            ]);
         }
     }
 }

@@ -294,7 +294,8 @@ final class NodeSourceType extends AbstractType
                 $options = array_merge_recursive($options, [
                     'expanded' => $field->isExpanded(),
                 ]);
-                if ('' !== $field->getPlaceholder()) {
+                // A null placeholder would remove the empty choice: the first country would be saved.
+                if (null !== $field->getPlaceholder() && '' !== $field->getPlaceholder()) {
                     $options['placeholder'] = $field->getPlaceholder();
                 }
                 $defaultValuesAsArray = $field->getDefaultValuesAsArray();
