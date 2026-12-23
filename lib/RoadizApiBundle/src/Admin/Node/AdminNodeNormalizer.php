@@ -21,11 +21,13 @@ use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\UrlAlias;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use RZ\Roadiz\CoreBundle\Enum\NodeTranslationState;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerItemInterface;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderInterface;
 use RZ\Roadiz\CoreBundle\Explorer\ExplorerProviderLocator;
 use RZ\Roadiz\CoreBundle\Explorer\RoleAwareExplorerProviderInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeUpdater;
+use RZ\Roadiz\CoreBundle\Node\PageBlockResolver;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodesSourcesDocumentsRepository;
 use RZ\Roadiz\CoreBundle\Repository\NotPublishedNodeRepository;
@@ -60,19 +62,22 @@ final readonly class AdminNodeNormalizer
         private AdminTagReferences $tagReferences,
         private RealmNodeRepository $realmNodeRepository,
         private NodeAddresses $nodeAddresses,
+        private PageBlockResolver $pageBlockResolver,
     ) {
     }
 
     /**
-     * @param bool                                                                                                                                                                                                                                                                       $withFields     whether node-type fields are read (item only: relations cost queries)
-     * @param list<string>|null                                                                                                                                                                                                                                                          $locales        locales of the node-sources to keep, null for all of them
-     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null, titleLocale: string|null}>|null                                                                                                                                                                $ancestors      see ancestors(); given for
-     *                                                                                                                                                                                                                                                                                                   the item only, which then also lists the tags
-     * @param string|null                                                                                                                                                                                                                                                                $locale         locale of the tag labels, see tags()
-     * @param array<string, string|null>|null                                                                                                                                                                                                                                            $addresses      see NodeAddresses, read here for the item only: give those of a list, loaded at once
-     * @param array{addresses: list<array{node: int, nodeSource: int, locale: string, before: string|null, after: string|null}>, total: int, redirections: list<array{action: string, id: int|null, query: string, type: int, nodeSource: int|null, previousNodeSource: int|null}>}|null $addressEffects see AddressEffects
+     * @param bool                                                                                                                                                                                                                                                                       $withFields       whether node-type fields are read (item only: relations cost queries)
+     * @param list<string>|null                                                                                                                                                                                                                                                          $locales          locales of the node-sources to keep, null for all of them
+     * @param list<array{id: int, nodeName: string, nodeType: string, title: string|null, titleLocale: string|null}>|null                                                                                                                                                                $ancestors        see ancestors(); given for
+     *                                                                                                                                                                                                                                                                                                     the item only, which then also lists the tags
+     * @param string|null                                                                                                                                                                                                                                                                $locale           locale of the tag labels, see tags()
+     * @param array<string, string|null>|null                                                                                                                                                                                                                                            $addresses        see NodeAddresses, read here for the item only: give those of a list, loaded at once
+     * @param array{addresses: list<array{node: int, nodeSource: int, locale: string, before: string|null, after: string|null}>, total: int, redirections: list<array{action: string, id: int|null, query: string, type: int, nodeSource: int|null, previousNodeSource: int|null}>}|null $addressEffects   see AddressEffects
+     * @param array<string, value-of<NodeTranslationState>>|null                                                                                                                                                                                                                         $translationState see translationStates(), read here for the item only: give those of a list, loaded at once
+     * @param bool                                                                                                                                                                                                                                                                       $withTags         whether tags are listed without ancestors too
      */
-    public function toResource(Node $node, bool $withFields, ?array $locales = null, ?array $ancestors = null, ?string $locale = null, ?array $addresses = null, ?array $addressEffects = null): AdminNode
+    public function toResource(Node $node, bool $withFields, ?array $locales = null, ?array $ancestors = null, ?string $locale = null, ?array $addresses = null, ?array $addressEffects = null, ?array $translationState = null, bool $withTags = false): AdminNode
     {
         $parent = $node->getParent();
 
@@ -97,12 +102,13 @@ final readonly class AdminNodeNormalizer
             $node->getUpdatedAt(),
             $this->sources($node, $withFields, $locales),
             $ancestors,
-            null !== $ancestors ? $this->tags($node, $locale) : null,
+            null !== $ancestors || $withTags ? $this->tags($node, $locale) : null,
             null !== $ancestors ? $this->attributeValues($node) : null,
             null !== $ancestors ? $this->realms($node) : null,
             null !== $ancestors ? NodeUpdater::stackTypeNames($node) : null,
             $this->website($node, $locales),
             $addresses ?? (null !== $ancestors ? $this->nodeAddresses->forNodes([$node])[(int) $node->getId()] : null),
+            $translationState ?? (null !== $ancestors ? $this->translationStates([(int) $node->getId()])[(int) $node->getId()] ?? null : null),
             $addressEffects,
         );
     }
@@ -127,6 +133,21 @@ final readonly class AdminNodeNormalizer
         ksort($website);
 
         return [] !== $website ? $website : null;
+    }
+
+    /**
+     * State of each node in every language, in one query whatever their number.
+     *
+     * @param list<int> $nodeIds
+     *
+     * @return array<int, array<string, value-of<NodeTranslationState>>> by locale by node id
+     */
+    public function translationStates(array $nodeIds): array
+    {
+        return array_map(
+            fn (array $states) => array_map(fn (NodeTranslationState $state) => $state->value, $states),
+            $this->pageBlockResolver->getTranslationStates($nodeIds),
+        );
     }
 
     /**

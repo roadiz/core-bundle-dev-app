@@ -204,7 +204,8 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   listings sort with `order[{field}]=asc|desc`, then by id; node field values are filtered with
   `fields.{field}[{operator}]=…`. Nodes also sort by `title` and `publishedAt`, in `locale` or in the default language;
   `under` lists a whole subtree and `missingLocale` the nodes without a translation, or the folders and tags without a
-  name, in a language. See [Node filters](./api-bundle.md#node-filters) and
+  name, in a language. `with[]=tags` adds the tags of each node to the list. See
+  [Node filters](./api-bundle.md#node-filters) and
   [Document filters](./api-bundle.md#document-filters).
 - **Listing endpoints**: each listing of `/api/admin/listings` gives its `collectionPath`, its `bulkPath` and its
   `bulkActions` (URI templates, `null` or empty without one), the listings and actions of installed bundles included:
@@ -216,7 +217,8 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   such as `nodes`. See [Facets](./api-bundle.md#facets).
 - **Publication**: filter and count nodes by what a visitor gets now with `publication` (`published`, `scheduled`,
   `unpublished`, any node) and `website` (`yes`, `scheduled`, `no`, `none` without an address of its own), in one
-  language with `locale`. Each node also gives its `website` value by locale. See
+  language with `locale`. Each node also gives its `website` value by locale, and its `translationState` (`complete`,
+  `partial`, `missing`) in every language, filtered with `translationState[de]=missing,partial`. See
   [Node filters](./api-bundle.md#node-filters).
 - **Language of labels**: next to a label or a title which may fall back to another language, `labelLocale`,
   `titleLocale` or `nameLocale` gives the language used. See [Language of labels](./api-bundle.md#language-of-labels).

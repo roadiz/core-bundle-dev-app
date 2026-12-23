@@ -754,7 +754,7 @@ curl -X PATCH 'https://example.com/api/admin/nodes/12' -H "Authorization: Bearer
   and `lastUsedAt` change without any write, so `If-Match` would fail for no reason.
 - The ETag of a document leaves out its `thumbnailUrl`: the signed preview URL of a private image changes at each
   read. The ETag of a node leaves out its `addresses`, which change with its
-  ancestors, and its `website`, which changes with time.
+  ancestors, its `website`, which changes with time, and its `translationState`, which changes with its blocks.
 - The ETag is computed from the item as `GET` returns it in plain JSON, whatever the format and `properties[]`. It
   depends on what the user may read and on the query parameters the item reads (e.g. `locale` for the ancestors of a
   node): read and write with the same ones.
@@ -1240,7 +1240,7 @@ collections.
   `null`.
 - `addresses` (items, collections and trees, `null` in exports) gives the address of the node by locale, whatever its
   status, see [Addresses and redirections](#addresses-and-redirections).
-- `tags` (item only, `null` in collections and exports) lists the tags of the node in order, as `{id, label, labelLocale}`, `label`
+- `tags` (item, and collection with `with[]=tags`; `null` otherwise and in exports) lists the tags of the node in order, as `{id, label, labelLocale}`, `label`
   being the name in `?locale=`, else in the default translation, else the tag name. Tags the user may neither read
   nor attach (`TagVoter::READ`, `TagVoter::ATTACH`) are left out.
 - `attributeValues` (item only, `null` in collections and exports) lists the attribute values of the node in order, as
@@ -1252,6 +1252,12 @@ collections.
 - `website` (`null` in exports) tells whether a visitor finds the page at its address now, by locale of its
   node-sources, e.g. `{"en": "yes", "fr": "scheduled"}`, see [Publication](#node-publication). Realms are not taken into
   account. It changes with time, so the ETag of the node leaves it out.
+- `translationState` (items and collections, `null` in exports) gives the state of the node in every language of the site,
+  e.g. `{"de": "missing", "en": "complete", "fr": "partial"}`, see [Translation state](#node-translation-state). It
+  changes with the blocks of the node, so the ETag of the node leaves it out.
+
+`GET /api/admin/nodes?with[]=tags` fills `tags` in the collection, with the same labels and rights as the item (`locale`
+being the language of the labels). Another `with[]` value is a `400`.
 
 #### Node filters
 
@@ -1265,8 +1271,10 @@ collections.
 | `tags[]`                                          | Tag ids (any of them)                                                       |
 | `exists[tags]`                                    | `true`: tagged nodes; `false`: untagged nodes                               |
 | `exists[source]`                                  | `true`: nodes with a node-source in `locale` (any language without it); `false`: nodes without, e.g. `locale=en&exists[source]=false` for missing English translations |
-| `locale`                                          | Language of `exists[source]`, `publication`, `website`, `publishedAt`, `unpublishedAt` and `fields.{field}` filters and facets (every language by default; an unknown locale is a `400`). It filters nothing alone |
+| `exists[metaDescription]`                         | `false`: reachable nodes with a node-source (in `locale` when given) open to search engines and without effective meta-description, as the [`missing_seo_metadata` report](#reports) defines it, whatever the status (add `status=published` or `website=yes`); `true`: with an effective one. A node without node-source in `locale` matches neither |
+| `locale`                                          | Language of `exists[source]`, `exists[metaDescription]`, `publication`, `website`, `publishedAt`, `unpublishedAt` and `fields.{field}` filters and facets (every language by default; an unknown locale is a `400`). It filters nothing alone |
 | `missingLocale`                                   | Nodes without a node-source in this language, whatever `locale` (an unknown locale is a `400`): `locale=fr&website=yes&missingLocale=de` lists the pages online in French and not translated into German |
+| `translationState[{locale}]`                      | `complete`, `partial` or `missing`, several separated by commas, whatever `locale` (see below): `locale=fr&website=yes&translationState[de]=missing,partial` lists the pages online in French and still to translate into German. Several languages are cumulative |
 | `nodeName`                                        | Exact node name                                                             |
 | `path`                                            | Path as in public URLs (`/en/about`, `/` for the home), drafts included     |
 | `visible`, `locked`, `shadow`                     | `true`/`1` or `false`/`0`                                                   |
@@ -1303,7 +1311,27 @@ node-source:
 - A node matches when one of its node-sources (any translation, or the `locale` one) has the value: without `locale`, a
   page published in English and scheduled in French is in both. A node without node-source in `locale` matches no value:
   list it with `exists[source]=false`.
-- `publication`, `website`, both dates and `fields.{field}` filters are met together by one node-source.
+- `publication`, `website`, `exists[metaDescription]`, both dates and `fields.{field}` filters are met together by one
+  node-source.
+
+##### Translation state {#node-translation-state}
+
+| `translationState` | Node, in the language                                                                                |
+|--------------------|------------------------------------------------------------------------------------------------------|
+| `missing`          | No node-source                                                                                       |
+| `partial`          | A node-source, but a block shown on the page in the default language has no node-source              |
+| `complete`         | Anything else                                                                                        |
+
+- The blocks of a page are its descendants of a node-type which is not reachable, nested ones included. Those of a
+  sub-page belong to the sub-page, whose state does not change that of its parent.
+- Only the blocks shown in the default language count: published (publication dates included) and visible, as every block
+  they are nested in. A draft page whose blocks are drafts too is `complete`. A block without node-source in the
+  default language was made for another one: neither it nor its nested blocks are a gap.
+- The children of a container (`hideChildren`) are a list of items, not the content of the page: they do not count, each
+  one has its own state. A shared block does not count either, its placement does; list the shared blocks with
+  `sharedBlock=1&translationState[de]=missing`.
+- A node of a node-type which is not reachable (a block, a menu) is `complete` as soon as it has a node-source.
+- The same rule is available to PHP code in `RZ\Roadiz\CoreBundle\Node\PageBlockResolver`.
 
 ##### Field filters
 
@@ -3827,7 +3855,7 @@ listings the user may read, sorted by resource class then operation:
     "filters": [
         {"name": "status", "type": "enums", "description": "Statuses (all but deleted by default).", "required": false, "values": ["draft", "pending", "published", "archived", "deleted"]}
     ],
-    "facets": ["status", "visible", "publication", "website", "fields.{field}"],
+    "facets": ["status", "visible", "nodeType", "tags", "locale", "translationState[{locale}]", "publication", "website", "fields.{field}"],
     "collectionPath": "/api/admin/nodes",
     "bulkPath": "/api/admin/nodes/bulk/{action}",
     "bulkActions": ["publish", "reject", "review", "archive", "unarchive", "delete", "undelete", "show", "hide", "tag", "untag"]
@@ -3836,7 +3864,7 @@ listings the user may read, sorted by resource class then operation:
 
 - A filter `type` is `string`, `strings`, `boolean`, `id`, `ids`, `locale`, `dateRange`, `map`, `enum` or `enums`.
   `strings`, `ids` and `enums` accept `name[]`, `dateRange` accepts `name[after]` and `name[before]`, `map` accepts
-  `name[key]` with a key from `values`.
+  `name[key]` with a key from `values` (a locale for `translationState`, whose `values` are empty).
 - A filter name may hold a placeholder: `fields.{field}` (`Node` listing) stands for `fields.sub_title[eq]=…`,
   `values` listing the operators.
 - `/api/admin/nodes`, `/api/admin/documents`, `/api/admin/tags`, `/api/admin/folders` and `/api/admin/logs` are
@@ -3861,7 +3889,7 @@ collection:
 
 | Listing            | Facets                                                                      |
 |--------------------|-----------------------------------------------------------------------------|
-| `Node`             | `status`, `visible`, `publication`, `website`, `fields.{field}`             |
+| `Node`             | `status`, `visible`, `nodeType`, `tags` (id), `locale`, `translationState[{locale}]`, `publication`, `website`, `fields.{field}` |
 | `Document`         | `private`, `mimeType` (exact type), `embedPlatform`                         |
 | `Tag`, `Folder`    | `parent` (id), `visible`, `locked`                                          |
 | `Log`              | `day`, `user` (id), `entityClass`, `level`, `channel`                       |
@@ -3893,8 +3921,13 @@ curl 'https://example.com/api/admin/listings/RZ%5CRoadiz%5CCoreBundle%5CEntity%5
 - Values are sorted by count, then by value, as a filter accepts them (status label, boolean, choice, id); at most 50
   per facet, `capped` listing the facets holding more. `null` counts the items without value (a root tag, a file which
   is no embed, an entry without user): no filter value stands for it.
+- `tags` only counts the tags the user may read or attach. A node counts once for each of its tags.
+- `translationState[de]` counts the nodes by [state](#node-translation-state) in a language; ask for one facet per
+  language. An unknown locale is a `400`.
+- `locale` counts the nodes having a node-source in each language: the total of the collection with
+  `exists[source]=true&locale=…`.
 - `fields.{field}`: a `boolean` or `single-choice` field of the single `nodeType`, as field filters. For these facets,
-  `publication` and `website`, a node counts once per distinct value of its node-sources (translations) meeting the
+  `locale`, `publication` and `website`, a node counts once per distinct value of its node-sources (translations) meeting the
   filters, only the `locale` ones when the filters hold a `locale`.
 - An unknown listing or a listing without facets is a `404`, a listing the user may not read a `403`. An unknown facet,
   a field the user may not view and an invalid filter answer the same `400`.

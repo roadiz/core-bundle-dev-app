@@ -22,6 +22,9 @@ use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
  */
 final class AdminTagRepository extends ServiceEntityRepository
 {
+    /** @use FindByIdsTrait<Tag> */
+    use FindByIdsTrait;
+
     /** Sortable tag fields. */
     public const array ORDER_FIELDS = ['id', 'tagName', 'position', 'createdAt', 'updatedAt'];
 

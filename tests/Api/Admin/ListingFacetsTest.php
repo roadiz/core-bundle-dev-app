@@ -239,7 +239,7 @@ final class ListingFacetsTest extends ApiTestCase
         ]);
         $listings = array_column($response->toArray()['hydra:member'], 'facets', 'key');
 
-        self::assertSame(['status', 'visible', 'publication', 'website', 'fields.{field}'], $listings[Node::class]);
+        self::assertSame(['status', 'visible', 'nodeType', 'tags', 'locale', 'translationState[{locale}]', 'publication', 'website', 'fields.{field}'], $listings[Node::class]);
         self::assertSame(['parent', 'visible', 'locked'], $listings[Tag::class]);
         self::assertSame(['private', 'mimeType', 'embedPlatform'], $listings[Document::class]);
         self::assertSame([], $listings[Node::class.'::missing_translations']);

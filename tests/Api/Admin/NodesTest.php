@@ -90,7 +90,7 @@ final class NodesTest extends ApiTestCase
             '@id', '@type', 'id', 'nodeName', 'dynamicNodeName', 'nodeType', 'status', 'visible', 'locked', 'shadow', 'home',
             'hideChildren', 'childrenOrder', 'childrenOrderDirection', 'ttl', 'position', 'parent',
             'createdAt', 'updatedAt', 'sources', 'ancestors', 'tags', 'attributeValues', 'realms', 'stackTypes', 'website',
-            'addresses', 'addressEffects',
+            'addresses', 'translationState', 'addressEffects',
         ], array_keys($member));
         // Fields are only read on the item.
         self::assertNull($member['sources'][0]['fields']);

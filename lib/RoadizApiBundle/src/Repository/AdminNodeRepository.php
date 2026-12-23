@@ -24,6 +24,7 @@ use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\UrlAlias;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Enum\NodeTranslationState;
 
 /**
  * Node queries of the administration API: every status, no realm nor publication filter (as in
@@ -45,10 +46,13 @@ final class AdminNodeRepository extends ServiceEntityRepository
     private const array SOURCE_ORDER_FIELDS = ['title', 'publishedAt'];
 
     /** Node properties counted by value (countFacetValues()). */
-    public const array FACET_FIELDS = ['status', 'visible'];
+    public const array FACET_FIELDS = ['status', 'visible', 'nodeTypeName'];
 
     /** Values computed for a node-source, filtered and counted by value (sourceStateDql()). */
     public const array SOURCE_STATES = ['publication', 'website'];
+
+    /** Facet counting the nodes by language of their node-sources. */
+    public const string LOCALE_FACET = 'locale';
 
     /** Filters on the columns of a node-source, met together by one of them. */
     private const array SOURCE_CONDITIONS = [
@@ -112,12 +116,18 @@ final class AdminNodeRepository extends ServiceEntityRepository
      *     hasSource?: bool,
      *     missingTranslation?: int,
      *     hasTags?: bool,
+     *     hasMetaDescription?: bool,
+     *     metaDescriptionFallbacks?: array<string, array{class: class-string<NodesSources>, property: string}>,
+     *     translationStates?: array<int, array{states: list<value-of<NodeTranslationState>>, partial: list<int>}>,
      *     sharedBlock?: array{shared: bool, fields: array<string, list<string>>, containers: list<string>, placements: list<string>},
      * } $filters `fields` (node-type field conditions, on the generated class of the node-type), publication dates,
      *            `publication` and `website` are met together by one node-source of the node (in `translation`
      *            when given, else any); `website` needs `reachableNodeTypes` and `availableTranslations`; `hasSource`: with a node-source (in `translation` when given) or without;
      *            `missingTranslation`: without node-source in this translation, whatever `translation`; `under`: among these node ids (a subtree, narrowing the scope without changing what is readable);
-     *            `hasTags`: tagged or not; `sharedBlock`: see filterBySharedBlock()
+     *            `hasTags`: tagged or not; `sharedBlock`: see filterBySharedBlock();
+     *            `hasMetaDescription`: with an effective meta-description or without, as findSourcesMissingSeoMetadata(), met with the other conditions
+     *            on a node-source (needs `reachableNodeTypes` and `metaDescriptionFallbacks`);
+     *            `translationStates`: one of the states (any when empty) in each of these translations, given the ids of the nodes partially translated
      * @param array<value-of<self::ORDER_FIELDS>, 'ASC'|'DESC'> $order SOURCE_ORDER_FIELDS sort on the node-source in `translation`, else in the default
      *                                                                 translation: a node without it is kept, sorted as an empty value (first in `ASC`)
      */
@@ -181,6 +191,22 @@ final class AdminNodeRepository extends ServiceEntityRepository
                 ->setParameter('missingTranslation', $filters['missingTranslation']);
         }
 
+        foreach ($filters['translationStates'] ?? [] as $translationId => ['states' => $states, 'partial' => $partialIds]) {
+            if ([] === $states) {
+                continue;
+            }
+            if ([NodeTranslationState::MISSING->value] !== $states) {
+                // An empty IN () would be invalid SQL: 0 is no id.
+                $qb->setParameter('partialNodes'.$translationId, [0, ...$partialIds], ArrayParameterType::INTEGER);
+            }
+            $conditions = array_map(fn (string $state) => match (NodeTranslationState::from($state)) {
+                NodeTranslationState::MISSING => 'NOT '.$this->translatedDql($qb, $translationId, 'mis'),
+                NodeTranslationState::PARTIAL => \sprintf('n.id IN (:partialNodes%d)', $translationId),
+                NodeTranslationState::COMPLETE => \sprintf('(%s AND n.id NOT IN (:partialNodes%d))', $this->translatedDql($qb, $translationId, 'com'), $translationId),
+            }, $states);
+            $qb->andWhere($qb->expr()->orX(...$conditions));
+        }
+
         if (isset($filters['hasTags'])) {
             $tagged = $this->getEntityManager()->createQueryBuilder()
                 ->select('IDENTITY(ent.node)')
@@ -211,7 +237,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
             }
         }
 
-        if ([] !== array_intersect_key($filters, ['fields' => true, 'publication' => true, 'website' => true] + self::SOURCE_CONDITIONS)) {
+        if ([] !== array_intersect_key($filters, ['fields' => true, 'publication' => true, 'website' => true, 'hasMetaDescription' => true] + self::SOURCE_CONDITIONS)) {
             $conditions = $this->sourceConditions($qb, 'fv', $filters);
             $qb->andWhere(null !== $conditions
                 ? $qb->expr()->in('n.id', \sprintf('SELECT IDENTITY(fv.node) FROM %s fv WHERE %s', $filters['fields']['class'] ?? NodesSources::class, implode(' AND ', $conditions)))
@@ -371,13 +397,16 @@ final class AdminNodeRepository extends ServiceEntityRepository
 
     /**
      * Conditions of the filters on one node-source (`$source`, of the class of `fields` when given), its values bound
-     * to the query: field values, publication dates, `publication`, `website` and `translation`. Properties are checked
+     * to the query: field values, publication dates, `publication`, `website`, `hasMetaDescription` and `translation`. Properties are checked
      * against the Doctrine mapping: null, nothing matches, when the class does not map one (node-type not regenerated yet).
      *
      * @param array{
      *     fields?: array{class: class-string<NodesSources>, conditions: non-empty-list<array{property: string, operator: 'eq'|'in'|'lt'|'gt'|'between'|'contains', value: mixed}>},
      *     publication?: list<string>,
      *     website?: list<string>,
+     *     hasMetaDescription?: bool,
+     *     metaDescriptionFallbacks?: array<string, array{class: class-string<NodesSources>, property: string}>,
+     *     reachableNodeTypes?: list<string>,
      *     translation?: int,
      *     ...
      * } $filters see createAdminListQueryBuilder()
@@ -430,12 +459,71 @@ final class AdminNodeRepository extends ServiceEntityRepository
                 }, array_keys($filters[$state]), $filters[$state])).')';
             }
         }
+        if (isset($filters['hasMetaDescription'])) {
+            $missing = $this->metaDescriptionMissingDql($source, $source.'Fallback', $filters['metaDescriptionFallbacks'] ?? []);
+            $where[] = 'n.nodeTypeName IN (:reachableNodeTypes)';
+            $where[] = $filters['hasMetaDescription'] ? \sprintf('NOT (%s)', $missing) : \sprintf('%s.noIndex = false AND (%s)', $source, $missing);
+            $qb->setParameter('reachableNodeTypes', ['', ...$filters['reachableNodeTypes'] ?? []], ArrayParameterType::STRING);
+        }
         if (isset($filters['translation'])) {
             $where[] = \sprintf('IDENTITY(%s.translation) = :translation', $source);
             $qb->setParameter('translation', $filters['translation']);
         }
 
         return $where;
+    }
+
+    /**
+     * State in a translation of the node `n` of the query (NodeTranslationState), as PageBlockResolver computes it.
+     *
+     * @param list<int> $partialIds nodes partially translated
+     */
+    private function translationStateDql(QueryBuilder $qb, int $translationId, array $partialIds): string
+    {
+        // An empty IN () would be invalid SQL: 0 is no id.
+        $qb->setParameter('partialNodes'.$translationId, [0, ...$partialIds], ArrayParameterType::INTEGER);
+
+        return \sprintf(
+            "CASE WHEN NOT %s THEN '%s' WHEN n.id IN (:partialNodes%d) THEN '%s' ELSE '%s' END",
+            $this->translatedDql($qb, $translationId, 'facet'),
+            NodeTranslationState::MISSING->value,
+            $translationId,
+            NodeTranslationState::PARTIAL->value,
+            NodeTranslationState::COMPLETE->value,
+        );
+    }
+
+    /**
+     * Whether the node `n` of the query has a node-source in a translation.
+     *
+     * @param string $prefix of the subquery alias, unique in the query
+     */
+    private function translatedDql(QueryBuilder $qb, int $translationId, string $prefix): string
+    {
+        $qb->setParameter('stateTranslation'.$translationId, $translationId);
+
+        return \sprintf('EXISTS (SELECT %1$s.id FROM %2$s %1$s WHERE %1$s.node = n AND IDENTITY(%1$s.translation) = :stateTranslation%3$d)', $prefix.'State'.$translationId, NodesSources::class, $translationId);
+    }
+
+    /**
+     * Whether a node-source has no effective meta-description, see findSourcesMissingSeoMetadata().
+     *
+     * @param string                                                                    $prefix    of the subquery aliases, unique in the query
+     * @param array<string, array{class: class-string<NodesSources>, property: string}> $fallbacks
+     */
+    private function metaDescriptionMissingDql(string $source, string $prefix, array $fallbacks): string
+    {
+        $em = $this->getEntityManager();
+        $usableFallbacks = array_values(array_filter(
+            $fallbacks,
+            fn (array $fallback) => class_exists($fallback['class']) && $em->getClassMetadata($fallback['class'])->hasField($fallback['property']),
+        ));
+
+        return "LENGTH($source.metaDescription) <= 20".([] !== $usableFallbacks ? " AND ($source.metaDescription <> '' OR NOT (".implode(' OR ', array_map(
+            fn (int $index, array $fallback) => \sprintf('%4$s.id IN (SELECT %1$s.id FROM %2$s %1$s WHERE LENGTH(%1$s.%3$s) > 20)', $prefix.$index, $fallback['class'], $fallback['property'], $source),
+            array_keys($usableFallbacks),
+            $usableFallbacks,
+        )).'))' : '');
     }
 
     /**
@@ -481,7 +569,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
 
     /**
      * Number of distinct nodes of a createAdminListQueryBuilder() query by value of a node
-     * property (FACET_FIELDS), or of a node-source: a computed value (SOURCE_STATES) or a property of the class, a node
+     * property (FACET_FIELDS), or of a node-source: its locale (LOCALE_FACET), a computed value (SOURCE_STATES) or a property of the class, a node
      * counted once per distinct value of its node-sources meeting the filters. The most frequent first, then by value.
      * A property the class does not map (node-type not regenerated yet) has no value.
      *
@@ -498,7 +586,7 @@ final class AdminNodeRepository extends ServiceEntityRepository
         }
 
         $state = null === $sourceClass;
-        if ($state && !\in_array($property, self::SOURCE_STATES, true)) {
+        if ($state && self::LOCALE_FACET !== $property && !\in_array($property, self::SOURCE_STATES, true)) {
             throw new \InvalidArgumentException(\sprintf('"%s" is not a node facet.', $property));
         }
         $class = $sourceClass ?? $filters['fields']['class'] ?? NodesSources::class;
@@ -510,8 +598,64 @@ final class AdminNodeRepository extends ServiceEntityRepository
             return [];
         }
         $qb->innerJoin($class, 'facet', 'WITH', implode(' AND ', ['facet.node = n', ...$conditions]));
+        if ($state && self::LOCALE_FACET === $property) {
+            $qb->innerJoin('facet.translation', 'facetTranslation');
+        }
+        $value = match (true) {
+            !$state => 'facet.'.$property,
+            \in_array($property, self::SOURCE_STATES, true) => $this->sourceStateDql($qb, 'facet', $property, $filters),
+            default => 'facetTranslation.locale',
+        };
 
-        return AdminListingQuery::countByValue($qb, $state ? $this->sourceStateDql($qb, 'facet', $property, $filters) : 'facet.'.$property, 'n.id', $limit);
+        return AdminListingQuery::countByValue($qb, $value, 'n.id', $limit);
+    }
+
+    /**
+     * Number of nodes of a createAdminListQueryBuilder() query by state in a translation.
+     *
+     * @param list<int> $partialIds see translationStateDql()
+     *
+     * @return list<array{value: mixed, count: int}>
+     */
+    public function countTranslationStates(QueryBuilder $listQueryBuilder, int $translationId, array $partialIds): array
+    {
+        $qb = clone $listQueryBuilder;
+
+        return AdminListingQuery::countByValue($qb, $this->translationStateDql($qb, $translationId, $partialIds), 'n.id', \count(NodeTranslationState::cases()));
+    }
+
+    /**
+     * Number of nodes of a createAdminListQueryBuilder() query by tag id, every tag, the most frequent first.
+     *
+     * @return list<array{value: mixed, count: int}>
+     */
+    public function countTags(QueryBuilder $listQueryBuilder): array
+    {
+        $qb = (clone $listQueryBuilder)->innerJoin(NodesTags::class, 'facetTag', 'WITH', 'facetTag.node = n');
+
+        return AdminListingQuery::countByValue($qb, 'IDENTITY(facetTag.tag)', 'n.id');
+    }
+
+    /**
+     * Loads the tags of nodes and their names, in one query: Node::getTags() no longer costs any.
+     *
+     * @param list<int> $nodeIds
+     */
+    public function loadTags(array $nodeIds): void
+    {
+        if ([] === $nodeIds) {
+            return;
+        }
+        $this->createQueryBuilder('n')
+            ->addSelect('nt', 'tag', 'tt', 'ttt')
+            ->leftJoin('n.nodesTags', 'nt')
+            ->leftJoin('nt.tag', 'tag')
+            ->leftJoin('tag.translatedTags', 'tt')
+            ->leftJoin('tt.translation', 'ttt')
+            ->andWhere('n.id IN (:nodes)')
+            ->setParameter('nodes', $nodeIds)
+            ->getQuery()
+            ->getResult();
     }
 
     /**
@@ -1218,18 +1362,9 @@ final class AdminNodeRepository extends ServiceEntityRepository
         if ([] === $scope) {
             return [[], 0];
         }
-        $em = $this->getEntityManager();
         $titleMissing = "ns.metaTitle = '' AND (ns.title IS NULL OR TRIM(ns.title) = '')";
-        $usableFallbacks = array_values(array_filter(
-            $fallbacks,
-            fn (array $fallback) => class_exists($fallback['class']) && $em->getClassMetadata($fallback['class'])->hasField($fallback['property']),
-        ));
         // Subquery aliases are prefixed: the condition is used twice in the query.
-        $descriptionMissing = fn (string $prefix) => 'LENGTH(ns.metaDescription) <= 20'.([] !== $usableFallbacks ? " AND (ns.metaDescription <> '' OR NOT (".implode(' OR ', array_map(
-            fn (int $index, array $fallback) => \sprintf('ns.id IN (SELECT %1$s.id FROM %2$s %1$s WHERE LENGTH(%1$s.%3$s) > 20)', $prefix.$index, $fallback['class'], $fallback['property']),
-            array_keys($usableFallbacks),
-            $usableFallbacks,
-        )).'))' : '');
+        $descriptionMissing = fn (string $prefix) => $this->metaDescriptionMissingDql('ns', $prefix, $fallbacks);
 
         $qb = $this->createSourceReportQueryBuilder($scope, ['statuses' => [NodeStatus::PUBLISHED], 'nodeTypes' => $nodeTypes], $translationId)
             ->addSelect(\sprintf('CASE WHEN %s THEN 1 ELSE 0 END AS metaTitleMissing', $titleMissing))

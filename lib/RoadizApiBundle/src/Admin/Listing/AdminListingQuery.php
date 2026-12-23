@@ -39,7 +39,7 @@ final class AdminListingQuery
      *
      * @return list<array{value: mixed, count: int}>
      */
-    public static function countByValue(QueryBuilder $queryBuilder, string $value, string $item, int $limit): array
+    public static function countByValue(QueryBuilder $queryBuilder, string $value, string $item, ?int $limit = null): array
     {
         /** @var list<array{facetValue: mixed, facetCount: int|string}> $rows */
         $rows = (clone $queryBuilder)

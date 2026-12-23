@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Repository;
 
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Query;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Enum\NodeTranslationState;
 
 final class AllStatusesNodeRepository extends NodeRepository
 {
@@ -205,5 +209,140 @@ final class AllStatusesNodeRepository extends NodeRepository
         }
 
         return $nodes;
+    }
+
+    /**
+     * Blocks under a node (see PageBlockResolver), whatever their status, deleted ones excluded.
+     *
+     * @param list<string> $blockTypes
+     *
+     * @return list<int> sorted
+     */
+    public function findPageBlockIds(int $nodeId, array $blockTypes): array
+    {
+        return array_map(intval(...), $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            self::pageBlocksSql('p.id = :node', 'INNER JOIN nodes b ON b.parent_node_id = p.id AND b.status <> :deleted')
+                .' SELECT DISTINCT block_id FROM page_blocks WHERE block_id <> :node ORDER BY block_id',
+            ['node' => $nodeId, 'deleted' => NodeStatus::DELETED->value, 'blockTypes' => ['', ...$blockTypes]],
+            ['node' => ParameterType::INTEGER, 'deleted' => ParameterType::INTEGER, 'blockTypes' => ArrayParameterType::STRING],
+        ));
+    }
+
+    /**
+     * State of the nodes in every translation (see PageBlockResolver), without loading any entity.
+     *
+     * @param list<int>    $nodeIds
+     * @param list<string> $pageTypes
+     * @param list<string> $blockTypes
+     *
+     * @return array<int, array<string, NodeTranslationState>> state by locale (sorted) by node id
+     */
+    public function findTranslationStates(array $nodeIds, array $pageTypes, array $blockTypes): array
+    {
+        if ([] === $nodeIds) {
+            return [];
+        }
+        [$parameters, $types] = self::shownBlocksParameters($pageTypes, $blockTypes);
+        $rows = $this->getEntityManager()->getConnection()->fetchAllAssociative(
+            self::pageBlocksSql('p.id IN (:nodes) AND p.nodetype_name IN (:pageTypes)', self::shownBlocksJoin()).'
+            SELECT n.id AS node_id, t.locale AS locale, CASE WHEN ns.id IS NULL THEN 1 ELSE 0 END AS missing, CASE WHEN gaps.page_id IS NULL THEN 0 ELSE 1 END AS gap
+            FROM nodes n
+            CROSS JOIN translations t
+            LEFT JOIN nodes_sources ns ON ns.node_id = n.id AND ns.translation_id = t.id
+            LEFT JOIN (
+                SELECT DISTINCT pb.page_id, gt.id AS translation_id
+                FROM page_blocks pb
+                CROSS JOIN translations gt
+                LEFT JOIN nodes_sources gs ON gs.node_id = pb.block_id AND gs.translation_id = gt.id
+                WHERE gs.id IS NULL
+            ) gaps ON gaps.page_id = n.id AND gaps.translation_id = t.id
+            WHERE n.id IN (:nodes)
+            ORDER BY n.id, t.locale',
+            ['nodes' => $nodeIds] + $parameters,
+            ['nodes' => ArrayParameterType::INTEGER] + $types,
+        );
+
+        $states = [];
+        foreach ($rows as $row) {
+            $states[(int) $row['node_id']][(string) $row['locale']] = match (true) {
+                1 === (int) $row['missing'] => NodeTranslationState::MISSING,
+                1 === (int) $row['gap'] => NodeTranslationState::PARTIAL,
+                default => NodeTranslationState::COMPLETE,
+            };
+        }
+
+        return $states;
+    }
+
+    /**
+     * Nodes of the site partially translated (see PageBlockResolver), without loading any entity.
+     *
+     * @param list<string> $pageTypes
+     * @param list<string> $blockTypes
+     *
+     * @return list<int>
+     */
+    public function findPartiallyTranslatedIds(int $translationId, array $pageTypes, array $blockTypes): array
+    {
+        [$parameters, $types] = self::shownBlocksParameters($pageTypes, $blockTypes);
+
+        return array_map(intval(...), $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            self::pageBlocksSql('p.nodetype_name IN (:pageTypes)', self::shownBlocksJoin()).'
+            SELECT DISTINCT pb.page_id
+            FROM page_blocks pb
+            INNER JOIN nodes_sources ps ON ps.node_id = pb.page_id AND ps.translation_id = :translation
+            LEFT JOIN nodes_sources gs ON gs.node_id = pb.block_id AND gs.translation_id = :translation
+            WHERE gs.id IS NULL',
+            ['translation' => $translationId] + $parameters,
+            ['translation' => ParameterType::INTEGER] + $types,
+        ));
+    }
+
+    /**
+     * Common table expression `page_blocks (page_id, block_id)`: the blocks of the pages `p`, at any level. `UNION`
+     * drops the pairs already found: a cycle of parents in the database ends.
+     *
+     * @param string $pages  condition on `p`
+     * @param string $blocks join of the children `b` of `p`, their node-type and the `hideChildren` flag excepted
+     */
+    private static function pageBlocksSql(string $pages, string $blocks): string
+    {
+        $where = 'p.hide_children = false AND b.nodetype_name IN (:blockTypes)';
+
+        return \sprintf(
+            'WITH RECURSIVE page_blocks (page_id, block_id) AS (
+                SELECT p.id, b.id FROM nodes p %1$s WHERE %2$s AND %3$s
+                UNION
+                SELECT pb.page_id, b.id FROM page_blocks pb INNER JOIN nodes p ON p.id = pb.block_id %1$s WHERE %3$s
+            )',
+            $blocks,
+            $pages,
+            $where,
+        );
+    }
+
+    /**
+     * Blocks shown in the default translation: visible, and published as PublicationWindow.
+     */
+    private static function shownBlocksJoin(): string
+    {
+        return 'INNER JOIN nodes b ON b.parent_node_id = p.id AND b.status = :published AND b.visible = true
+            INNER JOIN nodes_sources bs ON bs.node_id = b.id AND bs.published_at <= :now AND (bs.unpublished_at IS NULL OR bs.unpublished_at > :now)
+            INNER JOIN translations bt ON bt.id = bs.translation_id AND bt.default_translation = true';
+    }
+
+    /**
+     * @param list<string> $pageTypes
+     * @param list<string> $blockTypes
+     *
+     * @return array{array<string, mixed>, array<string, ArrayParameterType|ParameterType|string>}
+     */
+    private static function shownBlocksParameters(array $pageTypes, array $blockTypes): array
+    {
+        // An empty IN () would be invalid SQL: no node-type has an empty name.
+        return [
+            ['pageTypes' => ['', ...$pageTypes], 'blockTypes' => ['', ...$blockTypes], 'published' => NodeStatus::PUBLISHED->value, 'now' => new \DateTime()],
+            ['pageTypes' => ArrayParameterType::STRING, 'blockTypes' => ArrayParameterType::STRING, 'published' => ParameterType::INTEGER, 'now' => Types::DATETIME_MUTABLE],
+        ];
     }
 }

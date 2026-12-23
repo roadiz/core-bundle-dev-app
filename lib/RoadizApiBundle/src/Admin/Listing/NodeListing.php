@@ -7,9 +7,11 @@ namespace RZ\Roadiz\ApiBundle\Admin\Listing;
 use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\ApiBundle\Admin\Node\AdminNodeNormalizer;
 use RZ\Roadiz\ApiBundle\Admin\Node\NodePublication;
+use RZ\Roadiz\ApiBundle\Admin\Report\MissingSeoMetadataReport;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminQueryFilters;
 use RZ\Roadiz\ApiBundle\Admin\Usage\NodeUsageScope;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
+use RZ\Roadiz\ApiBundle\Repository\AdminTagRepository;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
@@ -18,7 +20,9 @@ use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Enum\NodeTranslationState;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Node\PageBlockResolver;
 use RZ\Roadiz\CoreBundle\Node\SharedBlockResolver;
 use RZ\Roadiz\CoreBundle\NodeType\NodeTypeClassLocator;
 use RZ\Roadiz\CoreBundle\Repository\NotPublishedNodesSourcesRepository;
@@ -28,6 +32,7 @@ use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeFieldVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -46,8 +51,12 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * node-source by NodePublication: a node matches when one of its node-sources (in `locale` when given) has the value,
  * and meets the publication date and field conditions too.
  *
- * Facets: `status`, `visible`, `publication`, `website` and `fields.{field}`, a boolean or single-choice field of the single
- * `nodeType` (same rules and 400 as field filters), counted on the filtered query: a node counts
+ * `translationState[de]=missing,partial` filters on the state of the nodes in a language (PageBlockResolver), whatever
+ * `locale`; `exists[metaDescription]` on the effective meta-description, as the `missing_seo_metadata` report.
+ *
+ * Facets: `status`, `visible`, `nodeType`, `tags` (those the actor may read or attach), `translationState[{locale}]`,
+ * `locale` (language of the node-sources), `publication`, `website` and `fields.{field}`, a boolean or single-choice field of the single
+ * `nodeType` (same rules and 400 as field filters), counted on the filtered query. For the last four, a node counts
  * once per distinct value of its node-sources meeting the filters (in `locale` when given).
  *
  * `locale` is the language of `exists[source]`, node-source filters and facets, every language
@@ -76,6 +85,8 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
         private NodeTypeClassLocator $classLocator,
         private NodeUsageScope $usageScope,
         private SharedBlockResolver $sharedBlockResolver,
+        private PageBlockResolver $pageBlockResolver,
+        private AdminTagRepository $tagRepository,
     ) {
     }
 
@@ -107,9 +118,10 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
             new AdminListingFilter('parent', 'id', 'Parent node id (404 when not readable).'),
             new AdminListingFilter('under', 'id', 'Node id: the node and its descendants at any level (404 when not readable).'),
             new AdminListingFilter('tags', 'ids', 'Tag ids (any of them).'),
-            new AdminListingFilter('locale', 'locale', 'Language of `exists[source]`, `publication`, `website`, `publishedAt`, `unpublishedAt`, `fields.{field}` filters and facets (every language by default), see /api/admin/translations.'),
-            new AdminListingFilter('exists', 'map', '`exists[source]`: nodes with a node-source (in `locale` when given) or without; `exists[tags]`: tagged nodes or untagged ones.', values: ['source', 'tags']),
+            new AdminListingFilter('locale', 'locale', 'Language of `exists[source]`, `publication`, `website`, `publishedAt`, `unpublishedAt`, `exists[metaDescription]`, `fields.{field}` filters and facets (every language by default), see /api/admin/translations.'),
+            new AdminListingFilter('exists', 'map', '`exists[source]`: nodes with a node-source (in `locale` when given) or without; `exists[tags]`: tagged nodes or untagged ones; `exists[metaDescription]`: reachable nodes with a node-source (in `locale` when given) having an effective meta-description, or open to search engines and without, as the `missing_seo_metadata` report.', values: ['source', 'tags', 'metaDescription']),
             new AdminListingFilter('missingLocale', 'locale', 'Nodes without a node-source in this language, whatever `locale`: `locale=fr&website=yes&missingLocale=de`.'),
+            new AdminListingFilter('translationState', 'map', 'State in a language, whatever `locale`: `translationState[de]=missing,partial`, the key being a locale, the value one or more of `complete`, `partial` (a block shown in the default language is not translated) and `missing` (no node-source).'),
             new AdminListingFilter('nodeName', 'string', 'Exact node name.'),
             new AdminListingFilter('path', 'string', 'Path as in public URLs (`/en/about`, `/` for the home), drafts included.'),
             new AdminListingFilter('visible', 'boolean', 'Visible nodes.'),
@@ -131,7 +143,7 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
     #[\Override]
     public function getFacets(): array
     {
-        return ['status', 'visible', 'publication', 'website', 'fields.{field}'];
+        return ['status', 'visible', 'nodeType', 'tags', 'locale', 'translationState[{locale}]', 'publication', 'website', 'fields.{field}'];
     }
 
     #[\Override]
@@ -139,9 +151,15 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
     {
         // Every name is checked before the first query.
         $facets = [];
+        $states = [];
         foreach (array_unique($names) as $name) {
-            if (\in_array($name, [...AdminNodeRepository::FACET_FIELDS, ...AdminNodeRepository::SOURCE_STATES], true)) {
-                $facets[$name] = [$name, null, null];
+            if (\in_array($name, ['status', 'visible', 'nodeType', 'tags', AdminNodeRepository::LOCALE_FACET, ...AdminNodeRepository::SOURCE_STATES], true)) {
+                $facets[$name] = ['nodeType' === $name ? 'nodeTypeName' : $name, null, null];
+                continue;
+            }
+            if (1 === preg_match('/^translationState\[([^\[\]]+)\]$/', $name, $matches)) {
+                $states[$name] = (int) $this->translation($matches[1])->getId();
+                $facets[$name] = ['translationState', null, null];
                 continue;
             }
             if (!str_starts_with($name, 'fields.')) {
@@ -153,11 +171,16 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
             $facets[$name] = [$field->getVarName(), $class, $field->getType()];
         }
 
-        [$scope, $listFilters] = $this->listFilters($actor, $filters, isset($facets['website']));
+        [$scope, $listFilters] = $this->listFilters($actor, $filters, isset($facets['website']), array_values($states));
         $qb = null !== $listFilters ? $this->nodeRepository->createAdminListQueryBuilder($scope, false, $listFilters) : null;
         $result = [];
         foreach ($facets as $name => [$property, $class, $type]) {
-            $rows = null !== $qb ? $this->nodeRepository->countFacetValues($qb, $property, $class, self::MAX_FACET_VALUES + 1, $listFilters) : [];
+            $rows = match (true) {
+                null === $qb => [],
+                'tags' === $name => $this->readableTags($actor, $this->nodeRepository->countTags($qb)),
+                isset($states[$name]) => $this->nodeRepository->countTranslationStates($qb, $states[$name], $listFilters['translationStates'][$states[$name]]['partial']),
+                default => $this->nodeRepository->countFacetValues($qb, $property, $class, self::MAX_FACET_VALUES + 1, $listFilters),
+            };
             $result[$name] = [
                 'values' => array_map(fn (array $row) => [
                     'value' => self::facetValue($property, $type, $row['value']),
@@ -171,12 +194,37 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
     }
 
     /**
-     * Facet value as a filter accepts it: status label, boolean, single-choice value.
+     * The first tags the actor may read or attach (AdminTagReferences), one more than a facet holds.
+     *
+     * @param list<array{value: mixed, count: int}> $rows
+     *
+     * @return list<array{value: mixed, count: int}>
      */
-    private static function facetValue(string $property, ?FieldType $type, mixed $value): string|bool|null
+    private function readableTags(Actor $actor, array $rows): array
+    {
+        $readable = [];
+        foreach (array_chunk($rows, self::MAX_FACET_VALUES + 1) as $chunk) {
+            $tags = [];
+            foreach ($this->tagRepository->findByIds(array_map(fn (array $row) => (int) $row['value'], $chunk)) as $tag) {
+                $tags[(int) $tag->getId()] = $this->authorizationChecker->isGranted($actor, TagVoter::READ, $tag) || $this->authorizationChecker->isGranted($actor, TagVoter::ATTACH, $tag);
+            }
+            array_push($readable, ...array_filter($chunk, fn (array $row) => $tags[(int) $row['value']] ?? false));
+            if (\count($readable) > self::MAX_FACET_VALUES) {
+                break;
+            }
+        }
+
+        return $readable;
+    }
+
+    /**
+     * Facet value as a filter accepts it: status label, boolean, id, single-choice value.
+     */
+    private static function facetValue(string $property, ?FieldType $type, mixed $value): string|int|bool|null
     {
         return match (true) {
             null === $value => null,
+            null === $type && 'tags' === $property => (int) $value,
             null === $type && 'status' === $property => ($value instanceof NodeStatus ? $value : NodeStatus::from((int) $value))->getLabel(),
             FieldType::BOOLEAN_T === $type || 'visible' === $property && null === $type => (bool) $value,
             default => (string) $value,
@@ -215,10 +263,11 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
      * Scope and filters of AdminNodeRepository::createAdminListQueryBuilder(), null filters when no node can match.
      *
      * @param array<string, mixed> $query
+     * @param list<int>            $stateTranslations ids of the translations whose state is counted
      *
      * @return array{array<int>|null, array<string, mixed>|null}
      */
-    private function listFilters(Actor $actor, array $query, bool $withWebsite = false): array
+    private function listFilters(Actor $actor, array $query, bool $withWebsite = false, array $stateTranslations = []): array
     {
         $chroot = $this->chrootResolver->getChroot($actor->token?->getUser());
         $scope = null !== $chroot ? $this->offspringResolver->getAllOffspringIds($chroot) : null;
@@ -248,7 +297,7 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
             $filters['missingTranslation'] = $missingId;
         }
         $exists = AdminQueryFilters::map($query, 'exists');
-        foreach (['source' => 'hasSource', 'tags' => 'hasTags'] as $key => $name) {
+        foreach (['source' => 'hasSource', 'tags' => 'hasTags', 'metaDescription' => 'hasMetaDescription'] as $key => $name) {
             if (null !== $value = AdminQueryFilters::boolean($exists, $key)) {
                 $filters[$name] = $value;
             }
@@ -286,11 +335,17 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
             }
             $filters[$name] = array_values(array_unique($values));
         }
-        if ($withWebsite || isset($filters['website'])) {
+        if ($withWebsite || isset($filters['website']) || isset($filters['hasMetaDescription'])) {
             $filters['reachableNodeTypes'] = array_map(fn (NodeType $nodeType) => $nodeType->getName(), $this->nodeTypes->allReachable());
+        }
+        if (isset($filters['hasMetaDescription'])) {
+            $filters['metaDescriptionFallbacks'] = MissingSeoMetadataReport::descriptionFallbacks($this->nodeTypes, $this->classLocator);
+        }
+        if ($withWebsite || isset($filters['website'])) {
             // Not findAllAvailable(), cached half an hour: a scheduled count must follow the setting.
             $filters['availableTranslations'] = array_map(fn (Translation $translation) => (int) $translation->getId(), $this->translationRepository->findBy(['available' => true]));
         }
+        $filters['translationStates'] = $this->translationStates($query, $stateTranslations);
         if (null !== $path = AdminQueryFilters::string($query, 'path')) {
             $nodeId = $this->resolvePath($path);
             if (null === $nodeId) {
@@ -300,6 +355,40 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
         }
 
         return [$scope, $filters];
+    }
+
+    /**
+     * States accepted by translation id (none: any), with the nodes partially translated: one query by translation.
+     *
+     * @param array<string, mixed> $query
+     * @param list<int>            $counted ids of the translations whose state is counted, filtered or not
+     *
+     * @return array<int, array{states: list<string>, partial: list<int>}>
+     */
+    private function translationStates(array $query, array $counted): array
+    {
+        $accepted = array_column(NodeTranslationState::cases(), 'value');
+        $translations = array_fill_keys($counted, []);
+        $filtered = AdminQueryFilters::map($query, 'translationState');
+        foreach ($filtered as $locale => $value) {
+            if (null === $value = AdminQueryFilters::string(['translationState' => $value], 'translationState')) {
+                continue;
+            }
+            $id = (int) $this->translation((string) $locale)->getId();
+            $states = array_values(array_unique(array_map(trim(...), explode(',', $value))));
+            if ([] !== $unknown = array_diff($states, $accepted)) {
+                throw new BadRequestHttpException(\sprintf('Unknown translation state "%s", expected %s, separated by commas.', implode('", "', $unknown), implode(', ', $accepted)));
+            }
+            $translations[$id] = $states;
+        }
+        $result = [];
+        foreach ($translations as $id => $states) {
+            // `missing` alone does not need them.
+            $needsPartial = [NodeTranslationState::MISSING->value] !== $states || \in_array($id, $counted, true);
+            $result[$id] = ['states' => $states, 'partial' => $needsPartial ? $this->pageBlockResolver->findPartiallyTranslatedIds($id) : []];
+        }
+
+        return $result;
     }
 
     /**
@@ -330,10 +419,14 @@ final readonly class NodeListing extends AbstractQueryBuilderListing implements 
         if (null === $locale = AdminQueryFilters::string($query, $name)) {
             return null;
         }
-        $translation = $this->translationRepository->findOneBy(['locale' => $locale])
-            ?? throw new BadRequestHttpException(\sprintf('Unknown locale "%s", see /api/admin/translations.', $locale));
 
-        return (int) $translation->getId();
+        return (int) $this->translation($locale)->getId();
+    }
+
+    private function translation(string $locale): Translation
+    {
+        return $this->translationRepository->findOneBy(['locale' => $locale])
+            ?? throw new BadRequestHttpException(\sprintf('Unknown locale "%s", see /api/admin/translations.', $locale));
     }
 
     /**

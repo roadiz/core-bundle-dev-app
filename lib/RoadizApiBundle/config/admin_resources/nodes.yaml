@@ -15,14 +15,18 @@ resources:
                     `nodeType[]`, `status[]` (all but `deleted` by default), `parent` (id, 404 outside the
                     chroot), `under` (id, the node and its descendants at any level, 404 outside the chroot),
                     `tags[]` (ids, any), `exists[tags]`, `exists[source]` (a node-source in `locale`, any
-                    language without it), `locale`, `missingLocale` (no node-source in this language), `nodeName`, `path` (as in public URLs, drafts included),
+                    language without it), `exists[metaDescription]` (`false`: reachable nodes with a node-source in `locale`
+                    without effective meta-description, as the `missing_seo_metadata` report), `locale`, `missingLocale`
+                    (no node-source in this language), `translationState[{locale}]` (`complete`, `partial`, `missing`,
+                    several separated by commas, whatever `locale`), `nodeName`, `path` (as in public URLs, drafts included),
                     `visible`, `locked`, `shadow`, `container` (whether the node is a container: its children are
                     hidden from the tree and listed by `parent`), `sharedBlock` (whether the node is a shared block, see the
                     `sharedBlock` key of node-types), `createdAt[after|before]`, `updatedAt[after|before]`,
                     `publishedAt[after|before]`, `unpublishedAt[after|before]`, `publication[]` (`published`,
                     `scheduled`, `unpublished`), `website[]` (`yes`, `scheduled`, `no`, `none`);
                     `order[id|nodeName|position|createdAt|updatedAt|title|publishedAt]=asc|desc` (`title` and
-                    `publishedAt` of the node-source in `locale`, else in the default language).
+                    `publishedAt` of the node-source in `locale`, else in the default language). `with[]=tags` lists
+                    the tags of each node, as the item does (`null` without it).
                 security: "is_granted('SEARCH')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider
                 extraProperties:
@@ -36,8 +40,8 @@ resources:
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
                 extraProperties:
-                    # Computed at read time: they change with the ancestors, or with time.
-                    roadiz_api.etag: { ignore: [addresses, website] }
+                    # Computed at read time: they change with the ancestors, the blocks, or with time.
+                    roadiz_api.etag: { ignore: [addresses, website, translationState] }
                     # /usage, /logs, /versions of the node, /versions of its node-sources (AdminBehaviorResourceExtractor).
                     roadiz_api.behaviors:
                         usage:

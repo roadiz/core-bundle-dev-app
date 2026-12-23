@@ -25,6 +25,7 @@ readonly class AdminNode implements AdminResourceInterface
      * @param list<string>|null                                                                                                                                                                                                                                                          $stackTypes
      * @param array<string, 'yes'|'scheduled'|'no'|'none'>|null                                                                                                                                                                                                                          $website
      * @param array<string, string|null>|null                                                                                                                                                                                                                                            $addresses
+     * @param array<string, 'complete'|'partial'|'missing'>|null                                                                                                                                                                                                                         $translationState
      * @param array{addresses: list<array{node: int, nodeSource: int, locale: string, before: string|null, after: string|null}>, total: int, redirections: list<array{action: string, id: int|null, query: string, type: int, nodeSource: int|null, previousNodeSource: int|null}>}|null $addressEffects
      */
     public function __construct(
@@ -66,7 +67,7 @@ readonly class AdminNode implements AdminResourceInterface
          */
         public ?array $ancestors = null,
         /**
-         * Item only (null in collections and exports): tags the user may read or attach, in order, as `{id, label,
+         * Item, and collections with `with[]=tags` (null otherwise and in exports): tags the user may read or attach, in order, as `{id, label,
          * labelLocale}` (name in the `locale` query parameter, else in the default translation, else the tag name); set them with
          * `PUT /api/admin/nodes/{id}/tags`.
          */
@@ -98,6 +99,12 @@ readonly class AdminNode implements AdminResourceInterface
          * changes with the ancestors.
          */
         public ?array $addresses = null,
+        /**
+         * State in every language of the site, by locale: `missing` (no node-source), `partial` (a block shown in the
+         * default language is not translated) or `complete`. Computed at read time from the blocks of the page: left out
+         * of the ETag, null in exports.
+         */
+        public ?array $translationState = null,
         /**
          * In the response of `PATCH` only, null otherwise: `addresses`, the addresses changed as `{node, nodeSource, locale, before, after}`
          * (descendants included, the first 100, `total` counts them all), and `redirections`, those `created`,

@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\Report;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminQueryFilters;
 use RZ\Roadiz\ApiBundle\Repository\AdminNodeRepository;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\NodeType\NodeTypeClassLocator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
@@ -81,26 +82,16 @@ final readonly class MissingSeoMetadataReport implements AdminReportInterface
         [$nodeIds, $nodeTypeNames] = $this->scope->resolve($actor, $filters);
 
         $reachable = [];
-        $fallbacks = [];
-        foreach ($this->nodeTypes->all() as $nodeType) {
-            if (!$nodeType->isReachable() || (null !== $nodeTypeNames && !\in_array($nodeType->getName(), $nodeTypeNames, true))) {
-                continue;
-            }
-            $reachable[] = $nodeType->getName();
-            foreach ($nodeType->getFields() as $field) {
-                if ($field instanceof NodeTypeField && $field->isMetaDescriptionFallback()) {
-                    $fallbacks[$nodeType->getName()] = [
-                        'class' => $this->classLocator->getSourceEntityFullQualifiedClassName($nodeType),
-                        'property' => $field->getVarName(),
-                    ];
-                }
+        foreach ($this->nodeTypes->allReachable() as $nodeType) {
+            if (null === $nodeTypeNames || \in_array($nodeType->getName(), $nodeTypeNames, true)) {
+                $reachable[] = $nodeType->getName();
             }
         }
         if ([] === $reachable) {
             return [[], 0];
         }
 
-        [$rows, $total] = $this->nodeRepository->findSourcesMissingSeoMetadata($nodeIds, $reachable, $fallbacks, $translationId, $offset, $limit);
+        [$rows, $total] = $this->nodeRepository->findSourcesMissingSeoMetadata($nodeIds, $reachable, array_intersect_key(self::descriptionFallbacks($this->nodeTypes, $this->classLocator), array_flip($reachable)), $translationId, $offset, $limit);
 
         return [array_map(fn (array $row) => [
             'node' => $row['node'],
@@ -110,5 +101,26 @@ final readonly class MissingSeoMetadataReport implements AdminReportInterface
             'nodeType' => $row['nodeType'],
             'missing' => array_keys(array_filter(['metaTitle' => $row['metaTitleMissing'], 'metaDescription' => $row['metaDescriptionMissing']])),
         ], $rows), $total];
+    }
+
+    /**
+     * Field used as meta-description when it is empty (`metaDescriptionFallback`), by reachable node-type name.
+     *
+     * @return array<string, array{class: class-string<NodesSources>, property: string}>
+     */
+    public static function descriptionFallbacks(DecoratedNodeTypes $nodeTypes, NodeTypeClassLocator $classLocator): array
+    {
+        $fallbacks = [];
+        foreach ($nodeTypes->allReachable() as $nodeType) {
+            foreach ($nodeType->getFields() as $field) {
+                if ($field instanceof NodeTypeField && $field->isMetaDescriptionFallback()) {
+                    /** @var class-string<NodesSources> $class */
+                    $class = $classLocator->getSourceEntityFullQualifiedClassName($nodeType);
+                    $fallbacks[$nodeType->getName()] = ['class' => $class, 'property' => $field->getVarName()];
+                }
+            }
+        }
+
+        return $fallbacks;
     }
 }
