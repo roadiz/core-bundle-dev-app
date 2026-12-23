@@ -1154,7 +1154,9 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | PUT    | `/api/admin/users/{id}/roles`, `/api/admin/users/{id}/groups`, `/api/admin/users/{id}/chroot` | `UserVoter` (`EDIT_ROLES`, `EDIT_GROUPS`, `EDIT_CHROOT`), `GroupVoter::ASSIGN` | Replace the roles, groups or chroot of a user, never beyond the user's own, see [Users](#users) |
 | GET, DELETE | `/api/admin/users/{id}/tokens[/{tokenId}]`          | `ROLE_SUPERADMIN` (`ApiTokenVoter::ADMINISTER`) | Active personal tokens of a user, never their secret; revoke one, see [Users](#users) |
 | DELETE | `/api/admin/users/{id}/two_factor`                       | `UserVoter::EDIT_SECURITY`         | Reset the two-factor authentication of a user, with RoadizTwoFactorBundle only, see [Users](#users) |
-| GET    | `/api/admin/roles`                                       | `ROLE_ACCESS_USERS` or `ROLE_ACCESS_GROUPS` | Roles of the role hierarchy, and whether the token may give each of them, see [Users](#users) |
+| GET    | `/api/admin/roles`                                       | `ROLE_ACCESS_USERS` or `ROLE_ACCESS_GROUPS` | Roles of the role hierarchy, the roles each one includes, and whether the token may give each of them, see [Users](#users) |
+| GET    | `/api/admin/users/{id}/effective_roles`                  | `UserVoter::VIEW` (else `404`), `ROLE_ACCESS_USERS` or `ROLE_ACCESS_GROUPS` | Roles the user reaches, with what gives each of them, see [Effective roles](#effective-roles) |
+| GET    | `/api/admin/groups/{id}/effective_roles`                 | `GroupVoter::READ` (else `404`)    | Roles the group reaches, see [Effective roles](#effective-roles) |
 | GET    | `/api/admin/custom_form_webhook_providers`               | `ROLE_ACCESS_CUSTOMFORMS` and `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS` | Webhook providers and the settings each one expects, see [Webhook providers](#custom-form-webhook-providers) |
 | GET    | `/api/admin/stats`                                       | `ROLE_BACKEND_USER`                | Node and document counts, as far as listable, see [Statistics](#statistics)                            |
 | POST   | `/api/admin/cache/clear`, `/api/admin/cache/assets/clear` | `ROLE_ACCESS_DOCTRINE_CACHE_DELETE` | Clear the application caches or the document thumbnails, never in a batch, see [Caches](#caches) |
@@ -2525,7 +2527,8 @@ curl 'https://example.com/api/admin/folders/7/export?depth=2&locale[]=fr' -H "Au
 
 `/api/admin/groups` lists the user groups, as the back-office list: `ROLE_ACCESS_GROUPS`, an
 [administration role](#tokens-without-administration) by default, reads every one of them (`GroupVoter::READ`). A group
-exposes its `name` (unique), its `roles` as stored (the role hierarchy is not applied) and its `userCount`. Filters:
+exposes its `name` (unique), its `roles` as stored (the role hierarchy is not applied, see
+[Effective roles](#effective-roles)) and its `userCount`. Filters:
 `search` (names); `order[id|name]`. `/api/admin/groups/{id}/logs` lists the changes of the group; membership changes are
 logged on each user.
 
@@ -2798,7 +2801,9 @@ tokens and two-factor secrets are never exposed.
   `ROLE_ACCESS_LOGS` and `ROLE_ACCESS_USERS`). The actions of the user are in the global history,
   `/api/admin/logs?user[]={id}`.
 - `/api/admin/roles` lists every role of the role hierarchy, sorted, with `assignable`: whether the token holds it, role
-  hierarchy applied. A role or a group is only given by who holds every role it reaches.
+  hierarchy applied, and `includes`: the roles it directly includes, which may include others. A role or a group is only
+  given by who holds every role it reaches.
+- `/api/admin/users/{id}/effective_roles` gives the roles the user reaches, see [Effective roles](#effective-roles).
 
 Users are written through `UserManager` and `UserGroupManager`, as in the back-office (see [Writes](#writes)):
 
@@ -2877,6 +2882,31 @@ curl -X DELETE 'https://example.com/api/admin/users/12/tokens/42' -H "Authorizat
 curl -X POST 'https://example.com/api/admin/users' -H "Authorization: Bearer $API_TOKEN" \
     -H 'Content-Type: application/ld+json' -d '{"email": "ada@example.com", "username": "ada", "locale": "en", "groups": [3]}'
 ```
+
+### Effective roles
+
+`/api/admin/users/{id}/effective_roles` and `/api/admin/groups/{id}/effective_roles` list the roles a user or a group
+reaches, role hierarchy applied, sorted by name, with what gives each of them:
+
+```json
+{
+    "id": 12,
+    "complete": true,
+    "roles": [
+        {"role": "ROLE_ACCESS_PREVIEW", "direct": false, "groups": [], "includedIn": ["ROLE_BACKEND_USER"]},
+        {"role": "ROLE_ACCESS_TAGS", "direct": false, "groups": [{"id": 3, "name": "Editors"}], "includedIn": []},
+        {"role": "ROLE_BACKEND_USER", "direct": true, "groups": [{"id": 3, "name": "Editors"}], "includedIn": []}
+    ]
+}
+```
+
+- `direct`: given to the user, or to the group, itself. `groups`: the groups of the user holding it (always empty for a
+  group). `includedIn`: the other listed roles directly including it. A role may have several origins; `ROLE_DEFAULT`,
+  which every user has, has none.
+- The roles of a group the user may not read (`GroupVoter::READ`: `ROLE_ACCESS_GROUPS`) are left out, and `complete` is
+  `false`: other roles may be reached.
+- The roles are those of the account: a token [without administration](#tokens-without-administration) holds fewer of
+  them, listed by `/api/admin/me`.
 
 ### Webhooks
 

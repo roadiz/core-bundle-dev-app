@@ -16,11 +16,11 @@ use Symfony\Component\Serializer\Attribute\Ignore;
 final readonly class AdminRoles implements AdminResourceInterface
 {
     /**
-     * @param list<array{role: string, assignable: bool}> $roles
+     * @param list<array{role: string, assignable: bool, includes: list<string>}> $roles
      */
     public function __construct(
         private User $user,
-        /** Roles sorted by name: `role` and `assignable` (held by the current token, role hierarchy applied). */
+        /** Roles sorted by name: `role`, `assignable` (held by the current token, role hierarchy applied) and `includes` (roles it directly includes, which may include others). */
         public array $roles,
     ) {
     }

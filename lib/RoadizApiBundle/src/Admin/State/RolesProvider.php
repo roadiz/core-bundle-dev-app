@@ -13,7 +13,7 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
  * `GET /api/admin/roles`: every role of `security.role_hierarchy.roles` (parents and reachable roles), as the
- * back-office roles field reads them, with whether the token holds it.
+ * back-office roles field reads them, with whether the token holds it and the roles it includes.
  *
  * @implements ProviderInterface<AdminRoles>
  *
@@ -41,6 +41,18 @@ final readonly class RolesProvider implements ProviderInterface
         return new AdminRoles($this->adminAuthentication->getUser(), array_map(fn (string $role) => [
             'role' => $role,
             'assignable' => $this->authorizationChecker->isGranted($role),
+            'includes' => $this->includedRoles($role),
         ], $roles));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function includedRoles(string $role): array
+    {
+        $included = array_unique(array_diff($this->roleHierarchy[$role] ?? [], [$role]));
+        sort($included);
+
+        return $included;
     }
 }

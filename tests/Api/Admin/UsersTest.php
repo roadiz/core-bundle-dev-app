@@ -10,13 +10,16 @@ use App\Story\PersonaStory;
 use App\Tests\Helper\PersonaClientTrait;
 use App\Tests\Helper\ProblemJsonAssertionsTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
+use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
+use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
- * `GET /api/admin/users[/{id}]`, `/users/{id}/logs` and `/roles`: users are filtered as UserVoter::VIEW (superadmins
+ * `GET /api/admin/users[/{id}]`, `/users/{id}/logs`, `/users|groups/{id}/effective_roles` and `/roles`: users are filtered as UserVoter::VIEW (superadmins
  * to superadmins, chrooted managers inside their chroot), and never expose a password.
  */
 final class UsersTest extends ApiTestCase
@@ -30,6 +33,8 @@ final class UsersTest extends ApiTestCase
     private string $token;
     /** @var list<int> */
     private array $users = [];
+    /** @var list<int> */
+    private array $groups = [];
 
     #[\Override]
     protected function setUp(): void
@@ -47,6 +52,10 @@ final class UsersTest extends ApiTestCase
                 $em->remove($user);
                 $em->flush();
             }
+        }
+
+        foreach ($this->groups as $id) {
+            $em->getConnection()->delete('usergroups', ['id' => $id]);
         }
 
         parent::tearDown();
@@ -143,6 +152,93 @@ final class UsersTest extends ApiTestCase
         self::assertProblemJson(403);
     }
 
+    public function testRolesCatalogueListsIncludedRoles(): void
+    {
+        $includes = array_column($this->send('GET', '/api/admin/roles', Persona::USER_MANAGER)->toArray()['roles'], 'includes', 'role');
+
+        self::assertContains('ROLE_ACCESS_PREVIEW', $includes['ROLE_BACKEND_USER']);
+        self::assertContains('ROLE_BACKEND_USER', $includes['ROLE_SUPERADMIN']);
+        self::assertSame([], $includes['ROLE_ACCESS_USERS']);
+        // Every included role is in the catalogue.
+        self::assertSame([], array_diff(array_merge(...array_values($includes)), array_keys($includes)));
+    }
+
+    public function testEffectiveRoles(): void
+    {
+        $writers = $this->createGroup('writers', ['ROLE_ACCESS_TAGS', 'ROLE_BACKEND_USER']);
+        $authors = $this->createGroup('authors', ['ROLE_ACCESS_TAGS']);
+        $user = $this->createUser('plain', ['ROLE_ACCESS_NODES'], groups: [$writers, $authors]);
+        $uri = '/api/admin/users/'.$user.'/effective_roles';
+        $byRole = fn (array $result): array => array_column($result['roles'], null, 'role');
+
+        // Groups are readable: every origin.
+        $result = $this->send('GET', $uri, Persona::ADMIN)->toArray();
+        self::assertResponseIsSuccessful();
+        self::assertSame([$user, true], [$result['id'], $result['complete']]);
+        $roles = $byRole($result);
+        $writersReference = ['id' => $writers, 'name' => $this->token.' writers'];
+        $authorsReference = ['id' => $authors, 'name' => $this->token.' authors'];
+        self::assertSame(['role' => 'ROLE_ACCESS_NODES', 'direct' => true, 'groups' => [], 'includedIn' => []], $roles['ROLE_ACCESS_NODES']);
+        self::assertSame(['role' => 'ROLE_ACCESS_TAGS', 'direct' => false, 'groups' => [$authorsReference, $writersReference], 'includedIn' => []], $roles['ROLE_ACCESS_TAGS']);
+        self::assertSame(['role' => 'ROLE_BACKEND_USER', 'direct' => true, 'groups' => [$writersReference], 'includedIn' => []], $roles['ROLE_BACKEND_USER']);
+        self::assertSame(['role' => 'ROLE_ACCESS_PREVIEW', 'direct' => false, 'groups' => [], 'includedIn' => ['ROLE_BACKEND_USER']], $roles['ROLE_ACCESS_PREVIEW']);
+        self::assertSame(['role' => 'ROLE_DEFAULT', 'direct' => false, 'groups' => [], 'includedIn' => []], $roles['ROLE_DEFAULT']);
+        $stored = $this->em()->find(User::class, $user);
+        self::assertInstanceOf(User::class, $stored);
+        self::assertEqualsCanonicalizing(
+            array_unique(self::getContainer()->get('security.role_hierarchy')->getReachableRoleNames($stored->getRoles())),
+            array_keys($roles),
+        );
+
+        // ROLE_ACCESS_USERS alone does not read groups: their roles are left out, and it is said.
+        $manager = $this->createUser('manager', ['ROLE_ACCESS_USERS']);
+        $result = $this->sendAs('GET', $uri, $manager)->toArray();
+        self::assertFalse($result['complete']);
+        $roles = $byRole($result);
+        self::assertArrayNotHasKey('ROLE_ACCESS_TAGS', $roles);
+        self::assertSame([], $roles['ROLE_BACKEND_USER']['groups']);
+        self::assertStringNotContainsString($this->token.' writers', (string) json_encode($result));
+        $this->sendAs('GET', '/api/admin/groups/'.$writers.'/effective_roles', $manager);
+        self::assertProblemJson(404);
+
+        // As the user item: superadmins to superadmins only, users outside the chroot never.
+        $super = $this->createUser('super', ['ROLE_SUPERADMIN']);
+        $this->send('GET', '/api/admin/users/'.$super.'/effective_roles', Persona::USER_MANAGER);
+        self::assertProblemJson(404);
+        $roles = $byRole($this->send('GET', '/api/admin/users/'.$super.'/effective_roles', Persona::SUPERADMIN)->toArray());
+        self::assertSame(['ROLE_BACKEND_USER', 'ROLE_SUPERADMIN'], $roles['ROLE_ACCESS_PREVIEW']['includedIn']);
+        $this->send('GET', $uri, Persona::USER_MANAGER_CHROOTED);
+        self::assertProblemJson(404);
+        $this->send('GET', $uri, Persona::EDITOR);
+        self::assertProblemJson(404);
+        $this->send('GET', '/api/admin/users/999999999/effective_roles', Persona::SUPERADMIN);
+        self::assertProblemJson(404);
+        // As /roles, even on its own account.
+        $this->send('GET', '/api/admin/users/'.self::persona(Persona::EDITOR)->getId().'/effective_roles', Persona::EDITOR);
+        self::assertProblemJson(403);
+    }
+
+    public function testGroupEffectiveRoles(): void
+    {
+        $group = $this->createGroup('writers', ['ROLE_ACCESS_TAGS', 'ROLE_BACKEND_USER']);
+        $uri = '/api/admin/groups/'.$group.'/effective_roles';
+
+        $result = $this->send('GET', $uri, Persona::ADMIN)->toArray();
+        self::assertResponseIsSuccessful();
+        self::assertSame([$group, true], [$result['id'], $result['complete']]);
+        $roles = array_column($result['roles'], null, 'role');
+        self::assertSame(['role' => 'ROLE_ACCESS_TAGS', 'direct' => true, 'groups' => [], 'includedIn' => []], $roles['ROLE_ACCESS_TAGS']);
+        self::assertSame(['ROLE_BACKEND_USER'], $roles['ROLE_ACCESS_PREVIEW']['includedIn']);
+        self::assertArrayNotHasKey('ROLE_DEFAULT', $roles);
+
+        $this->send('GET', $uri, Persona::EDITOR);
+        self::assertProblemJson(404);
+        self::createClient()->request('GET', $uri, ['auth_bearer' => self::personaApiToken(Persona::ADMIN, administration: false)['secret']]);
+        self::assertProblemJson(404);
+        self::createClient()->request('GET', $uri);
+        self::assertProblemJson(401);
+    }
+
     /**
      * @return list<int> ids of the test users listed to the persona
      */
@@ -164,6 +260,29 @@ final class UsersTest extends ApiTestCase
         ]);
     }
 
+    private function sendAs(string $method, string $uri, int $userId): ResponseInterface
+    {
+        $user = $this->em()->find(User::class, $userId);
+        self::assertInstanceOf(User::class, $user);
+        $secret = self::getContainer()->get(ApiTokenIssuer::class)->issue($user, 'users test', ApiTokenOrigin::CONSOLE, false)['secret'];
+        $this->em()->clear();
+
+        return self::createClient()->request($method, $uri, ['auth_bearer' => $secret]);
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    private function createGroup(string $name, array $roles): int
+    {
+        $group = (new Group())->setName($this->token.' '.$name)->setRoles($roles);
+        $this->em()->persist($group);
+        $this->em()->flush();
+        $this->groups[] = (int) $group->getId();
+
+        return (int) $group->getId();
+    }
+
     private function chroot(): Node
     {
         $chroot = $this->em()->getRepository(Node::class)->findOneBy(['nodeName' => PersonaStory::CHROOT_NODE_NAME]);
@@ -174,8 +293,9 @@ final class UsersTest extends ApiTestCase
 
     /**
      * @param list<string> $roles
+     * @param list<int>    $groups
      */
-    private function createUser(string $name, array $roles = [], ?Node $chroot = null): int
+    private function createUser(string $name, array $roles = [], ?Node $chroot = null, array $groups = []): int
     {
         $em = $this->em();
         $user = new User();
@@ -184,6 +304,11 @@ final class UsersTest extends ApiTestCase
         $user->setPassword('not-used');
         $user->setUserRoles(['ROLE_BACKEND_USER', ...$roles]);
         $user->setChroot(null !== $chroot ? $em->find(Node::class, $chroot->getId()) : null);
+        foreach ($groups as $id) {
+            $group = $em->find(Group::class, $id);
+            self::assertInstanceOf(Group::class, $group);
+            $user->addGroup($group);
+        }
         $em->persist($user);
         $em->flush();
         $this->users[] = (int) $user->getId();

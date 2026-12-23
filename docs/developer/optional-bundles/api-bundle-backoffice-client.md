@@ -226,6 +226,9 @@ attribute as `false` and empty `creatable` lists, `extensions` included.
   `GET /api/admin/{resource}/usage_counts?id[]=…` once for the ids of the page (at most 100), not `/usage` per row.
   Each count equals the group `total` of `/usage`; rows the user may not read are missing from `items`. Unused
   documents are listed with the `orphan=true` filter. See [Usage counts](./api-bundle.md#usage-counts).
+- **Effective roles**: `GET /api/admin/users/{id}/effective_roles` (and `/groups/{id}/effective_roles`) lists the roles
+  reached, and for each one whether it is given directly, by which groups, or by which roles including it; tell the user
+  when `complete` is `false`. See [Effective roles](./api-bundle.md#effective-roles).
 - **Caching**: every response is sent with `Cache-Control: no-store, private`, except the signed preview of a private
   image (`thumbnailUrl`), cached by the browser until its URL expires (see
   [Documents, folders and tags](./api-bundle.md#documents-folders-and-tags)).

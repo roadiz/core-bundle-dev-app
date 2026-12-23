@@ -187,8 +187,9 @@ resources:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/roles
                 description: |
-                    Every role of the role hierarchy, sorted by name: `role` and `assignable` (held by the token, role
-                    hierarchy applied: a role is only given by who holds it). ROLE_ACCESS_USERS or ROLE_ACCESS_GROUPS.
+                    Every role of the role hierarchy, sorted by name: `role`, `assignable` (held by the token, role
+                    hierarchy applied: a role is only given by who holds it) and `includes` (the roles it directly
+                    includes, which may include others). ROLE_ACCESS_USERS or ROLE_ACCESS_GROUPS.
                 security: "is_granted('ROLE_ACCESS_USERS') or is_granted('ROLE_ACCESS_GROUPS')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\RolesProvider
                 extraProperties:
@@ -196,3 +197,32 @@ resources:
                         subjectless: >-
                             catalogue of the configured roles, no subject: ROLE_ACCESS_USERS or ROLE_ACCESS_GROUPS
                             (tests/Api/Admin/UsersTest.php)
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminEffectiveRoles:
+        shortName: AdminEffectiveRoles
+        description: Roles a user or a group reaches through the role hierarchy, with what gives each of them.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_user_effective_roles_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/users/{id}/effective_roles
+                requirements: { id: '\d+' }
+                description: |
+                    Roles of the user (UserVoter::VIEW, else 404, then ROLE_ACCESS_USERS or ROLE_ACCESS_GROUPS, as
+                    `/api/admin/roles`), role hierarchy applied, sorted by name: `role`, `direct` (given to the user
+                    itself), `groups` (`{id, name}` of its groups holding it) and `includedIn` (its other roles directly
+                    including it). The roles of a group the user may not read (GroupVoter::READ) are left out:
+                    `complete` is then false.
+                # ROLE_ACCESS_USERS or ROLE_ACCESS_GROUPS is checked by the provider, once the user is viewable.
+                security: "is_granted('USER_VIEW', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\EffectiveRolesProvider
+            admin_group_effective_roles_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/groups/{id}/effective_roles
+                requirements: { id: '\d+' }
+                description: |
+                    Roles the group reaches (GroupVoter::READ, else 404), role hierarchy applied, sorted by name:
+                    `role`, `direct` (given to the group) and `includedIn` (the other roles of the group directly
+                    including it); `groups` is always empty and `complete` true.
+                security: "is_granted('GROUP_READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\EffectiveRolesProvider
