@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.33.0`**, which covers the reads and writes of the back-office:
+This page describes contract version **`0.34.0`**, which covers the reads and writes of the back-office:
 
 - personal tokens, [preferences](#preferences), [saved views](#saved-views), [signals](#signals) and [inbox](#inbox);
 - nodes: [creation](#node-creation), [settings](#node-settings) and stack types, [moves](#node-move),
@@ -671,8 +671,14 @@ They have their own documentation, for logged-in back-office users (`ROLE_BACKEN
   issue a token with [`POST /api/cli/token`](#password-login), from the same page, and paste it in **Authorize**;
 - `/rz-admin/api/docs.jsonopenapi`: the OpenAPI document, e.g. to generate a typed client.
 
+API clients (command line, agents) read the same document with a personal token, read-only ones included:
+
+```shell
+curl 'https://example.com/api/admin/docs.jsonopenapi' -H "Authorization: Bearer $API_TOKEN"
+```
+
 It describes the API Platform operations under `/api/admin/`, third-party ones included, except those declaring
-`openapi: false`, and the `/api/cli/` endpoints issuing tokens. Both URLs answer `404` when the project
+`openapi: false`, and the `/api/cli/` endpoints issuing tokens. These URLs answer `404` when the project
 sets `api_platform.enable_swagger: false`, and Swagger UI needs the assets of API Platform (`assets:install`).
 
 ### Errors
@@ -845,7 +851,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.33.0",
+    "apiVersion": "0.34.0",
     "extensions": [],
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
@@ -1105,6 +1111,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/cli/token/exchange`                                | authorization code (PKCE), no token | Exchanges the code of a browser login for a token, once, see [Browser login](#browser-login) |
 | POST   | `/api/cli/token/rotate`                                  | browser application token          | Exchanges the token for a new one of the same session, see [Token rotation](#token-rotation) |
 | GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, `extensions`, current `token` (id, name, readOnly, administration, expiresAt), `inbox` (unread) |
+| GET    | `/api/admin/docs.jsonopenapi`                            | any token                          | OpenAPI document of these operations                                                                                                                           |
 | GET    | `/api/admin/me/tokens`                                   | `ROLE_BACKEND_USER`                | Active tokens of the current user                                                                       |
 | GET    | `/api/admin/me/tokens/{id}`                              | owner                              | `404` for another user's, revoked or expired token                                                     |
 | DELETE | `/api/admin/me/tokens/{id}`                              | owner                              | `204`, logged; a read-only token may only revoke itself                                                  |

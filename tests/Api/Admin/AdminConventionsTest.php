@@ -126,6 +126,10 @@ final class AdminConventionsTest extends ApiTestCase
             self::assertGreaterThanOrEqual(1, (int) ($response->getHeaders(false)['retry-after'][0] ?? 0));
             self::assertResponseHeaderSame('cache-control', 'no-store, private');
 
+            // Same document on a route with its own format.
+            self::createClient()->request('GET', '/api/admin/docs.jsonopenapi', ['auth_bearer' => self::personaApiToken(Persona::PUBLISHER)['secret']]);
+            self::assertProblemJson(429);
+
             // Another user is not limited.
             self::createClient()->request('GET', '/api/admin/me', ['auth_bearer' => self::personaApiToken(Persona::EDITOR)['secret']]);
             self::assertResponseIsSuccessful();

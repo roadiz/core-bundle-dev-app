@@ -23,6 +23,7 @@ final class AdminDocumentationTest extends WebTestCase
 
     private const string PAGE = '/rz-admin/api/docs';
     private const string DOCUMENT = '/rz-admin/api/docs.jsonopenapi';
+    private const string TOKEN_DOCUMENT = '/api/admin/docs.jsonopenapi';
 
     /**
      * @return iterable<string, array{string}>
@@ -100,6 +101,24 @@ final class AdminDocumentationTest extends WebTestCase
         self::assertStringStartsWith('Runs `operations` in order', $batch['description']);
     }
 
+    public function testApiClientsReadTheSameDocumentWithATokenOnly(): void
+    {
+        $client = self::createClient();
+        $client->request('GET', self::TOKEN_DOCUMENT);
+        self::assertResponseStatusCodeSame(401);
+
+        $client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer '.self::personaApiToken(Persona::EDITOR, readOnly: true)['secret']);
+        $specification = self::specification($client, self::TOKEN_DOCUMENT);
+        self::assertResponseHeaderSame('cache-control', 'no-store, private');
+
+        $client->setServerParameter('HTTP_AUTHORIZATION', '');
+        self::loginPersona($client, Persona::EDITOR);
+        self::assertSame(self::specification($client, self::DOCUMENT), $specification);
+        // The session alone never opens `/api/admin/`.
+        $client->request('GET', self::TOKEN_DOCUMENT);
+        self::assertResponseStatusCodeSame(401);
+    }
+
     public function testPublicDocumentationStaysPublic(): void
     {
         $client = self::createClient();
@@ -132,6 +151,8 @@ final class AdminDocumentationTest extends WebTestCase
                 1 !== preg_match('#^/api/(admin|cli)/#', $route->getPath())
                 // Signed URL given in the resource of a document, never built by a client.
                 || '/api/admin/documents/{id}/preview' === $route->getPath()
+                // The document itself.
+                || self::TOKEN_DOCUMENT === $route->getPath()
                 || 'api_platform.action.not_exposed' === $route->getDefault('_controller')
             ) {
                 continue;

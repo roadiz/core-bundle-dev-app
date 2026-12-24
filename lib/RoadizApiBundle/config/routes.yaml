@@ -53,6 +53,18 @@ roadiz_api_admin_document_preview:
                 URL issued only in the resource of a readable document, re-encoded small image:
                 tests/Api/Admin/DocumentsTest.php
 
+# OpenAPI document of the administration operations for API clients: same document as `roadiz_api_admin_docs`.
+roadiz_api_admin_openapi:
+    path: /api/admin/docs.jsonopenapi
+    methods: [GET]
+    defaults: { _format: json }
+    controller: RZ\Roadiz\ApiBundle\Controller\AdminDocumentationController
+    options:
+        roadiz_api.audit:
+            route: >-
+                describes the operations, holds no content: any personal token, ROLE_BACKEND_USER checked by the
+                controller: tests/Api/Admin/AdminDocumentationTest.php
+
 # Back-office pages (firewall `main`) issuing personal API tokens to a command-line client.
 roadiz_api_cli_authorize:
     path: /rz-admin/cli/authorize

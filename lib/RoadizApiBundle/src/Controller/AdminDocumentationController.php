@@ -22,6 +22,7 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
  * `/rz-admin/api/docs`, OpenAPI document on `/rz-admin/api/docs.jsonopenapi`.
  *
  * The session only opens the page: requests sent from it need a personal API token, as `/api/admin/` ignores cookies.
+ * API clients read the same document with their token on `/api/admin/docs.jsonopenapi` (firewall `api_admin`).
  *
  * @internal
  */
