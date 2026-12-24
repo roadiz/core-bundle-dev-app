@@ -10,12 +10,14 @@ use PHPUnit\Framework\TestCase;
 use RZ\Roadiz\ApiBundle\Admin\Metadata\AdminBehaviorResourceExtractor;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminEntityTranslations;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminPreviewUrl;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsageCounts;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminTranslationsProcessor;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageCountsProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionRevertProcessor;
+use RZ\Roadiz\ApiBundle\Admin\State\PreviewUrlProvider;
 use RZ\Roadiz\ApiBundle\Admin\Version\AdminVersionReverterInterface;
 use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Entity\BehaviorThing;
 use RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Resource\AdminBehaviorThing;
@@ -79,6 +81,20 @@ final class AdminBehaviorResourceExtractorTest extends TestCase
         self::assertSame(['class' => BehaviorThing::class, 'item' => 'admin_behavior_things_get'], $patch['extraProperties']['roadiz_api.translations']);
         self::assertSame(AdminTranslationsProcessor::class, $delete['processor']);
         self::assertTrue($delete['extraProperties']['roadiz_api.dry_run']);
+    }
+
+    /**
+     * A read voting the declared attribute on the entity: no batch (writes only) nor dry run.
+     */
+    public function testPreviewUrl(): void
+    {
+        $operation = $this->extract(['preview_url' => ['attribute' => 'EDIT', 'route' => 'thing_object']])[AdminPreviewUrl::class][0]['operations'][0];
+
+        self::assertSame(
+            [Get::class, 'admin_behavior_thing_preview_url_get', '/admin/behavior_things/{id}/preview-url', "is_granted('EDIT', object.getEntity())", PreviewUrlProvider::class],
+            [$operation['class'], $operation['name'], $operation['uriTemplate'], $operation['security'], $operation['provider']],
+        );
+        self::assertSame(['roadiz_api.admin' => true, 'roadiz_api.preview_url' => ['class' => BehaviorThing::class, 'attribute' => 'EDIT', 'route' => 'thing_object']], $operation['extraProperties']);
     }
 
     public function testTranslationsWithoutDelete(): void
@@ -153,6 +169,11 @@ final class AdminBehaviorResourceExtractorTest extends TestCase
         yield 'translations of another uri' => [['translations' => ['uri' => '/admin/others/{id}']], 'only an item Get declares them'];
         yield 'translations delete not a boolean' => [['translations' => ['delete' => 'no']], '`delete` is a boolean'];
         yield 'override of a translation delete not generated' => [['translations' => ['delete' => false, 'operations' => ['delete' => []]]], 'translations.operations maps a generated operation (get, patch)'];
+        yield 'preview URL without vote' => [['preview_url' => null], '`attribute` is the vote on the entity'];
+        yield 'preview URL for a role' => [['preview_url' => ['attribute' => 'ROLE_ACCESS_EVENTS']], '`attribute` is the vote on the entity'];
+        yield 'preview URL for any user' => [['preview_url' => ['attribute' => 'IS_AUTHENTICATED_FULLY']], '`attribute` is the vote on the entity'];
+        yield 'preview URL with an expression' => [['preview_url' => ['attribute' => "EDIT', object) or is_granted('READ"]], '`attribute` is the vote on the entity'];
+        yield 'preview URL route not a name' => [['preview_url' => ['attribute' => 'EDIT', 'route' => false]], '`route` is a route name'];
         yield 'uri without id' => [['logs' => ['uri' => '/admin/things']], 'must be /admin/…/{resource}/{id}'];
         yield 'no subject class' => [['logs' => null], 'needs its subject `class`', ValidResource::class];
     }

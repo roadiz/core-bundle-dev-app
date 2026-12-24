@@ -15,7 +15,7 @@ final readonly class AdminBehaviorGadget implements AdminResourceInterface
      */
     public function __construct(
         private BehaviorGadget $gadget,
-        public int $id,
+        public string $id,
         public array $translations,
     ) {
     }

@@ -33,6 +33,18 @@ resources:
                                         Logs of the node-source, newest first. 404 unless its node is readable, 403 unless
                                         its logs are (NodeVoter::READ_LOGS). `clientIp` and `additionalData` are null
                                         without ROLE_ACCESS_LOGS.
+                        preview_url:
+                            uri: /admin/node_sources/{id}
+                            security: "is_granted('READ', object.getNode())"
+                            attribute: EDIT_CONTENT
+                            operations:
+                                get:
+                                    description: |
+                                        `{url, expiresAt}`: the node-source URL in preview mode (`_preview=1`) with a preview JWT
+                                        (`token`, preview role only) valid until `expiresAt`, as the back-office preview
+                                        button. Open it, do not store it. 404 unless the node is readable or when the
+                                        node-source has no URL (node-type not reachable); 403 for a read-only token, a
+                                        chrooted user (even inside its chroot), without EDIT_CONTENT or without the preview role.
             admin_node_source_patch:
                 class: ApiPlatform\Metadata\Patch
                 uriTemplate: /admin/nodes/{id}/sources/{locale}

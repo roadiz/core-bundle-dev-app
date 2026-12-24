@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.35.0`**, which covers the reads and writes of the back-office:
+This page describes contract version **`0.36.0`**, which covers the reads and writes of the back-office:
 
 - personal tokens, [preferences](#preferences), [saved views](#saved-views), [signals](#signals) and [inbox](#inbox);
 - nodes: [creation](#node-creation), [settings](#node-settings) and stack types, [moves](#node-move),
@@ -854,7 +854,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.35.0",
+    "apiVersion": "0.36.0",
     "extensions": [],
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
@@ -2074,6 +2074,9 @@ JWT in `token`. Node-source ids are those of the node item `sources`.
 - Issuing it requires `NodeVoter::EDIT_CONTENT` on the node-source and the preview role, and is refused (`403`) to a
   read-only token, although the request is a `GET`, and to a chrooted user, even inside their chroot.
 - A node the user cannot read answers `404`, as a node-source without URL (node-type not reachable, e.g. a block).
+- The entities of a bundle [declaring it](#preview-url-behaviour) have the same operation and refusals, on their own item
+  path. `?locale=` gives the URL in another language of the site (an unknown one is a `400`, a language the entity has no
+  URL in a `404`); a node-source ignores it, being in one language.
 
 ```bash
 curl 'https://example.com/api/admin/node_sources/31/preview-url' -H "Authorization: Bearer $API_TOKEN"
@@ -4600,6 +4603,9 @@ whose operations are flagged `roadiz_api.admin: true` and served under `/admin/`
 `/admin/` or on a class without the interface throws a `LogicException` when the metadata is built (cache warmup).
 Name operations `admin_<plural>_<action>`.
 
+Type the `id` of the resource `int` or `string`, as the identifier of the entity: with `int|string`, API Platform casts a
+UUID of the URL to an integer, and the item is a `404`.
+
 ```yaml
 # config/admin_resources/events.yaml
 resources:
@@ -4741,6 +4747,93 @@ A write processor supports `dryRun=1` with `AdminDryRun::run($context, $check, $
 [Writes](#writes) for the answers). Declare `roadiz_api.dry_run: true`: a read-only token may then dry run the
 operation.
 
+#### Moving among siblings {#moving-among-siblings}
+
+Order the entities of a bundle with `POST /api/admin/{resource}/{id}/move`, as attribute values and custom form fields:
+
+```json
+{ "position": "before", "sibling": 14 }
+```
+
+`position` is `first`, `last`, `before` or `after`; `sibling`, an id of the same collection, is required with the last
+two. Nodes, tags and folders, which also change parent, keep [their own body](#node-move).
+
+```yaml
+admin_event_dates_move:
+    class: ApiPlatform\Metadata\Post
+    uriTemplate: /admin/event_dates/{id}/move
+    uriVariables: [id]
+    requirements: { id: '\d+' }
+    status: 200
+    throwOnNotFound: true
+    security: "is_granted('EDIT', object.getEntity())"
+    input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminPlacementInput
+    provider: Acme\EventsBundle\Api\Admin\State\AdminEventDateItemProvider
+    processor: Acme\EventsBundle\Api\Admin\State\AdminEventDateMoveProcessor
+    extraProperties:
+        roadiz_api.dry_run: true
+```
+
+The processor receives the validated `AdminPlacementInput`, and the item in `previous_data`. It looks for the sibling
+among those of the item only, and gives a `RZ\Roadiz\CoreBundle\Model\PositionPlacement` to your service, which votes,
+saves and logs:
+
+```php
+public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): AdminEventDate|JsonResponse
+{
+    $date = $context['previous_data']->getEntity();
+    $sibling = $date->getEvent()->getDates()->findFirst(
+        fn (int $key, EventDate $other) => $other !== $date && $other->getId() === $data->sibling,
+    );
+    $placement = match ($data->position) {
+        PositionPlacement::FIRST => PositionPlacement::first(),
+        PositionPlacement::LAST => PositionPlacement::last(),
+        default => match (true) {
+            null === $sibling => throw new ValidationException(new ConstraintViolationList([
+                new ConstraintViolation('The sibling must be another date of the same event.', null, [], $data, 'sibling', $data->sibling),
+            ])),
+            PositionPlacement::BEFORE === $data->position => PositionPlacement::before($sibling),
+            default => PositionPlacement::after($sibling),
+        },
+    };
+    $actor = $this->adminAuthentication->getActor();
+
+    return AdminDryRun::run(
+        $context,
+        fn () => $this->eventDateManager->checkMove($actor, $date, $placement),
+        fn () => AdminEventDate::fromEventDate($this->eventDateManager->move($actor, $date, $placement)),
+    );
+}
+```
+
+`ValidationException` is `ApiPlatform\Validator\Exception\ValidationException`.
+
+- `PositionPlacement::before()` and `after()` take a `PositionedInterface` and `PersistableInterface` entity.
+  `resolvePosition()` gives a position between two siblings (`2.5`): set it, flush, then renumber the siblings from 1.
+
+**Integer positions** (Gedmo Sortable): keep the same body and errors, with `AdminPlacementInput` and the
+`PositionPlacement::FIRST`… constants, but do not build a `PositionPlacement`: `2.5` does not fit the column, and Gedmo
+renumbers the siblings itself. Give the item and the sibling to your service, which computes the index. Gedmo first
+takes the item out, so the index of a sibling placed after it decreases by one:
+
+```php
+$down = null !== $sibling && $sibling->getPosition() > $item->getPosition();
+$item->setPosition(match ($input->position) {
+    PositionPlacement::FIRST => 0,
+    PositionPlacement::BEFORE => $sibling->getPosition() - ($down ? 1 : 0),
+    PositionPlacement::AFTER => $sibling->getPosition() + ($down ? 0 : 1),
+    default => -1, // Gedmo Sortable: the last position
+});
+```
+
+| Status | When                                                                                                  |
+|--------|-------------------------------------------------------------------------------------------------------|
+| `200`  | Moved: the item, or `changes` with `dryRun=1`                                                         |
+| `400`  | No `position`, or a value of the wrong type                                                           |
+| `403`  | The vote refuses the move, or a read-only token without `dryRun=1`                                    |
+| `404`  | The item is unknown or not readable                                                                   |
+| `422`  | On `position`: another value; on `sibling`: missing with `before` or `after`, the item itself, or not one of its siblings (an unknown id gets the same answer) |
+
 #### Status codes
 
 | Status | When                                                                                                 |
@@ -4757,7 +4850,7 @@ Every error is `application/problem+json` (see [Errors](#errors)).
 
 ### Declaring behaviours {#declaring-behaviours}
 
-`/usage` (and `/usage_counts`), `/logs`, `/versions` and `/translations` are behaviours any admin entity can have.
+`/usage` (and `/usage_counts`), `/logs`, `/versions`, `/translations` and `/preview-url` are behaviours any admin entity can have.
 Declare them on the item `Get` of its resource, in a YAML resource file: the operations are generated before API
 Platform builds the metadata, with the admin conventions, the security expressions and the generic providers of the core
 resources, so they follow the [audit](#auditing-your-resources) rules by construction.
@@ -4775,6 +4868,7 @@ admin_events_get:
             logs: ~
             versions: ~
             translations: ~
+            preview_url: { attribute: EDIT }
 ```
 
 | Behaviour      | Generated operations (`admin_event_…`)                                       | Served by                     | Security (operation)                    |
@@ -4785,6 +4879,7 @@ admin_events_get:
 | `versions`     | `versions_get_collection`: `GET …/versions`, `version_get`: `GET …/versions/{version}` (`AdminVersion`) | `AdminVersionProvider` | `is_granted('ROLE_BACKEND_USER')` |
 |                | `revert`: `version_revert`, `POST …/versions/{version}/revert`, only when a reverter supports the entity (see [Reverting a version](#reverting-a-version)) | `AdminVersionProvider`, `AdminVersionRevertProcessor` | `is_granted('EDIT', object.getEntity())` |
 | `translations` | `translations_get`: `GET …/translations` (`AdminEntityTranslations`), `translation_patch` and `translation_delete`: `PATCH`, `DELETE …/translations/{locale}` (on your resource) | `AdminTranslationsProvider`, `AdminTranslationsProcessor` | `READ`, then `EDIT` on `object.getEntity()` |
+| `preview_url`  | `get`: `preview_url_get`, `GET …/preview-url`, see [Preview URLs](#preview-url-behaviour) | `PreviewUrlProvider` | the declared `attribute` on `object.getEntity()` |
 
 Each behaviour takes the subject options of its provider (`security`, `logs_security`, `versions_security`, see
 [Usage](#usage), [Adding logs](#adding-logs-to-your-entity), [Adding versions](#adding-versions-to-your-entity)), and:
@@ -4822,6 +4917,35 @@ Each behaviour takes the subject options of its provider (`security`, `logs_secu
 `translations: {delete: false}`, no `DELETE` is generated, for translations removed with their entity only. Behaviours
 are not expanded from PHP attributes or XML: a `roadiz_api.behaviors` declaration there throws a `LogicException` when
 the metadata is built.
+
+#### Preview URLs {#preview-url-behaviour}
+
+`preview_url` gives the [preview URL](#preview-url) of an entity with its own public page:
+
+```yaml
+roadiz_api.behaviors:
+    preview_url:
+        attribute: EDIT
+        route: acme_event_object
+```
+
+- `attribute` is mandatory: the vote on the entity allowing to issue the URL, whose token unveils **every** draft of the
+  site. Ask for the right to edit, not to read. The metadata does not build without it, or with a role
+  (`LogicException`), and an attribute no voter supports is refused.
+- `security` is the read vote answering `404`, as for the other behaviours (default `is_granted('READ', object)`).
+- `route` is the route name your router answers to, with the entity in the `_route_object` parameter
+  (`RouteObjectInterface::ROUTE_OBJECT`). Default: `cmf_routing_object`, as for node-sources.
+
+The router must belong to the Symfony CMF chain (`router` tag). It receives `_locale` when the client sends `?locale=`,
+and adds the other parameters (`token`, `_preview`) to the query string. When it throws a Symfony routing exception (no
+route for this type, unsupported locale, missing slug), the API answers `404`. Roadiz applies `customPreviewScheme` or
+`customPublicScheme` to the path it returns.
+
+Read-only tokens, chrooted users and users without the preview role are always refused (`403`), whatever the entity.
+
+In a back-office controller, `RZ\Roadiz\CoreBundle\Preview\PreviewUrlGenerator::generate($event, $locale, $routeName)`
+returns the same URL, and throws `NodeSourceNotReachableException` without one. It votes nothing on the entity: check the
+rights first.
 
 #### Writing logs {#writing-logs}
 
@@ -4989,8 +5113,8 @@ field (relation field candidates). The API resolves it to the configured entity.
 
 ### Auditing your resources
 
-`AdminSurfaceAuditor` checks the rules above on every admin operation, and a few more: usage, logs, versions and bulk
-operations served by their generic provider or processor, every route under `/api/admin/` or `/api/cli/` served by
+`AdminSurfaceAuditor` checks the rules above on every admin operation, and a few more: usage, logs, versions, preview URL and
+bulk operations served by their generic provider or processor, every route under `/api/admin/` or `/api/cli/` served by
 API Platform, every Gedmo loggable entity with a versions collection, and every admin item of an entity
 (`GET /admin/{resource}/{id}`) with its logs (declare the `logs` and `versions` behaviours). Roadiz runs it on its own
 resources; run it in your test suite by extending `AdminSurfaceAuditTestCase`. It only reports violations whose class
@@ -5075,13 +5199,14 @@ too, but their contract may still change in a later release.
 | Listings and bulk actions | `AdminListingInterface`, `AdminFacetedListingInterface`, `AbstractQueryBuilderListing`, `QueryBuilderFacetsTrait`, `AdminListingFilter`, `AdminListingFilters`, `AdminListingQuery`, `AdminListingRegistry` (`EXTRA_PROPERTY`, `forOperation()`), `AdminBulkActionInterface`, `AbstractDeleteBulkAction`, `AdminBulkInput` |
 | Operations on generic resources | `AdminUsage`, `AdminUsageCounts`, `AdminLog`, `AdminVersion`, `AdminEntityTranslations`, `AdminBulkResult`, and the providers and processors named in their operations, by class name and `EXTRA_PROPERTY` constant: `AdminUsageProvider`, `AdminUsageCountsProvider`, `AdminLogProvider`, `AdminVersionProvider`, `AdminVersionRevertProcessor`, `AdminTranslationsProvider`, `AdminTranslationsProcessor`, `AdminBulkProcessor` |
 | Operations on a user | `AdminUser` with its provider `UserProvider`, to add an operation under `/api/admin/users/{id}`, as RoadizTwoFactorBundle does |
-| Your own providers and processors | `AdminFilteredCollectionProviderInterface`, `AdminAuthentication`, `AdminSubject`, `AdminListingCollection`, `AdminPagination`, `AdminQueryFilters`, `AdminDryRun`, `AdminMergePatch`, `AdminReferences`, `AdminDocumentNormalizer::reference()`, `AdminDocumentReferences`, `AdminFolderReferences`, `AdminNodeReferences`, `AdminTagReferences`, `ProblemJsonResponse` |
+| Your own providers and processors | `AdminPlacementInput`, `AdminFilteredCollectionProviderInterface`, `AdminAuthentication`, `AdminSubject`, `AdminListingCollection`, `AdminPagination`, `AdminQueryFilters`, `AdminDryRun`, `AdminMergePatch`, `AdminReferences`, `AdminDocumentNormalizer::reference()`, `AdminDocumentReferences`, `AdminFolderReferences`, `AdminNodeReferences`, `AdminTagReferences`, `ProblemJsonResponse` |
 | Metadata constants | `ReadOnlyTokenListener::SAFE` (`roadiz_api.safe`), `ReadOnlyTokenListener::DRY_RUN` (`roadiz_api.dry_run`), and the `roadiz_api.*` extra properties documented on this page |
 | Security | `ApiTokenHandler`, `CliTokenSuccessHandler`, `CliLoginFailureHandler` (firewall configuration), `ViewVoter` attributes |
 | Entities and messages | the entities of `RZ\Roadiz\ApiBundle\Entity` (`InboxEntry`, `Signal`, `View`…) with `SignalFrequency` and `ApiTokenOrigin`, `SignalRaisedMessage`, `EvaluateSignalMessage`, `ApiTokenIssuedMessage` |
 | Tests | `AdminSurfaceAuditTestCase`, `AdminUsageContributorTestCase`, `AdminApiTokenTrait`, `AdminSurfaceAuditor` (with `AdminSurfaceViolation`) |
 
 The Core classes used with them, such as `Actor`, `ActorAuthorizationChecker`, `CheckResult`, `TransactionRunner`,
+`PositionPlacement`, `PreviewUrlGenerator` (with `PreviewUrl` and `NodeSourceNotReachableException`),
 `ReadOnlyActorException` and `BackofficeMenuProviderInterface`, belong to `roadiz/core-bundle` and are public.
 
 ## Configuration reference

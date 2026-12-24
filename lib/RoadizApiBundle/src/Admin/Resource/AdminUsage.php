@@ -28,6 +28,15 @@ final readonly class AdminUsage implements AdminResourceInterface
     ) {
     }
 
+    /**
+     * Id as a string, bound to `{id}`: API Platform casts a UUID to an integer for `$id`, an integer or a string.
+     */
+    #[Ignore]
+    public function getSubjectId(): string
+    {
+        return (string) $this->id;
+    }
+
     #[\Override]
     #[Ignore]
     public function getEntity(): object

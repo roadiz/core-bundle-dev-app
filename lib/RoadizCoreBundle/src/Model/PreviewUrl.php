@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Model;
 
 /**
- * Absolute preview URL of a node-source, carrying a preview JWT until $expiresAt.
+ * Absolute preview URL of a node-source or another object, carrying a preview JWT until $expiresAt.
  */
 final readonly class PreviewUrl
 {

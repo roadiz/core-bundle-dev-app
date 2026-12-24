@@ -115,6 +115,14 @@ final class NodeAttributeValuesTest extends ApiTestCase
         self::assertProblemJson(422);
         $this->post($uri.'/'.$second.'/move', Persona::ADMIN, ['position' => 'after', 'sibling' => $this->attributeValueOfAnotherNode($label)]);
         self::assertSame(['sibling'], array_column($this->violations(422), 'propertyPath'));
+        $this->post($uri.'/'.$second.'/move', Persona::ADMIN, ['position' => 'before']);
+        self::assertSame(['sibling'], array_column($this->violations(422), 'propertyPath'));
+        $this->post($uri.'/'.$second.'/move', Persona::ADMIN, ['position' => 'middle']);
+        self::assertSame(['position'], array_column($this->violations(422), 'propertyPath'));
+        $this->post($uri.'/'.$second.'/move', Persona::ADMIN, ['position' => 'before', 'sibling' => 'abc']);
+        self::assertProblemJson(400);
+        $this->post($uri.'/'.$second.'/move', Persona::ADMIN, ['sibling' => $first]);
+        self::assertProblemJson(400);
 
         $this->delete($uri.'/'.$first, Persona::ADMIN);
         self::assertResponseStatusCodeSame(204);

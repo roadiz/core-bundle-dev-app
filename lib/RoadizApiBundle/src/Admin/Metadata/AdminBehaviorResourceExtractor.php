@@ -12,6 +12,7 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminEntityTranslations;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminLog;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminPreviewUrl;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsage;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminUsageCounts;
 use RZ\Roadiz\ApiBundle\Admin\Resource\AdminVersion;
@@ -22,6 +23,7 @@ use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageCountsProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminUsageProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionProvider;
 use RZ\Roadiz\ApiBundle\Admin\State\AdminVersionRevertProcessor;
+use RZ\Roadiz\ApiBundle\Admin\State\PreviewUrlProvider;
 use RZ\Roadiz\ApiBundle\Admin\Version\AdminVersionReverterInterface;
 use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -42,10 +44,11 @@ use Symfony\Component\String\Inflector\EnglishInflector;
  *             logs: ~
  *             versions: ~
  *             translations: ~
+ *             preview_url: { attribute: EDIT }
  * ```
  *
  * Each behaviour takes the options of its provider extra property (`class`, `security`, `logs_security`…, see
- * AdminUsageProvider, AdminLogProvider, AdminVersionProvider, AdminTranslationsProvider), `class` defaulting to the
+ * AdminUsageProvider, AdminLogProvider, AdminVersionProvider, AdminTranslationsProvider, PreviewUrlProvider), `class` defaulting to the
  * return type of the resource getEntity(), and:
  *
  * - `uri`: the item URI the operations are appended to (default: the declaring operation's, ending with `/{id}`),
@@ -67,7 +70,9 @@ use Symfony\Component\String\Inflector\EnglishInflector;
  * - translations (on the declaring item only), `get`: `<name>_translations_get`, `GET {uri}/translations`,
  *   AdminEntityTranslations; `patch`: `<name>_translation_patch` and `delete`: `<name>_translation_delete`,
  *   `{uri}/translations/{locale}`, on the declaring resource (the PATCH answers its item); `delete: false` generates
- *   no DELETE (translations removed with their entity only).
+ *   no DELETE (translations removed with their entity only);
+ * - preview_url, `get`: `<name>_preview_url_get`, `GET {uri}/preview-url`, AdminPreviewUrl. `attribute` is mandatory: the
+ *   vote on the entity (never a role) allowing to issue its preview JWT, also the operation `security`.
  *
  * The declaration is removed from the declaring operation. A resource of another format (PHP attributes, XML) cannot
  * declare behaviours: AdminConventionsResourceMetadataCollectionFactory rejects it.
@@ -212,6 +217,7 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
                     'class' => Get::class,
                     'name' => $name.'_usage_get',
                     'uriTemplate' => $uri.'/usage',
+                    'uriVariables' => self::subjectId(AdminUsage::class),
                     'description' => \sprintf('Where the %1$s is used, one group per usage contributor, at most `itemsPerPage` (default 50, 1 to 100) items per group; `?group={key}&page=` pages one group. 404 unless the %1$s is readable.', $label),
                     'security' => $subject,
                     'provider' => AdminUsageProvider::class,
@@ -263,7 +269,8 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
             'translations' => $onItem && Get::class === ($item['class'] ?? null) && \is_string($item['name'] ?? null)
                 ? $this->translationOperations($name, $uri, $label, [...$config, 'item' => $item['name']], $item, $context)
                 : throw new \LogicException($context.'.translations: only an item Get declares them, on its own URI (its PATCH answers the item).'),
-            default => throw new \LogicException(\sprintf('%s: unknown behaviour "%s" (usage, logs, versions, translations).', $context, $behavior)),
+            'preview_url' => $this->previewUrlOperation($name, $uri, $label, $config, $context),
+            default => throw new \LogicException(\sprintf('%s: unknown behaviour "%s" (usage, logs, versions, translations, preview_url).', $context, $behavior)),
         };
     }
 
@@ -377,6 +384,7 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
                 'class' => Get::class,
                 'name' => $name.'_translations_get',
                 'uriTemplate' => $uri.'/translations',
+                'uriVariables' => self::subjectId(AdminEntityTranslations::class),
                 'description' => \sprintf('Translations of the %1$s, default locale first. 404 unless the %1$s is readable.', $label),
                 'security' => "is_granted('READ', object.getEntity())",
                 'provider' => AdminTranslationsProvider::class,
@@ -400,6 +408,52 @@ final readonly class AdminBehaviorResourceExtractor implements ResourceExtractor
                 'description' => \sprintf('Deletes the translation of the %s in `{locale}` (204), a disabled locale included. 422 for the default locale, 404 for an unknown locale or a missing translation; `dryRun=1` checks only.', $label),
             ]]] : [],
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     *
+     * @return array<string, array{class-string|null, array<string, mixed>}>
+     */
+    private function previewUrlOperation(string $name, string $uri, string $label, array $config, string $context): array
+    {
+        $attribute = $config['attribute'] ?? null;
+        if (!PreviewUrlProvider::isEntityVote($attribute)) {
+            throw new \LogicException($context.'.preview_url issues a credential: `attribute` is the vote on the entity allowing it (e.g. EDIT), not a role.');
+        }
+        if (!\is_string($config['route'] ?? '')) {
+            throw new \LogicException($context.'.preview_url: `route` is a route name.');
+        }
+
+        return [
+            'get' => [AdminPreviewUrl::class, [
+                'class' => Get::class,
+                'name' => $name.'_preview_url_get',
+                'uriTemplate' => $uri.'/preview-url',
+                'uriVariables' => self::subjectId(AdminPreviewUrl::class),
+                'description' => \sprintf(
+                    '`{url, expiresAt}`: the URL of the %1$s in preview mode (`_preview=1`), in `?locale=` when given, with a preview JWT (`token`, preview role only) valid until `expiresAt`. Open it, do not store it. 404 unless the %1$s is readable or when it has no URL; 400 for an unknown locale; 403 for a read-only token, a chrooted user, without %2$s or without the preview role.',
+                    $label,
+                    $attribute
+                ),
+                'security' => \sprintf("is_granted('%s', object.getEntity())", $attribute),
+                'provider' => PreviewUrlProvider::class,
+                'extraProperties' => [PreviewUrlProvider::EXTRA_PROPERTY => $config],
+            ]],
+        ];
+    }
+
+    /**
+     * `{id}` bound to the string `subjectId` of a resource whose `id` is an integer or a string: a UUID is not cast to an
+     * integer.
+     *
+     * @param class-string $resourceClass
+     *
+     * @return array<string, array{from_class: class-string, identifiers: list<string>}>
+     */
+    private static function subjectId(string $resourceClass): array
+    {
+        return ['id' => ['from_class' => $resourceClass, 'identifiers' => ['subjectId']]];
     }
 
     /**

@@ -4,22 +4,21 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Admin\Resource;
 
-use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use Symfony\Component\Serializer\Attribute\Ignore;
 
 /**
- * Preview URL of a node-source (`/api/admin/node_sources/{id}/preview-url`).
+ * Preview URL of an entity (`/api/admin/{resource}/{id}/preview-url`).
  *
  * @internal
  */
 final readonly class AdminPreviewUrl implements AdminResourceInterface
 {
     public function __construct(
-        private NodesSources $nodesSources,
-        /** Node-source id. */
-        public int $id,
+        private object $subject,
+        /** Id of the previewed entity. */
+        public int|string $id,
         /**
-         * Absolute URL of the node-source in preview mode (`_preview=1`), carrying a preview JWT
+         * Absolute URL of the entity in preview mode (`_preview=1`), carrying a preview JWT
          * (`token`) valid until `expiresAt`: open it in a new window, do not store it.
          */
         public string $url,
@@ -28,10 +27,19 @@ final readonly class AdminPreviewUrl implements AdminResourceInterface
     ) {
     }
 
+    /**
+     * Id as a string, bound to `{id}`: API Platform casts a UUID to an integer for `$id`, an integer or a string.
+     */
+    #[Ignore]
+    public function getSubjectId(): string
+    {
+        return (string) $this->id;
+    }
+
     #[\Override]
     #[Ignore]
-    public function getEntity(): NodesSources
+    public function getEntity(): object
     {
-        return $this->nodesSources;
+        return $this->subject;
     }
 }

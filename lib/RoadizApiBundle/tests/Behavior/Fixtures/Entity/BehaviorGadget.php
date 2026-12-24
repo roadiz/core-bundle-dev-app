@@ -7,16 +7,16 @@ namespace RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Entity;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
+use RZ\Roadiz\Core\AbstractEntities\UuidTrait;
 
 /**
- * Behaviour test fixture: a third-party entity with logs and translations handled by
+ * Behaviour test fixture: a third-party entity with a UUID, logs and translations handled by
  * BehaviorGadgetTranslationsHandler, on the generic path (the processor flushes and logs).
  */
 #[ORM\Entity, ORM\Table(name: 'api_test_behavior_gadgets')]
 class BehaviorGadget implements PersistableInterface
 {
-    #[ORM\Id, ORM\Column, ORM\GeneratedValue]
-    public ?int $id = null;
+    use UuidTrait;
 
     #[ORM\Column]
     public string $title = '';
@@ -26,12 +26,6 @@ class BehaviorGadget implements PersistableInterface
      */
     #[ORM\Column(type: Types::JSON)]
     public array $translations = [];
-
-    #[\Override]
-    public function getId(): ?int
-    {
-        return $this->id;
-    }
 
     public function getTitle(): string
     {

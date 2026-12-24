@@ -5,7 +5,7 @@ from its own origin) on the [API Bundle](./api-bundle.md) administration surface
 client must handle; every endpoint, field and status code is detailed in the
 [endpoint reference](./api-bundle.md#endpoint-reference).
 
-It describes contract version **`0.35.0`**. Sites may run different versions: read `apiVersion` from
+It describes contract version **`0.36.0`**. Sites may run different versions: read `apiVersion` from
 `GET /api/admin/me` or `GET /api/admin/capabilities` for each site the client connects to.
 
 Sites may also install bundles extending the administration API. Read `extensions` from the same endpoints to
@@ -312,7 +312,7 @@ Every write is voted with the rights of the user, as in the back-office:
 | URL aliases, per translation    | `POST /nodes/{id}/sources/{locale}/url_aliases`, `PATCH` and `DELETE …/url_aliases/{aliasId}` ([URL aliases](./api-bundle.md#url-aliases))             |
 | Version revert                  | `POST /node_sources/{id}/versions/{version}/revert`, same for `document_translations` and `tag_translations`; dry run it first to show the `changes` and the skipped values in `warnings` ([Reverting a version](./api-bundle.md#reverting-a-version)) |
 | Caches                          | `POST /cache/clear`, `POST /cache/assets/clear`, never in a batch ([Caches](./api-bundle.md#caches))                                                   |
-| Node-source preview            | `GET /node_sources/{id}/preview-url`: a short-lived preview URL to open; issues a credential, so refused to read-only tokens and chrooted users ([Preview URL](./api-bundle.md#preview-url)) |
+| Node-source preview            | `GET /node_sources/{id}/preview-url`: a short-lived preview URL to open; issues a credential, so refused to read-only tokens and chrooted users ([Preview URL](./api-bundle.md#preview-url)). Entities of bundles may have the same `…/{id}/preview-url`, with `?locale=` |
 | Node status, in bulk            | `POST /nodes/bulk/{action}`: `publish`, `reject`, `review`, `archive`, `unarchive`, `delete`, `undelete` ([Bulk actions](./api-bundle.md#bulk-actions)) |
 | Node visibility, in bulk        | `POST /nodes/bulk/{action}`: `show`, `hide` ([Bulk actions](./api-bundle.md#bulk-actions))                                                              |
 | Node tags, in bulk              | `POST /nodes/bulk/{action}`: `tag`, `untag` with `parameters.tags` ([Bulk actions](./api-bundle.md#bulk-actions))                                      |

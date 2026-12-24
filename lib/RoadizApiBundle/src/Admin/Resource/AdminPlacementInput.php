@@ -8,9 +8,9 @@ use RZ\Roadiz\CoreBundle\Model\PositionPlacement;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Where to put an item among its siblings: `first`, `last`, or `before` or `after` the `sibling` id.
- *
- * @internal
+ * Where to put an item among its siblings: `first`, `last`, or `before` or `after` the `sibling` id. Body of
+ * `POST /api/admin/{resource}/{id}/move` for an entity ordered among its siblings; the processor finds the sibling and
+ * gives a PositionPlacement to the service that moves the entity.
  */
 final readonly class AdminPlacementInput
 {

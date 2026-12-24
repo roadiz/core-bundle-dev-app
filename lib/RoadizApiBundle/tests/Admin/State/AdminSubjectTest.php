@@ -62,6 +62,18 @@ final class AdminSubjectTest extends KernelTestCase
 
         self::assertSame($translation, $this->subject()->find($operation, self::PROPERTY, (string) $translation->getId()));
         self::assertNull($this->subject()->find($operation, self::PROPERTY, 'abc'));
+        self::assertSame([$translation], $this->subject()->findMany($operation, self::PROPERTY, [(string) $translation->getId()]));
+        // Ids of a bulk action on a listing keyed by the interface.
+        self::assertSame([12, 13], $this->subject()->parseIds(TranslationInterface::class, [12, '13']));
+        self::assertNull($this->subject()->parseIds(TranslationInterface::class, ['abc']));
+    }
+
+    public function testParseIdsRequiresAnEntity(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('is not a Doctrine entity');
+
+        $this->subject()->parseIds(\Countable::class, ['1']);
     }
 
     public function testUuidId(): void

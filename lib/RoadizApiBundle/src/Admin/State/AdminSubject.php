@@ -108,7 +108,8 @@ final readonly class AdminSubject
     }
 
     /**
-     * Ids typed after the Doctrine identifier of the entity class: integers, or RFC 4122 strings for a UUID.
+     * Ids typed after the Doctrine identifier of the entity class (or of an interface resolved to it): integers, or RFC
+     * 4122 strings for a UUID.
      *
      * @param class-string $class
      * @param list<mixed>  $ids
@@ -117,6 +118,7 @@ final readonly class AdminSubject
      */
     public function parseIds(string $class, array $ids): ?array
     {
+        $class = $this->resolveClass($class);
         $metadata = ($this->managerRegistry->getManagerForClass($class) ?? throw new \LogicException(\sprintf('%s is not a Doctrine entity.', $class)))->getClassMetadata($class);
         $type = $metadata->getTypeOfField($metadata->getIdentifierFieldNames()[0] ?? '');
         $parsed = [];
@@ -158,8 +160,7 @@ final readonly class AdminSubject
     }
 
     /**
-     * The entity class of the declared subject: an interface or an abstract class mapped by
-     * `resolve_target_entities` (e.g. an overridable entity of a bundle) resolves to its entity.
+     * The entity class of the declared subject.
      *
      * @return class-string
      */
@@ -169,6 +170,20 @@ final readonly class AdminSubject
         if (!\is_string($class) || !(class_exists($class) || interface_exists($class))) {
             throw new \LogicException(\sprintf('The operation "%s" must declare its subject: extraProperties.%s.class.', $operation->getName(), $property));
         }
+
+        return $this->resolveClass($class);
+    }
+
+    /**
+     * An interface or an abstract class mapped by `resolve_target_entities` (e.g. an overridable entity of a bundle)
+     * resolves to its entity.
+     *
+     * @param class-string $class
+     *
+     * @return class-string
+     */
+    private function resolveClass(string $class): string
+    {
         if (null !== $this->managerRegistry->getManagerForClass($class)) {
             return $class;
         }

@@ -222,6 +222,44 @@ resources:
                 uriTemplate: /admin/test_fixtures/insecure/usage_counts
                 security: "is_granted('ROLE_BACKEND_USER')"
                 provider: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\State\FilteredCollectionProvider
+            # A preview URL operation without vote.
+            admin_test_fixture_insecure_preview_url:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/preview-url
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\PreviewUrlProvider
+                extraProperties:
+                    roadiz_api.preview_url:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+            # A preview URL operation voting on a role.
+            admin_test_fixture_insecure_preview_url_role:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/role/preview-url
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\PreviewUrlProvider
+                extraProperties:
+                    roadiz_api.preview_url:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+                        attribute: ROLE_ACCESS_NODES
+            # A preview URL operation served by another provider than the generic one.
+            admin_test_fixture_insecure_preview_url_provider:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/provider/preview-url
+                security: "is_granted('EDIT', object.getEntity())"
+                extraProperties:
+                    roadiz_api.preview_url:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+                        attribute: EDIT
+            # The preview URL provider on another path.
+            admin_test_fixture_insecure_preview_url_path:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_fixtures/insecure/{id}/unveil
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\PreviewUrlProvider
+                extraProperties:
+                    roadiz_api.preview_url:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+                        attribute: EDIT
             # A logs operation served by another provider than the generic one.
             admin_test_fixture_insecure_logs:
                 class: ApiPlatform\Metadata\GetCollection

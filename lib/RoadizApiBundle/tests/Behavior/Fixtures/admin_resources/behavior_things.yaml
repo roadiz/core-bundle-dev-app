@@ -17,7 +17,8 @@ resources:
                         logs: ~
                         versions: ~
                         translations: ~
-    # Translations on the generic path (BehaviorGadgetTranslationsHandler: the processor flushes and logs).
+                        preview_url: { attribute: EDIT, route: !php/const RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\State\BehaviorThingRouter::ROUTE_NAME }
+    # An entity with a UUID, translations on the generic path (BehaviorGadgetTranslationsHandler: the processor flushes and logs).
     RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Resource\AdminBehaviorGadget:
         shortName: AdminTestBehaviorGadget
         extraProperties:
@@ -26,10 +27,14 @@ resources:
             admin_test_behavior_gadgets_get:
                 class: ApiPlatform\Metadata\Get
                 uriTemplate: /admin/test_behavior_gadgets/{id}
-                requirements: { id: '\d+' }
                 security: "is_granted('READ', object.getEntity())"
                 provider: RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\State\BehaviorGadgetProvider
                 extraProperties:
                     roadiz_api.behaviors:
+                        usage: ~
                         logs: ~
                         translations: ~
+                        preview_url:
+                            - { attribute: EDIT, route: !php/const RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\State\BehaviorThingRouter::ROUTE_NAME }
+                            # No voter supports it: always refused.
+                            - { uri: '/admin/test_unvoted_gadgets/{id}', attribute: PREVIEW }

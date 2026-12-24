@@ -130,7 +130,7 @@ final class BehaviorTranslationsTest extends ApiTestCase
         $gadget->translations = ['en' => ['title' => 'Gadget'], 'fr' => ['title' => 'Gadget']];
         $this->em()->persist($gadget);
         $this->em()->flush();
-        $id = (int) $gadget->id;
+        $id = (string) $gadget->getId();
         $secret = self::personaApiToken(Persona::EDITOR)['secret'];
         $client = self::createClient();
         $uri = '/api/admin/test_behavior_gadgets/'.$id.'/translations/fr';
@@ -289,7 +289,7 @@ final class BehaviorTranslationsTest extends ApiTestCase
         return $em->find(BehaviorThing::class, $id) ?? throw new \LogicException('Missing thing.');
     }
 
-    private function gadget(int $id): BehaviorGadget
+    private function gadget(string $id): BehaviorGadget
     {
         $em = $this->em();
         $em->clear();
