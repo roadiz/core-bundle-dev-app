@@ -4340,7 +4340,8 @@ curl -X POST 'https://example.com/api/admin/batch' \
 ### Solr reindex {#solr-reindex}
 
 With RoadizSolrBundle registered, `POST /api/admin/solr/reindex` queues a full reindex, as `bin/console solr:reindex`
-without option: a Messenger worker empties the Solr index, then indexes every document and node-source. It follows the
+without option: a Messenger worker empties the Solr index, then indexes every document, node-source and
+[entity declared by a bundle](./solr-bundle.md#index-content). It follows the
 [long-running operations](#async-operations) convention: `202` with what it queued, `200` with `"status": "checked"`
 and nothing queued with `?dryRun=1`. A full reindex takes time and empties the index first: search results are
 incomplete until it ends. Solr is only contacted by the worker, never by the request: the outcome is logged, a

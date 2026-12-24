@@ -582,6 +582,24 @@ Two full reindexes never run at once: `solr:reindex` (without `--nodes` nor `--d
 processes of the same host, so set a shared store (`LOCK_DSN=redis://redis:6379`, for instance) when your workers and
 cron run on several hosts or containers. The lock expires after 3 hours if a reindex crashes.
 
+A full reindex empties the whole index, then rebuilds documents and node-sources. If your bundle or project indexes other
+entities, declare them, otherwise they disappear from the search results until they are saved again:
+
+```php
+use RZ\Roadiz\SolrBundle\Indexer\ReindexedEntitiesProviderInterface;
+
+final readonly class EventReindexedEntitiesProvider implements ReindexedEntitiesProviderInterface
+{
+    public function getReindexedEntities(): iterable
+    {
+        yield Event::class;
+    }
+}
+```
+
+The service is tagged by autoconfiguration. Your `IndexerFactoryInterface` must return an indexer for each class: all of
+them are resolved before the index is emptied, so a missing one fails without losing any document.
+
 ### Drop Collection
 
 To delete a SolrCloud collection:
