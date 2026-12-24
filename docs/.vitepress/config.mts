@@ -230,6 +230,10 @@ export default ({ mode }) => {
                                     link: "/developer/optional-bundles/api-bundle-backoffice-client",
                                 },
                                 {
+                                    text: "Without the back-office",
+                                    link: "/developer/optional-bundles/api-bundle-without-rozier",
+                                },
+                                {
                                     text: "Command line",
                                     link: "/developer/optional-bundles/cli",
                                 },

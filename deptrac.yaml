@@ -39,6 +39,16 @@ deptrac:
             - RZ\Roadiz\CoreBundle\Entity\Node
             - RZ\Roadiz\CoreBundle\Entity\NodesSources
             - RZ\Roadiz\Core\AbstractEntities\TranslationInterface
+        # RoadizRozierBundle is optional: these classes only extend its pages. No other class may use it.
+        RZ\Roadiz\ApiBundle\DependencyInjection\RoadizApiExtension:
+            - RZ\Roadiz\RozierBundle\Event\UserActionsMenuEvent
+        RZ\Roadiz\ApiBundle\EventSubscriber\UserTokensMenuSubscriber:
+            - RZ\Roadiz\RozierBundle\Event\UserActionsMenuEvent
+            - RZ\Roadiz\RozierBundle\Event\UserTabsEvent
+        RZ\Roadiz\TwoFactorBundle\EventSubscriber\UserSecurityActionsEventSubscriber:
+            - RZ\Roadiz\RozierBundle\Event\UserSecurityActionsEvent
+        RZ\Roadiz\TwoFactorBundle\EventSubscriber\UserActionsMenuEventSubscriber:
+            - RZ\Roadiz\RozierBundle\Event\UserActionsMenuEvent
 
     layers:
         - name: 'DocGenerator'
@@ -130,10 +140,9 @@ deptrac:
             - 'Models'
             - 'Random'
         # One-way dependencies: RoadizCoreBundle and RoadizRozierBundle must never depend on RoadizApiBundle.
-        # RoadizRozierBundle is optional: the subscriber of its menu events is only registered when it is installed.
+        # No bundle depends on RoadizRozierBundle, except the classes listed in skip_violations.
         RoadizApiBundle:
             - 'RoadizCoreBundle'
-            - 'RoadizRozierBundle'
             - 'Documents'
             - 'Models'
             - 'Jwt'
@@ -172,7 +181,6 @@ deptrac:
             - 'Random'
             - 'Models'
             - 'RoadizCoreBundle'
-            - 'RoadizRozierBundle'
         RoadizUserBundle:
             - 'DocGenerator'
             - 'EntityGenerator'

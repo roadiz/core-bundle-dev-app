@@ -40,6 +40,7 @@ services:
     RZ\Roadiz\ApiBundle\Routing\RoadizApiRouteLoader:
         arguments:
             $adminEnabled: '%roadiz_api.admin.enabled%'
+            $standaloneLogin: '%roadiz_api.standalone_login%'
         tags: ['routing.loader']
 
     # Registered whatever the switch: the limiter only exists when the surface is enabled.

@@ -30,7 +30,7 @@ final class RoadizApiRouteLoaderTest extends TestCase
 
         self::assertCount(0, $routes);
         self::assertEquals(
-            [new ContainerParametersResource(['roadiz_api.admin.enabled' => false])],
+            [new ContainerParametersResource(['roadiz_api.admin.enabled' => false, 'roadiz_api.standalone_login' => false])],
             $routes->getResources()
         );
     }
@@ -47,7 +47,7 @@ final class RoadizApiRouteLoaderTest extends TestCase
 
         self::assertEquals([
             new FileResource($routesFile),
-            new ContainerParametersResource(['roadiz_api.admin.enabled' => true]),
+            new ContainerParametersResource(['roadiz_api.admin.enabled' => true, 'roadiz_api.standalone_login' => false]),
         ], $routes->getResources());
     }
 }

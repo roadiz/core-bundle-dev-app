@@ -1,0 +1,23 @@
+{% extends '@RoadizApi/cli/base.html.twig' %}
+
+{%- block content_title -%}{% trans %}api_login.title{% endtrans %}{%- endblock -%}
+
+{%- block content_body -%}
+    <article class="content content-login">
+        {% if error %}
+            <p id="login_error" role="alert">{{ error.messageKey|trans(error.messageData, 'security') }}</p>
+        {% endif %}
+        <form method="post" action="{{ path('roadiz_api_login') }}"{% if error %} aria-describedby="login_error"{% endif %}>
+            <p>
+                <label for="login_username">{% trans %}api_login.username{% endtrans %}</label>
+                <input type="text" id="login_username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+            </p>
+            <p>
+                <label for="login_password">{% trans %}api_login.password{% endtrans %}</label>
+                <input type="password" id="login_password" name="password" autocomplete="current-password" required>
+            </p>
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+            <button type="submit">{% trans %}api_login.submit{% endtrans %}</button>
+        </form>
+    </article>
+{%- endblock -%}

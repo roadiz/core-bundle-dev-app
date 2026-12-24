@@ -180,6 +180,9 @@ security:
 The browser login pages (`/rz-admin/cli/*`) are served by your back-office firewall (`main`) and its
 `^/rz-admin` rule: they need no extra configuration.
 
+A project without `RoadizRozierBundle` has no login page for this firewall: `RoadizApiBundle` adds a minimal one, see
+[Using Roadiz without the back-office](./api-bundle-without-rozier.md) for a complete `security.yaml`.
+
 ### Startup guard
 
 When the surface is enabled, the bundle checks these firewalls while the container compiles and refuses to compile

@@ -242,6 +242,26 @@
                 <source>api_token.%name%.replayed</source>
                 <target state="final">La session de l’application web « %name% » a été révoquée : un jeton déjà remplacé a été réutilisé.</target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.title" approved="yes">
+                <source>api_login.title</source>
+                <target state="final">Connexion</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.username" approved="yes">
+                <source>api_login.username</source>
+                <target state="final">Nom d’utilisateur</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.password" approved="yes">
+                <source>api_login.password</source>
+                <target state="final">Mot de passe</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.submit" approved="yes">
+                <source>api_login.submit</source>
+                <target state="final">Se connecter</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.logout" approved="yes">
+                <source>api_login.logout</source>
+                <target state="final">Se déconnecter</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

@@ -129,6 +129,9 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
     {
         $config = $this->processConfiguration(new Configuration(), $configs);
         $container->setParameter('roadiz_api.admin.enabled', $config['admin']['enabled']);
+        // RoadizRozierBundle has its own login page, with the same path.
+        $bundles = $container->hasParameter('kernel.bundles') ? $container->getParameter('kernel.bundles') : [];
+        $container->setParameter('roadiz_api.standalone_login', \is_array($bundles) && !isset($bundles['RoadizRozierBundle']));
         $container->setParameter('roadiz_api.admin.token_default_lifetime', $config['admin']['token_default_lifetime']);
         $container->setParameter('roadiz_api.admin.token_max_lifetime', $config['admin']['token_max_lifetime']);
         $container->setParameter('roadiz_api.admin.tree_max_nodes', $config['admin']['tree_max_nodes']);

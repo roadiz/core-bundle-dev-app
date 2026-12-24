@@ -242,6 +242,26 @@
                 <source>api_token.%name%.replayed</source>
                 <target></target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.title">
+                <source>api_login.title</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.username">
+                <source>api_login.username</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.password">
+                <source>api_login.password</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.submit">
+                <source>api_login.submit</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.logout">
+                <source>api_login.logout</source>
+                <target></target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

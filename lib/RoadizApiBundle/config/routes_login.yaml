@@ -1,0 +1,13 @@
+# Login page of projects without RoadizRozierBundle, whose own pages have the same paths: imported by the `roadiz_api`
+# route loader only when that bundle is not registered.
+roadiz_api_login:
+    path: /rz-admin/login
+    methods: [GET, POST]
+    controller: RZ\Roadiz\ApiBundle\Controller\LoginController::login
+
+# Handled by the `logout` listener of the `main` firewall, which requires a CSRF token. GET: "cancel" link of the
+# two-factor page, whose URL holds the token.
+roadiz_api_logout:
+    path: /rz-admin/logout
+    methods: [GET, POST]
+    controller: RZ\Roadiz\ApiBundle\Controller\LoginController::logout
