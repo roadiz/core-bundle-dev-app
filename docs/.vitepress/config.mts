@@ -230,6 +230,10 @@ export default ({ mode }) => {
                                     link: "/developer/optional-bundles/api-bundle-backoffice-client",
                                 },
                                 {
+                                    text: "Command line",
+                                    link: "/developer/optional-bundles/cli",
+                                },
+                                {
                                     text: "Solr Bundle",
                                     link: "/developer/optional-bundles/solr-bundle",
                                 },

@@ -6,6 +6,7 @@ check-architecture:
 
 audit:
 	docker compose run --no-deps --rm --entrypoint= app composer audit --abandoned=report --format=plain
+	docker run --rm -e GOTOOLCHAIN=auto -v ./lib/Cli:/src -w /src golang:1.26 go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
 test:
 	docker compose run --no-deps --rm --entrypoint= app vendor/bin/requirements-checker

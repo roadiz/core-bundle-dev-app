@@ -15,6 +15,24 @@ on:
             - ready_for_review
 
 jobs:
+    cli-audit:
+        uses: ./.github/workflows/cli-audit.yml
+
+    cli:
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: lib/Cli
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: lib/Cli/go.mod
+                  cache-dependency-path: lib/Cli/go.sum
+            - run: test -z "$(gofmt -l .)"
+            - run: go vet ./...
+            - run: go test -race ./...
+
     run-tests:
         runs-on: ubuntu-latest
         strategy:

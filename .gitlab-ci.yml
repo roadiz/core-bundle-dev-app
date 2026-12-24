@@ -43,6 +43,22 @@ variables:
         # The Rozier asset manifest is a pnpm build artifact: admin pages only need it to exist.
         - mkdir -p public/bundles/roadizrozier && echo '{}' > public/bundles/roadizrozier/manifest.json
 
+cli:
+    stage: test
+    image: golang:1.26
+    interruptible: true
+    variables:
+        # The version required by go.mod, whatever the age of the image.
+        GOTOOLCHAIN: auto
+    script:
+        - cd lib/Cli
+        - test -z "$(gofmt -l .)"
+        - go vet ./...
+        # `composer audit` for Go: modules and standard library.
+        - go mod verify
+        - go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+        - go test -race ./...
+
 checks:
     extends: .php
     stage: test

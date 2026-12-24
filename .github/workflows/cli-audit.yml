@@ -1,0 +1,27 @@
+name: Audit the command line dependencies
+
+# Known vulnerabilities of the Go modules and of the Go standard library: `composer audit` for lib/Cli.
+# Every day too, as a vulnerability may be published after a release.
+on:
+    workflow_call:
+    workflow_dispatch:
+    schedule:
+        - cron: '17 5 * * *'
+
+permissions:
+    contents: read
+
+jobs:
+    govulncheck:
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: lib/Cli
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: lib/Cli/go.mod
+                  cache-dependency-path: lib/Cli/go.sum
+            - run: go mod verify
+            - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
