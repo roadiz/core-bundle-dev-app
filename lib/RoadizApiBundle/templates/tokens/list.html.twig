@@ -6,16 +6,20 @@
 
 {# Only displayed by the back-office layout: its templates and routes exist. #}
 {%- block content_header_nav -%}
-    {% include '@RoadizRozier/users/navBar.html.twig' with {user: user, current: own ? '' : 'security'} only %}
+    {% if is_granted('ROLE_ACCESS_USERS') %}
+        <a class="content-header-nav-back uk-navbar-content" href="{{ path('usersHomePage') }}" title="{% trans %}back_to.users{% endtrans %}" data-uk-tooltip="{animation:true}"><i class="uk-icon-rz-back-parent"></i></a>
+    {% endif %}
+    {% include '@RoadizRozier/users/navBar.html.twig' with {user: user, current: 'api_tokens'} only %}
+{%- endblock -%}
+
+{%- block content_header_actions -%}
+    {% if own %}
+        <a class="uk-button rz-no-ajax-link" href="{{ path('roadiz_api_cli_tokens') }}"><i class="uk-icon-rz-plus"></i> {% trans %}api_token.cli.tokens.title{% endtrans %}</a>
+    {% endif %}
 {%- endblock -%}
 
 {%- block content_body -%}
     <article class="content content-api-tokens">
-        {% if own %}
-            <p>
-                <a class="uk-button uk-button-primary rz-no-ajax-link" href="{{ path('roadiz_api_cli_tokens') }}">{% trans %}api_token.cli.tokens.title{% endtrans %}</a>
-            </p>
-        {% endif %}
         {% if tokens is empty %}
             <p>{% trans %}api_token.list.empty{% endtrans %}</p>
         {% else %}
@@ -43,9 +47,9 @@
                                 <td>{{ token.expiresAt|date('Y-m-d H:i T') }}</td>
                                 <td>{{ token.lastUsedAt ? token.lastUsedAt|date('Y-m-d H:i T') : 'api_token.never_used'|trans }}</td>
                                 <td>
-                                    <a class="uk-button uk-button-danger"
+                                    <a class="uk-button uk-button-small uk-button-danger"
                                        href="{{ own ? path('roadiz_api_token_revoke', {tokenId: token.id}) : path('roadiz_api_user_token_revoke', {userId: user.id, tokenId: token.id}) }}"
-                                       aria-label="{{ 'api_token.revoke.%name%'|trans({'%name%': token.name}) }}">{% trans %}api_token.revoke{% endtrans %}</a>
+                                       aria-label="{{ 'api_token.revoke.%name%'|trans({'%name%': token.name}) }}"><i class="uk-icon-rz-trash-o"></i> {% trans %}api_token.revoke{% endtrans %}</a>
                                 </td>
                             </tr>
                         {% endfor %}

@@ -60,7 +60,7 @@ final class ApiTokenPagesTest extends WebTestCase
         self::assertStringNotContainsString((string) $other->getName(), $html);
 
         // Creation keeps its own guarded page; both pages link to each other.
-        self::assertCount(1, $crawler->filter('.content-api-tokens a[href="/rz-admin/cli/tokens"]'));
+        self::assertCount(1, $crawler->filter('.content-header-action-menu a[href="/rz-admin/cli/tokens"]'));
         self::loginRecently($client, $user);
         $crawler = $client->request('GET', '/rz-admin/cli/tokens');
         self::assertCount(1, $crawler->filter('.content-cli-tokens a[href="'.self::URI.'"]'));
@@ -179,7 +179,7 @@ final class ApiTokenPagesTest extends WebTestCase
         self::assertSame('their agent', $crawler->filter('.content-api-tokens tbody th')->text());
         self::assertStringNotContainsString(ApiTokenIssuer::hashSecret($secret), (string) $client->getResponse()->getContent());
         // Nobody creates a token for somebody else.
-        self::assertCount(0, $crawler->filter('.content-api-tokens a[href="/rz-admin/cli/tokens"]'));
+        self::assertCount(0, $crawler->filter('.content-header-action-menu a[href="/rz-admin/cli/tokens"]'));
 
         // A token of another user is never read through this user.
         $client->request('GET', $list.'/'.$other->getId().'/revoke');
@@ -243,8 +243,17 @@ final class ApiTokenPagesTest extends WebTestCase
             $crawler = $client->request('GET', $security);
             self::assertResponseIsSuccessful();
             self::assertCount(1, $crawler->filter('.user-actions a[href="'.self::URI.'"]'), $persona->value);
-            self::assertCount($count, $crawler->filter($link), $persona->value);
+            self::assertCount($count, $crawler->filter('.user-edit-navigation '.$link), $persona->value);
         }
+
+        // The tab of the current user is their own page, where they create tokens.
+        $superAdmin = self::persona(Persona::SUPERADMIN);
+        self::loginPersona($client, Persona::SUPERADMIN);
+        $crawler = $client->request('GET', '/rz-admin/users/edit/'.$superAdmin->getId().'/security');
+        $crawler = $client->click($crawler->filter('.user-edit-navigation a[href="'.self::URI.'"]')->link());
+        self::assertSame('Personal API tokens', $crawler->filter('.user-edit-navigation .uk-active')->text());
+        $crawler = $client->request('GET', '/rz-admin/users/edit/'.$user->getId().'/tokens');
+        self::assertSame('Personal API tokens', $crawler->filter('.user-edit-navigation .uk-active')->text());
 
         // Single sign-on account without User entity: no personal token.
         self::loginRecently($client, self::openIdAccount());

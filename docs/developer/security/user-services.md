@@ -145,6 +145,8 @@ authenticator app, so that they log in with their password alone and set it up a
   two-factor authentication. Other bundles add buttons to this page by listening to
   `RZ\Roadiz\RozierBundle\Event\UserSecurityActionsEvent` (`addAction($label, $path, $icon)`), dispatched once
   `USER_EDIT_SECURITY` is granted: listeners still vote what their own action requires.
+- Other bundles add tabs to the back-office pages of a user by listening to
+  `RZ\Roadiz\RozierBundle\Event\UserTabsEvent` (`addTab($name, $label, $path)`).
 
 ## Console commands {#console-commands}
 

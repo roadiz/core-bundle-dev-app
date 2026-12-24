@@ -15,7 +15,7 @@
                 <dt>{% trans %}api_token.expires_at{% endtrans %}</dt>
                 <dd>{{ token.expiresAt|date('Y-m-d H:i T') }}</dd>
             </dl>
-            <p><a class="uk-button rz-no-ajax-link" href="{{ path('roadiz_api_cli_tokens') }}">{% trans %}api_token.cli.tokens.another{% endtrans %}</a></p>
+            <p><a class="uk-button rz-no-ajax-link" href="{{ path('roadiz_api_cli_tokens') }}"><i class="uk-icon-rz-plus"></i> {% trans %}api_token.cli.tokens.another{% endtrans %}</a></p>
         {% else %}
             <p>{% trans %}api_token.cli.tokens.intro{% endtrans %}</p>
             {% if error %}
@@ -48,9 +48,9 @@
                     <p>{% trans %}api_token.cli.tokens.no_password{% endtrans %}</p>
                 {% endif %}
                 <input type="hidden" name="_token" value="{{ csrf_token(csrf_token_id) }}">
-                <button class="uk-button uk-button-primary" type="submit">{% trans %}api_token.cli.tokens.submit{% endtrans %}</button>
+                <button class="uk-button uk-button-primary" type="submit"><i class="uk-icon-rz-plus"></i> {% trans %}api_token.cli.tokens.submit{% endtrans %}</button>
             </form>
         {% endif %}
-        <p><a class="uk-button" href="{{ path('roadiz_api_tokens') }}">{% trans %}api_token.list.back{% endtrans %}</a></p>
+        <p><a class="uk-button" href="{{ path('roadiz_api_tokens') }}"><i class="uk-icon-rz-back-parent"></i> {% trans %}api_token.list.back{% endtrans %}</a></p>
     </article>
 {%- endblock -%}

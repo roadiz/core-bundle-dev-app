@@ -532,8 +532,8 @@ their session is over, and the expired authorization codes of the browser login.
 ### Listing and revoking your tokens
 
 In the back-office, "Personal API tokens" in the user panel (`/rz-admin/api/tokens`) lists the active tokens of the
-current user and revokes them after a confirmation. A superadmin does the same for another user from the security page of
-that user (`/rz-admin/users/edit/{id}/tokens`). These pages show neither the secret nor its hash, refuse an impersonated
+current user and revokes them after a confirmation. A superadmin does the same for another user from the tab of the same
+name on the pages of that user (`/rz-admin/users/edit/{id}/tokens`). These pages show neither the secret nor its hash, refuse an impersonated
 session, and apply the rules of the API below. They also work without RoadizRozierBundle, which only adds the links.
 
 ```bash

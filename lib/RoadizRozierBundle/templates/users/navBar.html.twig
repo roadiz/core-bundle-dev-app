@@ -31,5 +31,10 @@
                 <a href="{{ path('historyUserPage', { userId: user.getId }) }}">{% trans %}user.history{% endtrans %}</a>
             </li>
         {% endif %}
+        {% for name, tab in rozier.userTabs(user) %}
+            <li class="{% if current == name %}uk-active{% endif %}">
+                <a href="{{ tab.path }}">{{ tab.label|trans }}</a>
+            </li>
+        {% endfor %}
     </ul>
 </nav>
