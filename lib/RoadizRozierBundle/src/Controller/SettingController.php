@@ -18,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\SettingVoter;
 use RZ\Roadiz\CoreBundle\Setting\SettingInput;
 use RZ\Roadiz\CoreBundle\Setting\SettingManager;
+use RZ\Roadiz\CoreBundle\Traits\FormViolationsTrait;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormFactoryInterface;

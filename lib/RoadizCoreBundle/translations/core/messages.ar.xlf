@@ -138,6 +138,50 @@
                 <note>Error message meaning that user can’t use that value for this object (eg. Object name is already used).</note>
             </trans-unit>
       <!-- History entry params -->
+            <trans-unit xml:space="preserve" id="100" approved="yes">
+                <source>defaultValues</source>
+                <target state="final">قِيَم إفتراضية</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="13" approved="yes">
+                <source>description</source>
+                <target state="final">وصف</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="11" approved="yes">
+                <source>document.cannot_persist</source>
+                <target state="final">الوثيقة.لا_يمكن_أن_تستمر</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="101" approved="yes">
+                <source>enter_values_comma_separated</source>
+                <target state="final">أدخل_القيم_بفاصلة_مفصولة</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="12" approved="yes">
+                <source>name</source>
+                <target state="final">اسم</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="51" approved="yes">
+                <source>passwordVerify</source>
+                <target state="final">كلمة المرور تحقق</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="133" approved="yes">
+                <source>setting.group</source>
+                <target state="final">إعداد.المجموعة</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="98" approved="yes">
+                <source>type</source>
+                <target state="final">نوع</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="89" approved="yes">
+                <source>urlAlias</source>
+                <target state="final">رابط الإسم المستعار</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="132" approved="yes">
+                <source>value</source>
+                <target state="final">القيمة</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="78" approved="yes">
+                <source>visible</source>
+                <target state="final">ظاهر</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

@@ -30,7 +30,7 @@ trait LoginRequestTrait
         ObjectManager $entityManager,
         LoggerInterface $logger,
         UrlGeneratorInterface $urlGenerator,
-        string $resetRoute = 'loginResetPage',
+        ?string $resetRoute = null,
     ): bool {
         $email = $form->get('email')->getData();
         /** @var User $user */

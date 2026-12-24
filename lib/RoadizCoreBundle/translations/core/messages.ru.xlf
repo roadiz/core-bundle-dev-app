@@ -150,6 +150,130 @@
                 <target state="final">пароль должен содержать как минимум %length% символов</target>
             </trans-unit>
       <!-- History entry params -->
+            <trans-unit xml:space="preserve" id="184" approved="yes">
+                <source>back_to.users</source>
+                <target state="final">Назад к пользователям</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="437" approved="yes">
+                <source>boolean.type</source>
+                <target state="final">Да или нет</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="172" approved="yes">
+                <source>cancel</source>
+                <target state="final">Отмена</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="444" approved="yes">
+                <source>children-nodes.type</source>
+                <target state="final">Дочерние узлы</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="408" approved="yes">
+                <source>choose.value</source>
+                <target state="final">-- Выберите значение --</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="colour.type" approved="yes">
+                <source>colour.type</source>
+                <target state="final">Цвет</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="434" approved="yes">
+                <source>date-time.type</source>
+                <target state="final">Дата и время</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="439" approved="yes">
+                <source>decimal.type</source>
+                <target state="final">Дробное число</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="100" approved="yes">
+                <source>defaultValues</source>
+                <target state="final">Значения по умолчанию</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="13" approved="yes">
+                <source>description</source>
+                <target state="final">Описание</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="11" approved="yes">
+                <source>document.cannot_persist</source>
+                <target state="final">Документ не может быть сохранен в базу данных.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="443" approved="yes">
+                <source>documents.type</source>
+                <target state="final">Документы</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="440" approved="yes">
+                <source>email.type</source>
+                <target state="final">Адрес электронной почты</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="embed.document.already_exists" approved="yes">
+                <source>embed.document.already_exists</source>
+                <target state="final">Встраиваемый документ уже существует</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="101" approved="yes">
+                <source>enter_values_comma_separated</source>
+                <target state="final">Введите значения через запятую.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="438" approved="yes">
+                <source>integer.type</source>
+                <target state="final">Целое число</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="361" approved="yes">
+                <source>login</source>
+                <target state="final">Войти</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="436" approved="yes">
+                <source>markdown.type</source>
+                <target state="final">Markdown разметка</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="442" approved="yes">
+                <source>multiple-choice.type</source>
+                <target state="final">Выбор нескольких значений из списка</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="12" approved="yes">
+                <source>name</source>
+                <target state="final">Имя</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="no.embed.document.found" approved="yes">
+                <source>no.embed.document.found</source>
+                <target state="final">Не найден документ для встраивания</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="nodes.type" approved="yes">
+                <source>nodes.type</source>
+                <target state="final">Связи узлов</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="51" approved="yes">
+                <source>passwordVerify</source>
+                <target state="final">Подтвердите ваш пароль</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="133" approved="yes">
+                <source>setting.group</source>
+                <target state="final">Группа настроек</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="441" approved="yes">
+                <source>single-choice.type</source>
+                <target state="final">Выбор из списка значения</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="433" approved="yes">
+                <source>string.type</source>
+                <target state="final">Текст в одну строку</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="435" approved="yes">
+                <source>text.type</source>
+                <target state="final">Простой текст</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="98" approved="yes">
+                <source>type</source>
+                <target state="final">Тип</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="89" approved="yes">
+                <source>urlAlias</source>
+                <target state="final">URL синоним</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="132" approved="yes">
+                <source>value</source>
+                <target state="final">Значение</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="78" approved="yes">
+                <source>visible</source>
+                <target state="final">Видимый</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

@@ -6,6 +6,7 @@ namespace RZ\Roadiz\UserBundle\Notifier;
 
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Message\UserPasswordResetLinkNotifyMessage;
+use RZ\Roadiz\CoreBundle\Routing\LinkTarget;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -43,10 +44,8 @@ final readonly class PasswordResetLinkNotifier
             '_locale' => $linkLocale,
         ];
 
-        try {
-            return $this->urlGenerator->generate($this->passwordResetUrl, $parameters, UrlGeneratorInterface::ABSOLUTE_URL);
-        } catch (RouteNotFoundException) {
-            return $this->passwordResetUrl.'?'.http_build_query($parameters);
-        }
+        // Callers log the exception: a route name must never be mailed as a link.
+        return LinkTarget::resolve($this->urlGenerator, $this->passwordResetUrl, $parameters)
+            ?? throw new RouteNotFoundException(sprintf('No password reset email sent: "%s" is neither an available route nor an absolute URL. Set "roadiz_user.password_reset_url" (USER_PASSWORD_RESET_URL) to the page where users choose their password.', $this->passwordResetUrl));
     }
 }

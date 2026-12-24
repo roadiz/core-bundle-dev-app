@@ -21,22 +21,38 @@ services:
             - '../src/DependencyInjection/'
             - '../src/Entity/'
             - '../src/Event/'
+            # Deprecated: loading it would trigger its deprecation at each container build.
+            - '../src/Controller/FormViolationsTrait.php'
             - '../src/Kernel.php'
             - '../src/Model/'
             - '../src/Explorer/'
             - '../src/Tests/'
             - '../src/Widgets/'
 
-    RZ\Roadiz\RozierBundle\Explorer\Provider\:
-        resource: '../src/Explorer/Provider/'
-        autowire: true
-        autoconfigure: true
-        tags: [ 'roadiz.explorer_provider' ]
-
     RZ\Roadiz\CoreBundle\Explorer\ExplorerItemFactoryInterface:
         class: RZ\Roadiz\RozierBundle\Explorer\ExplorerItemFactory
         autowire: true
         autoconfigure: true
+
+    # Former names of the explorer providers, moved to RoadizCoreBundle.
+    RZ\Roadiz\RozierBundle\Explorer\Provider\FoldersProvider:
+        alias: RZ\Roadiz\CoreBundle\Explorer\Provider\FoldersProvider
+        deprecated:
+            package: roadiz/rozier-bundle
+            version: '2.8'
+            message: 'The "%alias_id%" service is deprecated, use "RZ\Roadiz\CoreBundle\Explorer\Provider\FoldersProvider" instead.'
+    RZ\Roadiz\RozierBundle\Explorer\Provider\SettingsProvider:
+        alias: RZ\Roadiz\CoreBundle\Explorer\Provider\SettingsProvider
+        deprecated:
+            package: roadiz/rozier-bundle
+            version: '2.8'
+            message: 'The "%alias_id%" service is deprecated, use "RZ\Roadiz\CoreBundle\Explorer\Provider\SettingsProvider" instead.'
+    RZ\Roadiz\RozierBundle\Explorer\Provider\UsersProvider:
+        alias: RZ\Roadiz\CoreBundle\Explorer\Provider\UsersProvider
+        deprecated:
+            package: roadiz/rozier-bundle
+            version: '2.8'
+            message: 'The "%alias_id%" service is deprecated, use "RZ\Roadiz\CoreBundle\Explorer\Provider\UsersProvider" instead.'
 
     RZ\Roadiz\RozierBundle\Widget\TreeWidgetFactory: ~
     RZ\Roadiz\RozierBundle\RozierServiceRegistry:

@@ -1,4 +1,4 @@
-{% extends "@RoadizRozier/admin/base.html.twig" %}
+{% extends ['@RoadizRozier/admin/base.html.twig', '@RoadizCore/standalone.html.twig'] %}
 
 {%- block content_title -%}{% trans %}two_factor_backup_codes{% endtrans %}{%- endblock -%}
 
@@ -25,7 +25,7 @@
             </div>
         {% elseif form %}
             <h2>{% trans %}request_two_factor_backup_codes{% endtrans %}</h2>
-            {% form_theme form '@RoadizRozier/forms.html.twig' %}
+            {% if source('@RoadizRozier/forms.html.twig', true) %}{% form_theme form '@RoadizRozier/forms.html.twig' %}{% endif %}
             {{ form_start(form) }}
             {{ form_widget(form) }}
             <fieldset data-uk-margin>

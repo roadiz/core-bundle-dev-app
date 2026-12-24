@@ -20,7 +20,7 @@ use RZ\Roadiz\CoreBundle\Tag\TagInput;
 use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use RZ\Roadiz\CoreBundle\Tag\TagTranslationInput;
 use RZ\Roadiz\CoreBundle\Tag\TagTranslationVersionReverter;
-use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
+use RZ\Roadiz\CoreBundle\Traits\FormViolationsTrait;
 use RZ\Roadiz\RozierBundle\Form\TagTranslationType;
 use RZ\Roadiz\RozierBundle\Form\TagType;
 use RZ\Roadiz\RozierBundle\Security\LocalPath;

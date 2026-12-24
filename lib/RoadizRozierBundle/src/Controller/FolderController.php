@@ -17,6 +17,7 @@ use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
+use RZ\Roadiz\CoreBundle\Traits\FormViolationsTrait;
 use RZ\Roadiz\Documents\DocumentArchiver;
 use RZ\Roadiz\RozierBundle\Form\FolderTranslationType;
 use RZ\Roadiz\RozierBundle\Form\FolderType;

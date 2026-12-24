@@ -34,18 +34,6 @@
         <source>document.%name%.uploaded</source>
         <target state="final">وثيقة.%إسم%.تم تحميلها</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="11" approved="yes">
-        <source>document.cannot_persist</source>
-        <target state="final">الوثيقة.لا_يمكن_أن_تستمر</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="12" approved="yes">
-        <source>name</source>
-        <target state="final">اسم</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="13" approved="yes">
-        <source>description</source>
-        <target state="final">وصف</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="14" approved="yes">
         <source>copyright</source>
         <target state="final">حقوق النشر</target>
@@ -178,10 +166,6 @@
         <source>password</source>
         <target state="final">كلمة المرور</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="51" approved="yes">
-        <source>passwordVerify</source>
-        <target state="final">كلمة المرور تحقق</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="52" approved="yes">
         <source>firstName</source>
         <target state="final">الاسم الاول</target>
@@ -278,10 +262,6 @@
         <source>locked</source>
         <target state="final">مقفل</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="78" approved="yes">
-        <source>visible</source>
-        <target state="final">ظاهر</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="invisible" approved="yes">
         <source>invisible</source>
         <target state="final">مخفي</target>
@@ -322,10 +302,6 @@
         <source>url_alias.no_translation.%translation%</source>
         <target state="final">عنوان url_المستعار.غير_مترجم.%translation%</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="89" approved="yes">
-        <source>urlAlias</source>
-        <target state="final">رابط الإسم المستعار</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="90" approved="yes">
         <source>translation</source>
         <target state="final">ترجمة</target>
@@ -350,21 +326,9 @@
         <source>label</source>
         <target state="final">تصنيف</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="98" approved="yes">
-        <source>type</source>
-        <target state="final">نوع</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="99" approved="yes">
         <source>indexed</source>
         <target state="final">مفهرس</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="100" approved="yes">
-        <source>defaultValues</source>
-        <target state="final">قِيَم إفتراضية</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="101" approved="yes">
-        <source>enter_values_comma_separated</source>
-        <target state="final">أدخل_القيم_بفاصلة_مفصولة</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="102" approved="yes">
         <source>node.%name%.translated</source>
@@ -465,14 +429,6 @@
       <trans-unit xml:space="preserve" id="131" approved="yes">
         <source>setting.%name%.no_creation.already_exists</source>
         <target state="final">الإعداد.%name%.لم_يتم إنشاءه.موجود_مسبقاً</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="132" approved="yes">
-        <source>value</source>
-        <target state="final">القيمة</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="133" approved="yes">
-        <source>setting.group</source>
-        <target state="final">إعداد.المجموعة</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="134" approved="yes">
         <source>database.schema.updated</source>

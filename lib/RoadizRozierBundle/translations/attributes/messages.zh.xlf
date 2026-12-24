@@ -18,22 +18,6 @@
                 <source>add.a.attribute</source>
                 <target state="final">创建一个属性</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.code" approved="yes">
-                <source>attributes.form.code</source>
-                <target state="final">代码</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type" approved="yes">
-                <source>attributes.form.type</source>
-                <target state="final">属性类型</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.attributeTranslations" approved="yes">
-                <source>attributes.form.attributeTranslations</source>
-                <target state="final">翻译</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.options" approved="yes">
-                <source>attributes.form.options</source>
-                <target state="final">可用的选项（选择类型）</target>
-            </trans-unit>
       <trans-unit xml:space="preserve" id="edit.attribute.%name%" approved="yes">
                 <source>edit.attribute.%name%</source>
                 <target state="final">%name%</target>
@@ -42,57 +26,9 @@
                 <source>back_to.attributes</source>
                 <target state="final">回到属性</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.string" approved="yes">
-                <source>attributes.form.type.string</source>
-                <target state="final">基本文字字符串</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.datetime" approved="yes">
-                <source>attributes.form.type.datetime</source>
-                <target state="final">日期与时间</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.boolean" approved="yes">
-                <source>attributes.form.type.boolean</source>
-                <target state="final">布尔值（是 或 否）</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.integer" approved="yes">
-                <source>attributes.form.type.integer</source>
-                <target state="final">整数</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.decimal" approved="yes">
-                <source>attributes.form.type.decimal</source>
-                <target state="final">小数</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.percent" approved="yes">
-                <source>attributes.form.type.percent</source>
-                <target state="final">百分比</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.email" approved="yes">
-                <source>attributes.form.type.email</source>
-                <target state="final">单个电子邮件地址</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.colour" approved="yes">
-                <source>attributes.form.type.colour</source>
-                <target state="final">十六进制颜色</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.enum" approved="yes">
-                <source>attributes.form.type.enum</source>
-                <target state="final">单个选择</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.date" approved="yes">
-                <source>attributes.form.type.date</source>
-                <target state="final">日期</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.country" approved="yes">
-                <source>attributes.form.type.country</source>
-                <target state="final">国家及地区代码</target>
-            </trans-unit>
       <trans-unit xml:space="preserve" id="node.attributes" approved="yes">
                 <source>node.attributes</source>
                 <target state="final">属性</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute_values.form.attribute" approved="yes">
-                <source>attribute_values.form.attribute</source>
-                <target state="final">添加一个新属性</target>
             </trans-unit>
       <trans-unit xml:space="preserve" id="new_attribute" approved="yes">
                 <source>new_attribute</source>
@@ -101,10 +37,6 @@
       <trans-unit xml:space="preserve" id="add.a.node.attribute" approved="yes">
                 <source>add.a.node.attribute</source>
                 <target state="final">添加属性到现有代码</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.no_value" approved="yes">
-                <source>attributes.no_value</source>
-                <target state="final">-- 没有值 --</target>
             </trans-unit>
       <trans-unit xml:space="preserve" id="attribute.%name%.created" approved="yes">
                 <source>attribute.%name%.created</source>
@@ -146,66 +78,6 @@
                 <source>attribute_code.must_contain_alpha_underscore</source>
                 <target state="final">属性代码应只包含字母及下划线。</target>
                 <note>Validation failed message on Attribute code that must only contain alpha and underscore characters.</note>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.searchable" approved="yes">
-                <source>attributes.form.searchable</source>
-                <target state="final">在搜索引擎中索引？</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.searchable" approved="yes">
-                <source>attributes.form_help.searchable</source>
-                <target state="final">在全文搜索引擎中，为每个翻译索引目前的属性值。</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.code" approved="yes">
-                <source>attributes.form_help.code</source>
-                <target state="final">代码能让属性名在您的网站翻译中是唯一的。</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.import_form.file.label" approved="yes">
-                <source>attributes.import_form.file.label</source>
-                <target state="final">导入属性文件</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.import_form.file.help" approved="yes">
-                <source>attributes.import_form.file.help</source>
-                <target state="final">属性文件必须是包含 Roadiz 属性结构的有效 JSON 文件。</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.group" approved="yes">
-                <source>attributes.form.group</source>
-                <target state="final">群组</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.group" approved="yes">
-                <source>attributes.form_help.group</source>
-                <target state="final">群组能让开发者在同一个位置收集属性以公开展示。</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.color" approved="yes">
-                <source>attributes.form.color</source>
-                <target state="final">颜色</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.color" approved="yes">
-                <source>attributes.form_help.color</source>
-                <target state="final">可能公开展示的属性颜色</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.documents" approved="yes">
-                <source>attributes.form.documents</source>
-                <target state="final">文档</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.documents" approved="yes">
-                <source>attributes.form_help.documents</source>
-                <target state="final">可能会公开展示的说明现有属性的文档</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.group.placeholder" approved="yes">
-                <source>attributes.form.group.placeholder</source>
-                <target state="final">-- 没有群组 --</target>
-                <note/>
             </trans-unit>
       <trans-unit xml:space="preserve" id="back_to.attribute_groups" approved="yes">
                 <source>back_to.attribute_groups</source>
@@ -255,16 +127,6 @@
       <trans-unit xml:space="preserve" id="are_you_sure.delete.attribute_group" approved="yes">
                 <source>are_you_sure.delete.attribute_group</source>
                 <target state="final">您确定要删除此属性组吗？</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute_group.form.canonicalName" approved="yes">
-                <source>attribute_group.form.canonicalName</source>
-                <target state="final">规范名称</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute_group.form.attributeGroupTranslations" approved="yes">
-                <source>attribute_group.form.attributeGroupTranslations</source>
-                <target state="final">群组翻译</target>
                 <note/>
             </trans-unit>
       <trans-unit xml:space="preserve" id="attributes.reset_value" approved="yes">

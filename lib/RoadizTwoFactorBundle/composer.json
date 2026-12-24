@@ -24,7 +24,6 @@
         "doctrine/orm": "^3.6",
         "endroid/qr-code": "^4.0",
         "roadiz/core-bundle": "2.8.*",
-        "roadiz/rozier-bundle": "2.8.*",
         "scheb/2fa-backup-code": "^7.5",
         "scheb/2fa-bundle": "^7.5",
         "scheb/2fa-google-authenticator": "^7.5",
@@ -43,11 +42,13 @@
         "roadiz/entity-generator": "2.8.*",
         "roadiz/jwt": "2.8.*",
         "roadiz/random": "2.8.*",
+        "roadiz/rozier-bundle": "2.8.*",
         "symfony/phpunit-bridge": "^7.0",
         "symfony/stopwatch": "7.4.*"
     },
     "suggest": {
-        "roadiz/api-bundle": "Resets the two-factor authentication of a user from the administration API (DELETE /api/admin/users/{id}/two_factor)"
+        "roadiz/api-bundle": "Resets the two-factor authentication of a user from the administration API (DELETE /api/admin/users/{id}/two_factor)",
+        "roadiz/rozier-bundle": "Shows the two-factor pages in the back-office layout and links them from the user menu and pages"
     },
     "config": {
         "optimize-autoloader": true,

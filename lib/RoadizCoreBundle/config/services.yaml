@@ -63,6 +63,9 @@ services:
             $forceLocaleWithUrlAlias: '%roadiz_core.force_locale_with_url_aliases%'
             $customPublicScheme: '%roadiz_core.custom_public_scheme%'
             $customPreviewScheme: '%roadiz_core.custom_preview_scheme%'
+            $passwordResetUrl: '%roadiz_core.password_reset_url%'
+            $passwordRequestUrl: '%roadiz_core.password_request_url%'
+            $backofficeHomeUrl: '%roadiz_core.backoffice_home_url%'
             $leafletMapTileUrl: '%roadiz_core.leaflet_map_tile_url%'
             $mapsDefaultLocation: '%roadiz_core.maps_default_location%'
             $useConstraintViolationList: '%roadiz_core.use_constraint_violation_list%'
@@ -81,6 +84,9 @@ services:
             - '../src/Effect/CheckResult.php'
             - '../src/Entity/'
             - '../src/Event/'
+            - '../src/Explorer/*ExplorerItem.php'
+            # Registered below: a scan would alias ExplorerItemFactoryInterface to it, over the factory of another bundle.
+            - '../src/Explorer/EntityExplorerItemFactory.php'
             - '../src/Importer/'
             - '../src/Kernel.php'
             - '../src/ListManager/'
@@ -98,6 +104,8 @@ services:
             - '../src/User/UserSecurityInput.php'
             - '../src/Traits/'
             - '../src/Captcha/'
+
+    RZ\Roadiz\CoreBundle\Explorer\EntityExplorerItemFactory: ~
 
     #
     # Shared caches read by admin writes and voters: "cache.app" (the TransactionAwareCachePool service) and the
@@ -119,10 +127,10 @@ services:
         decorates: doctrine.orm.default_result_cache
         arguments: ['@.inner', '@RZ\Roadiz\CoreBundle\Effect\DeferredEffects']
 
-    # Declared by RoadizRozierBundle and RoadizApiBundle, which shares it with its token pages.
+    # Declared by RoadizCoreExtension, shared with the token pages of RoadizApiBundle.
     RZ\Roadiz\CoreBundle\User\UserManager:
         arguments:
-            $currentPasswordLimiter: '@?limiter.current_password'
+            $currentPasswordLimiter: '@limiter.current_password'
 
     RZ\Roadiz\CoreBundle\EntityHandler\:
         resource: '../src/EntityHandler/'

@@ -414,7 +414,7 @@ final readonly class NodesSourcesUpdater
                 break;
             case FieldType::SINGLE_PROVIDER_T:
             case FieldType::MULTI_PROVIDER_T:
-                $class = ltrim((string) ($field->getDefaultValuesAsArray()['classname'] ?? ''), '\\');
+                $class = ExplorerProviderLocator::resolveClass((string) ($field->getDefaultValuesAsArray()['classname'] ?? ''));
                 if (is_a($class, ExplorerProviderInterface::class, true)) {
                     $provider = $this->explorerProviderLocator->getProvider($class);
                     if ($provider instanceof RoleAwareExplorerProviderInterface) {

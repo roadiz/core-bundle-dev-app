@@ -14,7 +14,7 @@ use RZ\Roadiz\CoreBundle\Repository\DocumentTranslationRepository;
 use RZ\Roadiz\CoreBundle\Repository\UserLogEntryRepository;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
-use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
+use RZ\Roadiz\CoreBundle\Traits\FormViolationsTrait;
 use RZ\Roadiz\RozierBundle\Form\DocumentTranslationType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;

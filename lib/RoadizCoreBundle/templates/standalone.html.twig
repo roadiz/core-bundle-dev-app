@@ -1,0 +1,28 @@
+{#- Stand-alone layout, used when the back-office layouts of RoadizRozierBundle are not installed. -#}
+{%- set page_title -%}{% block title %}{{ meta.siteName }}{% endblock %}{%- endset -%}
+{%- set page_heading = block('content_title')|trim -%}
+<!DOCTYPE html>
+<html lang="{{ app.request.locale|replace({'_': '-'}) }}"{% if app.request.locale is rtl %} dir="rtl"{% endif %}>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="{% block description %}{% endblock %}">
+    <title>{% if page_heading is not empty and page_heading not in page_title %}{{ page_heading|raw }} | {% endif %}{{ page_title }}</title>
+</head>
+<body>
+<main>
+    {% if app.request.hasPreviousSession %}
+        {% for type, messages in app.flashes %}
+            {% for message in messages %}
+                <p role="{{ type == 'confirm' ? 'status' : 'alert' }}">{{ message }}</p>
+            {% endfor %}
+        {% endfor %}
+    {% endif %}
+    {% block content %}
+        <h1>{% block content_title %}{% endblock %}</h1>
+        {% block content_body %}{% endblock %}
+    {% endblock %}
+</main>
+{% block customScripts %}{% endblock %}
+</body>
+</html>

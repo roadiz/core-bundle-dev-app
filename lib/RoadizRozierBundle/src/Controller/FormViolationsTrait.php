@@ -4,37 +4,14 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Controller;
 
-use RZ\Roadiz\CoreBundle\Effect\CheckResult;
-use Symfony\Component\Form\FormError;
-use Symfony\Component\Form\FormInterface;
+use RZ\Roadiz\CoreBundle\Traits\FormViolationsTrait as CoreFormViolationsTrait;
 
-trait FormViolationsTrait
+trigger_deprecation('roadiz/rozier-bundle', '2.8', 'Trait "%s" is deprecated, use "%s" instead.', FormViolationsTrait::class, CoreFormViolationsTrait::class);
+
+/**
+ * @deprecated since Roadiz 2.8, use \RZ\Roadiz\CoreBundle\Traits\FormViolationsTrait instead
+ */
+trait FormViolationsTrait // @phpstan-ignore trait.unused
 {
-    /**
-     * Adds the violations of an application service check to the form field named after their path, or to the form.
-     *
-     * @return bool whether the check is valid
-     */
-    private function addViolations(FormInterface $form, CheckResult $check): bool
-    {
-        foreach ($check->violations as $violation) {
-            // A path into a map (choiceLabels[key]) is shown on the map field.
-            $field = explode('[', $violation->getPropertyPath(), 2)[0];
-            $target = '' !== $field && $form->has($field) ? $form->get($field) : $form;
-            // As the validator does: a repeated password shows its errors on its first input.
-            $mapped = $target->getConfig()->getOption('error_mapping')['.'] ?? null;
-            if (\is_string($mapped) && $target->has($mapped)) {
-                $target = $target->get($mapped);
-            }
-            $target->addError(new FormError(
-                (string) $violation->getMessage(),
-                $violation->getMessageTemplate(),
-                $violation->getParameters(),
-                $violation->getPlural(),
-                $violation,
-            ));
-        }
-
-        return $check->isValid();
-    }
+    use CoreFormViolationsTrait;
 }

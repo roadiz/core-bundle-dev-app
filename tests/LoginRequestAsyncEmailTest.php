@@ -65,6 +65,8 @@ final class LoginRequestAsyncEmailTest extends ApiTestCase
         $message = $envelopes[0]->getMessage();
         self::assertInstanceOf(UserPasswordResetLinkNotifyMessage::class, $message);
         self::assertSame($userId, $message->getUserId());
+        // Page of the back-office by default, else roadiz_core.passwordResetUrl.
+        self::assertStringContainsString('/rz-admin/login/reset', $message->getResetLink());
     }
 
     private function createUser(EntityManagerInterface $em): User

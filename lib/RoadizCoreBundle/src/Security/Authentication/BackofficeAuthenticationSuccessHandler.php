@@ -6,6 +6,7 @@ namespace RZ\Roadiz\CoreBundle\Security\Authentication;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Routing\LinkTarget;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,6 +19,7 @@ final readonly class BackofficeAuthenticationSuccessHandler implements Authentic
     public function __construct(
         private UrlGeneratorInterface $urlGenerator,
         private ManagerRegistry $managerRegistry,
+        private string $backofficeHomeUrl = 'adminHomePage',
     ) {
     }
 
@@ -32,6 +34,10 @@ final readonly class BackofficeAuthenticationSuccessHandler implements Authentic
             $manager?->flush();
         }
 
-        return new RedirectResponse($this->urlGenerator->generate('adminHomePage'));
+        // Never built from the request parameters: no open redirect.
+        return new RedirectResponse(
+            LinkTarget::resolve($this->urlGenerator, $this->backofficeHomeUrl, referenceType: UrlGeneratorInterface::ABSOLUTE_PATH)
+            ?? $request->getBasePath().'/'
+        );
     }
 }

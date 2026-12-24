@@ -346,7 +346,7 @@ final readonly class NodeSourceFieldDenormalizer
         if ([] === $ids) {
             return [];
         }
-        $class = ltrim((string) ($field->getDefaultValuesAsArray()['classname'] ?? ''), '\\');
+        $class = ExplorerProviderLocator::resolveClass((string) ($field->getDefaultValuesAsArray()['classname'] ?? ''));
         if (!is_a($class, ExplorerProviderInterface::class, true)) {
             throw new \LogicException(sprintf('Field "%s" has no explorer provider configured.', $field->getName()));
         }

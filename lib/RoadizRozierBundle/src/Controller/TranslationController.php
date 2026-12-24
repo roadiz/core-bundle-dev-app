@@ -8,6 +8,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Traits\FormViolationsTrait;
 use RZ\Roadiz\CoreBundle\Translation\TranslationInput;
 use RZ\Roadiz\CoreBundle\Translation\TranslationManager;
 use RZ\Roadiz\RozierBundle\Form\TranslationType;

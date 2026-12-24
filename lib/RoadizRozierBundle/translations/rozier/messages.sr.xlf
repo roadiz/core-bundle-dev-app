@@ -38,18 +38,6 @@
         <source>document.%name%.uploaded</source>
         <target state="final">Документ %name% је послат на сервер</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="11" approved="yes">
-        <source>document.cannot_persist</source>
-        <target state="final">Документ не може бити снимљен у базу</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="12" approved="yes">
-        <source>name</source>
-        <target state="final">назив</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="13" approved="yes">
-        <source>description</source>
-        <target state="final">опис</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="14" approved="yes">
         <source>copyright</source>
         <target state="final">ауторска права</target>
@@ -182,10 +170,6 @@
         <source>password</source>
         <target state="final">Лозинка</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="51" approved="yes">
-        <source>passwordVerify</source>
-        <target state="final">Потврдите своју лозинку</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="52" approved="yes">
         <source>firstName</source>
         <target state="final">Име</target>
@@ -282,10 +266,6 @@
         <source>locked</source>
         <target state="final">Закључано</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="78" approved="yes">
-        <source>visible</source>
-        <target state="final">Видљиво</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="invisible" approved="yes">
         <source>invisible</source>
         <target state="final">Невидљиво</target>
@@ -330,10 +310,6 @@
         <source>url_alias.no_translation.%translation%</source>
         <target state="final">Није могуће креирати псеудоним Url адресе за превођење, %translation% јер та адреса не постоји.</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="89" approved="yes">
-        <source>urlAlias</source>
-        <target state="final">Преудоним Url адресе</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="90" approved="yes">
         <source>translation</source>
         <target state="final">Превођење</target>
@@ -362,21 +338,9 @@
         <source>label</source>
         <target state="final">Ознака</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="98" approved="yes">
-        <source>type</source>
-        <target state="final">Тип</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="99" approved="yes">
         <source>indexed</source>
         <target state="final">Индексирано</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="100" approved="yes">
-        <source>defaultValues</source>
-        <target state="final">Подразумеване вредности</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="101" approved="yes">
-        <source>enter_values_comma_separated</source>
-        <target state="final">Унесите вредности одвојене запетом.</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="102" approved="yes">
         <source>node.%name%.translated</source>
@@ -477,14 +441,6 @@
       <trans-unit xml:space="preserve" id="131" approved="yes">
         <source>setting.%name%.no_creation.already_exists</source>
         <target state="final">Подешавање које се зове %name% већ постоји и немогуће га је поново креирати.</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="132" approved="yes">
-        <source>value</source>
-        <target state="final">Вредност</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="133" approved="yes">
-        <source>setting.group</source>
-        <target state="final">Група за подешавања</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="134" approved="yes">
         <source>database.schema.updated</source>
@@ -630,10 +586,6 @@
         <source>are_you_sure.unlink.tag</source>
         <target state="final">Да ли сте сигурни да желите да уклоните повезивање са тагом?</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="172" approved="yes">
-        <source>cancel</source>
-        <target state="final">Одустани</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="173" approved="yes">
         <source>edit.nodeType.%name%</source>
         <target state="final">Промена типа за чвор %name%</target>
@@ -677,10 +629,6 @@
       <trans-unit xml:space="preserve" id="183" approved="yes">
         <source>add.user</source>
         <target state="final">Додај корисника</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="184" approved="yes">
-        <source>back_to.users</source>
-        <target state="final">Натраг до корисника</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="185" approved="yes">
         <source>edit.group.%name%</source>
@@ -1386,10 +1334,6 @@
         <source>back_office</source>
         <target state="final">Backstage</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="361" approved="yes">
-        <source>login</source>
-        <target state="final">Пријави се</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="362" approved="yes">
         <source>view.site</source>
         <target state="final">Погледај веб-сајт</target>
@@ -1578,10 +1522,6 @@
         <source>page</source>
         <target state="final">Страница</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="408" approved="yes">
-        <source>choose.value</source>
-        <target state="final">-- Изаберите вредност --</target>
-      </trans-unit>
       <!-- Count translations -->
       <trans-unit xml:space="preserve" id="409" approved="yes">
         <source><![CDATA[{0} no.item|{1} 1.item|]1,Inf] %count%.items]]></source>
@@ -1680,74 +1620,6 @@
         <target state="final">%count% поља</target>
       </trans-unit>
       <!-- Node type fields datatypes -->
-      <trans-unit xml:space="preserve" id="433" approved="yes">
-        <source>string.type</source>
-        <target state="final">Текст у једној линији</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="434" approved="yes">
-        <source>date-time.type</source>
-        <target state="final">Датум и време</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="date.type" approved="yes">
-        <source>date.type</source>
-        <target state="final">Датум</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="435" approved="yes">
-        <source>text.type</source>
-        <target state="final">Основни текст</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="436" approved="yes">
-        <source>markdown.type</source>
-        <target state="final">Markdown текст</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="json.type" approved="yes">
-        <source>json.type</source>
-        <target state="final">JSON код</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="css.type" approved="yes">
-        <source>css.type</source>
-        <target state="final">CSS код</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="437" approved="yes">
-        <source>boolean.type</source>
-        <target state="final">Логичко (true или false)</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="438" approved="yes">
-        <source>integer.type</source>
-        <target state="final">Цео број</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="439" approved="yes">
-        <source>decimal.type</source>
-        <target state="final">Децимални број</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="440" approved="yes">
-        <source>email.type</source>
-        <target state="final">Email</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="441" approved="yes">
-        <source>single-choice.type</source>
-        <target state="final">Јединствени избор</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="442" approved="yes">
-        <source>multiple-choice.type</source>
-        <target state="final">Вишеструки избори</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="443" approved="yes">
-        <source>documents.type</source>
-        <target state="final">Документи</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="444" approved="yes">
-        <source>children-nodes.type</source>
-        <target state="final">Потомачки чворови</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="country.type" approved="yes">
-        <source>country.type</source>
-        <target state="final">Кодови држава (ISO 3166-1 alpha-2)</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="collection.type" approved="yes">
-        <source>collection.type</source>
-        <target state="final">Прилагођена колекција</target>
-      </trans-unit>
       <!-- Dynamic button in nodeTree add.a.%nodeType% -->
       <trans-unit xml:space="preserve" id="445" approved="yes">
         <source>add.a.%nodeType%</source>
@@ -2040,10 +1912,6 @@
         <source>embed.document</source>
         <target state="final">Угнежђено</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="list.tags.to_link" approved="yes">
-        <source>list.tags.to_link</source>
-        <target state="final">Листа тагова који су повезани са датим чвором</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="node.%node%.linked.tags" approved="yes">
         <source>node.%node%.linked.tags</source>
         <target state="final">Чвор %node% је повезан са новим таговима</target>
@@ -2051,10 +1919,6 @@
       <trans-unit xml:space="preserve" id="tagTree" approved="yes">
         <source>tagTree</source>
         <target state="final">Дрвце тагова</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="use.new_or_existing.tags_with_hierarchy" approved="yes">
-        <source>use.new_or_existing.tags_with_hierarchy</source>
-        <target state="final">Можете користити нове или постојеће тагове. Тагове можете креирати директно у оквиру постојећег коришћењем "/".</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="%count%.customFormFields" approved="yes">
         <source>%count%.customFormFields</source>
@@ -2248,10 +2112,6 @@
         <source>cancel.upload</source>
         <target state="final">Откажи слање</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="colour.type" approved="yes">
-        <source>colour.type</source>
-        <target state="final">Боја</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="create.a.node" approved="yes">
         <source>create.a.node</source>
         <target state="final">Креирај чвор</target>
@@ -2428,10 +2288,6 @@
         <source>edit.folder.%name%</source>
         <target state="final">%name%</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="embed.document.already_exists" approved="yes">
-        <source>embed.document.already_exists</source>
-        <target state="final">Документ који ће бити угнежђен већ постоји.</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="embed.preview" approved="yes">
         <source>embed.preview</source>
         <target state="final">Пробни приказ екстерних медија</target>
@@ -2566,10 +2422,6 @@
         <source>no.customFormField</source>
         <target state="final">Форма није попуњена</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="no.embed.document.found" approved="yes">
-        <source>no.embed.document.found</source>
-        <target state="final">Није пронађен документ који би се угнездио?</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="no_documents.linked_to.folders" approved="yes">
         <source>no_documents.linked_to.folders</source>
         <target state="final">Ниједан документ није повезан.</target>
@@ -2621,10 +2473,6 @@
       <trans-unit xml:space="preserve" id="nodes.toggle-explorer" approved="yes">
         <source>nodes.toggle-explorer</source>
         <target state="final">Претраживач</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="nodes.type" approved="yes">
-        <source>nodes.type</source>
-        <target state="final">Референце чворова</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="non_breaking.space" approved="yes">
         <source>non_breaking.space</source>
@@ -2722,10 +2570,6 @@
         <source>your.browser.does.not.support.dragndrop.file.uploads</source>
         <target state="final">Ваш претраживач не подржава drag’n’drop функцију за слање фајлова.</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="{0} no.customFormField|{1} 1.customFormField|]1,Inf] %count%.customFormFields" approved="yes">
-        <source>{0} no.customFormField|{1} 1.customFormField|]1,Inf] %count%.customFormFields</source>
-        <target state="final">{0} Нема поља|{1} 1 поље|]1,Inf] %count% поља</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="%email%.email.does.not.exist.in.user.account.database" approved="yes">
         <source>%email%.email.does.not.exist.in.user.account.database</source>
         <target state="final">%email% , адреса не постоји у бази података корисника.</target>
@@ -2757,10 +2601,6 @@
       <trans-unit xml:space="preserve" id="User credentials have expired." approved="yes">
         <source>User credentials have expired.</source>
         <target state="final">Корисничке креденције су истекле.</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="a.confirmation.email.has.already.be.sent" approved="yes">
-        <source>a.confirmation.email.has.already.be.sent</source>
-        <target state="final">Еmail за потврђивање Вам је већ послат. Молимо Вас, проверите да није случајно завршио у фолдеру spam.</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="a.personal.password.reset.link.has.been.sent.to.your.account.email" approved="yes">
         <source>a.personal.password.reset.link.has.been.sent.to.your.account.email</source>
@@ -2822,10 +2662,6 @@
         <source>changelog</source>
         <target state="final">Забелешке о ажурирању</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="choose.a.new.password" approved="yes">
-        <source>choose.a.new.password</source>
-        <target state="final">Одаберите нову лозинку</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="chroot" approved="yes">
         <source>chroot</source>
         <target state="final">Основни (root) чвор</target>
@@ -2858,10 +2694,6 @@
         <source>custom-forms.toggle-explorer</source>
         <target state="final">Претраживач</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="custom-forms.type" approved="yes">
-        <source>custom-forms.type</source>
-        <target state="final">Прилагодљив формулар</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="customForm.%name%.already_exists" approved="yes">
         <source>customForm.%name%.already_exists</source>
         <target state="final">Прилагодљив формулар под називом %name% већ постоји</target>
@@ -2881,10 +2713,6 @@
       <trans-unit xml:space="preserve" id="customForm.%name%.updated" approved="yes">
         <source>customForm.%name%.updated</source>
         <target state="final">Прилагодљив формулар %name% не може бити ажуриран</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="day" approved="yes">
-        <source>day</source>
-        <target state="final">Дан</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="delete.generated_images.cache" approved="yes">
         <source>delete.generated_images.cache</source>
@@ -2962,10 +2790,6 @@
         <source>false</source>
         <target state="final">Логичко Не</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="geographic.coordinates.type" approved="yes">
-        <source>geographic.coordinates.type</source>
-        <target state="final">Јединствене географске координате</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="geotag.type_an_address.then_type_enter" approved="yes">
         <source>geotag.type_an_address.then_type_enter</source>
         <target state="final">Укуцајте адресу, а затим укуцајте “Enter”…</target>
@@ -2982,17 +2806,9 @@
         <source>homeNode.limited.one</source>
         <target state="final">Можете одабрати само један почетни (home) чвор.</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="hour" approved="yes">
-        <source>hour</source>
-        <target state="final">Сат</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="hydratationCache" approved="yes">
         <source>hydratationCache</source>
         <target state="final">Hydratation cache</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="ignore" approved="yes">
-        <source>ignore</source>
-        <target state="final">Индиферентан</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="impossible.duplicate.newsletter.%name%" approved="yes">
         <source>impossible.duplicate.newsletter.%name%</source>
@@ -3022,14 +2838,6 @@
         <source>metadataCache</source>
         <target state="final">Metadata cache</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="minute" approved="yes">
-        <source>minute</source>
-        <target state="final">Минут</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="month" approved="yes">
-        <source>month</source>
-        <target state="final">Месец</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="more.custom_forms" approved="yes">
         <source>more.custom_forms</source>
         <target state="final">Још прилагодљивих формулара</target>
@@ -3057,10 +2865,6 @@
       <trans-unit xml:space="preserve" id="move.node.to.last.position" approved="yes">
         <source>move.node.to.last.position</source>
         <target state="final">Помери на последњу позицију</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="multiple.geographic.coordinates.type" approved="yes">
-        <source>multiple.geographic.coordinates.type</source>
-        <target state="final">Вишеструке географске координате</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="never.requested" approved="yes">
         <source>never.requested</source>
@@ -3181,10 +2985,6 @@
       <trans-unit xml:space="preserve" id="overwrite.document" approved="yes">
         <source>overwrite.document</source>
         <target state="final">Пресними преко овог фајла документа</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="password.must.match" approved="yes">
-        <source>password.must.match</source>
-        <target state="final">Лозинке морају да се поклапају</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="passwords.must.match" approved="yes">
         <source>passwords.must.match</source>
@@ -3345,14 +3145,6 @@
       <trans-unit xml:space="preserve" id="user.status" approved="yes">
         <source>user.status</source>
         <target state="final">Статус</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="year" approved="yes">
-        <source>year</source>
-        <target state="final">Година</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="your.account.email" approved="yes">
-        <source>your.account.email</source>
-        <target state="final">Еmail адреса Вашег налога</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="your.new.password.has.been.saved" approved="yes">
         <source>your.new.password.has.been.saved</source>
@@ -3840,10 +3632,6 @@
         <source>stack_type.%type%.has_been_removed.%name%</source>
         <target state="final">Stack тип %type% је уклоњен из чвора %name%.</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="form_has_errors.check_you_fields" approved="yes">
-        <source>form_has_errors.check_you_fields</source>
-        <target state="final">Ваш формулар садржи грешке, молимо Вас, проверите обележена поља.</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="no_more_translation_available" approved="yes">
         <source>no_more_translation_available</source>
         <target state="final">Нема више превода који су доступни за дати чвор.</target>
@@ -3935,10 +3723,6 @@
         <target state="final">Доступно</target>
         <note>For node-types, defines if produced nodes will be reachable with an URL or not (eg. just content blocks).</note>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="yaml.type" approved="yes">
-        <source>yaml.type</source>
-        <target state="final">YAML код</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="manage.redirections" approved="yes">
         <source>manage.redirections</source>
         <target state="final">Преусмеравања</target>
@@ -3983,16 +3767,6 @@
         <source>redirection.type</source>
         <target state="final">Тип преусмеравања</target>
         <note>Redirection field which stands for HTTP code: 301 or 302</note>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="redirection.moved_permanently" approved="yes">
-        <source>redirection.moved_permanently</source>
-        <target state="final">Трајно померено</target>
-        <note>Redirection type description for 301 Moved Permanently</note>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="redirection.moved_temporarily" approved="yes">
-        <source>redirection.moved_temporarily</source>
-        <target state="final">Привремено померено</target>
-        <note>Redirection type description for 302 Moved Temporarily</note>
       </trans-unit>
       <trans-unit xml:space="preserve" id="login_image" approved="yes">
         <source>login_image</source>
@@ -4103,16 +3877,6 @@
         <source>join.toggle-explorer</source>
         <target state="final">Претраживач</target>
         <note>Button label for join type explorer</note>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="many-to-many.type" approved="yes">
-        <source>many-to-many.type</source>
-        <target state="final">Multiple join (више са више)</target>
-        <note>Node-type field type for Doctrine Many-to-many relationship</note>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="many-to-one.type" approved="yes">
-        <source>many-to-one.type</source>
-        <target state="final">Simple join (једно са више)</target>
-        <note>Node-type field type for Doctrine Many-to-one relationship</note>
       </trans-unit>
       <trans-unit xml:space="preserve" id="default_values_do_not_match_field_type" approved="yes">
         <source>default_values_do_not_match_field_type</source>
@@ -4293,16 +4057,6 @@
         <source>session.expire.content</source>
         <target state="final">Дисконектовани сте. Желите да се поново конектујете ?</target>
         <note>Description for login check warning "modal".</note>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="single-provider.type" approved="yes">
-        <source>single-provider.type</source>
-        <target state="final">Single relationship користи Provider-а</target>
-        <note>Node-type field type for Provider manual many-to-one relationship.</note>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="multiple-provider.type" approved="yes">
-        <source>multiple-provider.type</source>
-        <target state="final">Multiple relationship користе Provider-а</target>
-        <note>Node-type field type for Provider manual many-to-many relationship.</note>
       </trans-unit>
       <trans-unit xml:space="preserve" id="pictureUrl" approved="yes">
         <source>pictureUrl</source>

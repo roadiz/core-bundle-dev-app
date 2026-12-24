@@ -26,21 +26,9 @@
                 <source>are_you_sure.delete.webhook</source>
                 <target state="final">¿Estás seguro de querer eliminar este webhook?</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="webhooks.messageType" approved="yes">
-                <source>webhooks.messageType</source>
-                <target state="final">Tipo de mensaje del webhook</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="webhooks.uri" approved="yes">
-                <source>webhooks.uri</source>
-                <target state="final">URI del webhook</target>
-            </trans-unit>
       <trans-unit xml:space="preserve" id="never" approved="yes">
                 <source>never</source>
                 <target state="final">Nunca</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="webhooks.description" approved="yes">
-                <source>webhooks.description</source>
-                <target state="final">Descripción del webhook</target>
             </trans-unit>
     </body>
   </file>

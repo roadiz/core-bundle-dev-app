@@ -20,9 +20,13 @@ parameters:
         - lib/RoadizSolrBundle/src
         - src
     excludePaths:
-        - */node_modules/*
-        - */bower_components/*
-        - */static/*
+        analyseAndScan:
+            - */node_modules/*
+            - */bower_components/*
+            - */static/*
+        analyse:
+            # Former class names: declared for tools only, as children of final classes
+            - lib/RoadizRozierBundle/src/Explorer/Provider/*
     doctrine:
         repositoryClass: RZ\Roadiz\CoreBundle\Repository\EntityRepository
         objectManagerLoader: ./tests/object-manager.php

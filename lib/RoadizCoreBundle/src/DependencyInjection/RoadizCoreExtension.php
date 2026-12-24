@@ -28,16 +28,35 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Extension\Extension;
+use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\Stopwatch\Stopwatch;
 
-class RoadizCoreExtension extends Extension
+class RoadizCoreExtension extends Extension implements PrependExtensionInterface
 {
     #[\Override]
     public function getAlias(): string
     {
         return 'roadiz_core';
+    }
+
+    /**
+     * Current password typed to change its own credentials (UserManager) or on the token pages of RoadizApiBundle,
+     * per user. A project declaring its own `current_password` limiter takes precedence.
+     */
+    #[\Override]
+    public function prepend(ContainerBuilder $container): void
+    {
+        $container->prependExtensionConfig('framework', [
+            'rate_limiter' => [
+                'current_password' => [
+                    'policy' => 'sliding_window',
+                    'limit' => 5,
+                    'interval' => '15 minutes',
+                ],
+            ],
+        ]);
     }
 
     #[\Override]
@@ -60,6 +79,9 @@ class RoadizCoreExtension extends Extension
         $container->setParameter('roadiz_core.max_versions_showed', $config['maxVersionsShowed']);
         $container->setParameter('roadiz_core.custom_public_scheme', $config['customPublicScheme']);
         $container->setParameter('roadiz_core.custom_preview_scheme', $config['customPreviewScheme']);
+        $container->setParameter('roadiz_core.password_reset_url', $config['passwordResetUrl']);
+        $container->setParameter('roadiz_core.password_request_url', $config['passwordRequestUrl']);
+        $container->setParameter('roadiz_core.backoffice_home_url', $config['backofficeHomeUrl']);
         $container->setParameter('roadiz_core.leaflet_map_tile_url', $config['leafletMapTileUrl']);
         $container->setParameter('roadiz_core.maps_default_location', $config['mapsDefaultLocation']);
         $container->setParameter('roadiz_core.static_domain_name', $config['staticDomainName'] ?? '');

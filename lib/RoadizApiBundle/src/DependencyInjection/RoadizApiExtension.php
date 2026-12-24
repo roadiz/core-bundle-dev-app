@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace RZ\Roadiz\ApiBundle\DependencyInjection;
 
 use RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor;
-use RZ\Roadiz\ApiBundle\Controller\CliPagesController;
 use RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController;
 use RZ\Roadiz\ApiBundle\Controller\CliTokenRotateController;
 use RZ\Roadiz\ApiBundle\Controller\DocumentPreviewController;
@@ -86,12 +85,6 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
                     'policy' => 'sliding_window',
                     'limit' => 30,
                     'interval' => '1 minute',
-                ],
-                // Password typed again on the token pages, or to change its own credentials (UserManager), per user. Same as RoadizRozierBundle.
-                CliPagesController::SUDO_LIMITER => [
-                    'policy' => 'sliding_window',
-                    'limit' => 5,
-                    'interval' => '15 minutes',
                 ],
             ],
         ]);

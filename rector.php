@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Rector\Config\RectorConfig;
 use Rector\Doctrine\Set\DoctrineSetList;
+use Rector\Php55\Rector\String_\StringClassNameToClassConstantRector;
 use Rector\Symfony\Set\SymfonySetList;
 
 return RectorConfig::configure()
@@ -33,5 +34,7 @@ return RectorConfig::configure()
     ])
     ->withSkip([
         __DIR__.'/lib/Rozier/src/node_modules/',
+        // Former class names of RoadizRozierBundle: Core must not reference them as classes.
+        StringClassNameToClassConstantRector::class => [__DIR__.'/lib/RoadizCoreBundle/src/Explorer/'],
     ])
 ;

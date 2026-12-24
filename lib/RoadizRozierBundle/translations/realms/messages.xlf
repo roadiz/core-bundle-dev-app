@@ -37,16 +37,6 @@
                 <target></target>
                 <note></note>
             </trans-unit>
-            <trans-unit xml:space="preserve" id="realm.type">
-                <source>realm.type</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm.type.help">
-                <source>realm.type.help</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
             <trans-unit xml:space="preserve" id="realm.plain_password">
                 <source>realm.plain_password</source>
                 <target></target>
@@ -59,51 +49,6 @@
             </trans-unit>
             <trans-unit xml:space="preserve" id="realm.bearer_user">
                 <source>realm.bearer_user</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm.plainPassword">
-                <source>realm.plainPassword</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm.plainPassword.help">
-                <source>realm.plainPassword.help</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm.serializationGroup">
-                <source>realm.serializationGroup</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm.serializationGroup.help">
-                <source>realm.serializationGroup.help</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm.role">
-                <source>realm.role</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm.role.help">
-                <source>realm.role.help</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm.role.placeholder">
-                <source>realm.role.placeholder</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm.users">
-                <source>realm.users</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm.users.help">
-                <source>realm.users.help</source>
                 <target></target>
                 <note></note>
             </trans-unit>
@@ -124,31 +69,6 @@
             </trans-unit>
             <trans-unit xml:space="preserve" id="join.a.realm">
                 <source>join.a.realm</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm_node.realm">
-                <source>realm_node.realm</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm_node.realm.help">
-                <source>realm_node.realm.help</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm_node.realm.placeholder">
-                <source>realm_node.realm.placeholder</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm_node.inheritanceType">
-                <source>realm_node.inheritanceType</source>
-                <target></target>
-                <note></note>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm_node.inheritanceType.help">
-                <source>realm_node.inheritanceType.help</source>
                 <target></target>
                 <note></note>
             </trans-unit>
@@ -194,14 +114,6 @@
                 <target></target>
             </trans-unit>
 
-            <trans-unit xml:space="preserve" id="realm.behaviour">
-                <source>realm.behaviour</source>
-                <target></target>
-            </trans-unit>
-            <trans-unit xml:space="preserve" id="realm.behaviour.help">
-                <source>realm.behaviour.help</source>
-                <target></target>
-            </trans-unit>
             <trans-unit xml:space="preserve" id="realm.behaviour_none">
                 <source>realm.behaviour_none</source>
                 <target></target>

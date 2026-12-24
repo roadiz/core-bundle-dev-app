@@ -4,38 +4,18 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Explorer\Provider;
 
-use RZ\Roadiz\CoreBundle\Entity\Folder;
-use RZ\Roadiz\CoreBundle\Explorer\AbstractDoctrineExplorerProvider;
-use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
+use RZ\Roadiz\CoreBundle\Explorer\Provider\FoldersProvider as CoreFoldersProvider;
 
-#[AutoconfigureTag('roadiz.explorer_provider')]
-final class FoldersProvider extends AbstractDoctrineExplorerProvider
-{
-    #[\Override]
-    protected function getProvidedClassname(): string
+trigger_deprecation('roadiz/rozier-bundle', '2.8', 'Class "%s\FoldersProvider" is deprecated, use "%s" instead.', __NAMESPACE__, CoreFoldersProvider::class);
+
+// Declares the alias of the former name.
+class_exists(CoreFoldersProvider::class);
+
+if (false) {
+    /**
+     * @deprecated since Roadiz 2.8, use \RZ\Roadiz\CoreBundle\Explorer\Provider\FoldersProvider instead
+     */
+    class FoldersProvider extends CoreFoldersProvider
     {
-        return Folder::class;
-    }
-
-    #[\Override]
-    protected function getDefaultCriteria(): array
-    {
-        return [];
-    }
-
-    #[\Override]
-    protected function getDefaultOrdering(): array
-    {
-        return ['folderName' => 'ASC'];
-    }
-
-    #[\Override]
-    public function supports(mixed $item): bool
-    {
-        if ($item instanceof Folder) {
-            return true;
-        }
-
-        return false;
     }
 }

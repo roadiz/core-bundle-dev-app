@@ -9,6 +9,7 @@ use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\User\UserPasswordChangedEvent;
 use RZ\Roadiz\CoreBundle\Notifier\ResetPasswordNotification;
+use RZ\Roadiz\CoreBundle\Routing\LinkTarget;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Notifier\NotifierInterface;
 use Symfony\Component\Notifier\Recipient\Recipient;
@@ -27,6 +28,7 @@ final readonly class UserPasswordChangedNotificationSubscriber implements EventS
         private TranslatorInterface $translator,
         private LoggerInterface $logger,
         private ?DeferredEffects $deferredEffects = null,
+        private string $passwordRequestUrl = 'loginRequestPage',
     ) {
     }
 
@@ -59,10 +61,16 @@ final readonly class UserPasswordChangedNotificationSubscriber implements EventS
 
     private function send(User $user, string $email): void
     {
+        $resetLink = LinkTarget::resolve($this->urlGenerator, $this->passwordRequestUrl);
+        if (null === $resetLink) {
+            // The warning matters more than its link.
+            $this->logger->warning(sprintf('Password changed notification sent without a reset link: "%s" is neither an available route nor an absolute URL. Set "roadiz_core.passwordRequestUrl" to the page where users ask for a password reset.', $this->passwordRequestUrl));
+        }
+
         try {
             $this->notifier->send(new ResetPasswordNotification(
                 $user,
-                $this->urlGenerator->generate('loginRequestPage', [], UrlGeneratorInterface::ABSOLUTE_URL),
+                $resetLink,
                 $this->translator->trans('password.changed.notification', locale: $user->getLocale()),
                 ['email'],
                 '@RoadizCore/email/users/password_changed_email.html.twig',

@@ -539,7 +539,8 @@ final readonly class AdminNodeNormalizer
     public function getProvider(NodeTypeField $field): ?ExplorerProviderInterface
     {
         $class = $field->getDefaultValuesAsArray()['classname'] ?? null;
-        if (!\is_string($class) || !class_exists($class) || !is_a($class, ExplorerProviderInterface::class, true)) {
+        $class = \is_string($class) ? ExplorerProviderLocator::resolveClass($class) : '';
+        if (!class_exists($class) || !is_a($class, ExplorerProviderInterface::class, true)) {
             return null;
         }
 

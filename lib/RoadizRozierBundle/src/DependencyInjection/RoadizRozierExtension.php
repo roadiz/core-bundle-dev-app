@@ -64,13 +64,6 @@ class RoadizRozierExtension extends Extension implements PrependExtensionInterfa
                     'interval' => '1 hour',
                     'cache_pool' => 'cache.login_link_request_email_limiter',
                 ],
-                // Current password typed to change its own credentials (UserManager), per user. Same as RoadizApiBundle,
-                // in the default `cache.rate_limiter` pool.
-                'current_password' => [
-                    'policy' => 'sliding_window',
-                    'limit' => 5,
-                    'interval' => '15 minutes',
-                ],
             ],
             'cache' => [
                 'pools' => [

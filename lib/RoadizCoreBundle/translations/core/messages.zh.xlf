@@ -154,6 +154,418 @@
                 <target state="final">登录链接</target>
             </trans-unit>
       <!-- History entry params -->
+            <trans-unit xml:space="preserve" id="a.confirmation.email.has.already.be.sent" approved="yes">
+                <source>a.confirmation.email.has.already.be.sent</source>
+                <target state="final">确认邮件已发送到您的邮箱，请查看您的收件箱或垃圾邮件。</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attribute_group.form.attributeGroupTranslations" approved="yes">
+                <source>attribute_group.form.attributeGroupTranslations</source>
+                <target state="final">群组翻译</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attribute_group.form.canonicalName" approved="yes">
+                <source>attribute_group.form.canonicalName</source>
+                <target state="final">规范名称</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attribute_values.form.attribute" approved="yes">
+                <source>attribute_values.form.attribute</source>
+                <target state="final">添加一个新属性</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.attributeTranslations" approved="yes">
+                <source>attributes.form.attributeTranslations</source>
+                <target state="final">翻译</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.code" approved="yes">
+                <source>attributes.form.code</source>
+                <target state="final">代码</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.color" approved="yes">
+                <source>attributes.form.color</source>
+                <target state="final">颜色</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.documents" approved="yes">
+                <source>attributes.form.documents</source>
+                <target state="final">文档</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.group" approved="yes">
+                <source>attributes.form.group</source>
+                <target state="final">群组</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.group.placeholder" approved="yes">
+                <source>attributes.form.group.placeholder</source>
+                <target state="final">-- 没有群组 --</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.options" approved="yes">
+                <source>attributes.form.options</source>
+                <target state="final">可用的选项（选择类型）</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.searchable" approved="yes">
+                <source>attributes.form.searchable</source>
+                <target state="final">在搜索引擎中索引？</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type" approved="yes">
+                <source>attributes.form.type</source>
+                <target state="final">属性类型</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.boolean" approved="yes">
+                <source>attributes.form.type.boolean</source>
+                <target state="final">布尔值（是 或 否）</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.colour" approved="yes">
+                <source>attributes.form.type.colour</source>
+                <target state="final">十六进制颜色</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.country" approved="yes">
+                <source>attributes.form.type.country</source>
+                <target state="final">国家及地区代码</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.date" approved="yes">
+                <source>attributes.form.type.date</source>
+                <target state="final">日期</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.datetime" approved="yes">
+                <source>attributes.form.type.datetime</source>
+                <target state="final">日期与时间</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.decimal" approved="yes">
+                <source>attributes.form.type.decimal</source>
+                <target state="final">小数</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.email" approved="yes">
+                <source>attributes.form.type.email</source>
+                <target state="final">单个电子邮件地址</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.enum" approved="yes">
+                <source>attributes.form.type.enum</source>
+                <target state="final">单个选择</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.integer" approved="yes">
+                <source>attributes.form.type.integer</source>
+                <target state="final">整数</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.percent" approved="yes">
+                <source>attributes.form.type.percent</source>
+                <target state="final">百分比</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.string" approved="yes">
+                <source>attributes.form.type.string</source>
+                <target state="final">基本文字字符串</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form_help.code" approved="yes">
+                <source>attributes.form_help.code</source>
+                <target state="final">代码能让属性名在您的网站翻译中是唯一的。</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form_help.color" approved="yes">
+                <source>attributes.form_help.color</source>
+                <target state="final">可能公开展示的属性颜色</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form_help.documents" approved="yes">
+                <source>attributes.form_help.documents</source>
+                <target state="final">可能会公开展示的说明现有属性的文档</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form_help.group" approved="yes">
+                <source>attributes.form_help.group</source>
+                <target state="final">群组能让开发者在同一个位置收集属性以公开展示。</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form_help.searchable" approved="yes">
+                <source>attributes.form_help.searchable</source>
+                <target state="final">在全文搜索引擎中，为每个翻译索引目前的属性值。</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.import_form.file.help" approved="yes">
+                <source>attributes.import_form.file.help</source>
+                <target state="final">属性文件必须是包含 Roadiz 属性结构的有效 JSON 文件。</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.import_form.file.label" approved="yes">
+                <source>attributes.import_form.file.label</source>
+                <target state="final">导入属性文件</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.no_value" approved="yes">
+                <source>attributes.no_value</source>
+                <target state="final">-- 没有值 --</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="184" approved="yes">
+                <source>back_to.users</source>
+                <target state="final">回到用户</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="437" approved="yes">
+                <source>boolean.type</source>
+                <target state="final">布尔值 （是 或 否）</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="172" approved="yes">
+                <source>cancel</source>
+                <target state="final">取消</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="444" approved="yes">
+                <source>children-nodes.type</source>
+                <target state="final">子节点</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="choose.a.new.password" approved="yes">
+                <source>choose.a.new.password</source>
+                <target state="final">选择一个新密码</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="408" approved="yes">
+                <source>choose.value</source>
+                <target state="final">-- 选择一个值 --</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="collection.type" approved="yes">
+                <source>collection.type</source>
+                <target state="final">自定收藏</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="colour.type" approved="yes">
+                <source>colour.type</source>
+                <target state="final">颜色</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="country.type" approved="yes">
+                <source>country.type</source>
+                <target state="final">国家与地区（ISO 3166-1 alpha-2）</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="css.type" approved="yes">
+                <source>css.type</source>
+                <target state="final">CSS 代码</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="custom-forms.type" approved="yes">
+                <source>custom-forms.type</source>
+                <target state="final">自定表格</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="434" approved="yes">
+                <source>date-time.type</source>
+                <target state="final">日期与时间</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="date.type" approved="yes">
+                <source>date.type</source>
+                <target state="final">日期</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="439" approved="yes">
+                <source>decimal.type</source>
+                <target state="final">小数</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="100" approved="yes">
+                <source>defaultValues</source>
+                <target state="final">默认值</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="13" approved="yes">
+                <source>description</source>
+                <target state="final">描述</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="11" approved="yes">
+                <source>document.cannot_persist</source>
+                <target state="final">文档无法被保存到数据库。</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="443" approved="yes">
+                <source>documents.type</source>
+                <target state="final">文档</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="440" approved="yes">
+                <source>email.type</source>
+                <target state="final">电子邮件</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="embed.document.already_exists" approved="yes">
+                <source>embed.document.already_exists</source>
+                <target state="final">要嵌入的文档已存在。</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="101" approved="yes">
+                <source>enter_values_comma_separated</source>
+                <target state="final">请输入每一个值，以逗号分隔。</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="form_has_errors.check_you_fields" approved="yes">
+                <source>form_has_errors.check_you_fields</source>
+                <target state="final">您的表格有错误，查看高亮的字段。</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="geographic.coordinates.type" approved="yes">
+                <source>geographic.coordinates.type</source>
+                <target state="final">单个地理坐标</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="ignore" approved="yes">
+                <source>ignore</source>
+                <target state="final">忽略</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="438" approved="yes">
+                <source>integer.type</source>
+                <target state="final">整数</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="json.type" approved="yes">
+                <source>json.type</source>
+                <target state="final">JSON 代码</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="list.tags.to_link" approved="yes">
+                <source>list.tags.to_link</source>
+                <target state="final">列出要与当前节点连结的标签</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="361" approved="yes">
+                <source>login</source>
+                <target state="final">登入</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="many-to-many.type" approved="yes">
+                <source>many-to-many.type</source>
+                <target state="final">多重加入 （多对多）</target>
+                <note>Node-type field type for Doctrine Many-to-many relationship</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="many-to-one.type" approved="yes">
+                <source>many-to-one.type</source>
+                <target state="final">单次加入 （多对一）</target>
+                <note>Node-type field type for Doctrine Many-to-one relationship</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="436" approved="yes">
+                <source>markdown.type</source>
+                <target state="final">Markdown 文本</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="442" approved="yes">
+                <source>multiple-choice.type</source>
+                <target state="final">多选</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="multiple-provider.type" approved="yes">
+                <source>multiple-provider.type</source>
+                <target state="final">使用提供者的多重关系</target>
+                <note>Node-type field type for Provider manual many-to-many relationship.</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="multiple.geographic.coordinates.type" approved="yes">
+                <source>multiple.geographic.coordinates.type</source>
+                <target state="final">多个地理坐标</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="12" approved="yes">
+                <source>name</source>
+                <target state="final">名称</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="no.embed.document.found" approved="yes">
+                <source>no.embed.document.found</source>
+                <target state="final">未找到要嵌入的文档。</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="nodes.type" approved="yes">
+                <source>nodes.type</source>
+                <target state="final">节点参考</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="password.must.match" approved="yes">
+                <source>password.must.match</source>
+                <target state="final">密码必须匹配</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="51" approved="yes">
+                <source>passwordVerify</source>
+                <target state="final">请验证您的密码</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="redirection.moved_permanently" approved="yes">
+                <source>redirection.moved_permanently</source>
+                <target state="final">永久移动</target>
+                <note>Redirection type description for 301 Moved Permanently</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="redirection.moved_temporarily" approved="yes">
+                <source>redirection.moved_temporarily</source>
+                <target state="final">临时移动</target>
+                <note>Redirection type description for 302 Moved Temporarily</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="133" approved="yes">
+                <source>setting.group</source>
+                <target state="final">设置组</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="441" approved="yes">
+                <source>single-choice.type</source>
+                <target state="final">单选</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="single-provider.type" approved="yes">
+                <source>single-provider.type</source>
+                <target state="final">使用提供者的单一关系</target>
+                <note>Node-type field type for Provider manual many-to-one relationship.</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="433" approved="yes">
+                <source>string.type</source>
+                <target state="final">单行文本</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="435" approved="yes">
+                <source>text.type</source>
+                <target state="final">基本文本</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="98" approved="yes">
+                <source>type</source>
+                <target state="final">类型</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="89" approved="yes">
+                <source>urlAlias</source>
+                <target state="final">网址别名</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="use.new_or_existing.tags_with_hierarchy" approved="yes">
+                <source>use.new_or_existing.tags_with_hierarchy</source>
+                <target state="final">您可以使用现有的或新的标签。您可以使用 “/” 在现有的标签中直接创建标签。</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="132" approved="yes">
+                <source>value</source>
+                <target state="final">值</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="78" approved="yes">
+                <source>visible</source>
+                <target state="final">可见的</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="webhook.type.gitlab_pipeline" approved="yes">
+                <source>webhook.type.gitlab_pipeline</source>
+                <target state="final">Gitlab CI Pipeline</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="webhook.type.netlify_build_hook" approved="yes">
+                <source>webhook.type.netlify_build_hook</source>
+                <target state="final">Netlify Build hook</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="webhooks.automatic" approved="yes">
+                <source>webhooks.automatic</source>
+                <target state="final">自动触发器</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="webhooks.messageType" approved="yes">
+                <source>webhooks.messageType</source>
+                <target state="final">Webhook 类型</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="webhooks.payload" approved="yes">
+                <source>webhooks.payload</source>
+                <target state="final">Payload</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="webhooks.throttleSeconds" approved="yes">
+                <source>webhooks.throttleSeconds</source>
+                <target state="final">节流 (Throttle)（以秒为单位）</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="webhooks.uri" approved="yes">
+                <source>webhooks.uri</source>
+                <target state="final">URI</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="yaml.type" approved="yes">
+                <source>yaml.type</source>
+                <target state="final">YAML 代码</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="your.account.email" approved="yes">
+                <source>your.account.email</source>
+                <target state="final">您的帐号电子邮件</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="{0} no.customFormField|{1} 1.customFormField|]1,Inf] %count%.customFormFields" approved="yes">
+                <source>{0} no.customFormField|{1} 1.customFormField|]1,Inf] %count%.customFormFields</source>
+                <target state="final">{0} 没有字段|{1} 1 个字段|]1,Inf] %count% 个字段</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="day" approved="yes">
+                <source>day</source>
+                <target state="final">日</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="hour" approved="yes">
+                <source>hour</source>
+                <target state="final">小时</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="minute" approved="yes">
+                <source>minute</source>
+                <target state="final">分钟</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="month" approved="yes">
+                <source>month</source>
+                <target state="final">月</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="year" approved="yes">
+                <source>year</source>
+                <target state="final">年</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

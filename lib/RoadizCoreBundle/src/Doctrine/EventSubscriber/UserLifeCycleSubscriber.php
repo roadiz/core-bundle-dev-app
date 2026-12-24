@@ -147,9 +147,8 @@ final readonly class UserLifeCycleSubscriber
                 // Sent once the new user is committed.
                 $send = fn () => $this->userViewer->sendPasswordResetLink(
                     $user,
-                    'loginResetPage',
-                    '@RoadizCore/email/users/welcome_user_email.html.twig',
-                    '@RoadizCore/email/users/welcome_user_email.txt.twig'
+                    htmlTemplate: '@RoadizCore/email/users/welcome_user_email.html.twig',
+                    txtTemplate: '@RoadizCore/email/users/welcome_user_email.txt.twig'
                 );
                 if (null === $this->deferredEffects) {
                     $send();

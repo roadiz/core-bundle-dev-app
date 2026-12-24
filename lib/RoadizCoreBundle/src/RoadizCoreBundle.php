@@ -9,6 +9,7 @@ use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\CommonMarkCompilerPass;
 use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\DeprecatedNormalizerDecorationCompilerPass;
 use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\DoctrineMigrationCompilerPass;
 use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\DocumentRendererCompilerPass;
+use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\ExplorerItemFactoryCompilerPass;
 use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\FlysystemStorageCompilerPass;
 use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\ImporterCompilerPass;
 use RZ\Roadiz\CoreBundle\DependencyInjection\Compiler\JwtUserProviderCompilerPass;
@@ -50,5 +51,6 @@ class RoadizCoreBundle extends Bundle
         $container->addCompilerPass(new TreeWalkerDefinitionFactoryCompilerPass());
         $container->addCompilerPass(new DeprecatedNormalizerDecorationCompilerPass());
         $container->addCompilerPass(new JwtUserProviderCompilerPass());
+        $container->addCompilerPass(new ExplorerItemFactoryCompilerPass());
     }
 }

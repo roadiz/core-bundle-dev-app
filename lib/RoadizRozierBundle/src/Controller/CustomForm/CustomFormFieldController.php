@@ -13,7 +13,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
-use RZ\Roadiz\RozierBundle\Controller\FormViolationsTrait;
+use RZ\Roadiz\CoreBundle\Traits\FormViolationsTrait;
 use RZ\Roadiz\RozierBundle\Form\CustomFormFieldTranslationType;
 use RZ\Roadiz\RozierBundle\Form\CustomFormFieldType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;

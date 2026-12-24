@@ -57,7 +57,7 @@ nothing: every item is processed in the same transaction.
 - **Own account**: changing your own email, username or password requires `currentPassword`. `checkUpdate()` only
   reports a missing one; `update()` verifies it: a wrong one is a `ValidationFailedException` on `currentPassword`, is
   logged, and counts towards the `current_password` limiter, 5 attempts per 15 minutes and user by default
-  (`TooManyRequestsHttpException` beyond). `RoadizRozierBundle` and the administration API declare it. Catch both when you call `update()` for a user on its own account.
+  (`TooManyRequestsHttpException` beyond). `RoadizCoreBundle` declares it: override it in `framework.rate_limiter`. Catch both when you call `update()` for a user on its own account.
 - **Own account without password** (SSO accounts): the same change requires a login less than 5 minutes old in the
   session of the current request (`RZ\Roadiz\CoreBundle\Security\RecentAuthentication`), else a violation on
   `currentPassword`. An API token, a JWT, a message handler or an impersonated session never qualifies. The own account is recognized by id, or by username or email for a token user that is
@@ -147,6 +147,30 @@ authenticator app, so that they log in with their password alone and set it up a
   `USER_EDIT_SECURITY` is granted: listeners still vote what their own action requires.
 - Other bundles add tabs to the back-office pages of a user by listening to
   `RZ\Roadiz\RozierBundle\Event\UserTabsEvent` (`addTab($name, $label, $path)`).
+
+## Pages linked in emails {#pages-linked-in-emails}
+
+Set them when RoadizRozierBundle is not installed, or to link your own pages. Each one is a route name or an absolute URL:
+
+```yaml
+# config/packages/roadiz_core.yaml
+roadiz_core:
+    # Choice of a password, linked in the welcome email. `token` is added to the query string.
+    passwordResetUrl: 'https://admin.example.com/reset-password'
+    # Request of a password reset, linked in the "password changed" email.
+    passwordRequestUrl: 'https://admin.example.com/forgot-password'
+    # Page displayed after a login link.
+    backofficeHomeUrl: 'https://admin.example.com/'
+```
+
+The defaults are the routes of RoadizRozierBundle: `loginResetPage`, `loginRequestPage` and `adminHomePage`. When a target is
+neither a URL nor an available route:
+
+- the welcome email is not sent, and an error names the setting;
+- the "password changed" email is sent without a link;
+- a login link redirects to the root of the site.
+
+Public accounts have [their own settings](../optional-bundles/user-bundle.md) (`roadiz_user.password_reset_url`).
 
 ## Console commands {#console-commands}
 
