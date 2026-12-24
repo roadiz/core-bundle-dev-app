@@ -9,7 +9,9 @@ use RZ\Roadiz\ApiBundle\Controller\CliPagesController;
 use RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController;
 use RZ\Roadiz\ApiBundle\Controller\CliTokenRotateController;
 use RZ\Roadiz\ApiBundle\Controller\DocumentPreviewController;
+use RZ\Roadiz\ApiBundle\EventSubscriber\UserTokensMenuSubscriber;
 use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
+use RZ\Roadiz\RozierBundle\Event\UserActionsMenuEvent;
 use Symfony\Component\Config\Definition\Processor;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -157,6 +159,10 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
 
         $loader = new YamlFileLoader($container, new FileLocator(\dirname(__DIR__, 2).'/config'));
         $loader->load('services.yaml');
+        // The pages it links to only exist when the surface is enabled.
+        if ($config['admin']['enabled'] && class_exists(UserActionsMenuEvent::class)) {
+            $container->autowire(UserTokensMenuSubscriber::class)->setAutoconfigured(true);
+        }
     }
 
     /**

@@ -428,6 +428,10 @@ without password (single sign-on) must have logged in less than 5 minutes ago in
 form cannot be submitted twice, and the token is recorded with `"createdFrom": "backoffice"`. The form offers the
 read-only and "Without administration" options.
 
+The page is linked from the [token list](#listing-and-revoking-your-tokens) of the back-office. Nobody creates a token
+for another user, not even a superadmin, and a token is never edited: to change its rights or expiry, revoke it and
+create another one.
+
 ### Creating a token from the console
 
 For service accounts and CI jobs, issue a token without a password:
@@ -526,6 +530,11 @@ every 5 minutes).
 their session is over, and the expired authorization codes of the browser login.
 
 ### Listing and revoking your tokens
+
+In the back-office, "Personal API tokens" in the user panel (`/rz-admin/api/tokens`) lists the active tokens of the
+current user and revokes them after a confirmation. A superadmin does the same for another user from the security page of
+that user (`/rz-admin/users/edit/{id}/tokens`). These pages show neither the secret nor its hash, refuse an impersonated
+session, and apply the rules of the API below. They also work without RoadizRozierBundle, which only adds the links.
 
 ```bash
 # Active tokens of the current user, most recent first

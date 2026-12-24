@@ -16,7 +16,6 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\EventListener\AbstractSessionListener;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -43,6 +42,8 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
  */
 final class CliPagesController extends AbstractController
 {
+    use TokenPagesTrait;
+
     public const int MAX_AUTHENTICATION_AGE = 900;
     /** Shared with UserManager, which checks the current password of an account changing its credentials. */
     public const string SUDO_LIMITER = 'current_password';
@@ -188,19 +189,6 @@ final class CliPagesController extends AbstractController
         return self::secured($response);
     }
 
-    private function backOfficeUser(): User
-    {
-        if ($this->isGranted('IS_IMPERSONATOR')) {
-            throw $this->createAccessDeniedException('Personal API tokens are never issued to an impersonated user.');
-        }
-        $user = $this->getUser();
-        if (!$user instanceof User || !$this->isGranted('ROLE_BACKEND_USER')) {
-            throw $this->createAccessDeniedException('Personal API tokens are only issued to back-office users.');
-        }
-
-        return $user;
-    }
-
     private function requireRecentAuthentication(Request $request, string $target): ?Response
     {
         if ($this->isGranted('IS_AUTHENTICATED_FULLY') && $this->recentAuthentication->isRecent($request, self::MAX_AUTHENTICATION_AGE)) {
@@ -273,17 +261,5 @@ final class CliPagesController extends AbstractController
     private function page(string $template, array $parameters, int $status = Response::HTTP_OK): Response
     {
         return self::secured($this->render('@RoadizApi/cli/'.$template.'.html.twig', $parameters, new Response(status: $status)));
-    }
-
-    private static function secured(Response $response): Response
-    {
-        $response->headers->set('Cache-Control', 'no-store, private');
-        // Keep this Cache-Control: the session listener would otherwise replace it.
-        $response->headers->set(AbstractSessionListener::NO_AUTO_CACHE_CONTROL_HEADER, 'true');
-        $response->headers->set('Content-Security-Policy', "frame-ancestors 'none'");
-        $response->headers->set('X-Frame-Options', 'DENY');
-        $response->headers->set('Referrer-Policy', 'no-referrer');
-
-        return $response;
     }
 }

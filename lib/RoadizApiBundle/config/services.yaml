@@ -14,6 +14,8 @@ services:
             - '../src/Admin/Usage/ReferenceUsageContributor.php'
             - '../src/DependencyInjection/'
             - '../src/Entity/'
+            # Depends on the optional RoadizRozierBundle: registered by RoadizApiExtension.
+            - '../src/EventSubscriber/'
             - '../src/Http/'
             - '../src/Inbox/InboxEntryDescription.php'
             - '../src/Inbox/InboxPriority.php'

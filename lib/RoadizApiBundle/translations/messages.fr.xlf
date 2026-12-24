@@ -186,6 +186,50 @@
                 <source>api_token.cli.error.lifetime</source>
                 <target state="final">Durée de validité incorrecte.</target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.last_used_at" approved="yes">
+                <source>api_token.last_used_at</source>
+                <target state="final">Dernière utilisation</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.never_used" approved="yes">
+                <source>api_token.never_used</source>
+                <target state="final">Jamais utilisé</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.actions" approved="yes">
+                <source>api_token.actions</source>
+                <target state="final">Actions</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.title" approved="yes">
+                <source>api_token.list.title</source>
+                <target state="final">Jetons d’API personnels</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.title.%user%" approved="yes">
+                <source>api_token.list.title.%user%</source>
+                <target state="final">Jetons d’API personnels de « %user% »</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.caption" approved="yes">
+                <source>api_token.list.caption</source>
+                <target state="final">Jetons d’API personnels actifs, du plus récent au plus ancien</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.empty" approved="yes">
+                <source>api_token.list.empty</source>
+                <target state="final">Aucun jeton d’API personnel actif.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.back" approved="yes">
+                <source>api_token.list.back</source>
+                <target state="final">Retour aux jetons d’API personnels</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke" approved="yes">
+                <source>api_token.revoke</source>
+                <target state="final">Révoquer</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke.%name%" approved="yes">
+                <source>api_token.revoke.%name%</source>
+                <target state="final">Révoquer le jeton « %name% »</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke.confirm.%name%.%user%" approved="yes">
+                <source>api_token.revoke.confirm.%name%.%user%</source>
+                <target state="final">Révoquer le jeton « %name% » de l’utilisateur « %user% » ? Les clients qui l’utilisent perdent immédiatement leur accès, et cette action est irréversible.</target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.%name%.revoked" approved="yes">
                 <source>api_token.%name%.revoked</source>
                 <target state="final">Le jeton d’API personnel « %name% » a été révoqué.</target>

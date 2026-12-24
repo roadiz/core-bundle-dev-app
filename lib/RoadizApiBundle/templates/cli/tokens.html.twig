@@ -51,5 +51,6 @@
                 <button class="uk-button uk-button-primary" type="submit">{% trans %}api_token.cli.tokens.submit{% endtrans %}</button>
             </form>
         {% endif %}
+        <p><a class="uk-button" href="{{ path('roadiz_api_tokens') }}">{% trans %}api_token.list.back{% endtrans %}</a></p>
     </article>
 {%- endblock -%}

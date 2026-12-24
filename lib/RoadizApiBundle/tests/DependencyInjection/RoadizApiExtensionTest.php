@@ -8,6 +8,7 @@ use Nelmio\CorsBundle\DependencyInjection\NelmioCorsExtension;
 use PHPUnit\Framework\TestCase;
 use RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor;
 use RZ\Roadiz\ApiBundle\DependencyInjection\RoadizApiExtension;
+use RZ\Roadiz\ApiBundle\EventSubscriber\UserTokensMenuSubscriber;
 use RZ\Roadiz\ApiBundle\Routing\RoadizApiRouteLoader;
 use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
@@ -83,6 +84,8 @@ final class RoadizApiExtensionTest extends TestCase
 
             self::assertSame($enabled, $container->getParameter('roadiz_api.admin.enabled'));
             self::assertTrue($container->getDefinition(RoadizApiRouteLoader::class)->hasTag('routing.loader'));
+            // Its links have no route while the surface is disabled.
+            self::assertSame($enabled, $container->hasDefinition(UserTokensMenuSubscriber::class));
         }
     }
 

@@ -30,6 +30,8 @@ final class CliAccessControlTest extends KernelTestCase
         yield 'rotation path with trailing slash' => ['POST', '/api/cli/token/rotate/', 'api_cli', ['ROLE_BACKEND_USER']];
         yield 'authorize page' => ['GET', '/rz-admin/cli/authorize', 'main', ['ROLE_BACKEND_USER']];
         yield 'token creation page' => ['POST', '/rz-admin/cli/tokens', 'main', ['ROLE_BACKEND_USER']];
+        yield 'own token list' => ['GET', '/rz-admin/api/tokens', 'main', ['ROLE_BACKEND_USER']];
+        yield 'token revocation of a user' => ['POST', '/rz-admin/users/edit/1/tokens/1/revoke', 'main', ['ROLE_BACKEND_USER']];
         yield 'token path with trailing slash' => ['POST', '/api/cli/token/', 'api_cli', ['ROLE_BACKEND_USER']];
         yield 'token path prefix' => ['POST', '/api/cli/tokens', 'api_cli', ['ROLE_BACKEND_USER']];
         yield 'other cli path' => ['GET', '/api/cli/whatever', 'api_cli', ['ROLE_BACKEND_USER']];

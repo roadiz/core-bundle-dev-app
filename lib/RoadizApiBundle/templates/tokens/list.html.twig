@@ -1,0 +1,57 @@
+{% extends ['@RoadizRozier/admin/base.html.twig', '@RoadizApi/cli/base.html.twig'] %}
+
+{%- block content_title -%}
+    {{ own ? 'api_token.list.title'|trans : 'api_token.list.title.%user%'|trans({'%user%': user.username}) }}
+{%- endblock -%}
+
+{# Only displayed by the back-office layout: its templates and routes exist. #}
+{%- block content_header_nav -%}
+    {% include '@RoadizRozier/users/navBar.html.twig' with {user: user, current: own ? '' : 'security'} only %}
+{%- endblock -%}
+
+{%- block content_body -%}
+    <article class="content content-api-tokens">
+        {% if own %}
+            <p>
+                <a class="uk-button uk-button-primary rz-no-ajax-link" href="{{ path('roadiz_api_cli_tokens') }}">{% trans %}api_token.cli.tokens.title{% endtrans %}</a>
+            </p>
+        {% endif %}
+        {% if tokens is empty %}
+            <p>{% trans %}api_token.list.empty{% endtrans %}</p>
+        {% else %}
+            <div class="content-table-cont">
+                <table class="content-table uk-table">
+                    <caption>{% trans %}api_token.list.caption{% endtrans %}</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">{% trans %}api_token.cli.tokens.name{% endtrans %}</th>
+                            <th scope="col">{% trans %}api_token.access{% endtrans %}</th>
+                            <th scope="col">{% trans %}api_token.created_from{% endtrans %}</th>
+                            <th scope="col">{% trans %}api_token.created_at{% endtrans %}</th>
+                            <th scope="col">{% trans %}api_token.expires_at{% endtrans %}</th>
+                            <th scope="col">{% trans %}api_token.last_used_at{% endtrans %}</th>
+                            <th scope="col">{% trans %}api_token.actions{% endtrans %}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for token in tokens %}
+                            <tr>
+                                <th scope="row">{{ token.name }}</th>
+                                <td>{{ (token.readOnly ? 'api_token.read_only' : 'api_token.read_write')|trans }}{% if not token.hasAdministration %}, {{ 'api_token.no_administration'|trans|lower }}{% endif %}</td>
+                                <td>{{ ('api_token.origin.' ~ token.createdFrom.value)|trans }}</td>
+                                <td>{{ token.createdAt|date('Y-m-d H:i T') }}</td>
+                                <td>{{ token.expiresAt|date('Y-m-d H:i T') }}</td>
+                                <td>{{ token.lastUsedAt ? token.lastUsedAt|date('Y-m-d H:i T') : 'api_token.never_used'|trans }}</td>
+                                <td>
+                                    <a class="uk-button uk-button-danger"
+                                       href="{{ own ? path('roadiz_api_token_revoke', {tokenId: token.id}) : path('roadiz_api_user_token_revoke', {userId: user.id, tokenId: token.id}) }}"
+                                       aria-label="{{ 'api_token.revoke.%name%'|trans({'%name%': token.name}) }}">{% trans %}api_token.revoke{% endtrans %}</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </article>
+{%- endblock -%}

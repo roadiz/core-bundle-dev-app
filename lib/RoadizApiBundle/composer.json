@@ -35,7 +35,8 @@
         "symfony/phpunit-bridge": "^7.0"
     },
     "suggest": {
-        "nelmio/cors-bundle": "Required by roadiz_api.admin.cors_allow_origins (browser applications on another origin)"
+        "nelmio/cors-bundle": "Required by roadiz_api.admin.cors_allow_origins (browser applications on another origin)",
+        "roadiz/rozier-bundle": "Links the user pages of the back-office to the personal API tokens"
     },
     "config": {
         "optimize-autoloader": true,

@@ -146,6 +146,14 @@ final class ApiTokenRepository extends ServiceEntityRepository
     }
 
     /**
+     * @return list<ApiToken>
+     */
+    public function findActiveByUser(User $user): array
+    {
+        return $this->createActiveByUserQueryBuilder($user)->getQuery()->getResult();
+    }
+
+    /**
      * Rotated tokens are only kept as long as their session may last, to detect their replay.
      *
      * @return int number of deleted tokens, expired or revoked before $before, or rotated in a session now over

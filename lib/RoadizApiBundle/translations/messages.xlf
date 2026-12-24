@@ -186,6 +186,50 @@
                 <source>api_token.cli.error.lifetime</source>
                 <target></target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.last_used_at">
+                <source>api_token.last_used_at</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.never_used">
+                <source>api_token.never_used</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.actions">
+                <source>api_token.actions</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.title">
+                <source>api_token.list.title</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.title.%user%">
+                <source>api_token.list.title.%user%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.caption">
+                <source>api_token.list.caption</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.empty">
+                <source>api_token.list.empty</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.back">
+                <source>api_token.list.back</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke">
+                <source>api_token.revoke</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke.%name%">
+                <source>api_token.revoke.%name%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke.confirm.%name%.%user%">
+                <source>api_token.revoke.confirm.%name%.%user%</source>
+                <target></target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.%name%.revoked">
                 <source>api_token.%name%.revoked</source>
                 <target />

@@ -69,6 +69,31 @@ roadiz_api_cli_reauthenticate:
     methods: [POST]
     controller: RZ\Roadiz\ApiBundle\Controller\CliPagesController::reauthenticate
 
+# Back-office pages (firewall `main`) listing and revoking personal API tokens: own ones, then those of another user
+# (superadmins only).
+roadiz_api_tokens:
+    path: /rz-admin/api/tokens
+    methods: [GET]
+    controller: RZ\Roadiz\ApiBundle\Controller\ApiTokenPagesController::list
+
+roadiz_api_token_revoke:
+    path: /rz-admin/api/tokens/{tokenId}/revoke
+    methods: [GET, POST]
+    requirements: { tokenId: '[1-9][0-9]{0,9}' }
+    controller: RZ\Roadiz\ApiBundle\Controller\ApiTokenPagesController::revoke
+
+roadiz_api_user_tokens:
+    path: /rz-admin/users/edit/{userId}/tokens
+    methods: [GET]
+    requirements: { userId: '[1-9][0-9]{0,9}' }
+    controller: RZ\Roadiz\ApiBundle\Controller\ApiTokenPagesController::userList
+
+roadiz_api_user_token_revoke:
+    path: /rz-admin/users/edit/{userId}/tokens/{tokenId}/revoke
+    methods: [GET, POST]
+    requirements: { userId: '[1-9][0-9]{0,9}', tokenId: '[1-9][0-9]{0,9}' }
+    controller: RZ\Roadiz\ApiBundle\Controller\ApiTokenPagesController::userRevoke
+
 # Swagger UI and OpenAPI document of the administration operations (firewall `main`, back-office session).
 roadiz_api_admin_docs:
     path: /rz-admin/api/docs.{_format}

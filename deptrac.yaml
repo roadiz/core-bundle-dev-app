@@ -129,9 +129,11 @@ deptrac:
             - 'Jwt'
             - 'Models'
             - 'Random'
-        # One-way dependency: RoadizCoreBundle must never depend on RoadizApiBundle.
+        # One-way dependencies: RoadizCoreBundle and RoadizRozierBundle must never depend on RoadizApiBundle.
+        # RoadizRozierBundle is optional: the subscriber of its menu events is only registered when it is installed.
         RoadizApiBundle:
             - 'RoadizCoreBundle'
+            - 'RoadizRozierBundle'
             - 'Documents'
             - 'Models'
             - 'Jwt'

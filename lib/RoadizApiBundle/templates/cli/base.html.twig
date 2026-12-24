@@ -10,6 +10,7 @@
 <body>
 <main>
     <h1>{%- block content_title -%}{%- endblock -%}</h1>
+    {% for message in app.flashes('confirm') %}<p role="status">{{ message }}</p>{% endfor %}
     {%- block content_body -%}{%- endblock -%}
 </main>
 </body>

@@ -186,6 +186,50 @@
                 <source>api_token.cli.error.lifetime</source>
                 <target state="final">Invalid lifetime.</target>
             </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.last_used_at" approved="yes">
+                <source>api_token.last_used_at</source>
+                <target state="final">Last used at</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.never_used" approved="yes">
+                <source>api_token.never_used</source>
+                <target state="final">Never used</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.actions" approved="yes">
+                <source>api_token.actions</source>
+                <target state="final">Actions</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.title" approved="yes">
+                <source>api_token.list.title</source>
+                <target state="final">Personal API tokens</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.title.%user%" approved="yes">
+                <source>api_token.list.title.%user%</source>
+                <target state="final">Personal API tokens of “%user%”</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.caption" approved="yes">
+                <source>api_token.list.caption</source>
+                <target state="final">Active personal API tokens, most recent first</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.empty" approved="yes">
+                <source>api_token.list.empty</source>
+                <target state="final">No active personal API token.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.back" approved="yes">
+                <source>api_token.list.back</source>
+                <target state="final">Back to the personal API tokens</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke" approved="yes">
+                <source>api_token.revoke</source>
+                <target state="final">Revoke</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke.%name%" approved="yes">
+                <source>api_token.revoke.%name%</source>
+                <target state="final">Revoke the token “%name%”</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke.confirm.%name%.%user%" approved="yes">
+                <source>api_token.revoke.confirm.%name%.%user%</source>
+                <target state="final">Revoke the token “%name%” of user “%user%”? Clients using it lose access immediately, and this cannot be undone.</target>
+            </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.%name%.revoked" approved="yes">
                 <source>api_token.%name%.revoked</source>
                 <target state="final">Personal API token “%name%” was revoked.</target>
