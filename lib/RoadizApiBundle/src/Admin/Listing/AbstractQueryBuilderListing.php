@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\ApiBundle\Admin\Listing;
 
+use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use RZ\Roadiz\CoreBundle\Security\Actor;
 
@@ -23,6 +24,15 @@ abstract readonly class AbstractQueryBuilderListing implements AdminListingInter
      */
     abstract protected function createQueryBuilder(Actor $actor, array $query): ?QueryBuilder;
 
+    /**
+     * The query of the page, of the count and of the facets (QueryBuilderFacetsTrait). Override it to set query hints,
+     * e.g. the Gedmo TranslationWalker.
+     */
+    protected function createQuery(QueryBuilder $queryBuilder): Query
+    {
+        return $queryBuilder->getQuery();
+    }
+
     #[\Override]
     public static function getOperation(): ?string
     {
@@ -32,12 +42,22 @@ abstract readonly class AbstractQueryBuilderListing implements AdminListingInter
     #[\Override]
     public function count(Actor $actor, array $filters): int
     {
-        return AdminListingQuery::count($this->createQueryBuilder($actor, $filters));
+        return AdminListingQuery::count($this->buildQuery($actor, $filters));
     }
 
     #[\Override]
     public function page(Actor $actor, array $filters, int $offset, int $limit): array
     {
-        return AdminListingQuery::page($this->createQueryBuilder($actor, $filters), $offset, $limit);
+        return AdminListingQuery::page($this->buildQuery($actor, $filters), $offset, $limit);
+    }
+
+    /**
+     * @param array<string, mixed> $filters
+     */
+    private function buildQuery(Actor $actor, array $filters): ?Query
+    {
+        $queryBuilder = $this->createQueryBuilder($actor, $filters);
+
+        return null !== $queryBuilder ? $this->createQuery($queryBuilder) : null;
     }
 }

@@ -549,7 +549,7 @@
         {% if label is empty -%}
             {% set label = name|humanize %}
         {%- endif -%}
-        <label {% for attrname, attrvalue in label_attr %} {{ attrname }}="{{ attrvalue }}"{% endfor %}><span class="uk-form-label-title">{{- label|trans -}}</span>{% if attr['data-universal'] %} <i data-uk-tooltip="{animation:true}" title="{% trans %}universal{% endtrans %}" class="uk-icon uk-icon-flag universal-indicator"></i>{% endif %}{% if attr['data-exclude-from-translation'] %} <i data-uk-tooltip="{animation:true}" title="{% trans %}excludeFromTranslation{% endtrans %}" class="uk-icon uk-icon-rz-translate universal-indicator exclude-from-translation-indicator"></i>{% endif %}
+        <label {% for attrname, attrvalue in label_attr %} {{ attrname }}="{{ attrvalue }}"{% endfor %}><span class="uk-form-label-title">{{- label|trans -}}</span>{% if attr['data-universal'] ?? false %} <i data-uk-tooltip="{animation:true}" title="{% trans %}universal{% endtrans %}" class="uk-icon uk-icon-flag universal-indicator"></i>{% endif %}{% if attr['data-exclude-from-translation'] ?? false %} <i data-uk-tooltip="{animation:true}" title="{% trans %}excludeFromTranslation{% endtrans %}" class="uk-icon uk-icon-rz-translate universal-indicator exclude-from-translation-indicator"></i>{% endif %}
         {%- if form.vars.help ?? false -%}
             <small id="{{ form.vars.id }}_help" class="form-row-desc uk-form-label-description">{{ form.vars.help|trans|inlineMarkdown }}</small>
         {%- endif -%}
@@ -559,7 +559,7 @@
 
 {% block form_widget_compound -%}
     {% set attr = attr|merge({
-        'class': attr.class ~ ' data-uk-margin'
+        'class': (attr.class ?? '') ~ ' data-uk-margin'
     }) %}
     <div {{ block('widget_container_attributes') }}>
         {%- if form.parent is empty -%}
@@ -617,13 +617,13 @@
         'form-col-' ~ form.vars.block_prefixes[1],
         'form-col-' ~ form.vars.name|replace({'_': '-'})
     ] %}
-    {% if attr.class %}
+    {% if attr.class ?? false %}
         {% set rowClasses = rowClasses|merge([
             attr.class ~ '-wrapper'
         ]) %}
     {% endif %}
-    <div {% if attr['data-field-group'] %}data-field-group="{{ attr['data-field-group']|trans }}"
-         data-field-group-canonical="{{ attr['data-field-group-canonical'] }}"{% endif %}
+    <div {% if attr['data-field-group'] ?? false %}data-field-group="{{ attr['data-field-group']|trans }}"
+         data-field-group-canonical="{{ attr['data-field-group-canonical'] ?? '' }}"{% endif %}
          {%- if form.vars.help ?? false -%}aria-describedby="{{ form.vars.id }}_help"{% endif %}
          class="{{ rowClasses|join(' ') }}">
         {% if form.vars.block_prefixes[1] != 'separator' %}
@@ -651,7 +651,7 @@
 {%- endblock button_row -%}
 
 {%- block button_widget -%}
-    {% if not attr.class %}
+    {% if not (attr.class ?? false) %}
         {% set attr = attr|merge({'class': 'uk-button'}) %}
     {% endif %}
     {%- if label is empty -%}

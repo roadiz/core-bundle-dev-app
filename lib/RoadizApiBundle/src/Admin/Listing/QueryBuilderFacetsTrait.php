@@ -14,6 +14,8 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * null.
  *
  * @experimental the contract may still change
+ *
+ * @phpstan-require-extends AbstractQueryBuilderListing
  */
 trait QueryBuilderFacetsTrait
 {
@@ -59,7 +61,7 @@ trait QueryBuilderFacetsTrait
             if (isset($expressions[$name]['join'])) {
                 $facetQueryBuilder->innerJoin(...$expressions[$name]['join']);
             }
-            $rows = AdminListingQuery::countByValue($facetQueryBuilder, $expressions[$name]['value'], $this->facetItem(), self::MAX_FACET_VALUES + 1);
+            $rows = AdminListingQuery::countByValue($facetQueryBuilder, $expressions[$name]['value'], $this->facetItem(), self::MAX_FACET_VALUES + 1, $this->createQuery(...));
             $facets[$name] = [
                 'values' => array_map(fn (array $row) => [
                     'value' => null !== $row['value'] ? $expressions[$name]['cast']((string) $row['value']) : null,

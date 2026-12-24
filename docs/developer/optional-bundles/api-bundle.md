@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.34.0`**, which covers the reads and writes of the back-office:
+This page describes contract version **`0.35.0`**, which covers the reads and writes of the back-office:
 
 - personal tokens, [preferences](#preferences), [saved views](#saved-views), [signals](#signals) and [inbox](#inbox);
 - nodes: [creation](#node-creation), [settings](#node-settings) and stack types, [moves](#node-move),
@@ -854,7 +854,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.34.0",
+    "apiVersion": "0.35.0",
     "extensions": [],
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
@@ -3989,6 +3989,8 @@ listings the user may read, sorted by resource class then operation:
 - A filter `type` is `string`, `strings`, `boolean`, `id`, `ids`, `locale`, `dateRange`, `map`, `enum` or `enums`.
   `strings`, `ids` and `enums` accept `name[]`, `dateRange` accepts `name[after]` and `name[before]`, `map` accepts
   `name[key]` with a key from `values` (a locale for `translationState`, whose `values` are empty).
+- The bounds of a `dateRange` are included. `name[before]` without time (`2026-06-30`) means the end of that day in the
+  time zone of the server (since `0.35.0`), `name[after]` its beginning.
 - A filter name may hold a placeholder: `fields.{field}` (`Node` listing) stands for `fields.sub_title[eq]=…`,
   `values` listing the operators.
 - `/api/admin/nodes`, `/api/admin/documents`, `/api/admin/tags`, `/api/admin/folders` and `/api/admin/logs` are
@@ -4086,14 +4088,49 @@ nothing by itself: the rights stay in `isGranted()` and in your query. Implement
 the entities of one query (a computed report, several queries). The base is a `readonly` class: a class extending it
 must be `readonly` too.
 
-A collection served by a listing declares it in `extraProperties` (which also fills `collectionPath` in the catalogue),
-and its provider reads it with `AdminListingRegistry::forOperation()`:
+To set query hints, override `createQuery(QueryBuilder $queryBuilder): Query`: the page, its total, `count()` and the
+facets of `QueryBuilderFacetsTrait` all use it.
+
+```php
+protected function createQuery(QueryBuilder $queryBuilder): Query
+{
+    return parent::createQuery($queryBuilder)
+        ->setHint(Query::HINT_CUSTOM_OUTPUT_WALKER, TranslationWalker::class)
+        ->setHint(TranslatableListener::HINT_FALLBACK, 1);
+}
+```
+
+The resource class of a listing is only a key, stored by saved views and shown in the catalogue. When projects may
+replace your entity (`resolve_target_entities`), return its interface: the key is then the same in every project. Declare
+the same interface in `roadiz_api.listing.class`.
+
+A collection served by a listing declares it in `extraProperties` (which also fills `collectionPath` in the catalogue):
 
 ```yaml
 extraProperties:
     roadiz_api.listing:
         class: App\Entity\Event
         # operation: without_venue (a variant)
+```
+
+Its provider serves it with `AdminListingCollection`: `403` unless `isGranted()`, then the requested page, each item
+mapped to its admin resource. `AdminListingRegistry::forOperation()` gives the listing alone.
+
+```php
+/**
+ * @implements AdminFilteredCollectionProviderInterface<AdminEvent>
+ */
+final readonly class AdminEventCollectionProvider implements AdminFilteredCollectionProviderInterface
+{
+    public function __construct(private AdminListingCollection $collection)
+    {
+    }
+
+    public function provide(Operation $operation, array $uriVariables = [], array $context = []): TraversablePaginator
+    {
+        return $this->collection->provide($operation, $context, AdminEvent::fromEvent(...));
+    }
+}
 ```
 
 ### Saved views
@@ -4526,7 +4563,8 @@ Only the classes listed in [Public API for bundles](#public-api) are meant to be
 Admin resources must only exist when the surface is enabled. Add their directory to `api_platform.mapping.paths`
 from your extension's `prepend()`, checked with `RoadizApiExtension::isAdminEnabled()` (the
 `roadiz_api.admin.enabled` parameter does not exist yet at that point; the method returns `false` when the API
-bundle is not registered):
+bundle is not registered). When `roadiz/api-bundle` is an optional dependency of your bundle, keep the `class_exists()`
+guard: the class is missing from projects without it.
 
 ```php
 namespace Acme\EventsBundle\DependencyInjection;
@@ -4540,7 +4578,7 @@ final class AcmeEventsExtension extends Extension implements PrependExtensionInt
 {
     public function prepend(ContainerBuilder $container): void
     {
-        if (!RoadizApiExtension::isAdminEnabled($container)) {
+        if (!class_exists(RoadizApiExtension::class) || !RoadizApiExtension::isAdminEnabled($container)) {
             return;
         }
         $container->prependExtensionConfig('api_platform', [
@@ -4651,6 +4689,10 @@ admin_events_post:
 
 The processor creates the entity through the service and answers `201` with the item.
 
+When projects may replace the entity class, the input does not know theirs: `getEntity()` returns your base class, and
+the `CREATE` vote receives it. Write the voter for the interface or the base class (`supportsType()` with `is_a()`,
+`supports()` with `instanceof`), and create the entity of the configured class in the processor.
+
 #### Update (merge-patch) {#update-merge-patch}
 
 `PATCH` takes `application/merge-patch+json` ([RFC 7396](https://www.rfc-editor.org/rfc/rfc7396)): an absent
@@ -4687,9 +4729,10 @@ final readonly class AdminEventProcessor implements ProcessorInterface
 ```
 
 Values are read as JSON: dates in any `DateTime` format (ISO 8601 recommended), backed enums by value, scalars
-without coercion (`"1"` is not an integer). A value that does not fit its property is a `422` with a violation on that
-property. The node settings `PATCH` (`/api/admin/nodes/{id}`) predates this convention: a `null` property is unchanged
-there.
+without coercion (`"1"` is not an integer). Dates are converted to the time zone of the server, in the bodies API
+Platform deserializes too (`POST`): Doctrine stores them without their offset. A value that does not fit its
+property is a `422` with a violation on that property. The node settings `PATCH` (`/api/admin/nodes/{id}`) predates this
+convention: a `null` property is unchanged there.
 
 #### Dry run
 
@@ -4891,6 +4934,35 @@ public function check(object $subject, string $locale, array $patch): CheckResul
 }
 ```
 
+#### Gedmo Translatable entities {#gedmo-translatable}
+
+An entity translated by `Gedmo\Translatable` holds the values of one locale at a time. Its handler implements
+`AdminServiceTranslationsHandlerInterface`, never the plain `AdminTranslationsHandlerInterface`: the processor flushes
+after `upsert()`, so a plain handler must either leave the entity in the written locale, and what is flushed later in
+the request (a [batch](#batch)) overwrites the values of another one, or flush by itself, without the votes, the
+events and the logs of your application service.
+
+- **Only the locale of the Gedmo listener counts** (`TranslatableListener::setTranslatableLocale()`), for reads as for
+  writes. A locale set on the entity only counts when Gedmo reads its `#[Gedmo\Locale]` property: it does not see a
+  private one in a parent class which is not mapped.
+- **Read the entity again after changing the locale**: `find()` returns the entity already loaded in another one. Set
+  the locale of the listener, then `find()` and `refresh()`, in `check()` and `upsert()`, before filling the input of
+  the service.
+- **Set the locale in your providers and processors too**, to the default translation of the site
+  (`TranslationRepository::findDefault()`): the listener follows the locale of the request, or that of the previous
+  write. The item provider also refreshes the entity: the translation `PATCH` answers the item it gives.
+- **Two default locales**: Gedmo stores the values of its own default locale (usually `kernel.default_locale`) in the
+  table of the entity, the others in its translation table. The default translation of the site is a setting and may be
+  another locale. `getTranslations()` reads both tables; `delete()` refuses the default locale of Gedmo with a `422`, as
+  the processor only refuses that of the site.
+- **A value equal to the fallback is not stored by Gedmo**: with the translation fallback enabled, the entity already
+  holds it, so Doctrine sees no change, and the value follows the default locale later. Persist yourself the missing
+  (or `null`) translations of the fields present in the patch.
+- **Delete translations through the entity manager**, never with a DQL `DELETE`: Gedmo reuses the translations still
+  managed, and a later write of the same [batch](#batch) is lost.
+- A listing filters and sorts the columns of the entity, in the default locale of Gedmo, unless its
+  [`createQuery()`](#adding-a-listing) sets the `TranslationWalker` hint.
+
 ### Reusing the generic endpoints
 
 Your entities can join the generic features through autoconfigured contributors and operations on the bundle's
@@ -4943,6 +5015,27 @@ the administration surface. The classes of `RZ\Roadiz\ApiBundle\Test` extend PHP
 `symfony/test-pack`) to your dev dependencies. `AdminUsageContributorTestCase`, in the same namespace, tests the
 security contract of a [usage contributor](#adding-a-usage-group).
 
+`AdminApiTokenTrait` issues the personal token your functional tests send, for a persisted user holding
+`ROLE_BACKEND_USER`:
+
+```php
+use RZ\Roadiz\ApiBundle\Test\AdminApiTokenTrait;
+
+final class AdminEventTest extends WebTestCase
+{
+    use AdminApiTokenTrait;
+
+    public function testCollection(): void
+    {
+        $client = static::createClient();
+        ['secret' => $secret] = static::issueAdminApiToken($this->createEditor(), readOnly: true);
+        $client->request('GET', '/api/admin/events', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$secret]);
+
+        self::assertResponseIsSuccessful();
+    }
+}
+```
+
 When an operation must break a rule, lift it next to the operation with its reason, ideally naming the test that
 covers the access control:
 
@@ -4982,14 +5075,14 @@ too, but their contract may still change in a later release.
 | Listings and bulk actions | `AdminListingInterface`, `AdminFacetedListingInterface`, `AbstractQueryBuilderListing`, `QueryBuilderFacetsTrait`, `AdminListingFilter`, `AdminListingFilters`, `AdminListingQuery`, `AdminListingRegistry` (`EXTRA_PROPERTY`, `forOperation()`), `AdminBulkActionInterface`, `AbstractDeleteBulkAction`, `AdminBulkInput` |
 | Operations on generic resources | `AdminUsage`, `AdminUsageCounts`, `AdminLog`, `AdminVersion`, `AdminEntityTranslations`, `AdminBulkResult`, and the providers and processors named in their operations, by class name and `EXTRA_PROPERTY` constant: `AdminUsageProvider`, `AdminUsageCountsProvider`, `AdminLogProvider`, `AdminVersionProvider`, `AdminVersionRevertProcessor`, `AdminTranslationsProvider`, `AdminTranslationsProcessor`, `AdminBulkProcessor` |
 | Operations on a user | `AdminUser` with its provider `UserProvider`, to add an operation under `/api/admin/users/{id}`, as RoadizTwoFactorBundle does |
-| Your own providers and processors | `AdminFilteredCollectionProviderInterface`, `AdminAuthentication`, `AdminSubject`, `AdminPagination`, `AdminQueryFilters`, `AdminDryRun`, `AdminMergePatch`, `AdminReferences`, `AdminDocumentNormalizer::reference()`, `AdminDocumentReferences`, `AdminFolderReferences`, `AdminNodeReferences`, `AdminTagReferences`, `ProblemJsonResponse` |
+| Your own providers and processors | `AdminFilteredCollectionProviderInterface`, `AdminAuthentication`, `AdminSubject`, `AdminListingCollection`, `AdminPagination`, `AdminQueryFilters`, `AdminDryRun`, `AdminMergePatch`, `AdminReferences`, `AdminDocumentNormalizer::reference()`, `AdminDocumentReferences`, `AdminFolderReferences`, `AdminNodeReferences`, `AdminTagReferences`, `ProblemJsonResponse` |
 | Metadata constants | `ReadOnlyTokenListener::SAFE` (`roadiz_api.safe`), `ReadOnlyTokenListener::DRY_RUN` (`roadiz_api.dry_run`), and the `roadiz_api.*` extra properties documented on this page |
 | Security | `ApiTokenHandler`, `CliTokenSuccessHandler`, `CliLoginFailureHandler` (firewall configuration), `ViewVoter` attributes |
 | Entities and messages | the entities of `RZ\Roadiz\ApiBundle\Entity` (`InboxEntry`, `Signal`, `View`…) with `SignalFrequency` and `ApiTokenOrigin`, `SignalRaisedMessage`, `EvaluateSignalMessage`, `ApiTokenIssuedMessage` |
-| Tests | `AdminSurfaceAuditTestCase`, `AdminUsageContributorTestCase`, `AdminSurfaceAuditor` (with `AdminSurfaceViolation`) |
+| Tests | `AdminSurfaceAuditTestCase`, `AdminUsageContributorTestCase`, `AdminApiTokenTrait`, `AdminSurfaceAuditor` (with `AdminSurfaceViolation`) |
 
-The Core classes used with them, such as `Actor`, `ActorAuthorizationChecker`, `CheckResult` and
-`BackofficeMenuProviderInterface`, belong to `roadiz/core-bundle` and are public.
+The Core classes used with them, such as `Actor`, `ActorAuthorizationChecker`, `CheckResult`, `TransactionRunner`,
+`ReadOnlyActorException` and `BackofficeMenuProviderInterface`, belong to `roadiz/core-bundle` and are public.
 
 ## Configuration reference
 

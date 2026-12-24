@@ -124,6 +124,21 @@ final class CustomFormsTest extends ApiTestCase
     }
 
     /**
+     * The same instant is stored whatever the offset of the body.
+     */
+    public function testCloseDateKeepsItsInstant(): void
+    {
+        $form = $this->send('POST', '/api/admin/custom_forms', Persona::ADMIN, ['displayName' => $this->token.' Dates', 'email' => 'contact@test.test', 'closeDate' => '2040-01-01T12:00:00+09:00'])->toArray();
+        self::assertResponseStatusCodeSame(201);
+        $uri = '/api/admin/custom_forms/'.$form['id'];
+        self::assertEquals(new \DateTimeImmutable('2040-01-01T03:00:00Z'), new \DateTimeImmutable($this->get($uri)['closeDate']));
+
+        $this->send('PATCH', $uri, Persona::ADMIN, ['closeDate' => '2040-02-01T12:00:00+09:00']);
+        self::assertResponseIsSuccessful();
+        self::assertEquals(new \DateTimeImmutable('2040-02-01T03:00:00Z'), new \DateTimeImmutable($this->get($uri)['closeDate']));
+    }
+
+    /**
      * The provider configuration may hold credentials: never answered (item, dry run, violations) nor logged.
      */
     public function testWebhookConfigurationIsWriteOnly(): void

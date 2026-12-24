@@ -44,6 +44,21 @@ final class AdminMergePatchTest extends KernelTestCase
         self::assertSame('contact@example.test', $input->email);
     }
 
+    /**
+     * Doctrine stores a date without its offset: another one than that of the server would store another instant.
+     */
+    public function testDatesAreInTheTimeZoneOfTheServer(): void
+    {
+        $input = $this->mergePatch()->apply($this->input(), ['closeDate' => '2027-01-31T10:00:00+09:00'], self::FIELDS);
+
+        self::assertSame(date_default_timezone_get(), $input->closeDate?->getTimezone()->getName());
+        self::assertEquals(new \DateTime('2027-01-31T01:00:00Z'), $input->closeDate);
+
+        // Without offset: a date of the server.
+        $input = $this->mergePatch()->apply($input, ['closeDate' => '2027-01-31'], self::FIELDS);
+        self::assertSame('2027-01-31 00:00:00', $input->closeDate?->format('Y-m-d H:i:s'));
+    }
+
     public function testNullClearsNullableFields(): void
     {
         $input = $this->mergePatch()->apply($this->input(), ['description' => null, 'retentionTime' => null, 'closeDate' => null], self::FIELDS);

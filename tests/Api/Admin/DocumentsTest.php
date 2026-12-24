@@ -430,7 +430,10 @@ final class DocumentsTest extends ApiTestCase
 
         self::assertSame([$recent->getId(), $named->getId(), $pdf->getId()], $this->listIds('&createdAt[after]='.$utc, Persona::EDITOR));
         self::assertSame([$recent->getId(), $named->getId(), $pdf->getId()], $this->listIds('&createdAt[after]='.$tokyo.'&createdAt[before]='.$utc, Persona::EDITOR));
-        self::assertSame([$old->getId()], $this->listIds('&createdAt[before]=2020-06-15', Persona::EDITOR));
+        self::assertSame([$old->getId()], $this->listIds('&createdAt[before]=2020-06-14', Persona::EDITOR));
+        // A date without time is the whole day, a time is exact.
+        self::assertSame([$recent->getId(), $named->getId(), $pdf->getId()], $this->listIds('&createdAt[after]=2020-06-15&createdAt[before]=2020-06-15', Persona::EDITOR));
+        self::assertSame([$old->getId()], $this->listIds('&createdAt[before]=2020-06-15T00:00:00', Persona::EDITOR));
         self::assertSame([$recent->getId()], $this->listIds('&mimeType=image&locale=en&exists[alt]=false&createdAt[after]='.$utc, Persona::EDITOR));
         self::assertSame([$recent->getId(), $named->getId()], $this->listIds('&mimeType=image&locale=fr&exists[alt]=false&createdAt[after]='.$utc, Persona::EDITOR));
         // The attachment is listed with the custom forms role only.

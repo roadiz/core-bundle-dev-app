@@ -224,7 +224,8 @@ final readonly class ActivityListing implements AdminFacetedListingInterface
         $period = LogListing::period($filters);
         $before = $period['before'] ?? new \DateTimeImmutable();
         $after = $period['after'] ?? $before->modify(\sprintf('-%d days', self::DEFAULT_DAYS));
-        if ($after < $before->modify(\sprintf('-%d days', self::MAX_DAYS))) {
+        // Whole days: `before` may be the end of its day.
+        if ($after < $before->modify(\sprintf('-%d days', self::MAX_DAYS))->setTime(0, 0)) {
             throw new BadRequestHttpException(\sprintf('The period of the activity is limited to %d days.', self::MAX_DAYS));
         }
         // An open end stays open: entries logged since are listed.

@@ -16,8 +16,7 @@ use Lexik\Bundle\JWTAuthenticationBundle\Security\Http\Authentication\Authentica
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use OTPHP\TOTP;
 use RZ\Roadiz\ApiBundle\Entity\ApiToken;
-use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
-use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
+use RZ\Roadiz\ApiBundle\Test\AdminApiTokenTrait;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 use RZ\Roadiz\CoreBundle\Preview\User\PreviewUser;
@@ -35,6 +34,8 @@ use Symfony\Component\Security\Core\User\UserInterface;
  */
 trait PersonaClientTrait
 {
+    use AdminApiTokenTrait;
+
     protected static function persona(Persona $persona): User
     {
         $user = static::getContainer()->get(UserRepository::class)->findOneBy(['username' => $persona->username()]);
@@ -85,13 +86,7 @@ trait PersonaClientTrait
      */
     protected static function personaApiToken(Persona $persona, bool $readOnly = false, bool $administration = true): array
     {
-        return static::getContainer()->get(ApiTokenIssuer::class)->issue(
-            static::persona($persona),
-            'test '.$persona->value,
-            ApiTokenOrigin::CONSOLE,
-            $readOnly,
-            administration: $administration,
-        );
+        return static::issueAdminApiToken(static::persona($persona), $readOnly, $administration);
     }
 
     /**

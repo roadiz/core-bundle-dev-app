@@ -22,7 +22,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
  * - only the allowed `$fields` are written, any other key is ignored (unknown, read-only, or a reference the
  *   processor resolves itself: readable, else 404);
  * - `null` clears a nullable property, else 422; an object or array value replaces the property as a whole;
- * - values are denormalized as JSON by the serializer: dates (any `DateTime` format), backed enums by value, scalar
+ * - values are denormalized as JSON by the serializer: dates (any `DateTime` format, converted to the time zone of the
+ *   server, as Doctrine stores them without converting them), backed enums by value, scalar
  *   types without coercion; a mismatch is a 422 problem+json with a violation per property.
  *
  * The node settings `PATCH` (`null` = unchanged) predates it and keeps its documented contract.
@@ -75,6 +76,7 @@ final readonly class AdminMergePatch
             $this->denormalizer->denormalize($patch, $input::class, 'json', [
                 AbstractNormalizer::OBJECT_TO_POPULATE => $input,
                 AbstractNormalizer::ATTRIBUTES => $fields,
+                ...AdminDateContextBuilder::dateContext(),
                 DenormalizerInterface::COLLECT_DENORMALIZATION_ERRORS => true,
             ]);
         } catch (PartialDenormalizationException $exception) {

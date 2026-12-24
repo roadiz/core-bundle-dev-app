@@ -282,7 +282,8 @@ final class LogsTest extends ApiTestCase
         self::assertSame([['value' => 7, 'count' => 4], ['value' => null, 'count' => 1], ['value' => 8, 'count' => 1]], $facets['user']);
         self::assertSame(4, $this->get($this->activityUri('&loggedAt[before]=2001-02-05&user[]=7'), Persona::ADMIN)['hydra:totalItems']);
 
-        // The period is bounded.
+        // The period is bounded, whole days included.
+        self::assertSame(6, $this->get($this->activityUri('&loggedAt[after]=2000-02-05&loggedAt[before]=2001-02-05'), Persona::ADMIN)['hydra:totalItems']);
         foreach (['&loggedAt[after]=2001-01-01', '&loggedAt[after]=1999-01-01&loggedAt[before]=2001-02-05', '&day=yesterday', '&level[]=loud'] as $query) {
             $this->request($this->activityUri($query), Persona::ADMIN);
             self::assertProblemJson(400);

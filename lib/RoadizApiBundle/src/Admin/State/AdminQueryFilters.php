@@ -117,7 +117,9 @@ final class AdminQueryFilters
     }
 
     /**
-     * Bounds of a date range, in the time zone of the server: Doctrine binds dates as they are, without converting them.
+     * Bounds of a date range, both included, in the time zone of the server: Doctrine binds dates as they are, without
+     * converting them. A `before` date without time (`YYYY-MM-DD`) is the end of that day, without the fraction a
+     * DATETIME column would round up.
      *
      * @param array<string, mixed> $query
      *
@@ -131,7 +133,8 @@ final class AdminQueryFilters
                 throw new BadRequestHttpException(\sprintf('"%s" accepts "after" and "before" dates.', $name));
             }
             try {
-                $range[$bound] = (new \DateTimeImmutable($value))->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+                $date = (new \DateTimeImmutable($value))->setTimezone(new \DateTimeZone(date_default_timezone_get()));
+                $range[$bound] = 'before' === $bound && 1 === preg_match('/^\s*\d{4}-\d{2}-\d{2}\s*$/', $value) ? $date->setTime(23, 59, 59) : $date;
             } catch (\Exception) {
                 throw new BadRequestHttpException(\sprintf('"%s[%s]" must be a date.', $name, $bound));
             }

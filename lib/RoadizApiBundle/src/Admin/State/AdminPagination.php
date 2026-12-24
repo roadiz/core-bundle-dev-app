@@ -7,6 +7,7 @@ namespace RZ\Roadiz\ApiBundle\Admin\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\Pagination\Pagination;
 use ApiPlatform\State\Pagination\TraversablePaginator;
+use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 
@@ -30,10 +31,10 @@ final readonly class AdminPagination
      *
      * @return TraversablePaginator<T>
      */
-    public function paginateQuery(QueryBuilder $queryBuilder, callable $map, Operation $operation, array $context): TraversablePaginator
+    public function paginateQuery(Query|QueryBuilder $query, callable $map, Operation $operation, array $context): TraversablePaginator
     {
         [$page, $offset, $limit] = $this->pagination->getPagination($operation, $context);
-        $paginator = new Paginator($queryBuilder->setFirstResult($offset)->setMaxResults($limit)->getQuery(), false);
+        $paginator = new Paginator($query->setFirstResult($offset)->setMaxResults($limit), false);
 
         return new TraversablePaginator(
             new \ArrayIterator(array_map($map, iterator_to_array($paginator, false))),
