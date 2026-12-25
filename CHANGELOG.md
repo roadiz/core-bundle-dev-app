@@ -2,6 +2,15 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.5.70](https://github.com/roadiz/core-bundle-dev-app/compare/v2.5.69...v2.5.70) - 2026-12-25
+
+### Bug Fixes
+
+- **(core)** drop private thumbnails of attachments - ([2c1c660](https://github.com/roadiz/core-bundle-dev-app/commit/2c1c6601ac3fba60a93dae50812f16d4b26606c8))
+- **(core)** prevent data loss and endless retries - ([3d00ca0](https://github.com/roadiz/core-bundle-dev-app/commit/3d00ca049266eaaf2f4e6b734ca9771ef228a76a))
+- **(core)** harden files, accounts and publication - ([9479aee](https://github.com/roadiz/core-bundle-dev-app/commit/9479aeeafd4afe24869a74b6937eac733dc4fe93))
+
+
 ## [2.5.69](https://github.com/roadiz/core-bundle-dev-app/compare/v2.5.68...v2.5.69) - 2026-12-22
 
 ### Bug Fixes
