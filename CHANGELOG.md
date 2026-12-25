@@ -2,6 +2,18 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.7.71](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.70...v2.7.71) - 2026-12-25
+
+### Bug Fixes
+
+- **(core)** prevent data loss and endless retries - ([cd4eef0](https://github.com/roadiz/core-bundle-dev-app/commit/cd4eef030d9f9bd2d56b791a381500cc1b434cac))
+- **(core)** apply publication dates and own credentials - ([44b3761](https://github.com/roadiz/core-bundle-dev-app/commit/44b3761ed2c31c23d92a663e23bb0717d44fc356))
+- **(core)** harden files, webhooks and workers - ([f1c2e84](https://github.com/roadiz/core-bundle-dev-app/commit/f1c2e848e288ca5f4d983ad4fa9668ea68b959e6))
+- **(documents)** cap sizes, drop private thumbnails - ([1e84b07](https://github.com/roadiz/core-bundle-dev-app/commit/1e84b0795f7c5e57374e594c66d9888bc0bcde6c))
+- **(documents)** keep thumbnails used elsewhere - ([603d7e9](https://github.com/roadiz/core-bundle-dev-app/commit/603d7e9edcac6face3d5ed52a37f6167330b960d))
+- **(rozier)** cache asset manifest per version - ([ea03d99](https://github.com/roadiz/core-bundle-dev-app/commit/ea03d99e1e5da5b1e4626cd8552ffe40a4d7bd12))
+
+
 ## [2.7.70](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.69...v2.7.70) - 2026-12-22
 
 ### Bug Fixes
