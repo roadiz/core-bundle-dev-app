@@ -2,6 +2,13 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.3.63](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.62...v2.3.63) - 2026-12-25
+
+### Bug Fixes
+
+- **(core)** harden files and OpenID default roles - ([a70fdfd](https://github.com/roadiz/core-bundle-dev-app/commit/a70fdfd0fce83eb8445115484e319f6afb23e20d))
+
+
 ## [2.3.62](https://github.com/roadiz/core-bundle-dev-app/compare/v2.3.61...v2.3.62) - 2026-12-22
 
 ### Bug Fixes
