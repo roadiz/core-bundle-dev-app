@@ -206,6 +206,94 @@ Services no longer keep request state between two requests or Messenger messages
   no longer share a name. A new field is placed after the last one, and deleting a field removes its key from the
   webhook field mapping.
 
+## Accounts, publication dates and access (since 2.7.71)
+
+No configuration is required.
+
+- **Own account.** Changing its own email or username in the back-office asks for the current password, as changing the
+  password does. After 5 attempts in 15 minutes for a user, the form refuses any password; the right one resets the
+  count. Declare a `current_password` limiter in `framework.rate_limiter` to change this default. An account without
+  password (SSO, login link) needs a login less than 5 minutes old instead, and can now set a password this way. A
+  project form type extending `UserType` with its own constructor should give the new optional `OwnCredentialsChecker`
+  argument to its parent, else attempts are neither limited nor logged.
+- **Same password.** Giving a password equal to the stored one is now a change like any other: new hash,
+  `UserPasswordChangedEvent`, email to the user, session of the user closed elsewhere.
+- **Impersonation.** `switch_user` answers `403` when the target holds a role, or a node scope, the current user does not
+  (`UserVoter::IMPERSONATE`, voted on every firewall). Superadmins are not concerned. If other users impersonate website
+  accounts, give them the roles of these accounts (e.g. `ROLE_PUBLIC_USER`, `ROLE_EMAIL_VALIDATED`), directly or in your
+  role hierarchy. In an override of `users/user_row.html.twig`, vote `USER_IMPERSONATE` before showing the link.
+- **Group import.** `install`, `app:install` and any call to `GroupsImporter::import()` no longer give `ROLE_SUPERADMIN`
+  to an existing group having members who are not superadmins: they show or log a warning and import its other roles. The
+  back-office import by a superadmin is unchanged.
+- **`openid_default_roles` setting.** Only superadmins create, edit, rename, delete or import it; `ROLE_ACCESS_SETTINGS`
+  still reads it. A settings file holding it is refused as a whole to other users.
+- **Redirections from the SEO page of a node.** Without `ROLE_ACCESS_REDIRECTIONS`, a redirection cannot take the path of
+  a published page the user may not edit.
+- **Custom form attachments.** Adjusting an attached image keeps no copy of the previous file, and deleting an attachment
+  deletes its thumbnails.
+- **Publication dates in the API.** `/api/web_response_by_path` answers `404` for a redirection to a node-source which
+  its own path would not serve (scheduled, unavailable translation, not reachable) and for redirections forming a cycle.
+  `/api/attribute_values`, and `/api/tags` filtered by nodes, ignore nodes without any node-source already published; a
+  tag is only found by a node filter if that very node is published. The same applies outside the chroot of a chrooted
+  user in preview.
+## Files, webhooks and workers (since 2.7.71)
+
+To copy in your project:
+
+- ⚠ **Web server**: serve every public file a browser may display as a document with `Content-Security-Policy: sandbox`
+  and `X-Content-Type-Options: nosniff`. The former rule only covered `svg|html?|xml`: copy the new list of extensions
+  (whole rules in `docker/nginx/conf.d/default.dev.conf` and `docker/frankenphp/Caddyfile`). With nginx, this `location`
+  comes before the one of static assets:
+
+  ```nginx
+  location ~* ^/files/.*\.(?:svgz?|s?htm|[a-z]*ml|xht|xslt?|xsd|wsdl|rss|atom|xspf|rdf|owl|gpx|xul|xbl|htc)$ {
+      add_header Content-Security-Policy "sandbox";
+      add_header X-Content-Type-Options "nosniff";
+      # and the other headers and try_files of your static files
+  }
+  ```
+
+  ```
+  # Caddy
+  @activeFiles path_regexp (?i)^/files/.*\.(svgz?|s?htm|[a-z]*ml|xht|xslt?|xsd|wsdl|rss|atom|xspf|rdf|owl|gpx|xul|xbl|htc)$
+  header @activeFiles {
+      Content-Security-Policy "sandbox"
+      X-Content-Type-Options "nosniff"
+  }
+  ```
+
+- ⚠ **Logs**: in production, exclude the `http_client` channel from your Monolog handlers
+  (`channels: ["!event", "!doctrine", "!deprecation", "!http_client"]`): Symfony logs the full URL of every outgoing
+  request there.
+- **Messenger workers**: give them a `memory_limit` instead of `-1`, lower than the memory of their container (`768M`
+  suits the default `max_decoded_pixels`).
+
+What changes:
+
+- Images over `roadiz_core.medias.max_decoded_pixels` (64 megapixels by default, all frames included), or with unknown
+  dimensions, are stored but no longer decoded: no average color nor downscaled version, and no size except for
+  animations. Raise it if your editors upload larger images
+  ([details](https://docs.roadiz.io/developer/first-steps/manual_config.html#largest-decoded-image)). Use
+  `StoredImageReader::read()` rather than `ImageManager::read()` to decode a stored file in your own code.
+- Files with a `.svgz`, `.rss`, `.atom`, `.xspf`, `.xsl`, `.xslt`, `.xul`, `.xbl` or `.htc` extension can no longer be
+  uploaded nor replace a file. Stored ones are still served. Other XML files (`.xml`, `.kml`, `.gpx`…) are accepted.
+- An SVG image is recognized by its content, whatever its name and declared type: it is always sanitized, and stored
+  with the `image/svg+xml` type. One that cannot be sanitized is refused with a `DocumentTypeNotAllowedException` (still
+  a `RuntimeException`), before the previous file is deleted.
+- `DocumentArchiver::archive()` returns the path of a unique temporary file, without `.zip` extension: name the download
+  yourself, as `archiveAndServe()` does, and delete the file.
+- Custom-form webhooks: the back-office no longer displays the authorization header of the generic HTTP provider. An
+  empty field keeps it, a checkbox removes it, and it is forgotten when the provider or the URL changes, unless it is
+  given again. Flag a credential of your own `getConfigSchema()` with `'secret' => true` to get the same behaviour.
+- `CustomFormWebhookMessage` no longer carries the field mapping nor the extra configuration: the handler reads them
+  from the custom form, and sends nothing when its webhook has been disabled since. Messages already queued are handled
+  as before, and the constructor still accepts both arguments.
+- Failed webhooks and HTTP request messages are logged, and kept by the failure transport, with their host, status code
+  and exception class only: no URL, no error message.
+- In a long-running worker, document factories (file and folder), `TranslationViewer`, `NodeSourceApi`, the random
+  picture finder, OpenID keys and pending version entries are reset between requests. Set the file and the folder of a
+  document factory in the same request as the document creation. A subclass of one of these classes that declares its own
+  `reset()` must keep `public function reset(): void` and call `parent::reset()`.
 ## Back-office messages and tooltips (since 2.7.70)
 
 - Tooltips (`data-uk-tooltip`) and notifications (`UIkit.notify`, flash messages) of the back-office show **plain text**. HTML your project puts on purpose in a `title`, a translation or a flash message is shown as text: remove it.

@@ -40,6 +40,16 @@ class Discovery extends LazyParameterBag
         return !empty($this->discoveryUri) && filter_var($this->discoveryUri, FILTER_VALIDATE_URL);
     }
 
+    /**
+     * The cached keys expire: a long-running worker must not keep trusting those the provider removed.
+     */
+    #[\Override]
+    public function reset(): void
+    {
+        parent::reset();
+        $this->jwksData = null;
+    }
+
     #[\Override]
     protected function populateParameters(): void
     {

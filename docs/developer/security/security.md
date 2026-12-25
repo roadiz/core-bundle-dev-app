@@ -103,6 +103,14 @@ These roles are defined in the `config/packages/security.yaml` file.
 | `ROLE_ACCESS_LIVE_PREVIEW`             | Grants live preview next to the node-source form (feature flag)      |
 | `ROLE_ALLOWED_TO_SWITCH`               | Grants right to impersonate another user (Symfony default)           |
 
+## Impersonation {#impersonation}
+
+The `switch_user` option of a firewall names the role allowed to impersonate users: `ROLE_SUPERADMIN` in the example
+above, `ROLE_ALLOWED_TO_SWITCH` for a narrower right. Whatever this role, Roadiz refuses (`403`) a target holding a role
+the original user does not hold, or whose node chroot is not inside its own: `UserVoter::IMPERSONATE`
+(`USER_IMPERSONATE`) is voted on the target. Superadmins impersonate anyone, and only they impersonate a superadmin.
+Leaving an impersonation always works. No configuration is needed.
+
 ## Users and groups
 
 You can attach these roles directly to user accounts or create **Groups** to manage roles in bulk.

@@ -19,7 +19,6 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -43,7 +42,7 @@ final class UserGroupController extends AbstractController
         /** @var User|null $user */
         $user = $this->managerRegistry->getRepository(User::class)->find($userId);
         if (null === $user) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
 
@@ -99,10 +98,10 @@ final class UserGroupController extends AbstractController
         $group = $this->managerRegistry->getRepository(Group::class)->find($groupId);
 
         if (null === $user) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         if (null === $group) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
 

@@ -15,7 +15,6 @@ use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -45,7 +44,7 @@ final class DocumentArchiveController extends AbstractController
         }
 
         if (!is_array($documentsIds) || count($documentsIds) <= 0) {
-            throw new ResourceNotFoundException('No selected documents to download.');
+            throw $this->createNotFoundException('No selected documents to download.');
         }
 
         /** @var array<Document> $documents */
@@ -56,7 +55,7 @@ final class DocumentArchiveController extends AbstractController
             ]);
 
         if (0 === count($documents)) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         foreach ($documents as $document) {
             if ($document->isCustomFormAttachment()) {

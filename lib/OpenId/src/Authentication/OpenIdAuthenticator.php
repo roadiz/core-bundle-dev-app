@@ -61,6 +61,7 @@ final class OpenIdAuthenticator extends AbstractAuthenticator
         $this->client = $client->withOptions([
             // You can set any number of default request options.
             'timeout' => 2.0,
+            'max_duration' => 10.0,
         ]);
     }
 

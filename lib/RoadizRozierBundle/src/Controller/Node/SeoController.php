@@ -20,6 +20,7 @@ use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
 use RZ\Roadiz\CoreBundle\Exception\NoTranslationAvailableException;
 use RZ\Roadiz\CoreBundle\Form\UrlAliasType;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
+use RZ\Roadiz\CoreBundle\Routing\PathResolverInterface;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Form\NodeSource\NodeSourceSeoType;
@@ -27,8 +28,10 @@ use RZ\Roadiz\RozierBundle\Form\RedirectionType;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Cmf\Component\Routing\RouteObjectInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -46,6 +49,8 @@ final class SeoController extends AbstractController
         private readonly FormFactoryInterface $formFactory,
         private readonly TranslatorInterface $translator,
         private readonly AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
+        #[Autowire(service: 'roadiz_core.path_resolvers.nodes_sources')]
+        private readonly ?PathResolverInterface $nodesSourcesPathResolver = null,
     ) {
     }
 
@@ -78,7 +83,7 @@ final class SeoController extends AbstractController
         $source = $node->getNodeSourcesByTranslation($translation)->first();
 
         if (false === $source) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         /*
          * URL aliases define node-source public URL, like title they are base content.
@@ -309,6 +314,7 @@ final class SeoController extends AbstractController
         );
 
         $addForm->handleRequest($request);
+        $this->refusePathOfAnotherPage($addForm, $redirection);
         if ($addForm->isSubmitted() && $addForm->isValid()) {
             $entityManager?->persist($redirection);
             $entityManager?->flush();
@@ -333,6 +339,29 @@ final class SeoController extends AbstractController
         return null;
     }
 
+    /**
+     * Redirections are matched before pages: without the redirections role, a redirection may not take the path of a
+     * page the user may not edit.
+     */
+    private function refusePathOfAnotherPage(FormInterface $form, Redirection $redirection): bool
+    {
+        if (!$form->isSubmitted() || null === $this->nodesSourcesPathResolver || $this->isGranted('ROLE_ACCESS_REDIRECTIONS')) {
+            return false;
+        }
+        try {
+            // Same formats and same path as NodeUrlMatcher.
+            $source = $this->nodesSourcesPathResolver->resolvePath($redirection->getQuery(), ['xml', 'json', 'pdf', 'html'], true, false)->getResource();
+        } catch (ResourceNotFoundException) {
+            return false;
+        }
+        if (!$source instanceof NodesSources || $this->isGranted(NodeVoter::EDIT_BASE_CONTENT, $source)) {
+            return false;
+        }
+        $form->addError(new FormError($this->translator->trans('redirection.query.path_of_another_page', domain: 'validators')));
+
+        return true;
+    }
+
     private function handleSingleRedirection(
         Redirection $redirection,
         Request $request,
@@ -352,7 +381,12 @@ final class SeoController extends AbstractController
         $translation = $redirection->getRedirectNodeSource()?->getTranslation();
         $deleteForm = $this->formFactory->createNamed('delete_redirection_'.$redirection->getId());
 
+        $previousQuery = $redirection->getQuery();
         $editForm->handleRequest($request);
+        if ($previousQuery !== $redirection->getQuery() && $this->refusePathOfAnotherPage($editForm, $redirection)) {
+            // The refused path must not be saved by a later flush.
+            $entityManager?->refresh($redirection);
+        }
         if ($editForm->isSubmitted() && $editForm->isValid()) {
             $entityManager?->flush();
             $this->eventDispatcher->dispatch(new PostUpdatedRedirectionEvent($redirection));

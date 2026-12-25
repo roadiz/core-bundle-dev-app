@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace RZ\Roadiz\Documents\Tests;
 
 use League\Flysystem\MountManager;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use RZ\Roadiz\Documents\AbstractDocumentFactory;
 use RZ\Roadiz\Documents\DocumentFinderInterface;
 use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
+use RZ\Roadiz\Documents\Models\SimpleDocument;
 use Symfony\Component\HttpFoundation\File\File;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class AbstractDocumentFactoryTest extends TestCase
 {
@@ -46,6 +49,13 @@ final class AbstractDocumentFactoryTest extends TestCase
             ['.htaccess'],
             ['x.PHP'],
             ['evil.PHP'],
+            ['image.svgz'],
+            ['feed.rss'],
+            ['feed.Atom'],
+            ['playlist.xspf'],
+            ['style.xsl'],
+            ['style.xslt'],
+            ['window.xul'],
             ["evil.ph\u{1E57}"],
             ["evil.\u{FF50}\u{FF48}\u{FF50}"],
         ];
@@ -66,6 +76,11 @@ final class AbstractDocumentFactoryTest extends TestCase
             ['report.pdf'],
             ['noext'],
             ['logo.svg'],
+            ['rss.svg'],
+            ['atom.min.png'],
+            ['data.xml'],
+            ['track.gpx'],
+            ['map.kml'],
         ];
     }
 
@@ -84,69 +99,112 @@ final class AbstractDocumentFactoryTest extends TestCase
         }
     }
 
-    public function svgExtensionProvider(): array
+    public function svgProvider(): array
     {
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="1" height="1"/></svg>';
+
         return [
-            ['svg'],
-            ["\u{017F}vg"],
+            ['svg', $svg],
+            ["\u{017F}vg", $svg],
+            // Recognized by its content, whatever its name and declared type.
+            ['png', $svg],
+            ['xml', '<?xml version="1.0"?><!-- '.str_repeat('comment ', 1000).'-->'.$svg],
+            ['bin', "\xFF\xFE".mb_convert_encoding('<?xml version="1.0" encoding="UTF-16"?>'.$svg, 'UTF-16LE', 'UTF-8')],
         ];
     }
 
     /**
-     * @dataProvider svgExtensionProvider
+     * @dataProvider svgProvider
      */
-    public function testGetDocumentSanitizesSvgContentBeforeStorage(string $extension): void
+    public function testSvgContentIsSanitizedBeforeStorage(string $extension, string $svg): void
     {
-        $tempnam = (string) tempnam(sys_get_temp_dir(), 'roadiz_test_');
-        $path = $tempnam.'.'.$extension;
-        file_put_contents(
-            $path,
-            '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="1" height="1"/></svg>'
-        );
-
-        $storage = $this->createMock(MountManager::class);
         $written = null;
-        $storage->method('writeStream')->willReturnCallback(
-            function (string $path, $stream) use (&$written): void {
-                $written = stream_get_contents($stream);
-            }
-        );
+        $storage = $this->storage($written);
+        $created = $this->createStorageFactory($storage)->setFile($this->upload('evil.'.$extension, $svg))->getDocument();
+        self::assertSanitized($written, $created);
 
-        $document = $this->createMock(DocumentInterface::class);
-        $document->method('getMountPath')->willReturn('documents/evil.svg');
+        $written = null;
+        $updated = (new SimpleDocument())->setFolder('folder')->setFilename('previous.png')->setMimeType('image/png');
+        $this->createStorageFactory($storage)->setFile($this->upload('evil.'.$extension, $svg))->updateDocument($updated);
+        self::assertSanitized($written, $updated);
+    }
 
-        $factory = new class($storage, $this->createMock(DocumentFinderInterface::class), new NullLogger(), $document) extends AbstractDocumentFactory {
-            public function __construct(
-                MountManager $storage,
-                DocumentFinderInterface $finder,
-                NullLogger $logger,
-                private readonly DocumentInterface $doc,
-            ) {
-                parent::__construct($storage, $finder, $logger);
-            }
+    public function testAnSvgThatCannotBeSanitizedIsRefused(): void
+    {
+        $written = null;
+        $storage = $this->storage($written);
+        $svg = '<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:script>alert(1)</s:script></s:svg>';
 
+        try {
+            $this->createStorageFactory($storage)->setFile($this->upload('image.png', $svg))->getDocument();
+            self::fail('The file cannot be sanitized.');
+        } catch (DocumentTypeNotAllowedException) {
+        }
+
+        // The previous file of an updated document is kept.
+        $storage->method('fileExists')->willReturn(true);
+        $storage->expects($this->never())->method('delete');
+        $document = (new SimpleDocument())->setFolder('folder')->setFilename('previous.png')->setMimeType('image/png');
+        try {
+            $this->createStorageFactory($storage)->setFile($this->upload('image.png', $svg))->updateDocument($document);
+            self::fail('The file cannot be sanitized.');
+        } catch (DocumentTypeNotAllowedException) {
+            self::assertSame('previous.png', $document->getFilename());
+            self::assertNull($written);
+        }
+    }
+
+    public function testOtherXmlFilesAreStoredUnchanged(): void
+    {
+        $written = null;
+        $content = '<?xml version="1.0"?><page><svg xmlns="http://www.w3.org/2000/svg"><script/></svg></page>';
+
+        $document = $this->createStorageFactory($this->storage($written))
+            ->setFile($this->upload('page.xml', $content, 'text/xml'))
+            ->getDocument();
+
+        self::assertSame($content, $written);
+        self::assertSame('text/xml', $document?->getMimeType());
+    }
+
+    private static function assertSanitized(?string $written, ?DocumentInterface $document): void
+    {
+        self::assertNotNull($written);
+        self::assertStringNotContainsString('script', $written);
+        self::assertStringContainsString('svg', $written);
+        self::assertStringContainsString('rect', $written);
+        self::assertSame('image/svg+xml', $document?->getMimeType());
+    }
+
+    private function storage(?string &$written): MountManager&MockObject
+    {
+        $storage = $this->createMock(MountManager::class);
+        $storage->method('writeStream')->willReturnCallback(function (string $path, $stream) use (&$written): void {
+            $written = stream_get_contents($stream);
+        });
+
+        return $storage;
+    }
+
+    private function createStorageFactory(MountManager $storage): AbstractDocumentFactory
+    {
+        return new class($storage, $this->createMock(DocumentFinderInterface::class), new NullLogger()) extends AbstractDocumentFactory {
             protected function createDocument(): DocumentInterface
             {
-                return $this->doc;
+                return (new SimpleDocument())->setFolder('folder');
             }
 
             protected function persistDocument(DocumentInterface $document): void
             {
             }
         };
+    }
 
-        try {
-            $factory->setFile(new File($path))->getDocument();
-        } finally {
-            foreach ([$path, $tempnam] as $file) {
-                if (file_exists($file)) {
-                    unlink($file);
-                }
-            }
-        }
+    private function upload(string $name, string $content, string $mimeType = 'image/png'): UploadedFile
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'roadiz_test_');
+        file_put_contents($path, $content);
 
-        $this->assertNotNull($written);
-        $this->assertStringNotContainsString('<script', $written);
-        $this->assertStringContainsString('<svg', $written);
+        return new UploadedFile($path, $name, $mimeType, test: true);
     }
 }

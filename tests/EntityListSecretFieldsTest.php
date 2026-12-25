@@ -5,8 +5,14 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Entity\Realm;
+use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Entity\Webhook;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManager;
+use RZ\Roadiz\CoreBundle\Repository\EntityRepository;
+use RZ\Roadiz\TwoFactorBundle\Entity\TwoFactorUser;
+use RZ\Roadiz\UserBundle\Entity\UserValidationToken;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -54,6 +60,23 @@ final class EntityListSecretFieldsTest extends KernelTestCase
 
         $first = $this->list(['field' => 'description', 'ordering' => 'desc'], true)->getEntities()[0];
         self::assertSame($this->webhooks[1]->getId(), $first->getId());
+    }
+
+    public function testEveryStoredSecretIsASecretField(): void
+    {
+        foreach ([
+            CustomForm::class => ['webhookExtraConfig'],
+            TwoFactorUser::class => ['secret', 'backupCodes'],
+            User::class => ['password', 'confirmationToken'],
+            Realm::class => ['plainPassword'],
+            UserValidationToken::class => ['token'],
+            Webhook::class => ['secret'],
+        ] as $class => $fields) {
+            foreach ($fields as $field) {
+                self::assertTrue($this->em()->getClassMetadata($class)->hasField($field), $class.'::$'.$field);
+                self::assertTrue(EntityRepository::isSecretField($field), $class.'::$'.$field);
+            }
+        }
     }
 
     /**

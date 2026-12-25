@@ -455,6 +455,22 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         self::assertNotNull($this->em()->find(Document::class, $sharedId));
     }
 
+    public function testDeletingAnswerKeepsAThumbnailAttachedToAnotherAnswer(): void
+    {
+        $attachmentId = (int) $this->createAttachment()->getId();
+        $otherId = (int) $this->createAttachment()->getId();
+        $attachment = $this->em()->find(Document::class, $attachmentId);
+        self::assertInstanceOf(Document::class, $attachment);
+        $this->em()->find(Document::class, $otherId)?->setOriginal($attachment);
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $this->removeAndClear(CustomFormAnswer::class, $this->answerIds($attachment)[0]);
+
+        self::assertNull($this->em()->find(Document::class, $attachmentId));
+        self::assertTrue($this->em()->find(Document::class, $otherId)?->isCustomFormAttachment());
+    }
+
     public function testDeletingAnswerDeletesAttachmentThumbnail(): void
     {
         $attachment = $this->createAttachment();
@@ -469,6 +485,168 @@ final class CustomFormAttachmentAccessTest extends WebTestCase
         self::assertNull($this->em()->find(Document::class, $attachment->getId()));
         self::assertNull($this->em()->find(Document::class, $thumbnail->getId()));
         self::assertFalse($this->storage()->fileExists($path));
+    }
+
+    /**
+     * A copy of the previous file would have no link with the answer: neither its rights nor its deletion.
+     */
+    public function testAdjustingAnAttachmentKeepsNoCopy(): void
+    {
+        $attachment = $this->em()->find(Document::class, $this->createAttachment()->getId());
+        self::assertInstanceOf(Document::class, $attachment);
+        $this->client->loginUser($this->createUser([...self::DOCUMENTS_ROLES, 'ROLE_ACCESS_CUSTOMFORMS']), 'main');
+        $rawId = $this->addRawDocument($attachment);
+        // The form of the page comes from another document.
+        $count = 1 + (int) $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM documents');
+
+        $this->adjust($attachment);
+
+        $this->em()->clear();
+        $stored = $this->em()->find(Document::class, $attachment->getId());
+        self::assertNotNull($stored);
+        $this->folders[] = (string) $stored->getFolder();
+        self::assertTrue($stored->isCustomFormAttachment());
+        self::assertSame('%PDF-1.4 adjusted', $this->storage()->read((string) $stored->getMountPath()));
+        self::assertNull($stored->getRawDocument());
+        // The raw document of the previous file is deleted with it.
+        self::assertFalse($this->documentExists($rawId));
+        self::assertSame($count - 1, (int) $this->em()->getConnection()->fetchOne('SELECT COUNT(*) FROM documents'));
+    }
+
+    public function testAdjustingAnOrdinaryDocumentKeepsACopy(): void
+    {
+        $document = $this->em()->find(Document::class, $this->createPublicDocument('%PDF-1.4 '.uniqid())->getId());
+        self::assertInstanceOf(Document::class, $document);
+        $this->client->loginUser($this->createUser(self::DOCUMENTS_ROLES), 'main');
+        $rawId = $this->addRawDocument($document);
+
+        $this->adjust($document);
+
+        self::assertResponseIsSuccessful();
+        $this->em()->clear();
+        $copy = $this->em()->find(Document::class, $rawId)?->getDownscaledDocument();
+        self::assertInstanceOf(Document::class, $copy);
+        self::assertStringStartsWith('original_', $copy->getFilename());
+        $this->created[] = [Document::class, (int) $copy->getId()];
+        $this->folders[] = (string) $this->em()->find(Document::class, $document->getId())?->getFolder();
+    }
+
+    /**
+     * @testWith ["/rz-admin/documents/delete/%d"]
+     *           ["/rz-admin/documents/bulk-delete?documents=%%5B%d%%5D"]
+     */
+    public function testDeletingAnAttachmentDeletesItsThumbnails(string $uri): void
+    {
+        $attachment = $this->createAttachment();
+        $private = $this->createPrivateDocument();
+        $public = $this->createPublicDocument('<p>thumbnail '.uniqid().'</p>');
+        foreach ([$private, $public] as $thumbnail) {
+            $thumbnail->setOriginal($this->em()->find(Document::class, $attachment->getId()));
+        }
+        // Even used by a page: kept without original, it would be readable without the right to read the answer.
+        $source = $this->createSource();
+        $source->addDocumentsByFields((new NodesSourcesDocuments($source, $this->em()->find(Document::class, $private->getId())))->setFieldName('images'));
+        $this->em()->flush();
+        $paths = [(string) $private->getMountPath(), (string) $public->getMountPath()];
+        $this->client->loginUser($this->createUser([...self::DOCUMENTS_ROLES, 'ROLE_ACCESS_DOCUMENTS_DELETE', 'ROLE_ACCESS_CUSTOMFORMS']), 'main');
+
+        $this->client->submit($this->client->request('GET', sprintf($uri, $attachment->getId()))->filter('#main-content form')->form());
+
+        self::assertResponseRedirects();
+        foreach ([$attachment, $private, $public] as $document) {
+            self::assertFalse($this->documentExists((int) $document->getId()));
+        }
+        foreach ($paths as $path) {
+            self::assertFalse($this->storage()->fileExists($path));
+        }
+    }
+
+    public function testDeletingAnAttachmentWithItsThumbnailInTheSameSelection(): void
+    {
+        $attachment = $this->createAttachment();
+        $thumbnail = $this->createPrivateDocument();
+        $thumbnail->setOriginal($this->em()->find(Document::class, $attachment->getId()));
+        $other = $this->createPrivateDocument();
+        $this->em()->flush();
+        $ids = array_map(static fn (Document $document): int => (int) $document->getId(), [$attachment, $thumbnail, $other]);
+        $this->client->loginUser($this->createUser([...self::DOCUMENTS_ROLES, 'ROLE_ACCESS_DOCUMENTS_DELETE', 'ROLE_ACCESS_CUSTOMFORMS']), 'main');
+
+        $this->client->submit($this->client->request('GET', '/rz-admin/documents/bulk-delete?documents='.urlencode((string) json_encode($ids)))->filter('#main-content form')->form());
+
+        self::assertResponseRedirects();
+        foreach ($ids as $id) {
+            self::assertFalse($this->documentExists($id));
+        }
+    }
+
+    /**
+     * @testWith ["/rz-admin/documents/delete/%d"]
+     *           ["/rz-admin/documents/bulk-delete?documents=%%5B%d%%5D"]
+     */
+    public function testDeletingAnAttachmentKeepsAThumbnailUsedByAPage(string $uri): void
+    {
+        $attachment = $this->createAttachment();
+        $thumbnail = $this->createPublicDocument('<p>thumbnail '.uniqid().'</p>');
+        $source = $this->createSource();
+        $thumbnail = $this->em()->find(Document::class, $thumbnail->getId());
+        self::assertInstanceOf(Document::class, $thumbnail);
+        $thumbnail->setOriginal($this->em()->find(Document::class, $attachment->getId()));
+        $source->addDocumentsByFields((new NodesSourcesDocuments($source, $thumbnail))->setFieldName('images'));
+        $this->em()->flush();
+        $this->em()->clear();
+        $this->client->loginUser($this->createUser([...self::DOCUMENTS_ROLES, 'ROLE_ACCESS_DOCUMENTS_DELETE', 'ROLE_ACCESS_CUSTOMFORMS']), 'main');
+
+        $this->client->submit($this->client->request('GET', sprintf($uri, $attachment->getId()))->filter('#main-content form')->form());
+
+        self::assertResponseRedirects();
+        self::assertFalse($this->documentExists((int) $attachment->getId()));
+        self::assertTrue($this->documentExists((int) $thumbnail->getId()));
+        self::assertTrue($this->storage()->fileExists((string) $thumbnail->getMountPath()));
+    }
+
+    public function testDeletingAnOrdinaryDocumentKeepsItsThumbnail(): void
+    {
+        $document = $this->createPrivateDocument();
+        $thumbnail = $this->createPublicDocument('<p>thumbnail '.uniqid().'</p>');
+        $thumbnail->setOriginal($document);
+        $this->em()->flush();
+        $this->client->loginUser($this->createUser([...self::DOCUMENTS_ROLES, 'ROLE_ACCESS_DOCUMENTS_DELETE']), 'main');
+
+        $this->client->submit($this->client->request('GET', '/rz-admin/documents/delete/'.$document->getId())->filter('#main-content form')->form());
+
+        self::assertResponseRedirects();
+        self::assertTrue($this->documentExists((int) $thumbnail->getId()));
+    }
+
+    private function documentExists(int $id): bool
+    {
+        return false !== $this->em()->getConnection()->fetchOne('SELECT id FROM documents WHERE id = ?', [$id]);
+    }
+
+    /**
+     * @return int id of the raw document
+     */
+    private function addRawDocument(Document $document): int
+    {
+        $raw = $this->createPrivateDocument(filename: 'raw.pdf');
+        $raw->setRaw(true);
+        $document->setRawDocument($raw);
+        $this->em()->flush();
+
+        return (int) $raw->getId();
+    }
+
+    private function adjust(Document $document): void
+    {
+        $path = sys_get_temp_dir().'/'.uniqid('cf_adjust_').'.pdf';
+        file_put_contents($path, '%PDF-1.4 adjusted');
+        // The page of a private image needs its public URL: the form is taken from a public one.
+        $public = $this->createPublicDocument('%PDF-1.4 '.uniqid());
+        $public->setMimeType('image/png')->setImageWidth(800)->setImageHeight(600);
+        $this->em()->flush();
+        $form = $this->client->request('GET', '/rz-admin/documents/adjust/'.$public->getId())->filter('form[name="form"]')->form();
+        $form['form[editDocument]']->upload($path);
+        $this->client->request('POST', '/rz-admin/documents/adjust/'.$document->getId(), $form->getPhpValues(), $form->getPhpFiles());
     }
 
     public function testPruneKeepsDocumentsStillUsedByRecentAnswers(): void

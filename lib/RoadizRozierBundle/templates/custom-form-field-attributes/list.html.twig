@@ -8,9 +8,9 @@
     {% if type.customFormField.isCountry  %}
         <td>{{ type.value|country_iso(request.locale) }}</td>
     {% elseif type.customFormField.isDate %}
-        <td>{{ type.value|format_datetime('full', 'none', locale=request.locale) }}</td>
+        <td>{{ type.value ? type.value|format_datetime('full', 'none', locale=request.locale) }}</td>
     {% elseif type.customFormField.isDateTime %}
-        <td>{{ type.value|format_datetime('full', 'medium', locale=request.locale) }}</td>
+        <td>{{ type.value ? type.value|format_datetime('full', 'medium', locale=request.locale) }}</td>
     {% elseif type.customFormField.isDocuments %}
         <td>
             {% for document in type.documents %}

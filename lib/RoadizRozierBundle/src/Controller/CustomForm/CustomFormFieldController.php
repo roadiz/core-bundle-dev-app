@@ -15,7 +15,6 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -38,7 +37,7 @@ final class CustomFormFieldController extends AbstractController
         $customForm = $this->managerRegistry->getRepository(CustomForm::class)->find($customFormId);
 
         if (null === $customForm) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         return $this->render('@RoadizRozier/custom-form-fields/list.html.twig', [
@@ -57,7 +56,7 @@ final class CustomFormFieldController extends AbstractController
             ->find($customFormFieldId);
 
         if (null === $field) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $form = $this->createForm(CustomFormFieldType::class, $field);
@@ -96,7 +95,7 @@ final class CustomFormFieldController extends AbstractController
             ->find($customFormId);
 
         if (null === $customForm) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $field = new CustomFormField();
@@ -159,7 +158,7 @@ final class CustomFormFieldController extends AbstractController
             ->find($customFormFieldId);
 
         if (null === $field) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $form = $this->buildDeleteForm($field);

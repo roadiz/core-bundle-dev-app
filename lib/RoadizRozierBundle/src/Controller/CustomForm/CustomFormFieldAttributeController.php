@@ -26,7 +26,7 @@ final class CustomFormFieldAttributeController extends AbstractController
         /** @var CustomFormAnswer $customFormAnswer */
         $customFormAnswer = $this->managerRegistry
             ->getRepository(CustomFormAnswer::class)
-            ->find($customFormAnswerId);
+            ->find($customFormAnswerId) ?? throw $this->createNotFoundException();
         $answers = $this->getAnswersByGroups($customFormAnswer->getAnswerFields());
 
         return $this->render('@RoadizRozier/custom-form-field-attributes/list.html.twig', [

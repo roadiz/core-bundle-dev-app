@@ -13,7 +13,7 @@ use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 trait VersionedControllerTrait
 {
@@ -77,7 +77,7 @@ trait VersionedControllerTrait
                 }
                 $assignation['revertForm'] = $revertForm->createView();
             } catch (UnexpectedValueException) {
-                throw new ResourceNotFoundException();
+                throw new NotFoundHttpException();
             }
         }
 

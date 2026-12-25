@@ -111,7 +111,7 @@ Map your CustomForm field names to provider field names:
 3. `CustomFormWebhookSubscriber` checks if webhooks are enabled
 4. If enabled, a `CustomFormWebhookMessage` is dispatched to Symfony Messenger
 5. `CustomFormWebhookMessageHandler` processes the message asynchronously:
-   - Loads the CustomFormAnswer
+   - Loads the CustomFormAnswer and the current webhook configuration of its CustomForm
    - Gets the configured webhook provider
    - Maps form fields to provider fields
    - Sends the webhook to the external system
@@ -180,6 +180,7 @@ final readonly class MyCustomProvider extends AbstractCustomFormWebhookProvider
         // Implement your webhook logic here
         try {
             $response = $this->httpClient->request('POST', 'https://api.example.com/webhook', [
+                ...self::REQUEST_LIMITS, // timeout and max_duration
                 'json' => $mappedData,
                 'headers' => [
                     'Authorization' => 'Bearer ' . $this->apiKey,
@@ -196,7 +197,8 @@ final readonly class MyCustomProvider extends AbstractCustomFormWebhookProvider
             $this->logError($answer, sprintf('API returned status code: %d', $statusCode));
             return false;
         } catch (\Throwable $e) {
-            $this->logError($answer, 'Failed to send webhook: ' . $e->getMessage(), $e);
+            // Never log the message of the exception: it holds the URL of the request.
+            $this->logError($answer, 'Failed to send webhook', $e);
             throw $e;
         }
     }
@@ -228,6 +230,13 @@ APP_CUSTOM_API_KEY=your-key-here
 ## Security
 
 - **Access Control**: Webhook configuration requires `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS` role
+- **Credentials of the configuration**: a `getConfigSchema()` field with `'secret' => true`, as the `auth_header` of the
+  generic HTTP provider, is never displayed (an empty field keeps the stored value). It is forgotten when the provider
+  changes, or when a field of `url` type changes, unless it is given again. It is stored in clear in the database, but
+  not in the queued webhook messages: prefer credentials read from the environment by your own provider
+- **Logs**: failures are logged, and kept by the failure transport, with the host, the status code and the class of the
+  exception. Only the message of an `\InvalidArgumentException` thrown by a provider is kept: never put a credential in
+  it. Exclude the `http_client` channel from your production Monolog handlers: Symfony logs full URLs there
 
 ## Troubleshooting
 

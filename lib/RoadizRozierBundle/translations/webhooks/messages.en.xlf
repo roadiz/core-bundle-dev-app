@@ -114,6 +114,10 @@
                 <source>webhooks.description</source>
                 <target state="final">Description</target>
             </trans-unit>
+      <trans-unit xml:space="preserve" id="webhooks.remove_secret" approved="yes">
+                <source>webhooks.remove_secret</source>
+                <target state="final">Remove the secret</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

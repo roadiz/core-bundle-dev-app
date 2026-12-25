@@ -4213,7 +4213,7 @@
       </trans-unit>
       <trans-unit xml:space="preserve" id="node.%name%.status_changed_to.%status%" approved="yes">
         <source>node.%name%.status_changed_to.%status%</source>
-        <target state="final">Le statut du nœud « %name% »a été changé à : %status%.</target>
+        <target state="final">Le statut du nœud « %name% » a été changé à : %status%.</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="node.%name%.visibility_changed_to.%visible%" approved="yes">
         <source>node.%name%.visibility_changed_to.%visible%</source>
@@ -5175,6 +5175,14 @@
       <trans-unit xml:space="preserve" id="node.%name%.stays.in.trash.as.it.holds.a.user.chroot" approved="yes">
         <source>node.%name%.stays.in.trash.as.it.holds.a.user.chroot</source>
         <target state="final">Le nœud supprimé « %name% » reste dans la corbeille : il contient le nœud racine d’un utilisateur.</target>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="drawer.loading_error" approved="yes">
+        <source>drawer.loading_error</source>
+        <target state="final">Les éléments liés n’ont pas pu être chargés. Ils sont conservés à l’enregistrement.</target>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="drawer.unavailable_item" approved="yes">
+        <source>drawer.unavailable_item</source>
+        <target state="final">Élément indisponible</target>
       </trans-unit>
     </body>
   </file>

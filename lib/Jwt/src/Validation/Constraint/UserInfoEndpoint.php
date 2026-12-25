@@ -26,6 +26,8 @@ final readonly class UserInfoEndpoint implements Constraint
                 'headers' => [
                     'Authorization' => 'Bearer '.$token->toString(),
                 ],
+                'timeout' => 5,
+                'max_duration' => 10,
             ]);
             // Trigger lazy request
             $response->getContent();

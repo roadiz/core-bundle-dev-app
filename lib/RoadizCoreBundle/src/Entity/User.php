@@ -93,7 +93,7 @@ class User extends AbstractHuman implements UserInterface, AdvancedUserInterface
     #[Assert\Length(min: 12, max: 120)]
     #[Assert\NotBlank(groups: ['no_empty_password'])]
     #[Assert\PasswordStrength(minScore: Assert\PasswordStrength::STRENGTH_MEDIUM)]
-    #[Assert\NotCompromisedPassword]
+    #[Assert\NotCompromisedPassword(skipOnError: true)]
     private ?string $plainPassword = null;
 
     #[ORM\Column(name: 'last_login', type: 'datetime', nullable: true)]

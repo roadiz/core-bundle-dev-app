@@ -18,7 +18,6 @@ use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -43,7 +42,7 @@ final class DocumentEditController extends AbstractController
             ->getRepository(Document::class)
             ->find($documentId);
         if (null === $document) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
         if ($document->isCustomFormAttachment()) {
             // Custom form answer attachments also require the custom forms role.

@@ -102,10 +102,12 @@ final readonly class ZohoCrmWebhookProvider extends AbstractCustomFormWebhookPro
 
             if (!$cacheItem->isHit()) {
                 $oauth2Response = $this->httpClient->request('POST', $this->accountUrl.'/oauth/v2/token', [
+                    ...self::REQUEST_LIMITS,
                     'headers' => [
                         'Accept' => 'application/json',
                     ],
-                    'query' => [
+                    // Never in the query: URLs are logged, here and by the server.
+                    'body' => [
                         'soid' => $this->soId,
                         'client_id' => $this->clientId,
                         'client_secret' => $this->clientSecret,
@@ -146,6 +148,7 @@ final readonly class ZohoCrmWebhookProvider extends AbstractCustomFormWebhookPro
             $oauth2Data = $cacheItem->get();
             // Use Zoho CRM v8 API to create records
             $response = $this->httpClient->request('POST', sprintf('%s/crm/v8/%s', $oauth2Data['api_domain'], $module), [
+                ...self::REQUEST_LIMITS,
                 'headers' => [
                     'Authorization' => 'Zoho-oauthtoken '.$oauth2Data['access_token'],
                     'Content-Type' => 'application/json',
@@ -178,7 +181,7 @@ final readonly class ZohoCrmWebhookProvider extends AbstractCustomFormWebhookPro
 
             return false;
         } catch (\Throwable $e) {
-            $this->logError($answer, 'Failed to send webhook to Zoho CRM: '.$e->getMessage(), $e);
+            $this->logError($answer, 'Failed to send webhook to Zoho CRM', $e);
             throw $e;
         }
     }

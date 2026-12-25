@@ -87,7 +87,8 @@ final class TranstypeController extends AbstractController
                 $this->nodeTranstyper->transtype($node, $newNodeType);
                 $manager->flush();
                 $manager->getConnection()->commit();
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
+                // Errors too: a worker would keep the transaction open, and lose what the next requests write.
                 $manager->getConnection()->rollBack();
                 throw $e;
             }

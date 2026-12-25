@@ -77,12 +77,7 @@ final readonly class CustomFormWebhookSubscriber implements EventSubscriberInter
         }
 
         // Dispatch webhook message for async processing
-        $this->messageBus->dispatch(new CustomFormWebhookMessage(
-            $answerId,
-            $provider,
-            $customForm->getWebhookFieldMapping() ?? [],
-            $customForm->getWebhookExtraConfig() ?? []
-        ));
+        $this->messageBus->dispatch(new CustomFormWebhookMessage($answerId, $provider));
 
         $this->logger->info('CustomForm webhook message dispatched', [
             'answer_id' => $answerId,

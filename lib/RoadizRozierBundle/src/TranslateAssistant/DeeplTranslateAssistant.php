@@ -194,6 +194,8 @@ final readonly class DeeplTranslateAssistant implements TranslateAssistantInterf
         $host = str_ends_with($this->apiKey, ':fx') ? 'api-free.deepl.com' : 'api.deepl.com';
         $payload = $this->httpClient->request('GET', 'https://'.$host.'/v2/usage', [
             'headers' => ['Authorization' => 'DeepL-Auth-Key '.$this->apiKey],
+            'timeout' => 5,
+            'max_duration' => 10,
         ])->toArray();
 
         $count = $payload['api_key_character_count'] ?? $payload['character_count'] ?? null;
