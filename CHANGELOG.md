@@ -2,6 +2,18 @@
 
 All notable changes to Roadiz will be documented in this file.
 
+## [2.7.72](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.71...v2.7.72) - 2026-12-28
+
+### Bug Fixes
+
+- **(documents)** give up images killing the worker - ([81e41b7](https://github.com/roadiz/core-bundle-dev-app/commit/81e41b7d87c1f59febf39744633ace99d48e2f14))
+- **(node)** stop duplicating universal documents - ([25e6974](https://github.com/roadiz/core-bundle-dev-app/commit/25e69745aa3c50601bc3ac52266bcf96a6eaa9bc))
+
+### Documentation
+
+- add upgrade notes for 2.7.72 - ([e8f2fa7](https://github.com/roadiz/core-bundle-dev-app/commit/e8f2fa784f427084daa6daa10616056312879311))
+
+
 ## [2.7.71](https://github.com/roadiz/core-bundle-dev-app/compare/v2.7.70...v2.7.71) - 2026-12-25
 
 ### Bug Fixes
