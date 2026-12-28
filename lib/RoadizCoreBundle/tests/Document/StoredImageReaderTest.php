@@ -38,6 +38,9 @@ final class StoredImageReaderTest extends TestCase
         yield 'PNG over the limit' => [self::pngHeader(1001, 1000)];
         yield 'very large PNG' => [self::pngHeader(50000, 50000)];
         yield 'GIF over the limit' => [self::gif(1001, 1000, 1)];
+        // 600 000 pixels, and the coefficients of 3 full samples per pixel: 2.5 times the memory.
+        yield 'progressive JPEG over the limit with its coefficients' => [self::jpeg(1000, 600, 0xC2, 0x11)];
+        yield 'JPEG in several scans' => [self::jpeg(1000, 600, 0xC0, 0x11, scanComponents: 1)];
         yield 'not an image' => ['not an image'];
         yield 'empty file' => [''];
         yield 'URL' => ['https://images.test/image.png'];
@@ -51,6 +54,13 @@ final class StoredImageReaderTest extends TestCase
     {
         $this->expectException(NotReadableException::class);
         (new StoredImageReader($this->unusedImageManager(), $this->storage($content), 1_000_000))->read('image');
+    }
+
+    public function testSizeOfATooLargeJpegIsReadFromItsHeader(): void
+    {
+        $reader = new StoredImageReader($this->unusedImageManager(), $this->storage(self::jpeg(3000, 600, 0xC2, 0x11)), 1_000_000);
+
+        self::assertSame([3000, 600], $reader->readSize('image'));
     }
 
     /**
@@ -178,6 +188,19 @@ final class StoredImageReaderTest extends TestCase
         });
 
         return $storage;
+    }
+
+    /**
+     * Header of a JPEG of 3 components, until its first scan.
+     *
+     * @param int $frame     marker: 0xC0 baseline, 0xC2 progressive
+     * @param int $luminance sampling factors of the first component, the others have 0x11
+     */
+    private static function jpeg(int $width, int $height, int $frame, int $luminance, int $scanComponents = 3): string
+    {
+        return "\xFF\xD8\xFF\xE0".pack('n', 16)."JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+            .\chr(0xFF).\chr($frame).pack('nCnnC', 17, 8, $height, $width, 3).pack('C9', 1, $luminance, 0, 2, 0x11, 0, 3, 0x11, 0)
+            ."\xFF\xDA".pack('nC', 6 + 2 * $scanComponents, $scanComponents).str_repeat("\x00", 2 * $scanComponents + 3)."\xFF\xD9";
     }
 
     private static function pngHeader(int $width, int $height): string

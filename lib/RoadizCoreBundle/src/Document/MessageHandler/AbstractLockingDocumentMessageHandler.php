@@ -24,15 +24,13 @@ abstract class AbstractLockingDocumentMessageHandler extends AbstractDocumentMes
                 $documentPath = $document->getMountPath();
                 $resource = $this->documentsStorage->readStream($documentPath);
                 if (@\flock($resource, \LOCK_EX)) {
-                    $this->processMessage($message, $document);
-                    $this->managerRegistry->getManager()->flush();
+                    $this->processAndFlush($message, $document);
                     @\flock($resource, \LOCK_UN);
                 } else {
                     throw new \RuntimeException(sprintf('%s file is currently locked', $documentPath));
                 }
             } else {
-                $this->processMessage($message, $document);
-                $this->managerRegistry->getManager()->flush();
+                $this->processAndFlush($message, $document);
             }
         }
     }

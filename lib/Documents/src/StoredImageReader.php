@@ -41,8 +41,9 @@ final readonly class StoredImageReader
         if (max($width, $height, $pixels) <= $this->maxDecodedPixels && $this->usesImagick()) {
             $pixels = $this->ping($content)[2];
         }
+        $pixels = (int) ceil($pixels * $this->jpegCost($content));
         if (max($width, $height, $pixels) > $this->maxDecodedPixels) {
-            throw new NotReadableException(sprintf('The image has too many pixels to be decoded, the limit is %d.', $this->maxDecodedPixels));
+            throw new NotReadableException(sprintf('Decoding the image takes too much memory, the limit is %d pixels.', $this->maxDecodedPixels));
         }
 
         // A string could be understood as a path or a URL. The image manager closes the stream.
@@ -91,6 +92,55 @@ final readonly class StoredImageReader
         }
 
         return [$size[0], $size[1]];
+    }
+
+    /**
+     * libjpeg keeps the coefficients of the whole image when it comes in several scans (progressive JPEG): 2 bytes for
+     * each sample, that PHP does not count in memory_limit, on top of the 4 bytes of a decoded pixel.
+     *
+     * @return float memory taken by a pixel, 1.0 being a decoded pixel alone
+     */
+    private function jpegCost(string $content): float
+    {
+        if (!str_starts_with($content, "\xFF\xD8\xFF")) {
+            return 1.0;
+        }
+        $components = 0;
+        $samples = 0.0;
+        $progressive = false;
+        $length = \strlen($content);
+        $offset = 2;
+        while ($offset + 4 <= $length) {
+            $marker = \ord($content[$offset + 1]);
+            // As libjpeg, skip the bytes before a marker, which may be preceded by several FF.
+            if ("\xFF" !== $content[$offset] || 0xFF === $marker || 0x00 === $marker) {
+                ++$offset;
+                continue;
+            }
+            // Markers without content.
+            if (0x01 === $marker || ($marker >= 0xD0 && $marker <= 0xD8)) {
+                $offset += 2;
+                continue;
+            }
+            if ($marker >= 0xC0 && $marker <= 0xCF && !\in_array($marker, [0xC4, 0xC8, 0xCC], true)) {
+                $progressive = \in_array($marker, [0xC2, 0xC6, 0xCA, 0xCE], true);
+                $components = \ord($content[$offset + 9] ?? "\x00");
+                $factors = [];
+                for ($component = 0; $component < $components; ++$component) {
+                    $factors[] = \ord($content[$offset + 11 + 3 * $component] ?? "\x11");
+                }
+                $horizontal = array_map(static fn (int $factor): int => max(1, $factor >> 4), $factors);
+                $vertical = array_map(static fn (int $factor): int => max(1, $factor & 0x0F), $factors);
+                $samples = [] === $factors ? 0.0 : array_sum(array_map(static fn (int $h, int $v): int => $h * $v, $horizontal, $vertical)) / (max($horizontal) * max($vertical));
+            } elseif (0xDA === $marker) {
+                // The first scan: the coefficients are kept unless it has all the components.
+                $progressive = $progressive || \ord($content[$offset + 4] ?? "\x00") < $components;
+                break;
+            }
+            $offset += 2 + max(2, 256 * \ord($content[$offset + 2]) + \ord($content[$offset + 3]));
+        }
+
+        return $progressive ? 1.0 + $samples / 2 : 1.0;
     }
 
     private function usesImagick(): bool
