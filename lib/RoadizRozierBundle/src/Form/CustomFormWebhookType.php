@@ -70,8 +70,14 @@ final class CustomFormWebhookType extends AbstractType
         $addExtraConfig($builder, $data instanceof CustomFormWebhookInput ? $data->provider : $customForm->getWebhookProvider());
         // A provider chosen in the submitted form brings its own configuration fields.
         $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use ($addExtraConfig): void {
-            $provider = $event->getData()['webhookProvider'] ?? null;
+            $data = $event->getData();
+            $provider = $data['webhookProvider'] ?? null;
             $addExtraConfig($event->getForm(), \is_string($provider) && '' !== $provider ? $provider : null);
+            // The page still submits the fields of the former provider.
+            if (\is_array($data) && \is_array($data['webhookExtraConfig'] ?? null)) {
+                $data['webhookExtraConfig'] = array_intersect_key($data['webhookExtraConfig'], $event->getForm()->get('webhookExtraConfig')->all());
+                $event->setData($data);
+            }
         });
         $builder->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) use ($customForm): void {
             $input = $event->getData();
