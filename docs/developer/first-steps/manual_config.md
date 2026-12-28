@@ -301,8 +301,8 @@ A progressive JPEG also takes up to 6 more bytes per pixel, that PHP does not co
 case). Leave the container at least 512 MB above `memory_limit`.
 
 When a document still ends its worker twice (memory exhausted, killed container), its message is given up with an error
-in the logs and sent to the failure transport, so that it does not block the queue. `messenger:failed:retry` gives it two
-more attempts. These attempts are counted in the `cache.app` pool: use one that outlives the worker, e.g. Redis.
+in the logs and sent to the failure transport, so that it does not block the queue. Without a `failure_transport`, the
+message is lost. `messenger:failed:retry` gives it two more attempts. These attempts are counted in the `cache.app` pool: use one that outlives the worker, e.g. Redis.
 
 ImageMagick (`imagick` driver, PDF thumbnails) does not count in `memory_limit`: set its own limits in its `policy.xml`.
 
