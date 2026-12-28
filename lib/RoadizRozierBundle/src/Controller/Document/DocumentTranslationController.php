@@ -21,7 +21,6 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -66,7 +65,7 @@ final class DocumentTranslationController extends AbstractController implements 
             ->find($documentId);
 
         if (null === $document) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         if (null === $translationId) {
@@ -86,7 +85,7 @@ final class DocumentTranslationController extends AbstractController implements 
             $documentTr = $this->createDocumentTranslation($document, $translation);
         }
         if (null === $documentTr) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $assignation = [];

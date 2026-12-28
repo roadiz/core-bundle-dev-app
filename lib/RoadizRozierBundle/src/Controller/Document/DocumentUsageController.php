@@ -13,7 +13,6 @@ use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 
 final class DocumentUsageController extends AbstractController
 {
@@ -34,7 +33,7 @@ final class DocumentUsageController extends AbstractController
             ->find($documentId);
 
         if (!$document instanceof Document) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         return $this->render('@RoadizRozier/documents/usage.html.twig', [

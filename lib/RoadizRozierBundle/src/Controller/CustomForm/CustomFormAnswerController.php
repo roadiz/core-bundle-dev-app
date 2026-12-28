@@ -16,7 +16,6 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -39,7 +38,7 @@ final class CustomFormAnswerController extends AbstractController
 
         $customForm = $this->managerRegistry
             ->getRepository(CustomForm::class)
-            ->find($customFormId);
+            ->find($customFormId) ?? throw $this->createNotFoundException();
 
         $listManager = $this->entityListManagerFactory->createAdminEntityListManager(
             CustomFormAnswer::class,
@@ -64,7 +63,7 @@ final class CustomFormAnswerController extends AbstractController
             ->find($customFormAnswerId);
 
         if (!$customFormAnswer instanceof CustomFormAnswer) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $form = $this->buildDeleteForm($customFormAnswer);

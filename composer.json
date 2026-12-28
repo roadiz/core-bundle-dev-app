@@ -46,6 +46,7 @@
         "ext-mbstring": "*",
         "ext-openssl": "*",
         "ext-simplexml": "*",
+        "ext-xmlreader": "*",
         "ext-zip": "*",
         "api-platform/doctrine-orm": "^4.2",
         "api-platform/symfony": "^4.2",

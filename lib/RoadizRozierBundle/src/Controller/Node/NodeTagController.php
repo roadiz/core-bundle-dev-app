@@ -22,7 +22,6 @@ use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -70,7 +69,7 @@ final class NodeTagController extends AbstractController
         )[0] ?? null;
 
         if (null === $source) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_TAGS, $source);

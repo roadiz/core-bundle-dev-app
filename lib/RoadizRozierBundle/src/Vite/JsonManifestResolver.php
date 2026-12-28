@@ -18,12 +18,15 @@ final readonly class JsonManifestResolver
         private CacheItemPoolInterface $cache,
         #[Autowire(param: 'kernel.debug')]
         private bool $debug = false,
+        #[Autowire(param: 'roadiz_core.cms_version')]
+        private string $cmsVersion = '',
     ) {
     }
 
     private function getManifest(): array
     {
-        $cacheItem = $this->cache->getItem('roadiz_rozier.vite.manifest');
+        // Cache pool outlives deployments: a stale manifest would point to removed assets
+        $cacheItem = $this->cache->getItem('roadiz_rozier.vite.manifest.'.$this->cmsVersion);
         // Never use cache in debug mode: Vite dev server creates and removes
         // manifest.dev.json on the fly, a stale cache would pin the wrong asset origin.
         if (!$this->debug && $cacheItem->isHit()) {

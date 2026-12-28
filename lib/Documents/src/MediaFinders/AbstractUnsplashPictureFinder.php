@@ -6,8 +6,9 @@ namespace RZ\Roadiz\Documents\MediaFinders;
 
 use Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\Service\ResetInterface;
 
-abstract class AbstractUnsplashPictureFinder extends AbstractEmbedFinder implements RandomImageFinder
+abstract class AbstractUnsplashPictureFinder extends AbstractEmbedFinder implements RandomImageFinder, ResetInterface
 {
     /**
      * @internal Use getPlatform() instead
@@ -39,10 +40,21 @@ abstract class AbstractUnsplashPictureFinder extends AbstractEmbedFinder impleme
             'base_uri' => 'https://api.unsplash.com',
             // You can set any number of default request options.
             'timeout' => 3.0,
+            'max_duration' => 10.0,
             'headers' => [
                 'Authorization' => 'Client-ID '.$clientId,
             ],
         ]), $embedId);
+    }
+
+    /**
+     * Shared service: the picture drawn by a request is not the one of the next requests.
+     */
+    #[\Override]
+    public function reset(): void
+    {
+        $this->embedId = '';
+        $this->feed = null;
     }
 
     #[\Override]

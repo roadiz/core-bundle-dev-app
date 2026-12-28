@@ -56,7 +56,6 @@ use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Workflow\Registry;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -372,7 +371,7 @@ final class NodeController extends AbstractController
 
         $type = $this->nodeTypesBag->get($typeName);
         if (null === $type) {
-            throw new ResourceNotFoundException(sprintf('NodeType #%s does not exist.', $typeName));
+            throw $this->createNotFoundException(sprintf('NodeType #%s does not exist.', $typeName));
         }
 
         $node->removeStackType($type);
@@ -428,7 +427,7 @@ final class NodeController extends AbstractController
                 /** @var NodeType $nodeType */
                 $nodeType = $form->get('nodeTypeName')->getData();
                 if (null === $nodeType) {
-                    throw new ResourceNotFoundException(sprintf('Node-type #%s does not exist.', $nodeType->getName()));
+                    throw $this->createNotFoundException(sprintf('Node-type #%s does not exist.', $nodeType->getName()));
                 }
                 $node->setNodeTypeName($nodeType->getName());
                 $node->setTtl($nodeType->getDefaultTtl());
@@ -477,7 +476,7 @@ final class NodeController extends AbstractController
         $nodeTypesCount = $this->nodeTypesBag->count();
 
         if (null === $translation) {
-            throw new ResourceNotFoundException('Translation does not exist');
+            throw $this->createNotFoundException('Translation does not exist');
         }
 
         if (null === $parentNode) {
@@ -880,6 +879,6 @@ final class NodeController extends AbstractController
 
     protected function getDefaultTranslation(): TranslationInterface
     {
-        return $this->translationRepository->findDefault() ?? throw new ResourceNotFoundException('Default translation does not exist');
+        return $this->translationRepository->findDefault() ?? throw $this->createNotFoundException('Default translation does not exist');
     }
 }

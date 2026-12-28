@@ -6,6 +6,9 @@ namespace RZ\Roadiz\CoreBundle\CustomForm\Message;
 
 /**
  * Message to dispatch CustomForm webhook to external system asynchronously.
+ *
+ * The configuration may hold provider credentials: leave it out, and the handler reads the one of the custom form, so
+ * that queued and failed messages never store it. Messages queued before 2.7.71 still hold theirs.
  */
 final readonly class CustomFormWebhookMessage
 {
@@ -16,8 +19,9 @@ final readonly class CustomFormWebhookMessage
     public function __construct(
         private int $customFormAnswerId,
         private string $providerName,
-        private array $fieldMapping,
-        private array $extraConfig,
+        private array $fieldMapping = [],
+        #[\SensitiveParameter]
+        private array $extraConfig = [],
     ) {
     }
 

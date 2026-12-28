@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\Documents\Console;
 
+use Doctrine\Persistence\ManagerRegistry;
 use Intervention\Image\Exceptions\DecoderException;
+use Intervention\Image\ImageManager;
 use League\Flysystem\FilesystemException;
+use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\Documents\AverageColorResolver;
 use RZ\Roadiz\Documents\Models\AdvancedDocumentInterface;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
+use RZ\Roadiz\Documents\StoredImageReader;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -16,6 +20,18 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 class DocumentAverageColorCommand extends AbstractDocumentCommand
 {
     protected SymfonyStyle $io;
+    private readonly StoredImageReader $imageReader;
+
+    public function __construct(
+        ManagerRegistry $managerRegistry,
+        ImageManager $imageManager,
+        FilesystemOperator $documentsStorage,
+        ?string $name = null,
+        ?StoredImageReader $imageReader = null,
+    ) {
+        parent::__construct($managerRegistry, $imageManager, $documentsStorage, $name);
+        $this->imageReader = $imageReader ?? new StoredImageReader($imageManager, $documentsStorage);
+    }
 
     #[\Override]
     protected function configure(): void
@@ -46,9 +62,7 @@ class DocumentAverageColorCommand extends AbstractDocumentCommand
             return;
         }
         try {
-            $mediumColor = (new AverageColorResolver())->getAverageColor($this->imageManager->read(
-                $this->documentsStorage->readStream($mountPath)
-            ));
+            $mediumColor = (new AverageColorResolver())->getAverageColor($this->imageReader->read($mountPath));
             $document->setImageAverageColor($mediumColor);
         } catch (DecoderException|FilesystemException) {
             /*

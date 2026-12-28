@@ -309,6 +309,14 @@
                 <source>Apple_podcast</source>
                 <target state="final">Apple Podcast</target>
             </trans-unit>
+            <trans-unit id="user.%name%.current_password.refused" xml:space="preserve" approved="yes">
+                <source>user.%name%.current_password.refused</source>
+                <target state="final">The current password given to change the account of user “%name%” was refused.</target>
+            </trans-unit>
+            <trans-unit id="group.%group%.import.superadmin_skipped" xml:space="preserve" approved="yes">
+                <source>group.%group%.import.superadmin_skipped</source>
+                <target state="final">ROLE_SUPERADMIN was not given to the existing group “%group%”: some of its members are not superadmins. Give it from the back-office if intended.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

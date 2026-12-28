@@ -7,18 +7,22 @@ namespace RZ\Roadiz\RozierBundle\Form;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\CustomFormWebhookProviderRegistry;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
+use Symfony\Component\Form\Extension\Core\Type\PasswordType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
- * Sub-form for CustomForm webhook field mapping.
- * Generates a text field for each CustomFormField.
+ * Sub-form for the configuration of a CustomForm webhook provider: a field for each one of its schema. A secret one is
+ * never displayed: CustomFormWebhookType keeps its stored value when it is left empty.
  */
 final class CustomFormWebhookExtraConfigType extends AbstractType
 {
+    public const string REMOVE_PREFIX = 'remove_';
+
     public function __construct(
         private readonly CustomFormWebhookProviderRegistry $providerRegistry,
     ) {
@@ -39,8 +43,25 @@ final class CustomFormWebhookExtraConfigType extends AbstractType
             return;
         }
 
-        // Add a text field for each CustomFormField
+        $stored = $customForm->getWebhookExtraConfig() ?? [];
         foreach ($provider->getConfigSchema() as $fieldName => $field) {
+            if ($field['secret'] ?? false) {
+                $isStored = !empty($stored[$fieldName]);
+                $builder->add($fieldName, PasswordType::class, [
+                    'label' => $field['label'] ?? $fieldName,
+                    'help' => $field['help'] ?? null,
+                    'required' => ($field['required'] ?? false) && !$isStored,
+                    'attr' => ['autocomplete' => 'new-password'],
+                ]);
+                if ($isStored) {
+                    $builder->add(self::REMOVE_PREFIX.$fieldName, CheckboxType::class, [
+                        'label' => 'webhooks.remove_secret',
+                        'required' => false,
+                        'mapped' => false,
+                    ]);
+                }
+                continue;
+            }
             $type = match ($field['type'] ?? 'text') {
                 'choice' => ChoiceType::class,
                 'number' => IntegerType::class,

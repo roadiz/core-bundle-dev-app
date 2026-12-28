@@ -84,7 +84,7 @@ final readonly class NodesSourcesQueryExtension implements QueryItemExtensionInt
             $queryBuilder
                 ->andWhere($queryBuilder->expr()->lte($alias.'.status', ':status'))
                 ->setParameter(':status', NodeStatus::PUBLISHED);
-            $this->previewChrootResolver?->restrictQueryBuilder($queryBuilder, $alias, 'o.publishedAt');
+            $this->previewChrootResolver?->restrictQueryBuilder($queryBuilder, $alias, 'o');
 
             return;
         }

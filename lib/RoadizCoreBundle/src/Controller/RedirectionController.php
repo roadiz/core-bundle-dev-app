@@ -9,7 +9,7 @@ use Symfony\Cmf\Component\Routing\RouteObjectInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 final readonly class RedirectionController
@@ -37,7 +37,7 @@ final readonly class RedirectionController
             return new RedirectResponse($redirection->getRedirectUri(), $redirection->getType());
         }
 
-        throw new ResourceNotFoundException();
+        throw new NotFoundHttpException('Redirection has no target.');
     }
 
     /**

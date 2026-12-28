@@ -4,7 +4,7 @@ import { rzButtonRenderer } from '~/utils/component-renderer/rzButton'
 export type ToastStatus = 'success' | 'warning' | 'danger'
 
 export type ToastDetail = {
-    message: string // Accepts HTML content
+    message: string // Plain text
     id?: number
     title?: string
     iconClass?: string
@@ -79,7 +79,7 @@ export function rzToastRenderer(options: ToastDetail) {
 
     const content = document.createElement('p')
     content.className = 'rz-toast__content'
-    content.innerHTML = message
+    content.textContent = message
 
     toast.appendChild(content)
 

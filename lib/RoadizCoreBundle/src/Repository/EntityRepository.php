@@ -84,6 +84,8 @@ abstract class EntityRepository extends ServiceEntityRepository
         'token',
         'confirmationToken',
         'secret',
+        'backupCodes',
+        'webhookExtraConfig',
     ];
 
     /**

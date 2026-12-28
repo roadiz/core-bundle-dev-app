@@ -9,6 +9,7 @@ use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
 use RZ\Roadiz\CoreBundle\Importer\SettingsImporter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\OpenId\Authentication\Provider\SettingsRoleStrategy;
 use RZ\Roadiz\Utils\StringHandler;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Filesystem\Filesystem;
@@ -94,7 +95,15 @@ final class SettingUtilsController extends AbstractController
             if ($file->isValid()) {
                 $serializedData = $filesystem->readFile($file->getPathname());
 
-                if (null !== \json_decode($serializedData)) {
+                if (null !== $entries = \json_decode($serializedData, true)) {
+                    foreach (\is_array($entries) ? $entries : [] as $entry) {
+                        $name = \is_array($entry) ? $entry['name'] ?? null : null;
+                        // Setting names are normalized.
+                        if (\is_string($name) && SettingsRoleStrategy::SETTING_NAME === (new Setting())->setName($name)->getName()) {
+                            // Its value grants roles to OpenID accounts.
+                            $this->denyAccessUnlessGranted('ROLE_SUPERADMIN');
+                        }
+                    }
                     if ($this->settingsImporter->import($serializedData)) {
                         $msg = $this->translator->trans('setting.imported');
                         $this->logTrail->publishConfirmMessage($request, $msg);

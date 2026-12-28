@@ -11,8 +11,8 @@ use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Logs versions under the username set with setUsername(), or else under the user
- * of the current security token, read at flush time. The explicit username is
- * cleared between requests and messages.
+ * of the current security token, read at flush time. The explicit username and the
+ * entries left by a failed flush are cleared between requests and messages.
  *
  * Registered as the "Gedmo\Loggable\LoggableListener" service.
  *
@@ -46,5 +46,8 @@ final class LoggableListener extends BaseLoggableListener implements ResetInterf
         // Gedmo documents the property as string, but it starts as null until setUsername() is called.
         // @phpstan-ignore assign.propertyType
         $this->username = null;
+        // Indexed by object id, which PHP reuses: they would apply to unrelated objects.
+        $this->pendingLogEntryInserts = [];
+        $this->pendingRelatedObjects = [];
     }
 }

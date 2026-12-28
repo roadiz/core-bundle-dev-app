@@ -15,20 +15,25 @@ use RZ\Roadiz\CoreBundle\Document\Message\DocumentAverageColorMessage;
 use RZ\Roadiz\Documents\AverageColorResolver;
 use RZ\Roadiz\Documents\Models\AdvancedDocumentInterface;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
+use RZ\Roadiz\Documents\StoredImageReader;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(handles: DocumentAverageColorMessage::class)]
 final class DocumentAverageColorMessageHandler extends AbstractLockingDocumentMessageHandler
 {
+    private readonly StoredImageReader $imageReader;
+
     public function __construct(
-        private readonly ImageManager $imageManager,
+        ImageManager $imageManager,
         LockFactory $lockFactory,
         ManagerRegistry $managerRegistry,
         LoggerInterface $messengerLogger,
         FilesystemOperator $documentsStorage,
+        ?StoredImageReader $imageReader = null,
     ) {
         parent::__construct($lockFactory, $managerRegistry, $messengerLogger, $documentsStorage);
+        $this->imageReader = $imageReader ?? new StoredImageReader($imageManager, $documentsStorage);
     }
 
     #[\Override]
@@ -50,8 +55,7 @@ final class DocumentAverageColorMessageHandler extends AbstractLockingDocumentMe
             return;
         }
         try {
-            $documentStream = $this->documentsStorage->readStream($mountPath);
-            $mediumColor = (new AverageColorResolver())->getAverageColor($this->imageManager->read($documentStream));
+            $mediumColor = (new AverageColorResolver())->getAverageColor($this->imageReader->read($mountPath));
             $document->setImageAverageColor($mediumColor);
         } catch (ImageException|FilesystemException $exception) {
             $this->messengerLogger->warning(

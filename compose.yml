@@ -127,7 +127,7 @@ services:
                 UID: ${UID:-1000}
         mem_limit: 1g
         restart: unless-stopped
-        entrypoint: ["php", "-d", "memory_limit=-1", "/app/bin/console", "messenger:consume", "async", "--time-limit=600", "--profile"]
+        entrypoint: ["php", "-d", "memory_limit=768M", "/app/bin/console", "messenger:consume", "async", "--time-limit=600", "--profile"]
 
     scheduler:
         <<: *app_template
@@ -137,7 +137,7 @@ services:
                 UID: ${UID:-1000}
         mem_limit: 1g
         restart: unless-stopped
-        entrypoint: ["php", "-d", "memory_limit=-1", "/app/bin/console", "messenger:consume", "scheduler_default", "--time-limit=600", "--profile"]
+        entrypoint: ["php", "-d", "memory_limit=768M", "/app/bin/console", "messenger:consume", "scheduler_default", "--time-limit=600", "--profile"]
 
     nginx:
         build:

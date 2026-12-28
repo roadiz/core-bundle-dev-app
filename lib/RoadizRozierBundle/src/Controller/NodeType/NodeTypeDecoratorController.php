@@ -14,6 +14,7 @@ use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminController;
 use RZ\Roadiz\RozierBundle\Form\NodeTypeDecoratorType;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -30,6 +31,19 @@ final class NodeTypeDecoratorController extends AbstractAdminController
         EventDispatcherInterface $eventDispatcher,
     ) {
         parent::__construct($urlGenerator, $entityListManagerFactory, $managerRegistry, $translator, $logTrail, $eventDispatcher);
+    }
+
+    #[\Override]
+    public function editAction(Request $request, int|string $id): ?Response
+    {
+        $this->denyAccessUnlessGranted($this->getRequiredEditionRole());
+        $decorator = $this->getRepository()->find($id);
+        // The form needs the node-type: without it, the decorator can only be deleted.
+        if ($decorator instanceof NodeTypeDecorator && null === $this->nodeTypesBag->get(explode('.', $decorator->getPath())[0])) {
+            throw $this->createNotFoundException('The node type of this decorator does not exist.');
+        }
+
+        return parent::editAction($request, $id);
     }
 
     #[\Override]
@@ -53,7 +67,7 @@ final class NodeTypeDecoratorController extends AbstractAdminController
         $nodeType = $this->nodeTypesBag->get($nodeTypeName);
 
         if (null === $nodeType) {
-            throw new \InvalidArgumentException('Node type '.$nodeTypeName.' does not exist.');
+            throw $this->createNotFoundException('Node type '.$nodeTypeName.' does not exist.');
         }
 
         $nodeTypeField = null;

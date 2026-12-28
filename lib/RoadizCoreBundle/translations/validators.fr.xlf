@@ -58,6 +58,22 @@
                 <source>node_type_field.name.%name%.is.reserved.for.node.source</source>
                 <target state="final">Le nom de champ « %name% » est réservé : il entre en conflit avec une propriété interne de la source de nœud. Veuillez choisir un autre nom.</target>
             </trans-unit>
+            <trans-unit id="current.password.required" xml:space="preserve" approved="yes">
+                <source>current.password.required</source>
+                <target state="final">Votre mot de passe actuel est requis.</target>
+            </trans-unit>
+            <trans-unit id="user.credentials.recent_login" xml:space="preserve" approved="yes">
+                <source>user.credentials.recent_login</source>
+                <target state="final">Votre compte n’a pas de mot de passe. Pour changer son email, son identifiant ou son mot de passe, reconnectez-vous au back-office, puis faites la modification dans les 5 minutes.</target>
+            </trans-unit>
+            <trans-unit id="user.current_password.too_many_attempts" xml:space="preserve" approved="yes">
+                <source>user.current_password.too_many_attempts</source>
+                <target state="final">Trop de mots de passe actuels erronés, réessayez plus tard.</target>
+            </trans-unit>
+            <trans-unit id="redirection.query.path_of_another_page" xml:space="preserve" approved="yes">
+                <source>redirection.query.path_of_another_page</source>
+                <target state="final">Ce chemin est l’adresse d’une page que vous ne pouvez pas modifier.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

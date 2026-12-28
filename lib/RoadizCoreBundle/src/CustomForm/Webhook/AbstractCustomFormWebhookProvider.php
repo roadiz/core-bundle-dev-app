@@ -6,6 +6,7 @@ namespace RZ\Roadiz\CoreBundle\CustomForm\Webhook;
 
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Message\HttpFailure;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -13,6 +14,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 abstract readonly class AbstractCustomFormWebhookProvider implements CustomFormWebhookProviderInterface
 {
+    /** HTTP client options: seconds without any data, and seconds for the whole request. */
+    protected const array REQUEST_LIMITS = ['timeout' => 10, 'max_duration' => 30];
+
     public function __construct(
         protected HttpClientInterface $httpClient,
         protected LoggerInterface $logger,
@@ -75,7 +79,7 @@ abstract readonly class AbstractCustomFormWebhookProvider implements CustomFormW
     }
 
     /**
-     * Log webhook error.
+     * Log webhook error. The message must not hold the exception one, nor any URL: they may hold a credential.
      */
     protected function logError(CustomFormAnswer $answer, string $message, ?\Throwable $exception = null): void
     {
@@ -85,7 +89,7 @@ abstract readonly class AbstractCustomFormWebhookProvider implements CustomFormW
         ];
 
         if ($exception) {
-            $context['exception'] = $exception;
+            $context['error'] = HttpFailure::describe($exception);
         }
 
         $this->logger->error($message, $context);

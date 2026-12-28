@@ -3,19 +3,19 @@
     "file": "DocumentApi-6x0kiO5e.js",
     "name": "DocumentApi"
   },
-  "_DrawerApi-BGYzhfBc.js": {
-    "file": "DrawerApi-BGYzhfBc.js",
+  "_DrawerApi-UW5P4a3q.js": {
+    "file": "DrawerApi-UW5P4a3q.js",
     "name": "DrawerApi",
     "imports": [
-      "_rzCard-BuOtyrgb.js",
+      "_rzCard-E5FQ5V24.js",
       "_DocumentApi-6x0kiO5e.js"
     ]
   },
-  "_FilterExplorerApi-GZ0LklRC.js": {
-    "file": "FilterExplorerApi-GZ0LklRC.js",
+  "_FilterExplorerApi-C4FMs2za.js": {
+    "file": "FilterExplorerApi-C4FMs2za.js",
     "name": "FilterExplorerApi",
     "imports": [
-      "_rzCard-BuOtyrgb.js",
+      "_rzCard-E5FQ5V24.js",
       "_DocumentApi-6x0kiO5e.js"
     ]
   },
@@ -75,19 +75,19 @@
       "_rzIcon-gRZB5cPJ.js"
     ]
   },
-  "_rzButton-DmcRrbjM.js": {
-    "file": "rzButton-DmcRrbjM.js",
+  "_rzButton-CMi3Rb9i.js": {
+    "file": "rzButton-CMi3Rb9i.js",
     "name": "rzButton",
     "imports": [
       "_rzIcon-gRZB5cPJ.js"
     ]
   },
-  "_rzCard-BuOtyrgb.js": {
-    "file": "rzCard-BuOtyrgb.js",
+  "_rzCard-E5FQ5V24.js": {
+    "file": "rzCard-E5FQ5V24.js",
     "name": "rzCard",
     "imports": [
       "_rzIcon-gRZB5cPJ.js",
-      "_rzButton-DmcRrbjM.js",
+      "_rzButton-CMi3Rb9i.js",
       "_rzBadge-X0aOfW99.js"
     ]
   },
@@ -100,7 +100,7 @@
     "name": "sortable.core.esm"
   },
   "app/assets/css/main.css": {
-    "file": "shared-CL9wL9zU.css",
+    "file": "shared-EeVsGS3w.css",
     "src": "app/assets/css/main.css",
     "isEntry": true,
     "names": [
@@ -125,13 +125,13 @@
     ]
   },
   "app/custom-elements/DocumentEditDialog.js": {
-    "file": "DocumentEditDialog-Drk9RVxh.js",
+    "file": "DocumentEditDialog-DFZoPgAN.js",
     "name": "DocumentEditDialog",
     "src": "app/custom-elements/DocumentEditDialog.js",
     "isDynamicEntry": true,
     "imports": [
       "_RoadizElement-XU473doh.js",
-      "_rzButton-DmcRrbjM.js",
+      "_rzButton-CMi3Rb9i.js",
       "_rzIcon-gRZB5cPJ.js"
     ]
   },
@@ -228,22 +228,22 @@
     "isDynamicEntry": true
   },
   "app/custom-elements/RzDrawer.ts": {
-    "file": "RzDrawer-DRemXPB-.js",
+    "file": "RzDrawer-BmK5jwDU.js",
     "name": "RzDrawer",
     "src": "app/custom-elements/RzDrawer.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_DrawerApi-BGYzhfBc.js",
+      "_DrawerApi-UW5P4a3q.js",
       "_sortable.core.esm-Bjnw44Mn.js",
-      "_rzCard-BuOtyrgb.js",
+      "_rzCard-E5FQ5V24.js",
       "_DocumentApi-6x0kiO5e.js",
       "_rzIcon-gRZB5cPJ.js",
-      "_rzButton-DmcRrbjM.js",
+      "_rzButton-CMi3Rb9i.js",
       "_rzBadge-X0aOfW99.js"
     ]
   },
   "app/custom-elements/RzEntityThumbnail.ts": {
-    "file": "RzEntityThumbnail-36NOYA0u.js",
+    "file": "RzEntityThumbnail-CN2ku5lK.js",
     "name": "RzEntityThumbnail",
     "src": "app/custom-elements/RzEntityThumbnail.ts",
     "isDynamicEntry": true,
@@ -252,15 +252,15 @@
     ]
   },
   "app/custom-elements/RzExplorer.ts": {
-    "file": "RzExplorer-DmHU2yvk.js",
+    "file": "RzExplorer-CtLntFZ3.js",
     "name": "RzExplorer",
     "src": "app/custom-elements/RzExplorer.ts",
     "isDynamicEntry": true,
     "imports": [
       "_lodash-BeRlbo2W.js",
-      "_FilterExplorerApi-GZ0LklRC.js",
-      "_rzCard-BuOtyrgb.js",
-      "_rzButton-DmcRrbjM.js",
+      "_FilterExplorerApi-C4FMs2za.js",
+      "_rzCard-E5FQ5V24.js",
+      "_rzButton-CMi3Rb9i.js",
       "__commonjsHelpers-Cpj98o6Y.js",
       "_DocumentApi-6x0kiO5e.js",
       "_rzIcon-gRZB5cPJ.js",
@@ -268,7 +268,7 @@
     ]
   },
   "app/custom-elements/RzFileUpload.ts": {
-    "file": "RzFileUpload-CbPhmNAX.js",
+    "file": "RzFileUpload-CTP78ITi.js",
     "name": "RzFileUpload",
     "src": "app/custom-elements/RzFileUpload.ts",
     "isDynamicEntry": true,
@@ -290,7 +290,7 @@
     "isDynamicEntry": true
   },
   "app/custom-elements/RzGeotag.ts": {
-    "file": "RzGeotag-BP0PHwza.js",
+    "file": "RzGeotag-K6e0l3UJ.js",
     "name": "RzGeotag",
     "src": "app/custom-elements/RzGeotag.ts",
     "isDynamicEntry": true,
@@ -317,7 +317,7 @@
     "isDynamicEntry": true
   },
   "app/custom-elements/RzImageEditor.ts": {
-    "file": "RzImageEditor-BpUWHye8.js",
+    "file": "RzImageEditor-BuLCrU1b.js",
     "name": "RzImageEditor",
     "src": "app/custom-elements/RzImageEditor.ts",
     "isDynamicEntry": true,
@@ -381,7 +381,7 @@
     "isDynamicEntry": true
   },
   "app/custom-elements/RzPopover.ts": {
-    "file": "RzPopover-DWymtt9k.js",
+    "file": "RzPopover-B7TMGUFB.js",
     "name": "RzPopover",
     "src": "app/custom-elements/RzPopover.ts",
     "isDynamicEntry": true,
@@ -416,18 +416,18 @@
     "isDynamicEntry": true
   },
   "app/custom-elements/RzSearch.ts": {
-    "file": "RzSearch-BTUB6YNA.js",
+    "file": "RzSearch-xiAGpIL4.js",
     "name": "RzSearch",
     "src": "app/custom-elements/RzSearch.ts",
     "isDynamicEntry": true,
     "imports": [
-      "_FilterExplorerApi-GZ0LklRC.js",
-      "_DrawerApi-BGYzhfBc.js",
-      "_rzCard-BuOtyrgb.js",
+      "_FilterExplorerApi-C4FMs2za.js",
+      "_DrawerApi-UW5P4a3q.js",
+      "_rzCard-E5FQ5V24.js",
       "_lodash-BeRlbo2W.js",
       "_DocumentApi-6x0kiO5e.js",
       "_rzIcon-gRZB5cPJ.js",
-      "_rzButton-DmcRrbjM.js",
+      "_rzButton-CMi3Rb9i.js",
       "_rzBadge-X0aOfW99.js",
       "__commonjsHelpers-Cpj98o6Y.js"
     ]
@@ -454,13 +454,13 @@
     "isDynamicEntry": true
   },
   "app/custom-elements/RzToastList.ts": {
-    "file": "RzToastList-Cvr9_VQg.js",
+    "file": "RzToastList-Dn4Vd0ne.js",
     "name": "RzToastList",
     "src": "app/custom-elements/RzToastList.ts",
     "isDynamicEntry": true,
     "imports": [
       "_rzBadge-X0aOfW99.js",
-      "_rzButton-DmcRrbjM.js",
+      "_rzButton-CMi3Rb9i.js",
       "_rzIcon-gRZB5cPJ.js"
     ]
   },
@@ -485,16 +485,18 @@
     ]
   },
   "app/custom-elements/TagEditPage.js": {
-    "file": "TagEditPage-Cl2WPRGg.js",
+    "file": "TagEditPage-CI_fWVMJ.js",
     "name": "TagEditPage",
     "src": "app/custom-elements/TagEditPage.js",
     "isDynamicEntry": true,
     "imports": [
-      "_plugins-DaBpnC88.js"
+      "_plugins-DaBpnC88.js",
+      "_lodash-BeRlbo2W.js",
+      "__commonjsHelpers-Cpj98o6Y.js"
     ]
   },
   "app/main.js": {
-    "file": "main-C3Khj9jw.js",
+    "file": "main-np6kn5B8.js",
     "name": "main",
     "src": "app/main.js",
     "isEntry": true,

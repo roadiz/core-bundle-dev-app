@@ -128,10 +128,10 @@ export default class RzFileUpload extends HTMLElement {
         )
         const text = this.options.dictDefaultMessage
         if (text) {
-            this.insertAdjacentHTML(
-                'beforeend',
-                `<div class="rz-file-upload__message">${text}</div>`,
-            )
+            const message = document.createElement('div')
+            message.className = 'rz-file-upload__message'
+            message.textContent = text
+            this.append(message)
         }
     }
 

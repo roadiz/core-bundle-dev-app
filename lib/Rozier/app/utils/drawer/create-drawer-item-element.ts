@@ -21,7 +21,11 @@ export function createDrawerItemElement({
     onEditClick: (item: RzDrawerItem) => void
 }): HTMLElement {
     const isDocument =
-        item.isPdf || item.isImage || item.isVideo || item.isEmbed
+        item.isPdf ||
+        item.isImage ||
+        item.isVideo ||
+        item.isEmbed ||
+        item.isContextualized
 
     // Action buttons
     const buttons: RzButtonOptions[] = [
@@ -143,7 +147,7 @@ export function createDrawerItemElement({
     }
 
     // Title and overtitle (only if not a reference to a document)
-    if (acceptEntity !== 'document') {
+    if (acceptEntity !== 'document' || item.isPlaceholder) {
         cardOptions.overtitle = item.classname
         cardOptions.title = item.displayable
     }
@@ -162,14 +166,16 @@ export function createDrawerItemElement({
     element.appendChild(input)
 
     // Document hidden inputs for images
-    if (item.isImage) {
+    if (item.isImage || item.isContextualized) {
         // Original hotspot
         const hotspotInput = document.createElement('input')
         hotspotInput.type = 'hidden'
         hotspotInput.name = `${name}[${index}][hotspot]`
-        hotspotInput.value = item.hotspot
-            ? JSON.stringify(item.hotspot)
-            : 'null'
+        // Already encoded when the form is displayed again with errors
+        hotspotInput.value =
+            typeof item.hotspot === 'string'
+                ? item.hotspot
+                : JSON.stringify(item.hotspot ?? null)
         element.appendChild(hotspotInput)
 
         // Image crop alignment

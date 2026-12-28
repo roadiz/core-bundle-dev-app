@@ -109,6 +109,7 @@ final readonly class BrevoWebhookProvider extends AbstractCustomFormWebhookProvi
              * First create or update contact in Brevo
              */
             $response = $this->httpClient->request('POST', 'https://api.brevo.com/v3/contacts', [
+                ...self::REQUEST_LIMITS,
                 'headers' => [
                     'api-key' => $this->apiKey,
                     'Content-Type' => 'application/json',
@@ -125,6 +126,7 @@ final readonly class BrevoWebhookProvider extends AbstractCustomFormWebhookProvi
                  * Then create event for that contact
                  */
                 $eventResponse = $this->httpClient->request('POST', 'https://api.brevo.com/v3/events', [
+                    ...self::REQUEST_LIMITS,
                     'headers' => [
                         'api-key' => $this->apiKey,
                         'Content-Type' => 'application/json',
@@ -149,7 +151,7 @@ final readonly class BrevoWebhookProvider extends AbstractCustomFormWebhookProvi
 
             return false;
         } catch (\Throwable $e) {
-            $this->logError($answer, 'Failed to send webhook to Brevo: '.$e->getMessage(), $e);
+            $this->logError($answer, 'Failed to send webhook to Brevo', $e);
             throw $e;
         }
     }

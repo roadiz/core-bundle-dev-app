@@ -11,11 +11,12 @@ use RZ\Roadiz\Contracts\NodeType\NodeTypeClassLocatorInterface;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodeType;
 use RZ\Roadiz\CoreBundle\Repository\NodesSourcesRepository;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * @deprecated Use NodesSourcesRepository directly
  */
-class NodeSourceApi extends AbstractApi
+class NodeSourceApi extends AbstractApi implements ResetInterface
 {
     public function __construct(
         ManagerRegistry $managerRegistry,
@@ -54,6 +55,15 @@ class NodeSourceApi extends AbstractApi
         }
 
         return $this->nodeSourceClassName;
+    }
+
+    /**
+     * The node-type of the last criteria is the one of a request.
+     */
+    #[\Override]
+    public function reset(): void
+    {
+        $this->nodeSourceClassName = NodesSources::class;
     }
 
     #[\Override]

@@ -30,13 +30,15 @@ export interface RzDrawerItem {
     editItem?: string
     embedPlatform?: string | null
     hasThumbnail?: boolean
-    hotspot?: Hotspot
+    hotspot?: Hotspot | string | null
     icon?: string
     id?: number
     imageCropAlignment?: string
     isEmbed?: boolean
     isImage?: boolean
     isPdf?: boolean
+    isPlaceholder?: boolean // Only its ID is known: not loaded yet, or not returned by the server
+    isContextualized?: boolean // Placeholder of a document with its hotspot and crop
     isPrivate?: boolean
     isSvg?: boolean
     isVideo?: boolean
@@ -55,7 +57,7 @@ export interface RzDrawerItem {
 export interface DocumentItemAttribute {
     document?: number
     id?: number
-    hotspot?: Hotspot | null
+    hotspot?: Hotspot | string | null
     imageCropAlignment?: string
 }
 

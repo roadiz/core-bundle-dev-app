@@ -166,6 +166,20 @@
                 <option value="{{ entity_id.document ?? entity_id.id ?? entity_id }}" selected></option>
             {% endfor %}
         </select>
+        {# Current values until RzDrawer renders its items, then removed #}
+        <div data-drawer-fallback hidden>
+            {%- for item in entity_ids -%}
+                {%- set item_name = form.vars.full_name ~ '[' ~ loop.index0 ~ ']' -%}
+                {%- if item is iterable -%}
+                    {%- set hotspot = item.hotspot|default(null) -%}
+                    <input type="hidden" name="{{ item_name }}[document]" value="{{ item.document|default }}">
+                    <input type="hidden" name="{{ item_name }}[hotspot]" value="{{ hotspot is null or hotspot is iterable ? hotspot|json_encode : hotspot }}">
+                    <input type="hidden" name="{{ item_name }}[imageCropAlignment]" value="{{ item.imageCropAlignment|default }}">
+                {%- else -%}
+                    <input type="hidden" name="{{ item_name }}" value="{{ item }}">
+                {%- endif -%}
+            {%- endfor -%}
+        </div>
         <ul class="rz-drawer__body" data-list></ul>
         {% if enableDropzone %}
             <rz-file-upload id="{{ file_upload_id }}" hidden></rz-file-upload>

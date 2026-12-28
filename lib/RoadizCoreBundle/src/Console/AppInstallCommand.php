@@ -118,6 +118,9 @@ final class AppInstallCommand extends Command
 
         try {
             $fileContent = $filesystem->readFile($file->getPathname());
+            foreach ($importer instanceof GroupsImporter ? $importer->getWarnings($fileContent) : [] as $warning) {
+                $this->io->warning($warning);
+            }
             $importer->import($fileContent);
             $this->managerRegistry->getManager()->flush();
             $this->io->writeln(

@@ -13,6 +13,8 @@ export interface RozierConfig {
     leafletMapTileUrl?: string
     defaultMapLocation?: unknown
     messages?: {
+        drawerLoadingError?: string
+        drawerUnavailableItem?: string
         login?: string
         createTag?: string
         explorer?: string

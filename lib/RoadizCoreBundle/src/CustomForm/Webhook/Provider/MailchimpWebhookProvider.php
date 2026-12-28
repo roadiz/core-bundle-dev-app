@@ -116,6 +116,7 @@ final readonly class MailchimpWebhookProvider extends AbstractCustomFormWebhookP
             );
 
             $response = $this->httpClient->request('POST', $url, [
+                ...self::REQUEST_LIMITS,
                 'auth_basic' => ['anystring', $this->apiKey],
                 'headers' => [
                     'Content-Type' => 'application/json',
@@ -134,7 +135,7 @@ final readonly class MailchimpWebhookProvider extends AbstractCustomFormWebhookP
 
             return false;
         } catch (\Throwable $e) {
-            $this->logError($answer, 'Failed to send webhook to Mailchimp: '.$e->getMessage(), $e);
+            $this->logError($answer, 'Failed to send webhook to Mailchimp', $e);
             throw $e;
         }
     }

@@ -70,8 +70,7 @@ abstract class AbstractLockingDocumentMessageHandler extends AbstractDocumentMes
             $documentPath = $document->getMountPath() ?? (string) $document;
 
             $lock = $this->lock($documentPath);
-            $this->processMessage($message, $document);
-            $this->managerRegistry->getManager()->flush();
+            $this->processAndFlush($message, $document);
             $lock->release();
         }
     }

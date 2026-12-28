@@ -276,7 +276,7 @@ class NodesSourcesRepository extends StatusAwareRepository
             $qb->andWhere($qb->expr()->lte(static::NODE_ALIAS.'.status', ':node_status'));
             $qb->setParameter('node_status', NodeStatus::PUBLISHED);
             if (true !== $this->isDisplayingNotPublishedNodes()) {
-                $this->previewChrootResolver?->restrictQueryBuilder($qb, static::NODE_ALIAS, $prefix.'.publishedAt');
+                $this->previewChrootResolver?->restrictQueryBuilder($qb, static::NODE_ALIAS, $prefix);
             }
 
             return $qb;

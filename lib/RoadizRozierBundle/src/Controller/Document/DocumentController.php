@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Controller\Document;
 
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemException;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormAttachmentRemover;
 use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
@@ -52,6 +54,8 @@ final class DocumentController extends AbstractController
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly LogTrail $logTrail,
         private readonly BreadcrumbRoots $breadcrumbRoots,
+        private readonly CustomFormAttachmentRemover $attachmentRemover,
+        private readonly EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -63,7 +67,7 @@ final class DocumentController extends AbstractController
         $document = $this->managerRegistry->getRepository(Document::class)->find($documentId);
 
         if (null === $document) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $form = $this->buildDeleteForm($document);
@@ -78,6 +82,7 @@ final class DocumentController extends AbstractController
                 $this->eventDispatcher->dispatch(
                     new DocumentDeletedEvent($document)
                 );
+                $this->removeAttachmentThumbnails($document);
                 $this->managerRegistry->getManager()->remove($document);
                 $this->managerRegistry->getManager()->flush();
                 $msg = $this->translator->trans('document.%name%.deleted', [
@@ -125,7 +130,7 @@ final class DocumentController extends AbstractController
         }
 
         if (!is_array($documentsIds) || count($documentsIds) <= 0) {
-            throw new ResourceNotFoundException('No selected documents to delete.');
+            throw $this->createNotFoundException('No selected documents to delete.');
         }
 
         /** @var array<Document> $documents */
@@ -136,7 +141,7 @@ final class DocumentController extends AbstractController
             ]);
 
         if (0 === count($documents)) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $form = $this->buildBulkDeleteForm($documentsIds);
@@ -144,6 +149,7 @@ final class DocumentController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             foreach ($documents as $document) {
+                $this->removeAttachmentThumbnails($document);
                 $this->managerRegistry->getManager()->remove($document);
                 $msg = $this->translator->trans(
                     'document.%name%.deleted',
@@ -169,6 +175,14 @@ final class DocumentController extends AbstractController
         ]);
     }
 
+    private function removeAttachmentThumbnails(Document $document): void
+    {
+        // Without id: already deleted with its original, by the same bulk action.
+        if (null !== $document->getId() && $document->isCustomFormAttachment()) {
+            $this->attachmentRemover->removeThumbnails($document, $this->entityManager);
+        }
+    }
+
     /**
      * Download document file.
      *
@@ -191,10 +205,14 @@ final class DocumentController extends AbstractController
             /** @var DocumentHandler $handler */
             $handler = $this->handlerFactory->getHandler($document);
 
-            return $handler->getDownloadResponse();
+            try {
+                return $handler->getDownloadResponse();
+            } catch (ResourceNotFoundException $exception) {
+                throw $this->createNotFoundException('Document file does not exist.', $exception);
+            }
         }
 
-        throw new ResourceNotFoundException();
+        throw $this->createNotFoundException();
     }
 
     /**
@@ -219,10 +237,14 @@ final class DocumentController extends AbstractController
             /** @var DocumentHandler $handler */
             $handler = $this->handlerFactory->getHandler($document);
 
-            return $handler->getDownloadResponse(false);
+            try {
+                return $handler->getDownloadResponse(false);
+            } catch (ResourceNotFoundException $exception) {
+                throw $this->createNotFoundException('Document file does not exist.', $exception);
+            }
         }
 
-        throw new ResourceNotFoundException();
+        throw $this->createNotFoundException();
     }
 
     public function uploadAction(Request $request, ?int $folderId = null, string $_format = 'html'): Response

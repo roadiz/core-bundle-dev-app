@@ -6,6 +6,7 @@ namespace RZ\Roadiz\CoreBundle\CustomForm\Webhook\Provider;
 
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\AbstractCustomFormWebhookProvider;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Message\HttpFailure;
 
 /**
  * Generic HTTP webhook provider for custom endpoints.
@@ -56,7 +57,8 @@ final readonly class GenericHttpWebhookProvider extends AbstractCustomFormWebhoo
                 'type' => 'text',
                 'label' => 'Authorization Header',
                 'required' => false,
-                'help' => 'Optional authorization header value (e.g., "Bearer token123"). Be careful, data will be stored in clear in database.',
+                'secret' => true,
+                'help' => 'Optional authorization header value (e.g., "Bearer token123"). It is never displayed: leave empty to keep the current one, and give it again when the URL changes. Be careful, data will be stored in clear in database.',
             ],
         ];
     }
@@ -74,7 +76,11 @@ final readonly class GenericHttpWebhookProvider extends AbstractCustomFormWebhoo
         $mappedData = $this->mapAnswerData($answer, $fieldMapping);
         $method = $extraConfig['method'] ?? 'POST';
 
+        // The URL may be a credential by itself: only its host is logged.
+        $host = HttpFailure::host($extraConfig['url']);
+
         $options = [
+            ...self::REQUEST_LIMITS,
             'headers' => [
                 'Content-Type' => 'application/json',
             ],
@@ -90,16 +96,16 @@ final readonly class GenericHttpWebhookProvider extends AbstractCustomFormWebhoo
 
             $statusCode = $response->getStatusCode();
             if ($statusCode >= 200 && $statusCode < 300) {
-                $this->logSuccess($answer, sprintf('Webhook sent to %s successfully', $extraConfig['url']));
+                $this->logSuccess($answer, sprintf('Webhook sent to %s successfully', $host));
 
                 return true;
             }
 
-            $this->logError($answer, sprintf('Webhook endpoint returned status code: %d', $statusCode));
+            $this->logError($answer, sprintf('Webhook endpoint %s returned status code: %d', $host, $statusCode));
 
             return false;
         } catch (\Throwable $e) {
-            $this->logError($answer, 'Failed to send generic HTTP webhook: '.$e->getMessage(), $e);
+            $this->logError($answer, sprintf('Failed to send generic HTTP webhook to %s', $host), $e);
             throw $e;
         }
     }

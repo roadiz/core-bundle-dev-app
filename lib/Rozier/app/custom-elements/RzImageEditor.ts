@@ -159,8 +159,8 @@ export default class RzImageEditor extends HTMLElement {
         if (!this.cropper || !this.image) return
 
         const canvas = this.cropper.getCroppedCanvas(
-            // JPEG/WebP have no alpha channel: fill transparent areas left by rotation in white
-            this.outputMimeType === 'image/png' ? {} : { fillColor: '#fff' },
+            // JPEG has no alpha channel: fill transparent areas left by rotation in white
+            this.outputMimeType === 'image/jpeg' ? { fillColor: '#fff' } : {},
         )
         // null until the cropper is ready
         if (!canvas) return

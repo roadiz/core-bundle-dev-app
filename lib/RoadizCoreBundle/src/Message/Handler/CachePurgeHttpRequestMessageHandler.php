@@ -6,9 +6,12 @@ namespace RZ\Roadiz\CoreBundle\Message\Handler;
 
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Message\CachePurgeHttpRequestMessage;
+use RZ\Roadiz\CoreBundle\Message\HttpFailure;
+use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface;
+use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 #[AsMessageHandler]
@@ -26,15 +29,18 @@ final readonly class CachePurgeHttpRequestMessageHandler
             $this->logger->debug(sprintf(
                 'Cache purge HTTP request executed: %s %s',
                 $message->getMethod(),
-                $message->getUri()
+                HttpFailure::host($message->getUri())
             ));
             $this->client->request(
                 $message->getMethod(),
                 $message->getUri(),
-                $message->getOptions(),
+                $message->getOptions() + ['max_duration' => 30],
             )->getStatusCode();
         } catch (ClientExceptionInterface $exception) {
-            throw new UnrecoverableMessageHandlingException($exception->getMessage(), 0, $exception);
+            throw new UnrecoverableMessageHandlingException(HttpFailure::describe($exception, $message->getUri()));
+        } catch (ExceptionInterface $exception) {
+            // Retried, without the original exception: its message holds the URL, which may be a credential.
+            throw new TransportException(HttpFailure::describe($exception, $message->getUri()));
         }
     }
 }

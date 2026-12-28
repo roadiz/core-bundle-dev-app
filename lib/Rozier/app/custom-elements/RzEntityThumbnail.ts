@@ -135,18 +135,20 @@ export default class RzEntityThumbnail extends RoadizElement {
             return
         }
 
-        const alt = this.thumbnailData.alt || ''
         const title = this.thumbnailData.title || ''
 
-        this.innerHTML = `<img
-            class="rz-entity-thumbnail__image"
-            src="${this.thumbnailData.url}"
-            alt="${alt}"
-            width="${this.thumbnailData.width || ''}"
-            height="${this.thumbnailData.height || ''}"
-            loading="lazy"
-            />
-        `
+        const image = document.createElement('img')
+        image.className = 'rz-entity-thumbnail__image'
+        image.loading = 'lazy'
+        image.alt = this.thumbnailData.alt || ''
+        if (this.thumbnailData.width) {
+            image.width = this.thumbnailData.width
+        }
+        if (this.thumbnailData.height) {
+            image.height = this.thumbnailData.height
+        }
+        image.src = this.thumbnailData.url
+        this.replaceChildren(image)
 
         if (title) {
             this.setAttribute('title', title)

@@ -77,33 +77,18 @@ final readonly class UserLifeCycleSubscriber
             && null !== $user->getPlainPassword()
             && '' !== $user->getPlainPassword()
         ) {
-            // User::setPlainPassword() already replaced the hash: compare with the stored one
-            if ($this->setPassword($user, $user->getPlainPassword(), (string) $event->getOldValue('password'))) {
-                $userEvent = new UserPasswordChangedEvent($user);
-                $this->dispatcher->dispatch($userEvent);
-            }
+            // Even when it equals the stored one: whether it does must never be observable.
+            $this->setPassword($user, $user->getPlainPassword());
+            $userEvent = new UserPasswordChangedEvent($user);
+            $this->dispatcher->dispatch($userEvent);
         }
     }
 
-    /**
-     * @return bool returns true if password has been updated, false otherwise
-     */
-    private function setPassword(User $user, ?string $plainPassword, ?string $currentHash = null): bool
+    private function setPassword(User $user, ?string $plainPassword): void
     {
-        if (null === $plainPassword) {
-            return false;
+        if (null !== $plainPassword) {
+            $user->setPassword($this->passwordHasherFactory->getPasswordHasher($user)->hash($plainPassword));
         }
-        $hasher = $this->passwordHasherFactory->getPasswordHasher($user);
-        if (null !== $currentHash && '' !== $currentHash && $hasher->verify($currentHash, $plainPassword)) {
-            // Password is the same, restore stored hash
-            $user->setPassword($currentHash);
-
-            return false;
-        }
-
-        $user->setPassword($hasher->hash($plainPassword));
-
-        return true;
     }
 
     public function postUpdate(LifecycleEventArgs $event): void

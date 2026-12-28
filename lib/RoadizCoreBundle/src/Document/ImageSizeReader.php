@@ -6,18 +6,22 @@ namespace RZ\Roadiz\CoreBundle\Document;
 
 use Intervention\Image\Exceptions\RuntimeException as ImageException;
 use Intervention\Image\ImageManager;
+use RZ\Roadiz\Documents\StoredImageReader;
 
 /**
- * Reads an image size as it is displayed: with the configured image driver and its auto-orientation.
+ * Reads an image size as it is displayed: with the configured image driver and its auto-orientation, unless it has too
+ * many or unknown pixels (StoredImageReader).
  */
 final readonly class ImageSizeReader
 {
-    public function __construct(private ImageManager $imageManager)
-    {
+    public function __construct(
+        private ImageManager $imageManager,
+        private int $maxDecodedPixels = StoredImageReader::DEFAULT_MAX_PIXELS,
+    ) {
     }
 
     /**
-     * @param resource|string $source
+     * @param resource|string $source stream, content or path of the image
      *
      * @return array{int, int} width and height
      *
@@ -25,8 +29,12 @@ final readonly class ImageSizeReader
      */
     public function read(mixed $source): array
     {
-        $image = $this->imageManager->read($source);
+        if (\is_string($source)) {
+            $content = is_file($source) ? (string) file_get_contents($source) : $source;
+        } else {
+            $content = (string) stream_get_contents($source);
+        }
 
-        return [$image->width(), $image->height()];
+        return StoredImageReader::size($this->imageManager, $content, $this->maxDecodedPixels);
     }
 }

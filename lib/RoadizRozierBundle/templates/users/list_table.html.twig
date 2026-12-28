@@ -129,7 +129,7 @@
 								'deleteHref': is_granted('ROLE_ACCESS_USERS_DELETE') ? path('usersDeletePage', { id: item.id }) : null,
 							} %}
 								{% block other_actions %}
-									{% if not (item.username == app.user.username or is_granted('IS_IMPERSONATOR')) %}
+									{% if not (item.username == app.user.username or is_granted('IS_IMPERSONATOR')) and is_granted('USER_IMPERSONATE', item) %}
 										{{ _self.button({
 											iconClass: 'rz-icon-ri--spy-line',
 											attributes: {

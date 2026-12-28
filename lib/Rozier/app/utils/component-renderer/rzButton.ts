@@ -53,7 +53,7 @@ export function rzButtonRenderer(options: RzButtonOptions) {
     if (options.label) {
         const labelNode = rzElement({
             tag: 'span',
-            innerHTML: options.label,
+            innerText: options.label,
             attributes: { class: `${COMPONENT_CLASS_NAME}__label` },
         })
         root.appendChild(labelNode)

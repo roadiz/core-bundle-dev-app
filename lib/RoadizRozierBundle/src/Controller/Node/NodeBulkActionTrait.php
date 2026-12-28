@@ -19,7 +19,6 @@ use Symfony\Component\Form\FormBuilder;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\String\UnicodeString;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
@@ -60,7 +59,7 @@ trait NodeBulkActionTrait
     public function bulkDeleteAction(Request $request): Response
     {
         if (empty($request->get('deleteForm')['nodesIds'])) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $nodesIds = trim((string) $request->get('deleteForm')['nodesIds']);
@@ -73,7 +72,7 @@ trait NodeBulkActionTrait
         ]);
 
         if (0 === count($nodes)) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         foreach ($nodes as $node) {
@@ -121,7 +120,7 @@ trait NodeBulkActionTrait
     public function bulkStatusAction(Request $request): Response
     {
         if (empty($request->get('statusForm')['nodesIds'])) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $nodesIds = trim((string) $request->get('statusForm')['nodesIds']);
@@ -135,7 +134,7 @@ trait NodeBulkActionTrait
             ]);
 
         if (0 === count($nodes)) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $items = [];
@@ -443,7 +442,7 @@ trait NodeBulkActionTrait
     public function bulkUndeleteAction(Request $request): Response
     {
         if (empty($request->get('undeleteForm')['nodesIds'])) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         $nodesIds = trim((string) $request->get('undeleteForm')['nodesIds']);
@@ -456,7 +455,7 @@ trait NodeBulkActionTrait
         ]);
 
         if (0 === count($nodes)) {
-            throw new ResourceNotFoundException();
+            throw $this->createNotFoundException();
         }
 
         foreach ($nodes as $node) {

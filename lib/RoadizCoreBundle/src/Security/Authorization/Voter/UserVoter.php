@@ -12,11 +12,16 @@ use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 use Symfony\Component\Security\Core\User\UserInterface;
 
+/**
+ * IMPERSONATE only compares the roles and scopes: the role allowing to impersonate is the one of the `switch_user`
+ * option of the firewall, checked by Symfony before ImpersonationListener votes this attribute.
+ */
 final class UserVoter extends Voter
 {
     public const string EDIT = 'USER_EDIT';
     public const string EDIT_DETAIL = 'USER_EDIT_DETAIL';
     public const string VIEW_HISTORY = 'USER_VIEW_HISTORY';
+    public const string IMPERSONATE = 'USER_IMPERSONATE';
 
     public function __construct(
         private readonly AccessDecisionManagerInterface $accessDecisionManager,
@@ -30,7 +35,7 @@ final class UserVoter extends Voter
     {
         // replace with your own logic
         // https://symfony.com/doc/current/security/voters.html
-        return in_array($attribute, [self::EDIT, self::EDIT_DETAIL, self::VIEW_HISTORY], true)
+        return in_array($attribute, [self::EDIT, self::EDIT_DETAIL, self::VIEW_HISTORY, self::IMPERSONATE], true)
             && $subject instanceof UserInterface;
     }
 
@@ -41,6 +46,7 @@ final class UserVoter extends Voter
             self::EDIT,
             self::EDIT_DETAIL,
             self::VIEW_HISTORY,
+            self::IMPERSONATE,
         ], true);
     }
 
@@ -82,6 +88,7 @@ final class UserVoter extends Voter
             self::EDIT => $isOwnUser || $this->canEditOtherUser($subject, $token, $vote),
             self::VIEW_HISTORY => $this->canViewHistory($isOwnUser, $token, $vote),
             self::EDIT_DETAIL => $this->canEditDetail($isOwnUser, $token, $vote),
+            self::IMPERSONATE => $this->isWithinReach($subject, $token, $vote),
             default => false,
         };
     }
@@ -95,6 +102,14 @@ final class UserVoter extends Voter
             return false;
         }
 
+        return $this->isWithinReach($subject, $token, $vote);
+    }
+
+    /**
+     * The subject holds no role the current user lacks, within its own node scope.
+     */
+    private function isWithinReach(UserInterface $subject, TokenInterface $token, ?Vote $vote = null): bool
+    {
         foreach ($subject->getRoles() as $role) {
             if (!$this->accessDecisionManager->decide($token, [$role])) {
                 $vote?->addReason(sprintf('Subject user has %s, which is not granted to you.', $role));

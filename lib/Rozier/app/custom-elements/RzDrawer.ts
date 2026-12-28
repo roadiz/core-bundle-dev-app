@@ -1,9 +1,25 @@
 import { getItemsByIds } from '~/api/DrawerApi'
 import Sortable from 'sortablejs/modular/sortable.core.esm.js'
 import { createDrawerItemElement } from '~/utils/drawer/create-drawer-item-element'
-import { Hotspot, ItemAttribute, RzDrawerItem } from '~/utils/drawer/types'
+import { ItemAttribute, RzDrawerItem } from '~/utils/drawer/types'
 
 const ITEM_CLASS_NAME = 'rz-drawer__item'
+
+function createPlaceholder(item: ItemAttribute): RzDrawerItem {
+    const isContextualized = typeof item === 'object' && 'document' in item
+    const id = isContextualized ? item.document : (item as number)
+
+    return {
+        id,
+        displayable: `#${id}`,
+        isPlaceholder: true,
+        isContextualized,
+        ...(isContextualized && {
+            hotspot: item.hotspot,
+            imageCropAlignment: item.imageCropAlignment,
+        }),
+    }
+}
 
 export class RzDrawer extends HTMLElement {
     fileUploadIsVisible: boolean = false
@@ -271,56 +287,80 @@ export class RzDrawer extends HTMLElement {
             return
         }
 
-        // Format IDs
-        const filteredIds = items.map((item) => {
-            // If item is an object with a document property, extract it
-            if (item && typeof item === 'object' && 'document' in item) {
-                return item.document
-            }
-
-            return item
+        // Placeholders keep the current values in the form until the items are loaded, or if they never are
+        const fragment = document.createDocumentFragment()
+        const placeholders = items.filter(Boolean).map(createPlaceholder)
+        placeholders.forEach((item, index) => {
+            const element = this.createItemElement(item, index)
+            this.items.push(item)
+            this.itemElements.set(item, element)
+            fragment.appendChild(element)
         })
+        this.listElement.appendChild(fragment)
+        this.querySelector('[data-drawer-fallback]')?.remove()
+        this.updateValidationProxy()
 
-        const filters = this.getFiltersFromAttributes()
-
-        // Fetch items from API
-        const response: { items?: RzDrawerItem[] } = await getItemsByIds(
+        const response: { items?: RzDrawerItem[] } | void = await getItemsByIds(
             entityType,
-            filteredIds,
-            filters,
+            placeholders.map((item) => item.id),
+            this.getFiltersFromAttributes(),
         ).catch((error) => {
             console.error('Error fetching drawer items', error)
         })
 
-        if (response && response.items) {
-            // Use DocumentFragment for batch rendering to minimize reflows
-            const fragment = document.createDocumentFragment()
-
-            response.items.forEach((item, index) => {
-                const newItem = { ...item }
-                const itemData = items[index]
-
-                if (itemData && typeof itemData === 'object') {
-                    if ('hotspot' in itemData) {
-                        newItem.hotspot = itemData.hotspot as Hotspot
-                    }
-
-                    if ('imageCropAlignment' in itemData) {
-                        newItem.imageCropAlignment = itemData.imageCropAlignment
-                    }
-                }
-
-                this.items.push(newItem)
-
-                const element = this.createItemElement(newItem, index)
-                this.itemElements.set(newItem, element)
-                fragment.appendChild(element)
-            })
-
-            this.listElement.appendChild(fragment)
+        if (!response || !Array.isArray(response.items)) {
+            const message = window.RozierConfig?.messages?.drawerLoadingError
+            if (message) {
+                window.dispatchEvent(
+                    new CustomEvent('pushToast', {
+                        detail: { message, status: 'danger' },
+                    }),
+                )
+            }
+            return
         }
 
+        // Matched by ID: the server does not return the items it cannot find
+        const loadedItems = new Map(
+            response.items.map((item) => [String(item.id), item]),
+        )
+        placeholders.forEach((placeholder) => {
+            this.fillPlaceholder(
+                placeholder,
+                loadedItems.get(String(placeholder.id)),
+            )
+        })
         this.updateValidationProxy()
+    }
+
+    // The user may have moved or removed the placeholder during the request
+    fillPlaceholder(placeholder: RzDrawerItem, loadedItem?: RzDrawerItem) {
+        const element = this.itemElements.get(placeholder)
+        const itemIndex = this.items.indexOf(placeholder)
+        if (!element || !this.listElement || itemIndex < 0) return
+
+        const label = window.RozierConfig?.messages?.drawerUnavailableItem
+        const item: RzDrawerItem = loadedItem
+            ? { ...loadedItem }
+            : {
+                  ...placeholder,
+                  displayable: label
+                      ? `${label} (#${placeholder.id})`
+                      : placeholder.displayable,
+              }
+        if (placeholder.isContextualized) {
+            item.hotspot = placeholder.hotspot
+            item.imageCropAlignment = placeholder.imageCropAlignment
+        }
+
+        const newElement = this.createItemElement(
+            item,
+            Array.from(this.listElement.children).indexOf(element),
+        )
+        this.items[itemIndex] = item
+        this.itemElements.delete(placeholder)
+        this.itemElements.set(item, newElement)
+        element.replaceWith(newElement)
     }
 
     destroyItems() {

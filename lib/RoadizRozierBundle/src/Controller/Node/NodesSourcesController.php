@@ -33,7 +33,6 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
@@ -127,7 +126,7 @@ final class NodesSourcesController extends AbstractController implements ResetIn
         }
         $nodeType = $this->nodeTypesBag->get($node->getNodeTypeName());
         if (null === $nodeType) {
-            throw new ResourceNotFoundException('Node type does not exist');
+            throw $this->createNotFoundException('Node type does not exist');
         }
 
         $form = $this->createForm(
@@ -250,7 +249,7 @@ final class NodesSourcesController extends AbstractController implements ResetIn
             $ns = $node->getNodeSources()->first() ?: null;
 
             if (null === $ns) {
-                throw new ResourceNotFoundException('No more node-source available for this node.');
+                throw $this->createNotFoundException('No more node-source available for this node.');
             }
 
             $msg = $this->translator->trans('node_source.%node_source%.deleted.%translation%', [

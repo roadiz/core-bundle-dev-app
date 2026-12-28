@@ -7,6 +7,7 @@ namespace RZ\Roadiz\RozierBundle\Form;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Form\CreatePasswordType;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
+use RZ\Roadiz\RozierBundle\Security\OwnCredentialsChecker;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -27,6 +28,7 @@ class UserType extends AbstractType
         private readonly Security $security,
         private readonly PasswordHasherFactoryInterface $passwordHasherFactory,
         private readonly ?NodeChrootResolver $chrootResolver = null,
+        private readonly ?OwnCredentialsChecker $ownCredentialsChecker = null,
     ) {
     }
 
@@ -52,21 +54,34 @@ class UserType extends AbstractType
             ]);
 
         if ($isOwnUser) {
-            // Changing own password requires current password, even with SSO sessions.
-            // Keep the stored hash now: User::setPlainPassword() overwrites it before validation.
+            // Changing own email, username or password requires current password, even with SSO sessions.
+            // Keep the stored values now: the submitted ones are on the entity before validation.
             $currentHash = $user->getPassword();
+            $currentIdentifiers = [$user->getEmail(), $user->getUsername()];
             $builder->add('currentPassword', PasswordType::class, [
                 'label' => 'current.password',
                 'mapped' => false,
                 'required' => false,
                 'constraints' => [
-                    new Callback(function (?string $value, ExecutionContextInterface $context) use ($user, $currentHash): void {
+                    new Callback(function (?string $value, ExecutionContextInterface $context) use ($user, $currentHash, $currentIdentifiers): void {
                         $root = $context->getRoot();
-                        if (!$root instanceof FormInterface || empty($root->get('plainPassword')->getData())) {
+                        if (
+                            !$root instanceof FormInterface
+                            || (empty($root->get('plainPassword')->getData())
+                                && $currentIdentifiers === [$user->getEmail(), $user->getUsername()])
+                        ) {
                             return;
                         }
-                        if (empty($value) || !$this->passwordHasherFactory->getPasswordHasher($user)->verify($currentHash, $value)) {
-                            $context->buildViolation('current.password.invalid')->addViolation();
+                        if (null !== $this->ownCredentialsChecker) {
+                            $refusal = $this->ownCredentialsChecker->check($user, $currentHash, $value);
+                        } else {
+                            // A project form type not giving the checker to its parent constructor.
+                            $refusal = empty($value) || !$this->passwordHasherFactory->getPasswordHasher($user)->verify($currentHash, $value)
+                                ? 'current.password.invalid'
+                                : null;
+                        }
+                        if (null !== $refusal) {
+                            $context->buildViolation($refusal)->addViolation();
                         }
                     }),
                 ],
