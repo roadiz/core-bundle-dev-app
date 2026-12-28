@@ -286,7 +286,8 @@ roadiz_core:
 ```
 
 A larger image, or one whose dimensions are unknown, is stored but not decoded: a warning is logged and the message is
-not retried. With the GD driver, HEIC images are among them before PHP 8.5.
+not retried. A JPEG keeps the size read from its header, when certain. With the GD driver, HEIC images are among them
+before PHP 8.5.
 
 Give your Messenger workers a `memory_limit` rather than `-1`, lower than the memory of their container: an image takes
 4 to 8 bytes per pixel, and twice as much while it is rotated or resized. `768M` suits the default maximum:
@@ -294,6 +295,15 @@ Give your Messenger workers a `memory_limit` rather than `-1`, lower than the me
 ```bash
 php -d memory_limit=768M bin/console messenger:consume async --time-limit=600
 ```
+
+A progressive JPEG also takes up to 6 more bytes per pixel, that PHP does not count in `memory_limit`. They are counted in
+`max_decoded_pixels`: a progressive JPEG reaches the default limit from 25 megapixels (36 with subsampled colors, the usual
+case). Leave the container at least 512 MB above `memory_limit`, or lower `max_decoded_pixels`.
+
+When a document still ends its worker twice (memory exhausted, killed container), its message is given up with an error
+in the logs and sent to the failure transport, so that it does not block the queue. Without a `failure_transport`, the
+message is lost. `messenger:failed:retry` gives it two more attempts. These attempts are counted in the `cache.app` pool:
+use one that outlives the worker, e.g. Redis.
 
 ImageMagick (`imagick` driver, PDF thumbnails) does not count in `memory_limit`: set its own limits in its `policy.xml`.
 

@@ -14,6 +14,7 @@ use Intervention\Image\Drivers\Imagick\Driver as ImagickDriver;
 use Intervention\Image\Exceptions\DecoderException;
 use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\DriverInterface;
+use Intervention\Image\Interfaces\ImageInterface;
 use League\Flysystem\FilesystemOperator;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
@@ -48,6 +49,9 @@ final class StoredImageReaderTest extends TestCase
         yield 'GIF of many small frames' => [self::gif(1, 1, array_fill(0, 200, [1, 1]))];
         yield 'GIF with bytes between its frames' => [self::gif(1000, 1000, [[1, 1], [1, 1]], "\x00\x01")];
         yield 'animated WebP over the limit' => [self::webp(800, 800, 2)];
+        // 600 000 pixels, and the coefficients of 3 full samples per pixel: 2.5 times the memory.
+        yield 'progressive JPEG over the limit with its coefficients' => [self::jpeg(1000, 600, 0xC2, 0x11)];
+        yield 'JPEG in several scans' => [self::jpeg(1000, 600, 0xC0, 0x11, scanComponents: 1)];
         yield 'not an image' => ['not an image'];
         yield 'empty file' => [''];
         yield 'unknown dimensions' => ["\x00\x00\x00\x18ftypheic\x00\x00\x00\x00"];
@@ -64,6 +68,53 @@ final class StoredImageReaderTest extends TestCase
 
         $this->expectException(DecoderException::class);
         (new StoredImageReader(new ImageManager($driver), $this->storage($content), 1_000_000))->read('image');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function allowedJpegProvider(): iterable
+    {
+        yield 'baseline' => [self::jpeg(1000, 600, 0xC0, 0x11)];
+        // Subsampled colors: 1.75 times the memory.
+        yield 'progressive with subsampled colors' => [self::jpeg(1000, 571, 0xC2, 0x22)];
+    }
+
+    /**
+     * @dataProvider allowedJpegProvider
+     */
+    public function testJpegUnderTheLimitIsDecoded(string $content): void
+    {
+        $driver = $this->createMock(DriverInterface::class);
+        $driver->method('config')->willReturn(new Config());
+        $driver->expects($this->once())->method('handleInput')->willReturn($this->createMock(ImageInterface::class));
+
+        (new StoredImageReader(new ImageManager($driver), $this->storage($content), 1_000_000))->read('image');
+    }
+
+    public function testTooLargeJpegKeepsTheSizeOfItsHeader(): void
+    {
+        $reader = new ImageSizeReader(new ImageManager(GdDriver::class), 2_000_000);
+
+        self::assertSame([3000, 600], $reader->read(self::jpeg(3000, 600, 0xC2, 0x11)));
+    }
+
+    /**
+     * As Intervention does with GD, the image is only rotated when its EXIF data can be read.
+     */
+    public function testTooLargeJpegKeepsItsOrientation(): void
+    {
+        $jpeg = self::rotatedJpeg(3000, 600);
+        $size = \function_exists('exif_read_data') ? [600, 3000] : [3000, 600];
+
+        self::assertSame($size, (new ImageSizeReader(new ImageManager(GdDriver::class), 2_000_000))->read($jpeg));
+        self::assertSame([3000, 600], (new ImageSizeReader(new ImageManager(GdDriver::class, autoOrientation: false), 2_000_000))->read($jpeg));
+    }
+
+    public function testCorruptJpegHasNoSize(): void
+    {
+        $this->expectException(DecoderException::class);
+        (new ImageSizeReader(new ImageManager(GdDriver::class), 2_000_000))->read(self::jpeg(30, 60, 0xC0, 0x11));
     }
 
     public function testPagesOfAnyDimensionsAreCountedWithImagick(): void
@@ -220,6 +271,31 @@ final class StoredImageReaderTest extends TestCase
         }
 
         return $gif.';';
+    }
+
+    /**
+     * Header of a JPEG of 3 components, until its first scan.
+     *
+     * @param int $frame     marker: 0xC0 baseline, 0xC2 progressive
+     * @param int $luminance sampling factors of the first component, the others have 0x11
+     */
+    private static function jpeg(int $width, int $height, int $frame, int $luminance, int $scanComponents = 3): string
+    {
+        return "\xFF\xD8\xFF\xE0".pack('n', 16)."JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+            .\chr(0xFF).\chr($frame).pack('nCnnC', 17, 8, $height, $width, 3).pack('C9', 1, $luminance, 0, 2, 0x11, 0, 3, 0x11, 0)
+            ."\xFF\xDA".pack('nC', 6 + 2 * $scanComponents, $scanComponents).str_repeat("\x00", 2 * $scanComponents + 3)."\xFF\xD9";
+    }
+
+    /**
+     * Too large JPEG whose EXIF orientation is a quarter turn.
+     */
+    private static function rotatedJpeg(int $width, int $height): string
+    {
+        $jpeg = self::jpeg($width, $height, 0xC2, 0x11);
+        // Big-endian TIFF header, then an IFD0 with one entry: orientation 6.
+        $exif = "Exif\x00\x00MM\x00\x2A\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00\x00\x00\x00\x00";
+
+        return substr($jpeg, 0, 2)."\xFF\xE1".pack('n', 2 + \strlen($exif)).$exif.substr($jpeg, 2);
     }
 
     private static function webp(int $width, int $height, int $frames): string
