@@ -73,14 +73,14 @@ final class CustomFormWebhookType extends AbstractType
         // The provider whose configuration fields are on the page.
         $builder->add('shownProvider', HiddenType::class, ['mapped' => false, 'data' => $shownProvider]);
         // A provider chosen in the submitted form brings its own configuration fields.
-        $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use ($addExtraConfig, $shownProvider): void {
+        $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use ($addExtraConfig, $customForm, $shownProvider): void {
             $data = $event->getData();
             $provider = $data['webhookProvider'] ?? null;
             $provider = \is_string($provider) && '' !== $provider ? $provider : null;
             $addExtraConfig($event->getForm(), $provider);
             // Another provider never gets the values typed for the one on the page, even in a field of the same name.
             if (\is_array($data) && ($data['shownProvider'] ?? $shownProvider ?? '') !== ($provider ?? '')) {
-                unset($data['webhookExtraConfig']);
+                $data['webhookExtraConfig'] = $this->storedOptions($customForm, $provider);
                 // Shown again with the fields of the chosen provider when the form is not valid.
                 $data['shownProvider'] = $provider;
                 $event->setData($data);
@@ -92,6 +92,24 @@ final class CustomFormWebhookType extends AbstractType
                 $this->applySecrets($input, $customForm, $event->getForm()->get('webhookExtraConfig'));
             }
         });
+    }
+
+    /**
+     * Back to the stored provider, its options are unchanged. Credentials are left empty, see applySecrets().
+     *
+     * @return array<string, mixed>
+     */
+    private function storedOptions(CustomForm $customForm, ?string $provider): array
+    {
+        if (null === $provider || $provider !== $customForm->getWebhookProvider()) {
+            return [];
+        }
+        $schema = $this->providerRegistry->getProvider($provider)?->getConfigSchema() ?? [];
+
+        return array_intersect_key(
+            $customForm->getWebhookExtraConfig() ?? [],
+            array_filter($schema, static fn (array $field): bool => !($field['secret'] ?? false)),
+        );
     }
 
     /**

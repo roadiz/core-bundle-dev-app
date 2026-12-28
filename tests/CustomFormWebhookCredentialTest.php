@@ -151,6 +151,24 @@ final class CustomFormWebhookCredentialTest extends WebTestCase
         self::assertSame(['auth_header' => 'Bearer typed for the new provider'], array_filter($this->customForm()->getWebhookExtraConfig() ?? []));
     }
 
+    public function testConfigurationIsKeptWhenComingBackToItsProvider(): void
+    {
+        $this->customForm()->setWebhookProvider('zoho_crm')->setWebhookExtraConfig(['module' => 'Contacts']);
+        $this->em()->flush();
+        $crawler = $this->client->request('GET', '/rz-admin/custom-forms/webhook/'.$this->customFormId);
+        // The URL of the generic provider is required: the page is shown again with an error.
+        foreach (['generic_http', 'zoho_crm'] as $provider) {
+            $form = $crawler->filter('[name="customform_webhook[webhookProvider]"]')->closest('form')?->form() ?? self::fail('No webhook form.');
+            $form['customform_webhook[webhookProvider]']->select($provider);
+            $crawler = $this->client->submit($form);
+        }
+
+        self::assertResponseRedirects();
+        $this->em()->clear();
+        self::assertSame('zoho_crm', $this->customForm()->getWebhookProvider());
+        self::assertSame('Contacts', $this->customForm()->getWebhookExtraConfig()['module'] ?? null);
+    }
+
     public function testProviderCanBeRemoved(): void
     {
         $this->submit([], '', false);
