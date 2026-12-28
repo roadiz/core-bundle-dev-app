@@ -10,6 +10,7 @@ use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
+use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
@@ -67,15 +68,21 @@ final class CustomFormWebhookType extends AbstractType
             ]);
         };
         $data = $builder->getData();
-        $addExtraConfig($builder, $data instanceof CustomFormWebhookInput ? $data->provider : $customForm->getWebhookProvider());
+        $shownProvider = $data instanceof CustomFormWebhookInput ? $data->provider : $customForm->getWebhookProvider();
+        $addExtraConfig($builder, $shownProvider);
+        // The provider whose configuration fields are on the page.
+        $builder->add('shownProvider', HiddenType::class, ['mapped' => false, 'data' => $shownProvider]);
         // A provider chosen in the submitted form brings its own configuration fields.
-        $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use ($addExtraConfig): void {
+        $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use ($addExtraConfig, $shownProvider): void {
             $data = $event->getData();
             $provider = $data['webhookProvider'] ?? null;
-            $addExtraConfig($event->getForm(), \is_string($provider) && '' !== $provider ? $provider : null);
-            // The page still submits the fields of the former provider.
-            if (\is_array($data) && \is_array($data['webhookExtraConfig'] ?? null)) {
-                $data['webhookExtraConfig'] = array_intersect_key($data['webhookExtraConfig'], $event->getForm()->get('webhookExtraConfig')->all());
+            $provider = \is_string($provider) && '' !== $provider ? $provider : null;
+            $addExtraConfig($event->getForm(), $provider);
+            // Another provider never gets the values typed for the one on the page, even in a field of the same name.
+            if (\is_array($data) && ($data['shownProvider'] ?? $shownProvider ?? '') !== ($provider ?? '')) {
+                unset($data['webhookExtraConfig']);
+                // Shown again with the fields of the chosen provider when the form is not valid.
+                $data['shownProvider'] = $provider;
                 $event->setData($data);
             }
         });
