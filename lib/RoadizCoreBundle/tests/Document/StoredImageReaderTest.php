@@ -107,6 +107,29 @@ final class StoredImageReaderTest extends TestCase
         self::assertSame([3000, 600], [$document->getImageWidth(), $document->getImageHeight()]);
     }
 
+    /**
+     * As Intervention does with GD, the image is only rotated when its EXIF data can be read.
+     */
+    public function testTooLargeJpegKeepsItsOrientation(): void
+    {
+        $storage = $this->storage(self::rotatedJpeg(3000, 600));
+        $size = \function_exists('exif_read_data') ? [600, 3000] : [3000, 600];
+
+        self::assertSame($size, (new StoredImageReader(new ImageManager(GdDriver::class), $storage, 2_000_000))->readSize('image'));
+        self::assertSame([3000, 600], (new StoredImageReader(new ImageManager(GdDriver::class, autoOrientation: false), $storage, 2_000_000))->readSize('image'));
+    }
+
+    public function testSizeCommandReadsTheHeaderOfATooLargeJpeg(): void
+    {
+        $storage = $this->storage(self::jpeg(3000, 600, 0xC2, 0x11));
+        $imageManager = new ImageManager(GdDriver::class);
+        $document = (new Document())->setFolder('folder')->setFilename('image.jpg')->setMimeType('image/jpeg');
+
+        $this->runSizeCommand($document, $imageManager, $storage, new StoredImageReader($imageManager, $storage, 2_000_000));
+
+        self::assertSame([3000, 600], [$document->getImageWidth(), $document->getImageHeight()]);
+    }
+
     public function testPagesOfAnyDimensionsAreCountedWithImagick(): void
     {
         if (!class_exists(\Imagick::class)) {
@@ -275,6 +298,18 @@ final class StoredImageReaderTest extends TestCase
         return "\xFF\xD8\xFF\xE0".pack('n', 16)."JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
             .\chr(0xFF).\chr($frame).pack('nCnnC', 17, 8, $height, $width, 3).pack('C9', 1, $luminance, 0, 2, 0x11, 0, 3, 0x11, 0)
             ."\xFF\xDA".pack('nC', 6 + 2 * $scanComponents, $scanComponents).str_repeat("\x00", 2 * $scanComponents + 3)."\xFF\xD9";
+    }
+
+    /**
+     * Too large JPEG whose EXIF orientation is a quarter turn.
+     */
+    private static function rotatedJpeg(int $width, int $height): string
+    {
+        $jpeg = self::jpeg($width, $height, 0xC2, 0x11);
+        // Big-endian TIFF header, then an IFD0 with one entry: orientation 6.
+        $exif = "Exif\x00\x00MM\x00\x2A\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00\x00\x00\x00\x00";
+
+        return substr($jpeg, 0, 2)."\xFF\xE1".pack('n', 2 + \strlen($exif)).$exif.substr($jpeg, 2);
     }
 
     private static function webp(int $width, int $height, int $frames): string

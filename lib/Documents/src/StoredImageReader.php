@@ -76,9 +76,43 @@ final readonly class StoredImageReader
         if (false !== $size && (\IMAGETYPE_GIF === $size[2] || (\IMAGETYPE_WEBP === $size[2] && !str_contains($content, 'EXIF')))) {
             return [$size[0], $size[1]];
         }
+        if (false !== $size && \IMAGETYPE_JPEG === $size[2] && $this->countPixels($content, $this->maxDecodedPixels) > $this->maxDecodedPixels) {
+            // Too large to be decoded: it keeps the size of its header, unless its orientation is not certain.
+            $orientation = $this->imageManager->driver()->config()->autoOrientation ? $this->jpegOrientation($content) : 1;
+            if (null !== $orientation) {
+                return $orientation >= 5 && $orientation <= 8 ? [$size[1], $size[0]] : [$size[0], $size[1]];
+            }
+        }
         $image = $this->decode($content, $this->maxDecodedPixels);
 
         return [$image->width(), $image->height()];
+    }
+
+    /**
+     * @return int|null the EXIF orientation, 1 when there is none, null when it is not certain
+     */
+    private function jpegOrientation(string $content): ?int
+    {
+        if (!str_contains($content, "Exif\x00\x00")) {
+            return 1;
+        }
+        // With GD, Intervention does not rotate an image whose EXIF data cannot be read. Imagick has its own reader.
+        $unknown = $this->usesImagick() ? null : 1;
+        $stream = \function_exists('exif_read_data') ? fopen('php://memory', 'r+') : false;
+        if (false === $stream) {
+            return $unknown;
+        }
+        fwrite($stream, $content);
+        rewind($stream);
+        // As Intervention reads it: the orientation of the main image (IFD0), not of its thumbnail (IFD1).
+        $exif = @exif_read_data($stream, null, true);
+        fclose($stream);
+        if (!\is_array($exif)) {
+            return $unknown;
+        }
+        $orientation = $exif['IFD0']['Orientation'] ?? 1;
+
+        return \is_numeric($orientation) ? (int) $orientation : 1;
     }
 
     /**

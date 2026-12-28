@@ -64,7 +64,7 @@ the operations to perform. Why, diffs and edge cases: [Upgrading to 2.8: details
    controllers, reused form types, template overrides.
 9. **Copy the server settings**, unless you did for 2.7.71 ([details][u28-server]): the nginx or Caddy rule sandboxing
    public files, the `http_client` channel excluded from the production Monolog handlers, a `memory_limit` for the
-   Messenger workers.
+   Messenger workers. Also configure a Messenger `failure_transport`, unless you did for 2.7.72.
 10. **Check your scripts and deployment steps**: `translations:*` and `users:*` commands fail on unsafe operations,
     imports save everything or nothing ([details][u28-deploy]).
 11. **Publish the assets, clear the caches and the Redis sessions, restart the workers**: `bin/console assets:install`,
