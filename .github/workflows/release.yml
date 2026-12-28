@@ -28,3 +28,33 @@ jobs:
               env:
                   GH_TOKEN: ${{ github.token }}
               run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+
+    cli-audit:
+        uses: ./.github/workflows/cli-audit.yml
+
+    # No binary is published with a known vulnerability: the release stays without them until the next tag, as a fix of
+    # the PHP bundles must not wait for the command line.
+    cli-binaries:
+        needs: [release, cli-audit]
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: lib/Cli/go.mod
+                  cache-dependency-path: lib/Cli/go.sum
+            - name: Attach the command line binaries
+              working-directory: lib/Cli
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  CGO_ENABLED: '0'
+              run: |
+                  mkdir "$RUNNER_TEMP/cli"
+                  for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+                      name="roadiz_${target%/*}_${target#*/}"
+                      [ "${target%/*}" = windows ] && name="$name.exe"
+                      GOOS="${target%/*}" GOARCH="${target#*/}" go build -trimpath \
+                          -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o "$RUNNER_TEMP/cli/$name" ./cmd/roadiz
+                  done
+                  cd "$RUNNER_TEMP/cli" && sha256sum roadiz_* > roadiz_checksums.txt
+                  gh release upload "$GITHUB_REF_NAME" roadiz_* --repo "$GITHUB_REPOSITORY"

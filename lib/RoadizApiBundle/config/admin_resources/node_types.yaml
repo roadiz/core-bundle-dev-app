@@ -1,0 +1,79 @@
+# Node-type schemas (`rz schema Page`): readable by node editors, fields filtered by
+# NodeTypeFieldVoter::VIEW. ROLE_ACCESS_NODETYPES stays required by exports and decorators.
+# Exports (NodeTypeExportProcessor): generated after the role check (read: false), costly reads.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeType:
+        shortName: AdminNodeType
+        description: Schema of a node-type (decorators applied) and of the fields the current user may view.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_node_types_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/node_types
+                security: "is_granted('ROLE_ACCESS_NODES')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: 'node-type schemas, fields filtered by NodeTypeFieldVoter::VIEW: ROLE_ACCESS_NODES'
+                        listing: 'node-type schemas, not entities'
+            admin_node_types_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/node_types/{name}
+                security: "is_granted('ROLE_ACCESS_NODES')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: 'node-type schema, fields filtered by NodeTypeFieldVoter::VIEW: ROLE_ACCESS_NODES'
+            admin_node_types_export:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/node_types/export/{type}
+                uriVariables: [type]
+                requirements: { type: 'documentation|typescript' }
+                openapi:
+                    summary: Exports the node-types as documentation or TypeScript declarations.
+                description: |
+                    Every node-type, decorators applied, as the back-office exports them, sent as an attachment:
+                    `documentation` is a zip archive of Markdown pages (one per node-type and a `_sidebar.md`),
+                    `typescript` the TypeScript declarations of the node-sources (`application/x-typescript`).
+                    403 without ROLE_ACCESS_NODETYPES.
+                security: "is_granted('ROLE_ACCESS_NODETYPES')"
+                read: false
+                # The processor answers the file.
+                write: true
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeExportProcessor
+                extraProperties:
+                    roadiz_api.costly: true
+                    roadiz_api.audit:
+                        subjectless: >-
+                            every node-type, as the back-office exports: ROLE_ACCESS_NODETYPES
+                            (tests/Api/Admin/NodeTypeExportTest.php)
+    # Creation places of a node-type, for a client creating from a list filtered by type.
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTypeParents:
+        shortName: AdminNodeTypeParents
+        description: Where nodes of a node-type may be created, the node-types proposing it and the root.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_node_type_parents_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/node_types/{name}/parents
+                description: |
+                    Node-types whose `children-nodes` fields (those the user may view) propose this node-type,
+                    sorted by name, and `root`: whether the user may create a node at the root. Stack types of
+                    single nodes are not listed; the right to create under a given node is
+                    `/api/admin/capabilities?node={id}`.
+                security: "is_granted('ROLE_ACCESS_NODES')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTypeParentsProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: >-
+                            node-types proposing a node-type, fields filtered by NodeTypeFieldVoter::VIEW:
+                            ROLE_ACCESS_NODES
+properties:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeType:
+        name:
+            identifier: true
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTypeParents:
+        name:
+            identifier: true

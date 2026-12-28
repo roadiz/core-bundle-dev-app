@@ -1,0 +1,87 @@
+# Redirections: RedirectionVoter::READ (ROLE_ACCESS_REDIRECTIONS, every redirection, as the back-office list).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminRedirection:
+        shortName: AdminRedirection
+        description: An HTTP redirection from a path to a node-source or a URI.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_redirections_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/redirections
+                description: |
+                    Redirections, sorted by id. Filters: `search` (query and redirect URI), `node` (id of a readable
+                    node, else 404: redirections to one of its node-sources), `locale` (language of the target
+                    node-source, among those of readable nodes), `type` (`301` or `302`);
+                    `order[id|query|type|useCount|createdAt|updatedAt]=asc|desc`.
+                security: "is_granted('ROLE_ACCESS_REDIRECTIONS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\RedirectionProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Redirection
+            admin_redirections_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/redirections/{id}
+                requirements: { id: '\d+' }
+                description: |
+                    A redirection: `query`, `redirectUri`, `type`, its target `redirectNodeSource` (`{id, node,
+                    locale, label, accessible}`, described only when its node is readable) and `useCount`.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\RedirectionProvider
+                extraProperties:
+                    # Changed each time the redirection is followed.
+                    roadiz_api.etag:
+                        ignore: [useCount, updatedAt]
+                    roadiz_api.behaviors:
+                        # A change of a redirection to a node-source is logged on that node-source (RedirectionManager).
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_REDIRECTIONS')"
+            # Writes (RedirectionManager, which votes RedirectionVoter, or EDIT_BASE_CONTENT on the target node-source).
+            admin_redirections_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/redirections
+                openapi:
+                    summary: Creates a redirection.
+                description: |
+                    Creates a redirection (RedirectionVoter::CREATE): `query` (path), `redirectUri`, `type` (`301`
+                    by default, or `302`) and `redirectNodeSource` (node-source id, whose node must be readable, else
+                    404). A blank, too long or already used query, a URI longer than 2048 characters or another type is
+                    a 422. 201 with the redirection; `dryRun=1` checks only.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminRedirectionInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\RedirectionProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_redirections_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/redirections/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Updates a redirection.
+                description: |
+                    Updates the redirection (RedirectionVoter::READ, else 404, then EDIT) in
+                    `application/merge-patch+json`: `query`, `redirectUri`, `type` and `redirectNodeSource` (id, or
+                    `null`); an absent property is unchanged, an unknown one ignored. Values are validated as on
+                    creation. 200 with the redirection; `dryRun=1` checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\RedirectionProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\RedirectionProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_redirections_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/redirections/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes a redirection.
+                description: |
+                    Deletes the redirection (RedirectionVoter::READ, else 404, then DELETE). 204; `dryRun=1` checks only.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\RedirectionProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\RedirectionProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true

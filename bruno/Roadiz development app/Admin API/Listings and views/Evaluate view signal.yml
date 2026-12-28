@@ -1,0 +1,22 @@
+info:
+  name: Evaluate view signal
+  type: http
+  seq: 11
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/views/{{viewId}}/signal/evaluate"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  No dry run: counts the view for you now, and opens or resolves your inbox entry. Limited to 10 requests per minute by default (429).
+  Right: as `View`, with a token that may write.

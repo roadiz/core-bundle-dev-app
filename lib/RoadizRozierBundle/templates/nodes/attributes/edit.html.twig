@@ -26,7 +26,7 @@
                     <tbody>
                     {% endif %}
                         {% for attribute_value_translation_form in attribute_value_translation_forms %}
-                            {% set attributeValue = attribute_value_translation_form.vars.data.attributeValue %}
+                            {% set attributeValue = attribute_values[loop.index0] %}
                             <tr class="setting-row" data-position="{{ attributeValue.position }}" data-id="{{ attributeValue.id }}">
                                 <th class="name attribute-value-col">
                                     <span class="color" style="--rz-accent-color: {{ attributeValue.attribute.color|default('transparent') }};"></span>

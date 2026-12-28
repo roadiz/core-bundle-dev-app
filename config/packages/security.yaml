@@ -36,6 +36,32 @@ security:
                 failure_handler: lexik_jwt_authentication.handler.authentication_failure
             user_checker: RZ\Roadiz\CoreBundle\Security\UserChecker
 
+        # CLI login (POST /api/cli/token): password (+ `_auth_code` when 2FA is enabled) for a
+        # personal API token. No session, User entity checked, throttled, uniform failures.
+        api_cli:
+            pattern: ^/api/cli/
+            stateless: true
+            provider: roadiz_user_provider
+            user_checker: RZ\Roadiz\CoreBundle\Security\UserChecker
+            login_throttling:
+                max_attempts: 3
+            json_login:
+                check_path: /api/cli/token
+                username_path: username
+                password_path: password
+                success_handler: RZ\Roadiz\ApiBundle\Security\CliTokenSuccessHandler
+                failure_handler: RZ\Roadiz\ApiBundle\Security\CliLoginFailureHandler
+
+        # Personal API tokens (rzp_…) only: no JWT, no session (a cookie would bypass readOnly
+        # tokens and revocation), User entity reloaded and checked on every request.
+        api_admin:
+            pattern: ^/api/admin/
+            stateless: true
+            provider: roadiz_user_provider
+            user_checker: RZ\Roadiz\CoreBundle\Security\UserChecker
+            access_token:
+                token_handler: RZ\Roadiz\ApiBundle\Security\ApiTokenHandler
+
         # https://symfony.com/bundles/LexikJWTAuthenticationBundle/current/8-jwt-user-provider.html#symfony-5-3-and-higher
         api:
             pattern: ^/api
@@ -112,6 +138,15 @@ security:
         - { path: ^/rz-admin, roles: ROLE_BACKEND_USER }
         # This ensures that the form can only be accessed when two-factor authentication is in progress.
         - { path: ^/2fa, role: IS_AUTHENTICATED_2FA_IN_PROGRESS }
+        # Exact paths only: any other /api/cli/ path is denied (nobody is authenticated there).
+        - { path: ^/api/cli/token$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/token/exchange$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/token/rotate$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/token/refresh$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/, roles: ROLE_BACKEND_USER }
+        # Signed, short-lived preview URLs of private images (DocumentPreviewController).
+        - { path: ^/api/admin/documents/[0-9]+/preview$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/admin/, roles: ROLE_BACKEND_USER }
         - { path: ^/api/token, roles: PUBLIC_ACCESS }
         - { path: "^/api/custom_forms/(?:[0-9]+)/post", methods: [ POST ], roles: PUBLIC_ACCESS }
         - { path: "^/api/contact_form/post", methods: [ POST ], roles: PUBLIC_ACCESS }

@@ -6,7 +6,7 @@ namespace App\Tests;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use ApiPlatform\Symfony\Bundle\Test\Client;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\NodesTags;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
@@ -21,6 +21,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  */
 final class NodeCreationTagAccessTest extends ApiTestCase
 {
+    use DoctrineTrait;
+
     protected static ?bool $alwaysBootKernel = true;
 
     public function testCreationWithTagIsDeniedWithoutTagsRole(): void
@@ -121,10 +123,5 @@ final class NodeCreationTagAccessTest extends ApiTestCase
         self::assertArrayHasKey(1, $matches, 'ajaxToken must be present in the rendered dashboard');
 
         return $matches[1];
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

@@ -1,0 +1,40 @@
+info:
+  name: Tree
+  type: http
+  seq: 25
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/tree?depth=2"
+  params:
+    - name: depth
+      value: "2"
+      type: query
+      description: Levels of children (0 for none)
+    - name: childrenPerPage
+      value: "50"
+      type: query
+      description: Children per node (1 to 100)
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Root nodes and their children. `childrenNext` links the children left out. Refused to a chrooted user: use `Node tree` on its chroot.
+  Right: `ROLE_ACCESS_NODES`.

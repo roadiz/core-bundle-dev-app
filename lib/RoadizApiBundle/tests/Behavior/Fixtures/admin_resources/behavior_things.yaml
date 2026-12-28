@@ -1,0 +1,40 @@
+# A third-party admin resource declaring every behaviour (AdminBehaviorKernel only).
+resources:
+    RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Resource\AdminBehaviorThing:
+        shortName: AdminTestBehaviorThing
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_test_behavior_things_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_behavior_things/{id}
+                # No requirements.id: the usage behaviour excludes `usage_counts` from the item route.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\State\BehaviorThingProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        usage: ~
+                        logs: ~
+                        versions: ~
+                        translations: ~
+                        preview_url: { attribute: EDIT, route: !php/const RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\State\BehaviorThingRouter::ROUTE_NAME }
+    # An entity with a UUID, translations on the generic path (BehaviorGadgetTranslationsHandler: the processor flushes and logs).
+    RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\Resource\AdminBehaviorGadget:
+        shortName: AdminTestBehaviorGadget
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_test_behavior_gadgets_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/test_behavior_gadgets/{id}
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\State\BehaviorGadgetProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        usage: ~
+                        logs: ~
+                        translations: ~
+                        preview_url:
+                            - { attribute: EDIT, route: !php/const RZ\Roadiz\ApiBundle\Tests\Behavior\Fixtures\State\BehaviorThingRouter::ROUTE_NAME }
+                            # No voter supports it: always refused.
+                            - { uri: '/admin/test_unvoted_gadgets/{id}', attribute: PREVIEW }

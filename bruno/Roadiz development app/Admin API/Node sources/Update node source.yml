@@ -1,0 +1,52 @@
+info:
+  name: Update node source
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/sources/{{locale}}"
+  headers:
+    - name: Content-Type
+      value: application/merge-patch+json
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "title": "Edited from Bruno",
+        "metaTitle": "Edited from Bruno",
+        "fields": {
+          "sub_title": "Written through the API",
+          "content": "Some **Markdown**.",
+          "images": [{{documentId}}],
+          "node_references": [{{nodeId}}],
+          "users": [{{userId}}],
+          "folder_references": [{{folderId}}],
+          "main_user": {{userId}}
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Merge-patch: base fields at the top, node-type fields in `fields`; a relation list replaces the whole relation. The example fits the `Page` node-type of the development app, whose relations are required: run `Documents`, `Folders` and `Users` first.
+  An empty required field, even one you did not send, is a 422.
+  Right: `ROLE_ACCESS_NODES`.

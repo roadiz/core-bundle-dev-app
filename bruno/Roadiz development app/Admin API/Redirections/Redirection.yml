@@ -1,0 +1,28 @@
+info:
+  name: Redirection
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/redirections/{{redirectionId}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200) {
+          bru.setVar("etag", res.getHeader("etag"));
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  A redirection with its target and use count. Saves its ETag in `etag`.
+  Right: `ROLE_ACCESS_REDIRECTIONS`.

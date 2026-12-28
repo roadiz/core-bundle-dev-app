@@ -1,0 +1,11 @@
+info:
+  name: Batch
+  type: folder
+  seq: 22
+
+request:
+  auth: inherit
+
+docs:
+  content: Several writes in one transaction, all or nothing.
+  type: text/markdown

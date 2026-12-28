@@ -1,0 +1,38 @@
+info:
+  name: Update user security
+  type: http
+  seq: 5
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/admin/users/{{userId}}/security?dryRun=1"
+  headers:
+    - name: Content-Type
+      value: application/merge-patch+json
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "locked": true
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Changes `enabled`, `locked`, `expiresAt` and `credentialsExpiresAt`. Disabling or locking an account revokes its tokens.
+  Right: `ROLE_ACCESS_USERS`, refused on your own account unless superadmin.

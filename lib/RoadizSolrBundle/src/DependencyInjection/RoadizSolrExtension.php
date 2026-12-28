@@ -4,13 +4,31 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\SolrBundle\DependencyInjection;
 
+use RZ\Roadiz\ApiBundle\DependencyInjection\RoadizApiExtension;
+use RZ\Roadiz\SolrBundle\Admin\AdminSolrReindexProcessor;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Extension\Extension;
+use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
 
-class RoadizSolrExtension extends Extension
+class RoadizSolrExtension extends Extension implements PrependExtensionInterface
 {
+    /**
+     * Admin resources (`POST /api/admin/solr/reindex`) only exist when RoadizApiBundle, an optional dependency, is
+     * registered and enables its administration surface.
+     */
+    #[\Override]
+    public function prepend(ContainerBuilder $container): void
+    {
+        if (!$container->hasExtension('roadiz_api') || !RoadizApiExtension::isAdminEnabled($container)) {
+            return;
+        }
+        $container->prependExtensionConfig('api_platform', [
+            'mapping' => ['paths' => [\dirname(__DIR__, 2).'/config/admin_resources']],
+        ]);
+    }
+
     #[\Override]
     public function getAlias(): string
     {
@@ -24,6 +42,10 @@ class RoadizSolrExtension extends Extension
 
         $loader = new YamlFileLoader($container, new FileLocator(dirname(__DIR__).'/../config'));
         $loader->load('services.yaml');
+        $bundles = $container->hasParameter('kernel.bundles') ? $container->getParameter('kernel.bundles') : [];
+        if (\is_array($bundles) && isset($bundles['RoadizApiBundle'])) {
+            $container->autowire(AdminSolrReindexProcessor::class)->setAutoconfigured(true);
+        }
 
         $fuzzySearchConfig = $this->resolveFuzzySearchConfig($configs, $config, $container);
         $container->setParameter('roadiz_solr.search.fuzzy_proximity', $fuzzySearchConfig['fuzzy_proximity']);

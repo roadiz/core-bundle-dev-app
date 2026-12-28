@@ -11,12 +11,15 @@ use Symfony\Component\Security\Http\Authenticator\RememberMeAuthenticator;
 use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
 
 /**
- * Time of the last interactive authentication of a session (password, SSO, login link), for
- * accounts without password changing their credentials, which have no password to type again.
+ * Time of the last interactive authentication of a session (password, SSO, login link), for the
+ * pages that issue personal API tokens and for accounts without password changing their credentials
+ * (UserManager), which have no password to type again.
  *
  * Written on every login of a stateful firewall, except remember-me. With two-factor
  * authentication, the first factor writes it and completing the second factor, which is another
  * login, overwrites it; in between, the two-factor token cannot reach the back-office.
+ *
+ * @internal
  */
 #[AsEventListener]
 final readonly class RecentAuthentication
@@ -45,8 +48,8 @@ final readonly class RecentAuthentication
     }
 
     /**
-     * Never on a stateless firewall, whatever the session sent with the request: its credentials (JWT) are not a
-     * login.
+     * Never on a stateless firewall, whatever the session sent with the request: its credentials (API token, JWT) are
+     * not a login.
      *
      * @param int $maxAge in seconds
      */

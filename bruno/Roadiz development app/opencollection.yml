@@ -1,0 +1,11 @@
+opencollection: 1.0.0
+
+info:
+  name: Roadiz development app
+  version: "1"
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git

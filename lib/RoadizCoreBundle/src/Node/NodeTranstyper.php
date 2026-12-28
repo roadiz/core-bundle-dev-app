@@ -61,12 +61,19 @@ final readonly class NodeTranstyper
     /**
      * Warning, this method DOES NOT flush entityManager at the end.
      *
-     * Trans-typing SHOULD be executed in one single transaction
+     * Trans-typing SHOULD be executed in one single transaction: see NodeTranstyperService, which also votes and
+     * dispatches events.
+     *
+     * @param bool $mock deprecated since 2.8, removed in 3.0: writes then deletes a test node and translation to
+     *                   check the source class; NodeTranstyperService checks it without writing anything
      *
      * @see https://www.doctrine-project.org/projects/doctrine-orm/en/latest/reference/transactions-and-concurrency.html
      */
     public function transtype(Node $node, NodeTypeInterface $destinationNodeType, bool $mock = true): Node
     {
+        if ($mock) {
+            trigger_deprecation('roadiz/core-bundle', '2.8.0', 'Passing $mock = true to "%s()" is deprecated and will be removed in 3.0, use "%s::transtype()" instead.', __METHOD__, NodeTranstyperService::class);
+        }
         /*
          * Get an association between old fields and new fields
          * to find data that can be transferred during trans-typing.
@@ -101,28 +108,45 @@ final readonly class NodeTranstyper
          * Perform actual trans-typing
          */
         $existingSources = $node->getNodeSources()->toArray();
+        /** @var array<string, array<int, array{query: string, type: int}>> $existingRedirections */
         $existingRedirections = [];
         /** @var NodesSources $existingSource */
         foreach ($existingSources as $existingSource) {
-            $existingRedirections[$existingSource->getTranslation()->getLocale()] = array_map(function (Redirection $redirection) {
-                $this->managerRegistry->getManager()->detach($redirection);
+            $existingRedirections[$existingSource->getTranslation()->getLocale()] = array_map(
+                fn (Redirection $redirection) => [
+                    'query' => $redirection->getQuery(),
+                    'type' => $redirection->getType(),
+                ],
+                $existingSource->getRedirections()->toArray()
+            );
+        }
 
-                return $redirection;
-            }, $existingSource->getRedirections()->toArray());
+        /*
+         * Documents usages are read before the old sources are removed: they are cloned to keep their position,
+         * hotspot and crop alignment.
+         */
+        /** @var array<string, list<NodesSourcesDocuments>> $existingDocuments */
+        $existingDocuments = [];
+        foreach ($existingSources as $existingSource) {
+            $existingDocuments[$existingSource->getTranslation()->getLocale()] = array_values(array_map(
+                fn (NodesSourcesDocuments $usage) => clone $usage,
+                $existingSource->getDocumentsByFields()->toArray()
+            ));
         }
 
         $this->removeOldSources($node, $existingSources);
 
         /** @var NodesSources $existingSource */
         foreach ($existingSources as $existingSource) {
-            $this->managerRegistry->getManager()->detach($existingSource);
             $this->doTranstypeSingleSource(
                 $node,
                 $existingSource,
                 $existingSource->getTranslation(),
                 $sourceClass,
                 $fieldAssociations,
-                $existingRedirections
+                $existingRedirections,
+                $existingDocuments[$existingSource->getTranslation()->getLocale()],
+                $destinationNodeType->isUnpublishable(),
             );
             $this->logger->debug('Transtyped: '.$existingSource->getTranslation()->getLocale());
         }
@@ -157,10 +181,15 @@ final readonly class NodeTranstyper
         string $sourceClass,
         array &$fieldAssociations,
         array &$existingRedirections,
+        array $existingDocuments = [],
+        bool $unpublishable = true,
     ): NodesSources {
         /** @var NodesSources $source */
         $source = new $sourceClass($node, $translation);
         $source = $source->withNodesSources($existingSource);
+        if (!$unpublishable) {
+            $source->setUnpublishedAt(null);
+        }
         $this->getManager()->persist($source);
 
         foreach ($fieldAssociations as $fields) {
@@ -178,15 +207,17 @@ final readonly class NodeTranstyper
                 $source->$setter($existingSource->$getter());
             } elseif ($oldField->isDocuments()) {
                 /*
-                 * Copy documents.
+                 * Copy documents, with their position, hotspot and crop alignment.
                  */
-                $documents = $existingSource->getDocumentsByFieldsWithName($oldField->getName());
-                foreach ($documents as $document) {
-                    $nsDoc = new NodesSourcesDocuments($source, $document);
-                    // TODO: We are losing all contextual data here (hotspot, alignment, etc.)
-                    $nsDoc->setFieldName($matchingField->getName());
-                    $this->getManager()->persist($nsDoc);
-                    $source->getDocumentsByFields()->add($nsDoc);
+                /** @var NodesSourcesDocuments $usage */
+                foreach ($existingDocuments as $usage) {
+                    if ($usage->getFieldName() !== $oldField->getName()) {
+                        continue;
+                    }
+                    $usage->setNodeSource($source);
+                    $usage->setFieldName($matchingField->getName());
+                    $this->getManager()->persist($usage);
+                    $source->getDocumentsByFields()->add($usage);
                 }
             }
         }
@@ -208,13 +239,13 @@ final readonly class NodeTranstyper
         /*
          * Recreate redirections too.
          */
-        /** @var Redirection $existingRedirection */
-        foreach ($existingRedirections[$translation->getLocale()] as $existingRedirection) {
+        /** @var array{query: string, type: int} $redirectionData */
+        foreach ($existingRedirections[$translation->getLocale()] as $redirectionData) {
             $newRedirection = new Redirection();
             $this->getManager()->persist($newRedirection);
             $newRedirection->setRedirectNodeSource($source);
-            $newRedirection->setQuery($existingRedirection->getQuery());
-            $newRedirection->setType($existingRedirection->getType());
+            $newRedirection->setQuery($redirectionData['query']);
+            $newRedirection->setType($redirectionData['type']);
         }
         $this->logger->debug('Recreate aliases');
 

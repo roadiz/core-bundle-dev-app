@@ -1,0 +1,40 @@
+info:
+  name: Move tag
+  type: http
+  seq: 6
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/tags/{{childTagId}}/move"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "parent": null,
+        "position": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Moves the tag under `parent` (`null` for the root), just `before` or `after` a sibling id, else at `position`. Under itself or a descendant is a 422.
+  Right: `ROLE_ACCESS_TAGS`.

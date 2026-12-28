@@ -1,0 +1,31 @@
+info:
+  name: View items
+  type: http
+  seq: 7
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/views/{{viewId}}/items"
+  params:
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Items listed by the view for you: id, label and language of the label.
+  Right: as `View`, and the role of the listing.

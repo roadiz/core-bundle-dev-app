@@ -1,0 +1,117 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\ApiBundle\Admin\Listing;
+
+use Doctrine\ORM\QueryBuilder;
+use RZ\Roadiz\ApiBundle\Admin\State\AdminQueryFilters;
+use RZ\Roadiz\ApiBundle\Repository\AdminCustomFormAnswerRepository;
+use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Repository\CustomFormRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+/**
+ * Answers of one custom form (required `customForm` filter, readable with CustomFormVoter::READ, else 404), latest
+ * first. Answers hold personal data: ROLE_ACCESS_CUSTOMFORMS is the only right CustomFormAnswerVoter::READ of Core
+ * needs, for every answer, as in the back-office list. Served by `GET /api/admin/custom_forms/{id}/answers`.
+ *
+ * @experimental the contract may still change
+ *
+ * @internal
+ */
+final readonly class CustomFormAnswerListing extends AbstractQueryBuilderListing implements AdminFacetedListingInterface
+{
+    use QueryBuilderFacetsTrait;
+
+    public function __construct(
+        private ActorAuthorizationChecker $authorizationChecker,
+        private AdminCustomFormAnswerRepository $repository,
+        private CustomFormRepository $customFormRepository,
+    ) {
+    }
+
+    #[\Override]
+    public static function getResourceClass(): string
+    {
+        return CustomFormAnswer::class;
+    }
+
+    #[\Override]
+    public function getLabel(): string
+    {
+        return 'Custom form answers';
+    }
+
+    #[\Override]
+    public function getDescription(): string
+    {
+        return 'Answers of a custom form, latest first.';
+    }
+
+    #[\Override]
+    public function getFilters(): array
+    {
+        return [
+            new AdminListingFilter('customForm', 'id', 'Custom form id.', required: true),
+            new AdminListingFilter('locale', 'locale', 'Locale the answer was submitted in.'),
+            new AdminListingFilter('processed', 'boolean', 'Whether the answer is marked as processed.'),
+            new AdminListingFilter('submittedAt', 'dateRange', 'Submission date (bounds included).'),
+            new AdminListingFilter('order', 'map', 'Sort, `asc` or `desc` (then by id).', values: AdminCustomFormAnswerRepository::ORDER_FIELDS),
+        ];
+    }
+
+    #[\Override]
+    public function isGranted(Actor $actor): bool
+    {
+        return $this->authorizationChecker->isGranted($actor, 'ROLE_ACCESS_CUSTOMFORMS');
+    }
+
+    #[\Override]
+    public function row(object|array $item): array
+    {
+        \assert($item instanceof CustomFormAnswer);
+
+        // The submission date, never a value nor an email: views list identifiers only.
+        return ['id' => (int) $item->getId(), 'label' => $item->getSubmittedAt()?->format(\DateTimeInterface::ATOM) ?? (string) $item->getId()];
+    }
+
+    private function facetItem(): string
+    {
+        return 'cfa.id';
+    }
+
+    private function facetExpressions(): array
+    {
+        return [
+            'processed' => ['value' => 'CASE WHEN cfa.processedAt IS NULL THEN 0 ELSE 1 END', 'cast' => boolval(...)],
+            'locale' => ['value' => 'cfa.locale', 'cast' => strval(...)],
+        ];
+    }
+
+    #[\Override]
+    protected function createQueryBuilder(Actor $actor, array $query): QueryBuilder
+    {
+        $customFormId = AdminQueryFilters::string($query, 'customForm') ?? throw new BadRequestHttpException('"customForm" is required.');
+        $customForm = $this->customFormRepository->find(AdminQueryFilters::id($customFormId));
+        if (!$customForm instanceof CustomForm || !$this->authorizationChecker->isGranted($actor, CustomFormVoter::READ, $customForm)) {
+            throw new NotFoundHttpException('Custom form not found.');
+        }
+
+        $filters = [];
+        if (null !== $locale = AdminQueryFilters::string($query, 'locale')) {
+            $filters['locale'] = $locale;
+        }
+        if (null !== $processed = AdminQueryFilters::boolean($query, 'processed')) {
+            $filters['processed'] = $processed;
+        }
+        $filters += AdminQueryFilters::dateRange($query, 'submittedAt');
+
+        return $this->repository->createAdminListQueryBuilder($customForm, $filters, AdminQueryFilters::order($query, AdminCustomFormAnswerRepository::ORDER_FIELDS, 'Answers'));
+    }
+}

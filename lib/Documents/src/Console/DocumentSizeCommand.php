@@ -20,17 +20,15 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 class DocumentSizeCommand extends AbstractDocumentCommand
 {
     protected SymfonyStyle $io;
-    private readonly StoredImageReader $imageReader;
 
     public function __construct(
         ManagerRegistry $managerRegistry,
         ImageManager $imageManager,
         FilesystemOperator $documentsStorage,
+        private readonly StoredImageReader $imageReader,
         ?string $name = null,
-        ?StoredImageReader $imageReader = null,
     ) {
         parent::__construct($managerRegistry, $imageManager, $documentsStorage, $name);
-        $this->imageReader = $imageReader ?? new StoredImageReader($imageManager, $documentsStorage);
     }
 
     #[\Override]

@@ -10,10 +10,9 @@ use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
-use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
+use RZ\Roadiz\CoreBundle\NodeSource\NodeSourceEditableFields;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
-use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 
 final readonly class UniversalDataDuplicator
 {
@@ -21,6 +20,7 @@ final readonly class UniversalDataDuplicator
         private ManagerRegistry $managerRegistry,
         private AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
         private NodeTypes $nodeTypesBag,
+        private NodeSourceEditableFields $editableFields,
     ) {
     }
 
@@ -31,7 +31,6 @@ final readonly class UniversalDataDuplicator
      *
      * @throws \Doctrine\ORM\NoResultException
      * @throws \Doctrine\ORM\NonUniqueResultException
-     * @throws \Doctrine\ORM\ORMException
      */
     public function duplicateUniversalContents(NodesSources $source): bool
     {
@@ -39,7 +38,7 @@ final readonly class UniversalDataDuplicator
          * Only if source is default translation.
          * Non-default translation source should not contain universal fields.
          */
-        if ($this->hasDefaultTranslation($source) && !$source->getTranslation()->isDefaultTranslation()) {
+        if (!$this->editableFields->needsUniversalFields($source)) {
             return false;
         }
 
@@ -79,25 +78,6 @@ final readonly class UniversalDataDuplicator
         }
 
         return true;
-    }
-
-    /**
-     * @throws \Doctrine\ORM\NoResultException
-     * @throws \Doctrine\ORM\NonUniqueResultException
-     */
-    private function hasDefaultTranslation(NodesSources $source): bool
-    {
-        /** @var TranslationRepository $translationRepository */
-        $translationRepository = $this->managerRegistry->getRepository(Translation::class);
-        /** @var Translation $defaultTranslation */
-        $defaultTranslation = $translationRepository->findDefault();
-
-        $sourceCount = $this->allStatusesNodesSourcesRepository->countBy([
-            'node' => $source->getNode(),
-            'translation' => $defaultTranslation,
-        ]);
-
-        return 1 === $sourceCount;
     }
 
     private function duplicateNonVirtualField(

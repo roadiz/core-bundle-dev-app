@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Console;
 
+use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Translation\TranslationInput;
+use RZ\Roadiz\CoreBundle\Translation\TranslationManager;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -12,10 +16,18 @@ use Symfony\Component\Console\Question\ConfirmationQuestion;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Command line utils for managing translations.
+ * Enables a translation with TranslationManager, as the system.
  */
 final class TranslationsEnableCommand extends TranslationsCommand
 {
+    public function __construct(
+        ManagerRegistry $managerRegistry,
+        private readonly TranslationManager $translationManager,
+        ?string $name = null,
+    ) {
+        parent::__construct($managerRegistry, $name);
+    }
+
     #[\Override]
     protected function configure(): void
     {
@@ -44,17 +56,18 @@ final class TranslationsEnableCommand extends TranslationsCommand
             return 1;
         }
 
+        $translationInput = TranslationInput::fromTranslation($translation);
+        $translationInput->available = true;
+        if (!$this->printViolations($io, $this->translationManager->checkUpdate(Actor::system(), $translation, $translationInput))) {
+            return 1;
+        }
+
         $confirmation = new ConfirmationQuestion(
             '<question>Are you sure to enable '.$translation->getName().' ('.$translation->getLocale().') translation?</question>',
             false
         );
-        if (
-            $io->askQuestion(
-                $confirmation
-            )
-        ) {
-            $translation->setAvailable(true);
-            $this->managerRegistry->getManagerForClass(Translation::class)?->flush();
+        if ($io->askQuestion($confirmation)) {
+            $this->translationManager->update(Actor::system(), $translation, $translationInput);
             $io->success('Translation enabled.');
         }
 

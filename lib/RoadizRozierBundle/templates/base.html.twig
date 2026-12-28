@@ -26,7 +26,7 @@
             </style>
         {% endif %}
         {% block customStyles %}{% endblock %}
-        {% if additionalStylesheets %}
+        {% if additionalStylesheets ?? false %}
             {% for additionalStylesheet in additionalStylesheets %}
                 <link rel="stylesheet" href="{{ additionalStylesheet.path }}">
             {% endfor %}
@@ -41,13 +41,13 @@
             <div id="main-container-inner"{% if not treePanelEnabled %} class="trees-panel--hidden"{% endif %}>
                 <section class="main-container-section navigation-container-section" id="user-panel">
                     {% include '@RoadizRozier/panels/user_panel.html.twig' with {
-                        'session' : session,
-                        'head' : head,
+                        'session' : session ?? null,
+                        'head' : head ?? null,
                     } only %}
                 </section>
                 <section class="main-container-section navigation-container-section" id="admin-menu">
                     {% include '@RoadizRozier/panels/admin_menu.html.twig' with {
-                        'backofficeEntries':backofficeEntries,
+                        'backofficeEntries': backofficeEntries ?? null,
                     } only %}
                 </section>
                 {% if treePanelEnabled %}
@@ -92,7 +92,7 @@
                 'resourcesUrl':      '{{ asset('/bundles/roadizrozier/') }}',
                 'ajaxToken':         '{{ csrf_token(constant('RZ\\Roadiz\\RozierBundle\\Controller\\Ajax\\AbstractAjaxController::AJAX_TOKEN_INTENTION')) }}',
                 'mainColor':         '{{ main_color }}',
-                'mapsStyle':         {% if head.mapsStyle %}{{ head.mapsStyle|raw }}{% else %}[]{% endif %},
+                'mapsStyle':         {% if head.mapsStyle ?? false %}{{ head.mapsStyle|raw }}{% else %}[]{% endif %},
                 'leafletMapTileUrl': '{{ leaflet_map_tile_url }}',
                 'defaultMapLocation': {{ maps_default_location|raw }},
                 'messages': {
@@ -229,7 +229,7 @@
         {{ manifest_script_tags('main') }}
 
         {% block customScripts %}{% endblock %}
-        {% if additionalScripts %}
+        {% if additionalScripts ?? false %}
             {% for additionalScript in additionalScripts %}
                 <script src="{{ additionalScript.path }}"></script>
             {% endfor %}

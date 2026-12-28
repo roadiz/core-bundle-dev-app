@@ -68,6 +68,15 @@ class DownloadedFile extends File
 
     public static function fromUrl(string $url, ?string $originalName = null): ?DownloadedFile
     {
+        return static::fromUrlWithLimits($url, $originalName);
+    }
+
+    /**
+     * @param int|null   $maxSize     maximum size in bytes, null for none: a larger file is not downloaded further (null)
+     * @param float|null $maxDuration maximum duration of the whole download in seconds, null for none (null beyond)
+     */
+    public static function fromUrlWithLimits(string $url, ?string $originalName = null, ?int $maxSize = null, ?float $maxDuration = null): ?DownloadedFile
+    {
         try {
             if (!self::isSafeRemoteScheme($url)) {
                 return null;
@@ -75,10 +84,12 @@ class DownloadedFile extends File
 
             $baseName = static::sanitizeFilename(pathinfo($url, PATHINFO_BASENAME));
             $client = static::createHttpClient();
-            $response = $client->request('GET', $url, [
-                'max_redirects' => 3,
-                'timeout' => 10,
-            ]);
+            $options = ['max_redirects' => 3, 'timeout' => 10];
+            if (null !== $maxDuration) {
+                // Bounds the whole download, so a slow server cannot hold a worker.
+                $options['max_duration'] = $maxDuration;
+            }
+            $response = $client->request('GET', $url, $options);
             if (200 !== $response->getStatusCode()) {
                 return null;
             }
@@ -92,8 +103,15 @@ class DownloadedFile extends File
                 throw new \RuntimeException('Unable to open local resource.');
             }
             try {
+                $size = 0;
                 foreach ($client->stream($response) as $chunk) {
-                    fwrite($localResource, $chunk->getContent());
+                    $content = $chunk->getContent();
+                    $size += \strlen($content);
+                    if (null !== $maxSize && $size > $maxSize) {
+                        $response->cancel();
+                        throw new \RuntimeException('The file is too large.');
+                    }
+                    fwrite($localResource, $content);
                 }
                 fclose($localResource);
             } catch (\Throwable $exception) {
@@ -143,7 +161,7 @@ class DownloadedFile extends File
      * socket to what it validated (CVE-2026-33486 follow-up). NoPrivateNetworkHttpClient pins the connection
      * to the address it checked and re-checks every redirect hop, so it owns that responsibility.
      */
-    private static function isSafeRemoteScheme(string $url): bool
+    public static function isSafeRemoteScheme(string $url): bool
     {
         $parts = parse_url($url);
         if (false === $parts) {

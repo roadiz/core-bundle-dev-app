@@ -1,0 +1,36 @@
+info:
+  name: Replace user groups
+  type: http
+  seq: 7
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/admin/users/{{userId}}/groups?dryRun=1"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "groups": [{{groupId}}]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Replaces the groups of the user (`[]` removes them all). Each group added or removed needs every role it gives.
+  Right: `ROLE_ACCESS_USERS`, refused on your own account unless superadmin.

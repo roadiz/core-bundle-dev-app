@@ -1,0 +1,110 @@
+# Signal of a saved view (SignalManager, SignalEvaluator): a view that should stay empty, evaluated for
+# each recipient with their own rights, which raises their inbox entry while it has items.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminSignal:
+        shortName: AdminSignal
+        description: The signal of a saved view, evaluated for each recipient with their own rights.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_view_signal_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/views/{id}/signal
+                requirements: { id: '\d+' }
+                description: |
+                    The signal of a view: `frequency`, `priority`, targeted `users` and `groups` (only for
+                    whoever may edit the view), and the state of the current user (`recipient`, `muted`).
+                    404 when the view has no signal.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
+            admin_view_signal_put:
+                class: ApiPlatform\Metadata\Put
+                uriTemplate: /admin/views/{id}/signal
+                requirements: { id: '\d+' }
+                description: |
+                    Creates the signal of a view, or replaces its definition: `frequency` (`hourly`,
+                    `daily`, `weekly`), `priority` (`low`, `normal`, `high`), targeted `users` and `groups`
+                    (ids; the current user when both are empty). Targeting other users or groups needs a
+                    shared view and ROLE_ACCESS_SHARED_VIEWS. Subscriptions and mutes are kept. `dryRun=1`
+                    checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Signal\SignalInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor
+                extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
+                    roadiz_api.dry_run: true
+            admin_view_signal_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/views/{id}/signal
+                requirements: { id: '\d+' }
+                description: Deletes the signal of a view and its inbox entries; the view is kept. `dryRun=1` checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor
+                extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
+                    roadiz_api.dry_run: true
+            admin_view_signal_subscribe:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/views/{id}/signal/subscribe
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                description: The current user receives the signal, even when not targeted (and no longer mutes it).
+                input: false
+                status: 200
+                throwOnNotFound: true
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor
+                extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
+                    roadiz_api.audit:
+                        read_only: 'subscribes the current user to a signal: tests/Api/Admin/SignalsTest.php'
+                    roadiz_api.signal_action: subscribe
+            admin_view_signal_mute:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/views/{id}/signal/mute
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                description: |
+                    The current user no longer receives the signal, even when targeted; their open inbox
+                    entry is resolved. Subscribing again unmutes it.
+                input: false
+                status: 200
+                throwOnNotFound: true
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor
+                extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
+                    roadiz_api.audit:
+                        read_only: 'mutes a signal for the current user: tests/Api/Admin/SignalsTest.php'
+                    roadiz_api.signal_action: mute
+            admin_view_signal_evaluate:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/views/{id}/signal/evaluate
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                description: |
+                    Evaluates the signal for the current user only: `count` of the view for them, and, when
+                    they receive the signal, their inbox entry raised or resolved.
+                    Limited per user (`roadiz_api_signal_evaluate`, 10 per minute by default): `429` with
+                    `Retry-After` beyond.
+                input: false
+                status: 200
+                throwOnNotFound: true
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\SignalProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor
+                extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
+                    roadiz_api.audit:
+                        read_only: >-
+                            raises or resolves the inbox entry of the current user: tests/Api/Admin/SignalsTest.php
+                    roadiz_api.signal_action: evaluate

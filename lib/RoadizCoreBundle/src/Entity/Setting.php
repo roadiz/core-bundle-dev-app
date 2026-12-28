@@ -69,9 +69,16 @@ class Setting implements PersistableInterface
     #[Serializer\Groups(['setting'])]
     private bool $visible = true;
 
+    /**
+     * A secret value is write-only in the back-office and never exported: Twig and the settings bag still read it.
+     */
+    #[ORM\Column(type: 'boolean', nullable: false, options: ['default' => false])]
+    #[Serializer\Groups(['setting'])]
+    private bool $secret = false;
+
     #[ORM\ManyToOne(
         targetEntity: SettingGroup::class,
-        cascade: ['persist', 'merge'],
+        cascade: ['persist'],
         inversedBy: 'settings'
     )]
     #[ORM\JoinColumn(name: 'setting_group_id', referencedColumnName: 'id', onDelete: 'SET NULL')]
@@ -179,6 +186,21 @@ class Setting implements PersistableInterface
     public function setVisible(bool $visible): static
     {
         $this->visible = $visible;
+
+        return $this;
+    }
+
+    public function isSecret(): bool
+    {
+        return $this->secret;
+    }
+
+    /**
+     * @return $this
+     */
+    public function setSecret(bool $secret): static
+    {
+        $this->secret = $secret;
 
         return $this;
     }

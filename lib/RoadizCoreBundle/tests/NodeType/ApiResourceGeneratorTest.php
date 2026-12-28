@@ -139,6 +139,63 @@ class ApiResourceGeneratorTest extends KernelTestCase
         );
     }
 
+    public function testExistingFileIsKeptAndDiffed(): void
+    {
+        $apiResourceGenerator = $this->getApiResourceGenerator();
+
+        $nodeType = new NodeType();
+        $nodeType->setName('Test');
+        $resourcePath = $apiResourceGenerator->getResourcePath($nodeType);
+
+        $this->assertSame($resourcePath, $apiResourceGenerator->generate($nodeType));
+        // Identical file: nothing to write, no diff
+        $this->assertNull($apiResourceGenerator->generate($nodeType));
+        $this->assertNull($apiResourceGenerator->getResourceDiff($nodeType));
+
+        $customized = str_replace('shortName: Test', 'shortName: CustomTest', (string) file_get_contents($resourcePath));
+        file_put_contents($resourcePath, $customized);
+
+        // Customized file: kept untouched
+        $this->assertNull($apiResourceGenerator->generate($nodeType));
+        $this->assertStringEqualsFile($resourcePath, $customized);
+
+        $diff = $apiResourceGenerator->getResourceDiff($nodeType);
+        $this->assertNotNull($diff);
+        $this->assertStringStartsWith('--- '.$resourcePath."\n+++ ".$resourcePath." (generated)\n@@ -1,", $diff);
+        $this->assertStringContainsString("\n-        shortName: CustomTest\n+        shortName: Test\n", $diff);
+        $this->assertStringContainsString("\n-                shortName: CustomTest\n+                shortName: Test\n", $diff);
+        $this->assertStringNotContainsString('document_display_sources', $diff, 'Unchanged lines far from changes are not in the diff');
+
+        // Forced: overwritten with generated configuration
+        $this->assertSame($resourcePath, $apiResourceGenerator->generate($nodeType, true));
+        $this->assertFileEquals(dirname(__DIR__).'/expected_api_resources/nstest.yml', $resourcePath);
+        $this->assertNull($apiResourceGenerator->getResourceDiff($nodeType));
+    }
+
+    public function testGenerateKeepsUnchangedWebResponseFile(): void
+    {
+        $apiResourceGenerator = $this->getApiResourceGenerator();
+
+        $nodeType = new NodeType();
+        $nodeType->setName('Test');
+        $nodeType->setReachable(true);
+
+        $apiResourceGenerator->generate($nodeType);
+        $webResponsePath = static::getGeneratedPath().'/web_response.yml';
+        $commented = "# Project comment\n".file_get_contents($webResponsePath);
+        file_put_contents($webResponsePath, $commented);
+
+        // Operation already exists: file content must be kept as is
+        $apiResourceGenerator->generate($nodeType);
+        $this->assertStringEqualsFile($webResponsePath, $commented);
+
+        // Removing an unknown operation must not rewrite the file either
+        $nodeType2 = new NodeType();
+        $nodeType2->setName('SecondTest');
+        $apiResourceGenerator->remove($nodeType2);
+        $this->assertStringEqualsFile($webResponsePath, $commented);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

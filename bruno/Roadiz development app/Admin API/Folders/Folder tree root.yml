@@ -1,0 +1,39 @@
+info:
+  name: Folder tree root
+  type: http
+  seq: 9
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/folders/tree?depth=1&childrenPerPage=50"
+  params:
+    - name: depth
+      value: "1"
+      type: query
+      description: Levels of children (0 for none)
+    - name: childrenPerPage
+      value: "50"
+      type: query
+      description: Children per folder (1 to 100)
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Root folders and their children. `childrenNext` links the children left out.
+  Right: `ROLE_ACCESS_DOCUMENTS`.

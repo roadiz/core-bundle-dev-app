@@ -1,0 +1,172 @@
+info:
+  name: Retrieves the collection of AttributeValue resources-
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/attribute_values"
+  params:
+    - name: page
+      value: ""
+      type: query
+      disabled: true
+    - name: itemsPerPage
+      value: ""
+      type: query
+      disabled: true
+    - name: properties[]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[position]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[attribute.weight]
+      value: ""
+      type: query
+      disabled: true
+    - name: node
+      value: ""
+      type: query
+      disabled: true
+    - name: node[]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.id
+      value: ""
+      type: query
+      disabled: true
+    - name: node.id[]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodeName
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodeName[]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodeType
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodeType[]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodeType.name
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodeType.name[]
+      value: ""
+      type: query
+      disabled: true
+    - name: attribute.id
+      value: ""
+      type: query
+      disabled: true
+    - name: attribute.id[]
+      value: ""
+      type: query
+      disabled: true
+    - name: attribute.code
+      value: ""
+      type: query
+      disabled: true
+    - name: attribute.code[]
+      value: ""
+      type: query
+      disabled: true
+    - name: attribute.color
+      value: ""
+      type: query
+      disabled: true
+    - name: attribute.color[]
+      value: ""
+      type: query
+      disabled: true
+    - name: attribute.type
+      value: ""
+      type: query
+      disabled: true
+    - name: attribute.type[]
+      value: ""
+      type: query
+      disabled: true
+    - name: attribute.group
+      value: ""
+      type: query
+      disabled: true
+    - name: attribute.group[]
+      value: ""
+      type: query
+      disabled: true
+    - name: attribute.group.canonicalName
+      value: ""
+      type: query
+      disabled: true
+    - name: attribute.group.canonicalName[]
+      value: ""
+      type: query
+      disabled: true
+    - name: attributeValueTranslations.value
+      value: ""
+      type: query
+      disabled: true
+    - name: node.visible
+      value: ""
+      type: query
+      disabled: true
+    - name: attribute.searchable
+      value: ""
+      type: query
+      disabled: true
+    - name: exists[attribute.color]
+      value: ""
+      type: query
+      disabled: true
+    - name: exists[attribute.group]
+      value: ""
+      type: query
+      disabled: true
+    - name: exists[attributeValueTranslations.value]
+      value: ""
+      type: query
+      disabled: true
+    - name: attributeValueTranslations.value[between]
+      value: ""
+      type: query
+      disabled: true
+    - name: attributeValueTranslations.value[gt]
+      value: ""
+      type: query
+      disabled: true
+    - name: attributeValueTranslations.value[gte]
+      value: ""
+      type: query
+      disabled: true
+    - name: attributeValueTranslations.value[lt]
+      value: ""
+      type: query
+      disabled: true
+    - name: attributeValueTranslations.value[lte]
+      value: ""
+      type: query
+      disabled: true
+    - name: _preview
+      value: ""
+      type: query
+      disabled: true
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

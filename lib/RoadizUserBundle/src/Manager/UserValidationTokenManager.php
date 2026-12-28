@@ -6,13 +6,14 @@ namespace RZ\Roadiz\UserBundle\Manager;
 
 use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Routing\LinkTarget;
 use RZ\Roadiz\Random\TokenGenerator;
 use RZ\Roadiz\UserBundle\Entity\UserValidationToken;
 use RZ\Roadiz\UserBundle\Notifier\ValidateUserNotification;
 use Symfony\Component\Notifier\NotifierInterface;
 use Symfony\Component\Notifier\Recipient\Recipient;
-use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
@@ -30,6 +31,7 @@ final readonly class UserValidationTokenManager implements UserValidationTokenMa
         private string $emailValidatedRoleName,
         private int $userValidationExpiresIn,
         private string $userValidationUrl,
+        private ?DeferredEffects $deferredEffects = null,
     ) {
     }
 
@@ -75,25 +77,14 @@ final readonly class UserValidationTokenManager implements UserValidationTokenMa
             return;
         }
 
-        /*
-         * Support routes name as well as hard-coded URLs
-         */
-        try {
-            $validationLink = $this->urlGenerator->generate(
-                $this->userValidationUrl,
-                [
-                    'token' => $userValidationToken->getToken(),
-                    '_locale' => $user->getLocale(),
-                ],
-                UrlGeneratorInterface::ABSOLUTE_URL
-            );
-        } catch (RouteNotFoundException) {
-            $validationLink = $this->userValidationUrl.'?'.http_build_query(
-                [
-                    'token' => $userValidationToken->getToken(),
-                    '_locale' => $user->getLocale(),
-                ]
-            );
+        $validationLink = LinkTarget::resolve($this->urlGenerator, $this->userValidationUrl, [
+            'token' => $userValidationToken->getToken(),
+            '_locale' => $user->getLocale(),
+        ]);
+        if (null === $validationLink) {
+            $this->logger->error(sprintf('No email validation link sent: "%s" is neither an available route nor an absolute URL. Set "roadiz_user.user_validation_url" (USER_VALIDATION_URL) to the page where users validate their email.', $this->userValidationUrl), ['entity' => $user]);
+
+            return;
         }
 
         $notification = new ValidateUserNotification(
@@ -105,6 +96,14 @@ final readonly class UserValidationTokenManager implements UserValidationTokenMa
             )
         );
 
-        $this->notifier->send($notification, new Recipient($user->getEmail() ?? throw new \RuntimeException('User email is null.')));
+        $recipient = new Recipient($user->getEmail() ?? throw new \RuntimeException('User email is null.'));
+        // Sent once the token is committed: a failed flush must not mail a link to a token that does not exist.
+        $send = fn () => $this->notifier->send($notification, $recipient);
+        if (null === $this->deferredEffects) {
+            $send();
+
+            return;
+        }
+        $this->deferredEffects->defer($send);
     }
 }

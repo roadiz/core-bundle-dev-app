@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\TwoFactorBundle\EventSubscriber;
 
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Security\UserChecker;
 use RZ\Roadiz\TwoFactorBundle\Backup\BackupCodeManager;
 use RZ\Roadiz\TwoFactorBundle\Entity\TwoFactorUser;
 use RZ\Roadiz\TwoFactorBundle\Security\Provider\TwoFactorUserProviderInterface;
@@ -23,6 +24,10 @@ use Symfony\Component\Security\Http\Event\CheckPassportEvent;
  * session-based and cannot run on the stateless api_login firewall, so
  * without this, a stolen password alone mints a full-access JWT.
  * Non-2FA accounts are unaffected.
+ *
+ * The account status is checked before the code is asked for: a disabled, locked or expired
+ * account gets the same failure as without 2FA, never the "code required" answer that would
+ * confirm its password.
  */
 final readonly class ApiTokenTwoFactorCheckSubscriber implements EventSubscriberInterface
 {
@@ -34,6 +39,7 @@ final readonly class ApiTokenTwoFactorCheckSubscriber implements EventSubscriber
         private TotpAuthenticatorInterface $totpAuthenticator,
         private BackupCodeManager $backupCodeManager,
         private RateLimiterFactoryInterface $twoFactorLoginLimiter,
+        private UserChecker $userChecker,
     ) {
     }
 
@@ -62,6 +68,8 @@ final readonly class ApiTokenTwoFactorCheckSubscriber implements EventSubscriber
         if (!$twoFactorUser instanceof TwoFactorUser || !$twoFactorUser->isTotpAuthenticationEnabled()) {
             return;
         }
+
+        $this->userChecker->checkPostAuth($user);
 
         // Dedicated per-user throttle: the stateless api_login firewall's login_throttling
         // only protects the password check, so without this, 2FA code-guessing on this

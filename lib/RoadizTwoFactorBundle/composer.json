@@ -20,11 +20,10 @@
     "minimum-stability": "dev",
     "prefer-stable": true,
     "require": {
-        "php": ">=8.3",
-        "doctrine/orm": "~2.20.0",
+        "php": ">=8.4",
+        "doctrine/orm": "^3.6",
         "endroid/qr-code": "^4.0",
-        "roadiz/core-bundle": "2.7.*",
-        "roadiz/rozier-bundle": "2.7.*",
+        "roadiz/core-bundle": "2.8.*",
         "scheb/2fa-backup-code": "^7.5",
         "scheb/2fa-bundle": "^7.5",
         "scheb/2fa-google-authenticator": "^7.5",
@@ -38,12 +37,18 @@
         "phpstan/phpdoc-parser": "<2",
         "phpstan/phpstan-doctrine": "^2.0.13",
         "phpunit/phpunit": "^9.6",
-        "roadiz/doc-generator": "2.7.*",
-        "roadiz/entity-generator": "2.7.*",
-        "roadiz/jwt": "2.7.*",
-        "roadiz/random": "2.7.*",
+        "roadiz/api-bundle": "2.8.*",
+        "roadiz/doc-generator": "2.8.*",
+        "roadiz/entity-generator": "2.8.*",
+        "roadiz/jwt": "2.8.*",
+        "roadiz/random": "2.8.*",
+        "roadiz/rozier-bundle": "2.8.*",
         "symfony/phpunit-bridge": "^7.0",
         "symfony/stopwatch": "7.4.*"
+    },
+    "suggest": {
+        "roadiz/api-bundle": "Resets the two-factor authentication of a user from the administration API (DELETE /api/admin/users/{id}/two_factor)",
+        "roadiz/rozier-bundle": "Shows the two-factor pages in the back-office layout and links them from the user menu and pages"
     },
     "config": {
         "optimize-autoloader": true,
@@ -75,8 +80,8 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "2.7.x-dev",
-            "dev-develop": "2.8.x-dev"
+            "dev-main": "2.8.x-dev",
+            "dev-develop": "2.9.x-dev"
         }
     }
 }

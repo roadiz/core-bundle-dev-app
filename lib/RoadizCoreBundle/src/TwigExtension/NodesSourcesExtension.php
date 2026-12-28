@@ -196,12 +196,12 @@ final class NodesSourcesExtension extends AbstractExtension
     }
 
     /**
-     * Parent, published or not as in previous versions: null when realms deny it to
-     * the current user, with the same rules as the repository reads.
+     * Parent read with the repository rules (publication, realms): null when the
+     * current user cannot read it.
      *
      * @throws RuntimeError
      */
-    public function getParent(?NodesSources $ns = null): ?NodesSources
+    public function getParent(?NodesSources $ns = null, bool $displayNotPublished = false): ?NodesSources
     {
         if (null === $ns) {
             if ($this->throwExceptions) {
@@ -211,12 +211,17 @@ final class NodesSourcesExtension extends AbstractExtension
             return null;
         }
 
-        $parent = $ns->getParent();
-        if (null === $parent?->getId()) {
-            return $parent;
+        $parentNode = $ns->getNode()->getParent();
+        if (null === $parentNode) {
+            return null;
         }
 
-        return [] === $this->nodesSourcesRepository->findIdsNotDeniedByRealms([$parent->getId()]) ? null : $parent;
+        $repository = $displayNotPublished ? $this->notPublishedNodesSourcesRepository : $this->nodesSourcesRepository;
+
+        return $repository->findOneBy([
+            'node' => $parentNode,
+            'translation' => $ns->getTranslation(),
+        ]);
     }
 
     /**

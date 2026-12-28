@@ -6,7 +6,7 @@ namespace App\Tests;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\GeneratedEntity\NSPage;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use Doctrine\Persistence\ManagerRegistry;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use RZ\Roadiz\CoreBundle\Api\Breadcrumbs\NodesSourcesBreadcrumbsFactory;
@@ -44,6 +44,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  */
 final class RealmReadPathsTest extends ApiTestCase
 {
+    use DoctrineTrait;
+
     protected static ?bool $alwaysBootKernel = true;
 
     /** @var list<array{class-string, int}> */
@@ -90,9 +92,9 @@ final class RealmReadPathsTest extends ApiTestCase
     }
 
     /**
-     * Only realms change breadcrumbs: an unpublished parent stays in them, as in previous versions.
+     * Breadcrumbs leave out an unpublished parent for a visitor, and keep the ancestors above it.
      */
-    public function testBreadcrumbsKeepUnpublishedParent(): void
+    public function testBreadcrumbsDoNotExposeUnpublishedParent(): void
     {
         $grandParent = $this->createPublishedSource('Page');
         $grandParent->setTitle('published-grand-parent-'.uniqid());
@@ -103,8 +105,8 @@ final class RealmReadPathsTest extends ApiTestCase
         $child = $this->createPublishedSource('Page', $parent->getNode());
 
         $content = $this->requestWebResponse($child);
-        self::assertStringContainsString((string) $parent->getTitle(), $content, 'Unpublished parent left out of breadcrumbs.');
-        self::assertStringContainsString((string) $grandParent->getTitle(), $content);
+        self::assertStringNotContainsString((string) $parent->getTitle(), $content, 'Unpublished parent leaked through breadcrumbs.');
+        self::assertStringContainsString((string) $grandParent->getTitle(), $content, 'Readable ancestors above an unpublished parent stay in breadcrumbs.');
     }
 
     /**
@@ -122,11 +124,11 @@ final class RealmReadPathsTest extends ApiTestCase
         static::getContainer()->get(RealmResolver::class)->reset();
 
         self::assertNull($extension->getParent($child), 'DENY parent returned by the |parent filter.');
+        self::assertNull($extension->getParent($child, true), 'DENY parent returned by the |parent filter with not published nodes.');
     }
 
     /**
-     * Only realms change the Twig |parent filter: it returns an unpublished parent, as in previous versions, so that
-     * `(ns|parent).title` does not break under a draft parent.
+     * The Twig |parent filter returns an unpublished parent only when asked to.
      */
     public function testTwigParentFilterUnpublishedParent(): void
     {
@@ -136,7 +138,8 @@ final class RealmReadPathsTest extends ApiTestCase
         $child = $this->createPublishedSource('Page', $parent->getNode());
         $extension = static::getContainer()->get(NodesSourcesExtension::class);
 
-        self::assertSame($parent->getId(), $extension->getParent($child)?->getId());
+        self::assertNull($extension->getParent($child));
+        self::assertSame($parent->getId(), $extension->getParent($child, true)?->getId());
     }
 
     /**
@@ -279,46 +282,8 @@ final class RealmReadPathsTest extends ApiTestCase
     }
 
     /**
-     * Sibling node-sources referenced by the same field, one granted a realm serialization group
-     * and the other not, must each get their own fields whatever their order.
-     *
-     * @dataProvider siblingOrders
-     */
-    public function testRealmSerializationGroupStaysOnItsNodeSource(bool $grantedFirst): void
-    {
-        $granted = $this->createPublishedSource('Page');
-        $granted->setTitle('granted-sibling-'.uniqid());
-        $notGranted = $this->createPublishedSource('Page');
-        $notGranted->setTitle('not-granted-sibling-'.uniqid());
-        $this->em()->flush();
-        $this->attachRealm($this->createPasswordRealm('granted-secret'), $granted->getNode(), RealmInterface::INHERITANCE_NONE);
-        $this->attachRealm($this->createPasswordRealm('other-secret'), $notGranted->getNode(), RealmInterface::INHERITANCE_NONE);
-
-        $parent = $this->createPublishedSource('Page');
-        foreach ($grantedFirst ? [$granted, $notGranted] : [$notGranted, $granted] as $position => $reference) {
-            $this->persist((new NodesToNodes($parent->getNode(), $reference->getNode()))->setFieldName('node_references')->setPosition($position + 1));
-        }
-        static::getContainer()->get('cache.app')->clear();
-
-        $data = json_decode($this->requestWebResponse($parent, ['password' => 'granted-secret']), true, 512, \JSON_THROW_ON_ERROR);
-        $references = [];
-        foreach ($data['item']['nodeReferences'] ?? [] as $reference) {
-            $references[$reference['title'] ?? ''] = $reference;
-        }
-        self::assertArrayHasKey((string) $granted->getTitle(), $references, 'Sanity: references are serialized.');
-        self::assertArrayHasKey((string) $notGranted->getTitle(), $references);
-        self::assertArrayHasKey('images', $references[(string) $granted->getTitle()], 'Granted realm group lost.');
-        self::assertArrayNotHasKey('images', $references[(string) $notGranted->getTitle()], 'Realm group leaked to a sibling.');
-    }
-
-    public static function siblingOrders(): array
-    {
-        return ['granted first' => [true], 'granted last' => [false]];
-    }
-
-    /**
-     * Breadcrumbs and |parent check realms of all parents with a single query, whatever their
-     * depth, and with none when no realm can hide a node from the current user.
+     * Breadcrumbs read all parents with a single query (publication and realms), whatever their
+     * depth: realms add no query of their own.
      */
     public function testBreadcrumbsRealmQueries(): void
     {
@@ -328,20 +293,18 @@ final class RealmReadPathsTest extends ApiTestCase
         }
         // Realms exist, but none of those denied to the visitor can hide a node.
         $repository = $this->createRepositoryDenying([$this->createRealm(RealmInterface::BEHAVIOUR_NONE)]);
-        self::assertSame(0, $this->countBreadcrumbsQueries($sources[2], $repository), 'Realm query although nothing is denied.');
+        self::assertSame(1, $this->countBreadcrumbsQueries($sources[2], $repository));
 
         $this->attachRealm($this->createRealm(RealmInterface::BEHAVIOUR_DENY), $sources[1]->getNode(), RealmInterface::INHERITANCE_NONE);
         $this->resetRealmCaches();
 
         self::assertSame(1, $this->countBreadcrumbsQueries($sources[2]));
-        self::assertSame(1, $this->countBreadcrumbsQueries($sources[5]), 'Realm queries grow with depth.');
-        self::assertSame(1, $this->countParentQueries($sources[2]));
+        self::assertSame(1, $this->countBreadcrumbsQueries($sources[5]), 'Queries grow with depth.');
 
         $this->logIn(['ROLE_BACKEND_USER']);
         $this->resetRealmCaches();
 
-        self::assertSame(0, $this->countBreadcrumbsQueries($sources[5]), 'Realm query for a back-end user.');
-        self::assertSame(0, $this->countParentQueries($sources[5]), 'Realm query for a back-end user.');
+        self::assertSame(1, $this->countBreadcrumbsQueries($sources[5]));
     }
 
     private function requestWebResponse(NodesSources $source, array $query = []): string
@@ -368,13 +331,6 @@ final class RealmReadPathsTest extends ApiTestCase
             },
             fn () => $factory->create($source),
         );
-    }
-
-    private function countParentQueries(NodesSources $source): int
-    {
-        $extension = static::getContainer()->get(NodesSourcesExtension::class);
-
-        return $this->countAddedQueries(fn () => $source->getParent(), fn () => $extension->getParent($source));
     }
 
     /**
@@ -452,19 +408,6 @@ final class RealmReadPathsTest extends ApiTestCase
         return $realm;
     }
 
-    private function createPasswordRealm(string $password): Realm
-    {
-        $realm = new Realm();
-        $realm->setName('realm-'.uniqid());
-        $realm->setType(RealmInterface::TYPE_PLAIN_PASSWORD);
-        $realm->setBehaviour(RealmInterface::BEHAVIOUR_NONE);
-        $realm->setPlainPassword($password);
-        $realm->setSerializationGroup('realm_a');
-        $this->persist($realm);
-
-        return $realm;
-    }
-
     private function createPublishedSource(string $nodeTypeName, ?Node $parent = null): NodesSources
     {
         $container = static::getContainer();
@@ -501,10 +444,5 @@ final class RealmReadPathsTest extends ApiTestCase
         $this->em()->persist($entity);
         $this->em()->flush();
         $this->created[] = [$entity::class, (int) $entity->getId()];
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

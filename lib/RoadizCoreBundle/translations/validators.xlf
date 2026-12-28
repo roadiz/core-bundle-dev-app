@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
-    <file source-language="none" original="" target-language="en" datatype="plaintext">
+    <file source-language="none" original="" datatype="plaintext">
         <body>
             <trans-unit id="{{ value }} is not a valid email address." xml:space="preserve">
                 <source>{{ value }} is not a valid email address.</source>
@@ -47,24 +47,432 @@
                 <source>hotspot_area_start_and_end_coordinates_must_be_between_0_and_1</source>
                 <target />
             </trans-unit>
-            <trans-unit id="current.password.invalid" xml:space="preserve">
-                <source>current.password.invalid</source>
-                <target />
-            </trans-unit>
             <trans-unit id="current.password.required" xml:space="preserve">
                 <source>current.password.required</source>
                 <target />
             </trans-unit>
-            <trans-unit id="user.credentials.recent_login" xml:space="preserve">
-                <source>user.credentials.recent_login</source>
+            <trans-unit id="current.password.invalid" xml:space="preserve">
+                <source>current.password.invalid</source>
                 <target />
             </trans-unit>
-            <trans-unit id="user.current_password.too_many_attempts" xml:space="preserve">
-                <source>user.current_password.too_many_attempts</source>
+            <trans-unit id="captcha_is_invalid.try_again" xml:space="preserve">
+                <source>captcha_is_invalid.try_again</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="color.should.be.formatted.in.hexadecimal" xml:space="preserve">
+                <source>color.should.be.formatted.in.hexadecimal</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="confirmation.token.has.expired" xml:space="preserve">
+                <source>confirmation.token.has.expired</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="confirmation.token.is.invalid" xml:space="preserve">
+                <source>confirmation.token.is.invalid</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="contact_form.must_consent_to_send" xml:space="preserve">
+                <source>contact_form.must_consent_to_send</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="email.invalid" xml:space="preserve">
+                <source>email.invalid</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="email.not.valid" xml:space="preserve">
+                <source>email.not.valid</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="filename.alreadyExists" xml:space="preserve">
+                <source>filename.alreadyExists</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="nodeName.alreadyExists" xml:space="preserve">
+                <source>nodeName.alreadyExists</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="nodeName.alreadyExists.as.urlAlias" xml:space="preserve">
+                <source>nodeName.alreadyExists.as.urlAlias</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="not.valid.facebook.name" xml:space="preserve">
+                <source>not.valid.facebook.name</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="string.should.not.be.a.sql.reserved.word" xml:space="preserve">
+                <source>string.should.not.be.a.sql.reserved.word</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="string.should.only.contain.latin.characters" xml:space="preserve">
+                <source>string.should.only.contain.latin.characters</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A meta-description should either be left empty or be longer than 20 characters to stay relevant for SEO." xml:space="preserve">
+                <source>A meta-description should either be left empty or be longer than 20 characters to stay relevant for SEO.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node_type_field.name.%name%.is.reserved.for.node.source" xml:space="preserve">
+                <source>node_type_field.name.%name%.is.reserved.for.node.source</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="you_must_show_youre_not_robot" xml:space="preserve">
+                <source>you_must_show_youre_not_robot</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="%email%.email.does.not.exist.in.user.account.database" xml:space="preserve">
+                <source>%email%.email.does.not.exist.in.user.account.database</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="value_is_not_a_valid_filename" xml:space="preserve">
+                <source>value_is_not_a_valid_filename</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="default_values_do_not_match_field_type" xml:space="preserve">
+                <source>default_values_do_not_match_field_type</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="json.is.not.valid.{{ error }}" xml:space="preserve">
+                <source>json.is.not.valid.{{ error }}</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="yaml.is.not.valid.{{ error }}" xml:space="preserve">
+                <source>yaml.is.not.valid.{{ error }}</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="Request is not defined" xml:space="preserve">
+                <source>Request is not defined</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This field was not expected." xml:space="preserve">
+                <source>This field was not expected.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This value is not valid." xml:space="preserve">
+                <source>This value is not valid.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This value is not a valid datetime." xml:space="preserve">
+                <source>This value is not a valid datetime.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This value should be of type {{ type }}." xml:space="preserve">
+                <source>This value should be of type {{ type }}.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The value you selected is not a valid choice." xml:space="preserve">
+                <source>The value you selected is not a valid choice.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This value should not be blank." xml:space="preserve">
+                <source>This value should not be blank.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="Provider field name can only contain alphanumeric characters, dots, hyphens, and underscores" xml:space="preserve">
+                <source>Provider field name can only contain alphanumeric characters, dots, hyphens, and underscores</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The reference must be another field of the same custom form." xml:space="preserve">
+                <source>The reference must be another field of the same custom form.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This value is already used." xml:space="preserve">
+                <source>This value is already used.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; item must be a folder." xml:space="preserve">
+                <source>The "{{ field }}" item must be a folder.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A folder cannot be moved under itself or one of its descendants." xml:space="preserve">
+                <source>A folder cannot be moved under itself or one of its descendants.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; folder must be another child of the new parent." xml:space="preserve">
+                <source>The "{{ field }}" folder must be another child of the new parent.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="Folder &quot;{{ name }}&quot; cannot be deleted." xml:space="preserve">
+                <source>Folder "{{ name }}" cannot be deleted.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; item must be a tag." xml:space="preserve">
+                <source>The "{{ field }}" item must be a tag.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A tag cannot be moved under itself or one of its descendants." xml:space="preserve">
+                <source>A tag cannot be moved under itself or one of its descendants.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; tag must be another child of the new parent." xml:space="preserve">
+                <source>The "{{ field }}" tag must be another child of the new parent.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="Tag &quot;{{ name }}&quot; cannot be deleted." xml:space="preserve">
+                <source>Tag "{{ name }}" cannot be deleted.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="Tag name &quot;{{ name }}&quot; is given twice." xml:space="preserve">
+                <source>Tag name "{{ name }}" is given twice.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="Tag name &quot;{{ name }}&quot; is already used." xml:space="preserve">
+                <source>Tag name "{{ name }}" is already used.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; item must be a node." xml:space="preserve">
+                <source>The "{{ field }}" item must be a node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="Locked node cannot be moved." xml:space="preserve">
+                <source>Locked node cannot be moved.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A node cannot be moved under itself or one of its descendants." xml:space="preserve">
+                <source>A node cannot be moved under itself or one of its descendants.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; node must be another child of the new parent." xml:space="preserve">
+                <source>The "{{ field }}" node must be another child of the new parent.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="Locked node cannot be duplicated." xml:space="preserve">
+                <source>Locked node cannot be duplicated.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The &quot;{{ field }}&quot; node must be a child of the new parent." xml:space="preserve">
+                <source>The "{{ field }}" node must be a child of the new parent.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The node already has this node type." xml:space="preserve">
+                <source>The node already has this node type.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The node-source class of this node type does not exist." xml:space="preserve">
+                <source>The node-source class of this node type does not exist.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The &quot;{{ type }}&quot; node type is not allowed under the parent node." xml:space="preserve">
+                <source>The "{{ type }}" node type is not allowed under the parent node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The reference must be another attribute value of the same node." xml:space="preserve">
+                <source>The reference must be another attribute value of the same node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This value is too long." xml:space="preserve">
+                <source>This value is too long.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This node type does not accept attributes." xml:space="preserve">
+                <source>This node type does not accept attributes.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This document does not exist." xml:space="preserve">
+                <source>This document does not exist.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This version does not exist." xml:space="preserve">
+                <source>This version does not exist.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="No media platform supports this URL." xml:space="preserve">
+                <source>No media platform supports this URL.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The file could not be downloaded." xml:space="preserve">
+                <source>The file could not be downloaded.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This value is not a valid URL." xml:space="preserve">
+                <source>This value is not a valid URL.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The file is too large." xml:space="preserve">
+                <source>The file is too large.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The file was only partially uploaded." xml:space="preserve">
+                <source>The file was only partially uploaded.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="No file was uploaded." xml:space="preserve">
+                <source>No file was uploaded.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The file could not be uploaded." xml:space="preserve">
+                <source>The file could not be uploaded.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A locked node cannot change its status." xml:space="preserve">
+                <source>A locked node cannot change its status.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to edit this node." xml:space="preserve">
+                <source>User is not allowed to edit this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to publish this node." xml:space="preserve">
+                <source>User is not allowed to publish this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to review this node." xml:space="preserve">
+                <source>User is not allowed to review this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to reject this node." xml:space="preserve">
+                <source>User is not allowed to reject this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to unarchive this node." xml:space="preserve">
+                <source>User is not allowed to unarchive this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to archive this node." xml:space="preserve">
+                <source>User is not allowed to archive this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to delete this node." xml:space="preserve">
+                <source>User is not allowed to delete this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="User is not allowed to restore this node." xml:space="preserve">
+                <source>User is not allowed to restore this node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The marking does not enable the transition." xml:space="preserve">
+                <source>The marking does not enable the transition.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A thumbnail cannot have thumbnails." xml:space="preserve">
+                <source>A thumbnail cannot have thumbnails.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A document cannot be its own thumbnail." xml:space="preserve">
+                <source>A document cannot be its own thumbnail.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="filename.extensionCannotChange" xml:space="preserve">
+                <source>filename.extensionCannotChange</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="document.embedPlatform.unknown" xml:space="preserve">
+                <source>document.embedPlatform.unknown</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="document.type_not_allowed" xml:space="preserve">
+                <source>document.type_not_allowed</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The node already has a node-source in this translation." xml:space="preserve">
+                <source>The node already has a node-source in this translation.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The node has no node-source to translate from." xml:space="preserve">
+                <source>The node has no node-source to translate from.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The default translation is edited on the custom form itself." xml:space="preserve">
+                <source>The default translation is edited on the custom form itself.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A role-based realm requires a role." xml:space="preserve">
+                <source>A role-based realm requires a role.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A user-based realm requires at least one user." xml:space="preserve">
+                <source>A user-based realm requires at least one user.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A password realm requires a password." xml:space="preserve">
+                <source>A password realm requires a password.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="unpublished_at.must_be_after.published_at" xml:space="preserve">
+                <source>unpublished_at.must_be_after.published_at</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This node type does not exist." xml:space="preserve">
+                <source>This node type does not exist.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="realm.serialization_group.superadmin_only" xml:space="preserve">
+                <source>realm.serialization_group.superadmin_only</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node_type_decorator.path.invalid" xml:space="preserve">
+                <source>node_type_decorator.path.invalid</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node_type_decorator.field.not_found" xml:space="preserve">
+                <source>node_type_decorator.field.not_found</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node_type_decorator.property.needs_field" xml:space="preserve">
+                <source>node_type_decorator.property.needs_field</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="node_type_decorator.property.needs_node_type" xml:space="preserve">
+                <source>node_type_decorator.property.needs_node_type</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="document.custom_form_attachment.cannot_keep_previous" xml:space="preserve">
+                <source>document.custom_form_attachment.cannot_keep_previous</source>
                 <target />
             </trans-unit>
             <trans-unit id="redirection.query.path_of_another_page" xml:space="preserve">
                 <source>redirection.query.path_of_another_page</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="No shared block node type accepts this block under this parent node." xml:space="preserve">
+                <source>No shared block node type accepts this block under this parent node.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="Several node types accept this block, choose one of them: {{ types }}." xml:space="preserve">
+                <source>Several node types accept this block, choose one of them: {{ types }}.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A shared block cannot be placed inside itself." xml:space="preserve">
+                <source>A shared block cannot be placed inside itself.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A shared block cannot hold the placement of another shared block." xml:space="preserve">
+                <source>A shared block cannot hold the placement of another shared block.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The parent node and the shared block have no translation in common." xml:space="preserve">
+                <source>The parent node and the shared block have no translation in common.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The parent node and the shared block are not both translated in &quot;{{ locale }}&quot;." xml:space="preserve">
+                <source>The parent node and the shared block are not both translated in "{{ locale }}".</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="There is no node to hold the shared blocks." xml:space="preserve">
+                <source>There is no node to hold the shared blocks.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="Several nodes hold shared blocks, choose one of them." xml:space="preserve">
+                <source>Several nodes hold shared blocks, choose one of them.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This node does not hold shared blocks." xml:space="preserve">
+                <source>This node does not hold shared blocks.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="The block inherits a realm that its new parent does not have: add the realm to the block first." xml:space="preserve">
+                <source>The block inherits a realm that its new parent does not have: add the realm to the block first.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="This node is not the placement of a single shared block." xml:space="preserve">
+                <source>This node is not the placement of a single shared block.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="A deleted node cannot be shared." xml:space="preserve">
+                <source>A deleted node cannot be shared.</source>
+                <target />
+            </trans-unit>
+            <trans-unit id="Too many contents to translate at once: %count%, more than the maximum of %max%." xml:space="preserve">
+                <source>Too many contents to translate at once: %count%, more than the maximum of %max%.</source>
                 <target />
             </trans-unit>
         </body>

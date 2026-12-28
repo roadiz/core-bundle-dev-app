@@ -1,12 +1,12 @@
 {% extends '@RoadizCore/customForm/base_custom_form.html.twig' %}
 
-{% block title %}{{ customForm.displayName }} | {{ parent() }}{% endblock %}
+{% block title %}{{ customForm.displayNameFor(app.request.attributes.get('_translation')) }} | {{ parent() }}{% endblock %}
 
 {% block content %}
 <section class="content-global">
     <header class="content-header header-custom-form header-custom-form-add">
-        <h1 class="content-title">{{ customForm.displayName }}</h1>
-        <div class="content-desc">{{ customForm.description|markdown }}</div>
+        <h1 class="content-title">{{ customForm.displayNameFor(app.request.attributes.get('_translation')) }}</h1>
+        <div class="content-desc">{{ customForm.descriptionFor(app.request.attributes.get('_translation'))|markdown }}</div>
         <p class="required-mention">{% trans %}*.required.fields{% endtrans %}</p>
     </header>
 

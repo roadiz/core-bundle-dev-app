@@ -59,6 +59,10 @@ final class DefaultNodesSourcesIndexingSubscriber extends AbstractIndexingSubscr
         $title = $event->getSolariumDocument()->cleanTextContent($nodeSource->getTitle(), false);
         $assoc['title'] = $title;
         $assoc['title_txt_'.$lang] = $title;
+        // A sub-resource title is aggregated into its parent text as well.
+        if ($this->canIndexTitleInCollection($nodeSource)) {
+            $collection[] = $title;
+        }
 
         /*
          * Do not index locale and tags if this is a sub-resource
@@ -77,9 +81,10 @@ final class DefaultNodesSourcesIndexingSubscriber extends AbstractIndexingSubscr
                 $assoc['published_at_dt'] = $this->formatDateTimeToUTC($nodeSource->getPublishedAt());
             }
 
-            if ($this->canIndexTitleInCollection($nodeSource)) {
-                $collection[] = $title;
+            if (null !== $nodeSource->getUnpublishedAt()) {
+                $assoc['unpublished_at_dt'] = $this->formatDateTimeToUTC($nodeSource->getUnpublishedAt());
             }
+
             /*
              * Index parent node ID and name to filter on it
              */

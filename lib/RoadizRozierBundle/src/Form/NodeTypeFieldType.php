@@ -14,11 +14,15 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
+/**
+ * @deprecated since 2.8, will be removed in 3.0, unused since node-types are declared in configuration files
+ */
 class NodeTypeFieldType extends AbstractType
 {
     #[\Override]
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        trigger_deprecation('roadiz/rozier-bundle', '2.8.0', 'Class "%s" is deprecated, node-types are declared in configuration files.', self::class);
         $builder->add('name', TextType::class, [
             'label' => 'name',
             'empty_data' => '',

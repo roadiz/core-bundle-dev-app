@@ -1,0 +1,58 @@
+# Editorial reports: one AdminReportInterface service per report, listed when the user may run it
+# (isGranted(), else 403 on run). Each report only returns and counts what the user may read (same
+# SQL filtering as the collections).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminReport:
+        shortName: AdminReport
+        description: An editorial report the current user may run, with the parameters it accepts.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_reports_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/reports
+                description: |
+                    Reports the user may run (`key`, `label`, `description`, `parameters`), sorted by key. With
+                    `counts=true`, `count` is the number of items each report would list for the user with the
+                    other query parameters (e.g. `locale`), capped at 999 (`capped: true` beyond), null when the
+                    report cannot run with them; `count` and `capped` are null otherwise. One count query per
+                    report of the page.
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminReportProvider
+                extraProperties:
+                    roadiz_api.costly: true
+                    roadiz_api.audit:
+                        listing: >-
+                            catalogue of the reports, not entities; `counts=true` counts each granted report for the
+                            actor (AdminReportInterface::run())
+            # Report definitions are no resources of their own: run them with /admin/reports/{key}.
+            admin_reports_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/report_definitions/{key}
+                uriVariables: [key]
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminReportRow:
+        shortName: AdminReportRow
+        description: An item of an editorial report, its shape depending on the report.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_report_rows_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/reports/{key}
+                description: |
+                    Items of the report, as far as readable (sorted as described by the report). Node reports
+                    (`missing_translations`, `unpublished_parents`) list nodes as `/api/admin/nodes` (chroot,
+                    deleted excluded) and accept `under` (node id, 404 unless readable) and `nodeType[]`.
+                    404 for an unknown report, 403 for a report the user may not run, 400 for an invalid
+                    parameter.
+                uriVariables: [key]
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminReportProvider
+                extraProperties:
+                    roadiz_api.costly: true
+                    roadiz_api.audit:
+                        listing: 'report items, one AdminReportInterface per key'
+            # Report items are no resources of their own: their IRI is not dereferenceable.
+            admin_report_rows_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/report_rows/{id}

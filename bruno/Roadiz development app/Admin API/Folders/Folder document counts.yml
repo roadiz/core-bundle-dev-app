@@ -1,0 +1,29 @@
+info:
+  name: Folder document counts
+  type: http
+  seq: 11
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/folders/document_counts?id[]={{folderId}}&id[]={{childFolderId}}"
+  params:
+    - name: id[]
+      value: "{{folderId}}"
+      type: query
+      description: Folder id, repeatable
+    - name: id[]
+      value: "{{childFolderId}}"
+      type: query
+      description: Folder id, saved by Folder tree
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Documents of up to 100 folders, by id: `direct` in the folder itself, `subtree` with its descendants (the total of `Documents` with its `folder` filter). Unreadable and unknown folders are left out; 400 without `id[]`.
+  Right: `ROLE_ACCESS_DOCUMENTS`.

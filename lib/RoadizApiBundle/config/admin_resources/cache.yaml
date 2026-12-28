@@ -1,0 +1,58 @@
+# Cache clears (CacheManager): the subject is the whole site, voted as a role (exemption subjectless).
+# A clear cannot be rolled back: never inside a batch.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminCacheClear:
+        shortName: AdminCacheClear
+        description: Messages and errors of the cache purge subscribers.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_cache_clear:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/cache/clear
+                openapi:
+                    summary: Clears the application caches.
+                description: |
+                    Purges the caches as the back-office does (ROLE_ACCESS_DOCTRINE_CACHE_DELETE): OPcache,
+                    node-source URLs, the configured reverse proxies and Cloudflare (CachePurgeRequestEvent
+                    subscribers), then the Symfony cache pools. 200 with the `messages` and `errors` of the purge
+                    subscribers (`{message, description}`): an error does not stop the other purges. `dryRun=1` only
+                    checks the right.
+                security: "is_granted('ROLE_ACCESS_DOCTRINE_CACHE_DELETE')"
+                input: false
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminCacheClearProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.batch: false
+                    roadiz_api.audit:
+                        subjectless: >-
+                            clears the caches of the whole site, no subject: ROLE_ACCESS_DOCTRINE_CACHE_DELETE, voted
+                            again by CacheManager (tests/Api/Admin/CacheTest.php)
+            admin_cache_assets_clear:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/cache/assets/clear
+                openapi:
+                    summary: Clears the document thumbnails cache.
+                description: |
+                    Removes the generated document thumbnails as the back-office does
+                    (ROLE_ACCESS_DOCTRINE_CACHE_DELETE, CachePurgeAssetsRequestEvent): they are generated again on
+                    their next request. 204. `dryRun=1` only checks the right.
+                security: "is_granted('ROLE_ACCESS_DOCTRINE_CACHE_DELETE')"
+                input: false
+                output: false
+                read: false
+                status: 204
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminCacheClearProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.batch: false
+                    roadiz_api.audit:
+                        subjectless: >-
+                            clears the document thumbnails of the whole site, no subject:
+                            ROLE_ACCESS_DOCTRINE_CACHE_DELETE, voted again by CacheManager (tests/Api/Admin/CacheTest.php)
+            # Cache clear results are no resources of their own.
+            admin_cache_clear_results_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/cache_clear_results

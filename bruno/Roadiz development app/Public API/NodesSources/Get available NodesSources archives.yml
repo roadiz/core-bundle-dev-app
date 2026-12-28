@@ -1,0 +1,283 @@
+info:
+  name: Get available NodesSources archives
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/nodes_sources/archives?node.nodeType.name=Article"
+  params:
+    - name: node.nodeType.name
+      value: Article
+      type: query
+    - name: page
+      value: ""
+      type: query
+      disabled: true
+    - name: itemsPerPage
+      value: ""
+      type: query
+      disabled: true
+    - name: properties[]
+      value: ""
+      type: query
+      disabled: true
+    - name: _locale
+      value: ""
+      type: query
+      disabled: true
+    - name: title
+      value: ""
+      type: query
+      disabled: true
+    - name: metaTitle
+      value: ""
+      type: query
+      disabled: true
+    - name: metaDescription
+      value: ""
+      type: query
+      disabled: true
+    - name: node.id
+      value: ""
+      type: query
+      disabled: true
+    - name: node.id[]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodeName
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodeName[]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.parent
+      value: ""
+      type: query
+      disabled: true
+    - name: node.parent[]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.parent.nodeName
+      value: ""
+      type: query
+      disabled: true
+    - name: node.parent.nodeName[]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodesTags.tag
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodesTags.tag[]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodesTags.tag.tagName
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodesTags.tag.tagName[]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodeType
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodeType[]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodeType.name[]
+      value: ""
+      type: query
+      disabled: true
+    - name: translation.id
+      value: ""
+      type: query
+      disabled: true
+    - name: translation.id[]
+      value: ""
+      type: query
+      disabled: true
+    - name: translation.locale
+      value: ""
+      type: query
+      disabled: true
+    - name: translation.locale[]
+      value: ""
+      type: query
+      disabled: true
+    - name: publishedAt[before]
+      value: ""
+      type: query
+      disabled: true
+    - name: publishedAt[strictly_before]
+      value: ""
+      type: query
+      disabled: true
+    - name: publishedAt[after]
+      value: ""
+      type: query
+      disabled: true
+    - name: publishedAt[strictly_after]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.createdAt[before]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.createdAt[strictly_before]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.createdAt[after]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.createdAt[strictly_after]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.updatedAt[before]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.updatedAt[strictly_before]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.updatedAt[after]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.updatedAt[strictly_after]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[publishedAt]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[node.position]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[node.createdAt]
+      value: ""
+      type: query
+      disabled: true
+    - name: order[node.updatedAt]
+      value: ""
+      type: query
+      disabled: true
+    - name: publishedAt[archive]
+      value: ""
+      type: query
+      disabled: true
+    - name: noIndex
+      value: ""
+      type: query
+      disabled: true
+    - name: node.visible
+      value: ""
+      type: query
+      disabled: true
+    - name: node.home
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodeType.reachable
+      value: ""
+      type: query
+      disabled: true
+    - name: node.nodeType.publishable
+      value: ""
+      type: query
+      disabled: true
+    - name: node.position
+      value: ""
+      type: query
+      disabled: true
+    - name: node.position[]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.position[between]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.position[gt]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.position[gte]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.position[lt]
+      value: ""
+      type: query
+      disabled: true
+    - name: node.position[lte]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[node.nodeType.name]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[node.nodeType.name][]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[node.id]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[node.id][]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[node.nodesTags.tag.tagName]
+      value: ""
+      type: query
+      disabled: true
+    - name: not[node.nodesTags.tag.tagName][]
+      value: ""
+      type: query
+      disabled: true
+    - name: intersect[node.nodesTags.tag]
+      value: ""
+      type: query
+      disabled: true
+    - name: intersect[node.nodesTags.tag][]
+      value: ""
+      type: query
+      disabled: true
+    - name: intersect[node.nodesTags.tag.tagName]
+      value: ""
+      type: query
+      disabled: true
+    - name: intersect[node.nodesTags.tag.tagName][]
+      value: ""
+      type: query
+      disabled: true
+    - name: _preview
+      value: ""
+      type: query
+      disabled: true
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

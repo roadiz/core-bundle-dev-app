@@ -1,0 +1,17 @@
+# config/routes.yaml of the dev app without the RoadizRozierBundle routes nor the back-office pages of the app.
+roadiz_core:
+    resource: "@RoadizCoreBundle/config/routing.yaml"
+
+roadiz_two_factor:
+    resource: "@RoadizTwoFactorBundle/config/routing.yaml"
+
+roadiz_api:
+    resource: .
+    type: roadiz_api
+
+rz_intervention_request:
+    resource: "@RZInterventionRequestBundle/Resources/config/routing.yml"
+
+public_login_link_check:
+    path: /api/users/login_link_check
+    methods: [POST]

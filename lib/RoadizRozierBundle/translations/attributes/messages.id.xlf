@@ -18,22 +18,6 @@
                 <source>add.a.attribute</source>
                 <target state="final">Buat sebuah atribut</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.code" approved="yes">
-                <source>attributes.form.code</source>
-                <target state="final">Kode</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type" approved="yes">
-                <source>attributes.form.type</source>
-                <target state="final">Jenis atribut</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.attributeTranslations" approved="yes">
-                <source>attributes.form.attributeTranslations</source>
-                <target state="final">Terjemahan</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.options" approved="yes">
-                <source>attributes.form.options</source>
-                <target state="final">Opsi yang tersisa (untuk jenis pilihan)</target>
-            </trans-unit>
       <trans-unit xml:space="preserve" id="edit.attribute.%name%" approved="yes">
                 <source>edit.attribute.%name%</source>
                 <target state="final">%name%</target>
@@ -42,57 +26,9 @@
                 <source>back_to.attributes</source>
                 <target state="final">Kembali ke atrinut</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.string" approved="yes">
-                <source>attributes.form.type.string</source>
-                <target state="final">String teks dasar</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.datetime" approved="yes">
-                <source>attributes.form.type.datetime</source>
-                <target state="final">Tanggal dan waktu</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.boolean" approved="yes">
-                <source>attributes.form.type.boolean</source>
-                <target state="final">Boolean (benar atau salah)</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.integer" approved="yes">
-                <source>attributes.form.type.integer</source>
-                <target state="final">Nomor integer</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.decimal" approved="yes">
-                <source>attributes.form.type.decimal</source>
-                <target state="final">Nomor desimal</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.percent" approved="yes">
-                <source>attributes.form.type.percent</source>
-                <target state="final">Persen</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.email" approved="yes">
-                <source>attributes.form.type.email</source>
-                <target state="final">Alamat email tunggal</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.colour" approved="yes">
-                <source>attributes.form.type.colour</source>
-                <target state="final">Warna heksadesimal</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.enum" approved="yes">
-                <source>attributes.form.type.enum</source>
-                <target state="final">Pilihan tunggal</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.date" approved="yes">
-                <source>attributes.form.type.date</source>
-                <target state="final">Tanggal</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.country" approved="yes">
-                <source>attributes.form.type.country</source>
-                <target state="final">Kode negara</target>
-            </trans-unit>
       <trans-unit xml:space="preserve" id="node.attributes" approved="yes">
                 <source>node.attributes</source>
                 <target state="final">Atrinut</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute_values.form.attribute" approved="yes">
-                <source>attribute_values.form.attribute</source>
-                <target state="final">Tambah sebuah atribut baru</target>
             </trans-unit>
       <trans-unit xml:space="preserve" id="new_attribute" approved="yes">
                 <source>new_attribute</source>
@@ -101,10 +37,6 @@
       <trans-unit xml:space="preserve" id="add.a.node.attribute" approved="yes">
                 <source>add.a.node.attribute</source>
                 <target state="final">Tambah atribut ke node saat ini</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.no_value" approved="yes">
-                <source>attributes.no_value</source>
-                <target state="final">-- Tidak ada nilai --</target>
             </trans-unit>
       <trans-unit xml:space="preserve" id="attribute.%name%.created" approved="yes">
                 <source>attribute.%name%.created</source>
@@ -146,66 +78,6 @@
                 <source>attribute_code.must_contain_alpha_underscore</source>
                 <target state="final">Kode atribut harus berisi hanya karakter alphabet termasuk garis bawah.</target>
                 <note>Validation failed message on Attribute code that must only contain alpha and underscore characters.</note>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.searchable" approved="yes">
-                <source>attributes.form.searchable</source>
-                <target state="final">Diindeks dalam mesin-pencari?</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.searchable" approved="yes">
-                <source>attributes.form_help.searchable</source>
-                <target state="final">Indeks nilai atribut saat ini dalam mesin-pencari teks-penuh untuk setiap terjemahan. </target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.code" approved="yes">
-                <source>attributes.form_help.code</source>
-                <target state="final">Kode mengizinkan nama atribut untuk menjadi unik di seluruh terjemahan situs web Anda.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.import_form.file.label" approved="yes">
-                <source>attributes.import_form.file.label</source>
-                <target state="final">Impor berkas atribut</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.import_form.file.help" approved="yes">
-                <source>attributes.import_form.file.help</source>
-                <target state="final">Berkas atribut haruslah berupa sebuah bekas JSON yang valid dengan struktur atribut Roadiz.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.group" approved="yes">
-                <source>attributes.form.group</source>
-                <target state="final">Grup</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.group" approved="yes">
-                <source>attributes.form_help.group</source>
-                <target state="final">Grup mengizinkan pengembang untuk mengizinkan mengumpulkan atribut dalam tempat yang sama untuk tampilan publik.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.color" approved="yes">
-                <source>attributes.form.color</source>
-                <target state="final">Warna</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.color" approved="yes">
-                <source>attributes.form_help.color</source>
-                <target state="final">Warna atribut yang mungkin digunakan pada tampilan publik.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.documents" approved="yes">
-                <source>attributes.form.documents</source>
-                <target state="final">Dokumen</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.documents" approved="yes">
-                <source>attributes.form_help.documents</source>
-                <target state="final">Dokumen yang mungkin menggambarkan atribut saat ini pada tampilan publik.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.group.placeholder" approved="yes">
-                <source>attributes.form.group.placeholder</source>
-                <target state="final">-- Tidak ada grup --</target>
-                <note/>
             </trans-unit>
       <trans-unit xml:space="preserve" id="back_to.attribute_groups" approved="yes">
                 <source>back_to.attribute_groups</source>
@@ -255,16 +127,6 @@
       <trans-unit xml:space="preserve" id="are_you_sure.delete.attribute_group" approved="yes">
                 <source>are_you_sure.delete.attribute_group</source>
                 <target state="final">Apakah Anda yakin ingin menghapus grup atribut ini?</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute_group.form.canonicalName" approved="yes">
-                <source>attribute_group.form.canonicalName</source>
-                <target state="final">Nama kanonikal</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute_group.form.attributeGroupTranslations" approved="yes">
-                <source>attribute_group.form.attributeGroupTranslations</source>
-                <target state="final">Terjemahan grup</target>
                 <note/>
             </trans-unit>
       <trans-unit xml:space="preserve" id="attributes.reset_value" approved="yes">

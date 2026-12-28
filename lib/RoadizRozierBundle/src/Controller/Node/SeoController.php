@@ -5,30 +5,28 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Node;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\UrlAlias;
-use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Redirection\PostCreatedRedirectionEvent;
-use RZ\Roadiz\CoreBundle\Event\Redirection\PostUpdatedRedirectionEvent;
-use RZ\Roadiz\CoreBundle\Event\UrlAlias\UrlAliasCreatedEvent;
-use RZ\Roadiz\CoreBundle\Event\UrlAlias\UrlAliasDeletedEvent;
-use RZ\Roadiz\CoreBundle\Event\UrlAlias\UrlAliasUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
-use RZ\Roadiz\CoreBundle\Exception\NoTranslationAvailableException;
 use RZ\Roadiz\CoreBundle\Form\UrlAliasType;
+use RZ\Roadiz\CoreBundle\Node\NodeSeoManager;
+use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesInput;
+use RZ\Roadiz\CoreBundle\NodeSource\NodesSourcesUpdater;
+use RZ\Roadiz\CoreBundle\Redirection\RedirectionInput;
+use RZ\Roadiz\CoreBundle\Redirection\RedirectionManager;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
-use RZ\Roadiz\CoreBundle\Routing\PathResolverInterface;
+use RZ\Roadiz\CoreBundle\Repository\RedirectionRepository;
+use RZ\Roadiz\CoreBundle\Repository\UrlAliasRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Form\NodeSource\NodeSourceSeoType;
 use RZ\Roadiz\RozierBundle\Form\RedirectionType;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Cmf\Component\Routing\RouteObjectInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
@@ -36,21 +34,15 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Routing\Exception\ResourceNotFoundException;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class SeoController extends AbstractController
 {
     public function __construct(
-        private readonly EventDispatcherInterface $eventDispatcher,
-        private readonly LogTrail $logTrail,
         private readonly ManagerRegistry $managerRegistry,
         private readonly FormFactoryInterface $formFactory,
         private readonly TranslatorInterface $translator,
         private readonly AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
-        #[Autowire(service: 'roadiz_core.path_resolvers.nodes_sources')]
-        private readonly ?PathResolverInterface $nodesSourcesPathResolver = null,
     ) {
     }
 
@@ -78,6 +70,12 @@ final class SeoController extends AbstractController
             message: 'Translation does not exist'
         )]
         Translation $translation,
+        NodesSourcesUpdater $nodesSourcesUpdater,
+        NodeSeoManager $nodeSeoManager,
+        RedirectionManager $redirectionManager,
+        RedirectionRepository $redirectionRepository,
+        UrlAliasRepository $urlAliasRepository,
+        Actor $actor,
     ): Response {
         /** @var NodesSources|false $source */
         $source = $node->getNodeSourcesByTranslation($translation)->first();
@@ -90,14 +88,8 @@ final class SeoController extends AbstractController
          */
         $this->denyAccessUnlessGranted(NodeVoter::EDIT_BASE_CONTENT, $source);
 
-        $redirections = $this->managerRegistry
-            ->getRepository(Redirection::class)
-            ->findBy([
-                'redirectNodeSource' => $node->getNodeSources()->toArray(),
-            ]);
-        $uas = $this->managerRegistry
-                    ->getRepository(UrlAlias::class)
-                    ->findAllFromNode($node->getId());
+        $redirections = $redirectionRepository->findByNode($node);
+        $uas = $urlAliasRepository->findAllFromNode($node->getId());
         $availableTranslations = $this->managerRegistry
             ->getRepository(Translation::class)
             ->findAvailableTranslationsForNode($node);
@@ -113,24 +105,35 @@ final class SeoController extends AbstractController
         /*
          * SEO Form
          */
-        $seoForm = $this->createForm(NodeSourceSeoType::class, $source);
+        // Only the SEO fields are sent: `required` is not checked on the other fields of the node-source.
+        $seoInput = new NodesSourcesInput([
+            'metaTitle' => $source->getMetaTitle(),
+            'metaDescription' => $source->getMetaDescription(),
+            'noIndex' => $source->isNoIndex(),
+        ], requiredOnSentFieldsOnly: true);
+        $seoForm = $this->createForm(NodeSourceSeoType::class, $seoInput);
         $seoForm->handleRequest($request);
         if ($seoForm->isSubmitted() && $seoForm->isValid()) {
-            $this->managerRegistry->getManagerForClass(NodesSources::class)?->flush();
-            $msg = $this->translator->trans('node.seo.updated');
-            $this->logTrail->publishConfirmMessage($request, $msg, $source);
-            /*
-             * Dispatch event
-             */
-            $this->eventDispatcher->dispatch(new NodesSourcesUpdatedEvent($source));
+            $check = $nodesSourcesUpdater->check($actor, $source, $seoInput);
+            foreach ($check->violations as $violation) {
+                $field = $violation->getPropertyPath();
+                ($seoForm->has($field) ? $seoForm->get($field) : $seoForm)->addError(new FormError((string) $violation->getMessage()));
+            }
+            if ($check->isValid()) {
+                $nodesSourcesUpdater->update($actor, $source, $seoInput);
+                $this->addFlash('confirm', $this->translator->trans('node.seo.updated'));
+                foreach ($check->warnings as $warning) {
+                    $this->addFlash('warning', $warning);
+                }
 
-            return $this->redirectToRoute(
-                'nodesEditSEOPage',
-                ['nodeId' => $node->getId(), 'translationId' => $translation->getId()]
-            );
+                return $this->redirectToRoute(
+                    'nodesEditSEOPage',
+                    ['nodeId' => $node->getId(), 'translationId' => $translation->getId()]
+                );
+            }
         }
 
-        if (null !== $response = $this->handleAddRedirection($source, $request, $assignation)) {
+        if (null !== $response = $this->handleAddRedirection($source, $request, $assignation, $redirectionManager, $actor)) {
             return $response;
         }
         /*
@@ -138,14 +141,14 @@ final class SeoController extends AbstractController
          */
         /** @var UrlAlias $alias */
         foreach ($uas as $alias) {
-            if (null !== $response = $this->handleSingleUrlAlias($alias, $request, $assignation)) {
+            if (null !== $response = $this->handleSingleUrlAlias($alias, $request, $assignation, $nodeSeoManager, $actor)) {
                 return $response;
             }
         }
 
         /** @var Redirection $redirection */
         foreach ($redirections as $redirection) {
-            if (null !== $response = $this->handleSingleRedirection($redirection, $request, $assignation)) {
+            if (null !== $response = $this->handleSingleRedirection($redirection, $request, $assignation, $redirectionManager, $actor)) {
                 return $response;
             }
         }
@@ -164,24 +167,24 @@ final class SeoController extends AbstractController
         );
         $addAliasForm->handleRequest($request);
         if ($addAliasForm->isSubmitted() && $addAliasForm->isValid()) {
-            try {
-                $alias = $this->addNodeUrlAlias($alias, $node, $addAliasForm->get('translation')->getData());
-                $msg = $this->translator->trans('url_alias.%alias%.created.%translation%', [
+            /** @var Translation $aliasTranslation */
+            $aliasTranslation = $addAliasForm->get('translation')->getData();
+            $aliasSource = $this->allStatusesNodesSourcesRepository->findOneByNodeAndTranslation($node, $aliasTranslation);
+            if (null === $aliasSource) {
+                $addAliasForm->addError(new FormError($this->translator->trans('url_alias.no_translation.%translation%', [
+                    '%translation%' => $aliasTranslation->getName(),
+                ])));
+            } elseif ($this->addViolations($addAliasForm, $nodeSeoManager->checkAddAlias($actor, $aliasSource, $alias->getAlias()))) {
+                $alias = $nodeSeoManager->addAlias($actor, $aliasSource, $alias->getAlias());
+                $this->addFlash('confirm', $this->translator->trans('url_alias.%alias%.created.%translation%', [
                     '%alias%' => $alias->getAlias(),
-                    '%translation%' => $alias->getNodeSource()->getTranslation()->getName(),
-                ]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $source);
-                /*
-                 * Dispatch event
-                 */
-                $this->eventDispatcher->dispatch(new UrlAliasCreatedEvent($alias));
+                    '%translation%' => $aliasTranslation->getName(),
+                ]));
 
                 return $this->redirect($this->generateUrl(
                     'nodesEditSEOPage',
                     ['nodeId' => $node->getId(), 'translationId' => $translation->getId()]
                 ).'#manage-aliases');
-            } catch (EntityAlreadyExistsException|NoTranslationAvailableException $e) {
-                $addAliasForm->addError(new FormError($e->getMessage()));
             }
         }
 
@@ -193,92 +196,59 @@ final class SeoController extends AbstractController
         return $this->render('@RoadizRozier/nodes/editAliases.html.twig', $assignation);
     }
 
-    private function addNodeUrlAlias(UrlAlias $alias, Node $node, Translation $translation): UrlAlias
+    /**
+     * Reports the violations of a check on the form.
+     *
+     * @return bool whether the check is valid
+     */
+    private function addViolations(FormInterface $form, CheckResult $check): bool
     {
-        $entityManager = $this->managerRegistry->getManagerForClass(UrlAlias::class);
-        /** @var NodesSources|null $nodeSource */
-        $nodeSource = $this->allStatusesNodesSourcesRepository
-                           ->findOneBy(['node' => $node, 'translation' => $translation]);
-
-        if (null !== $nodeSource) {
-            $alias->setNodeSource($nodeSource);
-            $entityManager?->persist($alias);
-            $entityManager?->flush();
-
-            return $alias;
+        foreach ($check->violations as $violation) {
+            $form->addError(new FormError((string) $violation->getMessage()));
         }
-        $msg = $this->translator->trans('url_alias.no_translation.%translation%', [
-            '%translation%' => $translation->getName(),
-        ]);
-        throw new NoTranslationAvailableException($msg);
+
+        return $check->isValid();
     }
 
     private function handleSingleUrlAlias(
         UrlAlias $alias,
         Request $request,
         array &$assignation,
+        NodeSeoManager $nodeSeoManager,
+        Actor $actor,
     ): ?RedirectResponse {
-        $entityManager = $this->managerRegistry->getManagerForClass(UrlAlias::class);
+        // Bound to a detached copy, validated by NodeSeoManager: the stored alias is changed by the service only.
+        $copy = (new UrlAlias())->setNodeSource($alias->getNodeSource())->setAlias($alias->getAlias());
         $editForm = $this->formFactory->createNamed(
             'edit_urlalias_'.$alias->getId(),
             UrlAliasType::class,
-            $alias
+            $copy,
+            ['validation_groups' => false]
         );
         $deleteForm = $this->formFactory->createNamed('delete_urlalias_'.$alias->getId());
-        // Match edit
-        $editForm->handleRequest($request);
-        if ($editForm->isSubmitted() && $editForm->isValid()) {
-            try {
-                $entityManager?->flush();
-                $msg = $this->translator->trans(
-                    'url_alias.%alias%.updated',
-                    ['%alias%' => $alias->getAlias()]
-                );
-                $this->logTrail->publishConfirmMessage($request, $msg, $alias->getNodeSource());
-                /*
-                 * Dispatch event
-                 */
-                $this->eventDispatcher->dispatch(new UrlAliasUpdatedEvent($alias));
-                /** @var Translation $translation */
-                $translation = $alias->getNodeSource()->getTranslation();
+        $redirection = fn (): RedirectResponse => $this->redirect($this->generateUrl(
+            'nodesEditSEOPage',
+            [
+                'nodeId' => $alias->getNodeSource()->getNode()->getId(),
+                'translationId' => $alias->getNodeSource()->getTranslation()->getId(),
+            ]
+        ).'#manage-aliases');
 
-                return $this->redirect($this->generateUrl(
-                    'nodesEditSEOPage',
-                    [
-                        'nodeId' => $alias->getNodeSource()->getNode()->getId(),
-                        'translationId' => $translation->getId(),
-                    ]
-                ).'#manage-aliases');
-            } catch (EntityAlreadyExistsException $e) {
-                $editForm->addError(new FormError($e->getMessage()));
-            } catch (\RuntimeException $exception) {
-                $editForm->addError(new FormError($exception->getMessage()));
-            }
+        $editForm->handleRequest($request);
+        if ($editForm->isSubmitted() && $editForm->isValid()
+            && $this->addViolations($editForm, $nodeSeoManager->checkUpdateAlias($actor, $alias, $copy->getAlias()))) {
+            $nodeSeoManager->updateAlias($actor, $alias, $copy->getAlias());
+            $this->addFlash('confirm', $this->translator->trans('url_alias.%alias%.updated', ['%alias%' => $alias->getAlias()]));
+
+            return $redirection();
         }
 
-        // Match delete
         $deleteForm->handleRequest($request);
         if ($deleteForm->isSubmitted() && $deleteForm->isValid()) {
-            $entityManager?->remove($alias);
-            $entityManager?->flush();
-            $msg = $this->translator->trans('url_alias.%alias%.deleted', ['%alias%' => $alias->getAlias()]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $alias->getNodeSource());
+            $nodeSeoManager->removeAlias($actor, $alias);
+            $this->addFlash('confirm', $this->translator->trans('url_alias.%alias%.deleted', ['%alias%' => $alias->getAlias()]));
 
-            /*
-             * Dispatch event
-             */
-            $this->eventDispatcher->dispatch(new UrlAliasDeletedEvent($alias));
-
-            /** @var Translation $translation */
-            $translation = $alias->getNodeSource()->getTranslation();
-
-            return $this->redirect($this->generateUrl(
-                'nodesEditSEOPage',
-                [
-                    'nodeId' => $alias->getNodeSource()->getNode()->getId(),
-                    'translationId' => $translation->getId(),
-                ]
-            ).'#manage-aliases');
+            return $redirection();
         }
 
         $assignation['aliases'][] = [
@@ -294,8 +264,9 @@ final class SeoController extends AbstractController
         NodesSources $source,
         Request $request,
         array &$assignation,
+        RedirectionManager $redirectionManager,
+        Actor $actor,
     ): ?RedirectResponse {
-        $entityManager = $this->managerRegistry->getManagerForClass(Redirection::class);
         $redirection = new Redirection();
         $redirection->setRedirectNodeSource($source);
         $redirection->setType(Response::HTTP_MOVED_PERMANENTLY);
@@ -314,22 +285,19 @@ final class SeoController extends AbstractController
         );
 
         $addForm->handleRequest($request);
-        $this->refusePathOfAnotherPage($addForm, $redirection);
         if ($addForm->isSubmitted() && $addForm->isValid()) {
-            $entityManager?->persist($redirection);
-            $entityManager?->flush();
-            $this->eventDispatcher->dispatch(new PostCreatedRedirectionEvent($redirection));
+            $input = RedirectionInput::fromRedirection($redirection);
+            if ($this->addViolations($addForm, $redirectionManager->checkCreate($actor, $input))) {
+                $redirectionManager->create($actor, $input);
 
-            /** @var Translation $translation */
-            $translation = $redirection->getRedirectNodeSource()?->getTranslation();
-
-            return $this->redirect($this->generateUrl(
-                'nodesEditSEOPage',
-                [
-                    'nodeId' => $redirection->getRedirectNodeSource()?->getNode()->getId(),
-                    'translationId' => $translation->getId(),
-                ]
-            ).'#manage-redirections');
+                return $this->redirect($this->generateUrl(
+                    'nodesEditSEOPage',
+                    [
+                        'nodeId' => $source->getNode()->getId(),
+                        'translationId' => $source->getTranslation()->getId(),
+                    ]
+                ).'#manage-redirections');
+            }
         }
 
         if ($source->isReachable()) {
@@ -339,81 +307,54 @@ final class SeoController extends AbstractController
         return null;
     }
 
-    /**
-     * Redirections are matched before pages: without the redirections role, a redirection may not take the path of a
-     * page the user may not edit.
-     */
-    private function refusePathOfAnotherPage(FormInterface $form, Redirection $redirection): bool
-    {
-        if (!$form->isSubmitted() || null === $this->nodesSourcesPathResolver || $this->isGranted('ROLE_ACCESS_REDIRECTIONS')) {
-            return false;
-        }
-        try {
-            // Same formats and same path as NodeUrlMatcher.
-            $source = $this->nodesSourcesPathResolver->resolvePath($redirection->getQuery(), ['xml', 'json', 'pdf', 'html'], true, false)->getResource();
-        } catch (ResourceNotFoundException) {
-            return false;
-        }
-        if (!$source instanceof NodesSources || $this->isGranted(NodeVoter::EDIT_BASE_CONTENT, $source)) {
-            return false;
-        }
-        $form->addError(new FormError($this->translator->trans('redirection.query.path_of_another_page', domain: 'validators')));
-
-        return true;
-    }
-
     private function handleSingleRedirection(
         Redirection $redirection,
         Request $request,
         array &$assignation,
+        RedirectionManager $redirectionManager,
+        Actor $actor,
     ): ?RedirectResponse {
-        $entityManager = $this->managerRegistry->getManagerForClass(Redirection::class);
+        // Bound to a detached copy, validated by RedirectionManager: the stored redirection is changed by the
+        // service only.
+        $copy = (new Redirection())
+            ->setQuery($redirection->getQuery())
+            ->setRedirectUri($redirection->getRedirectUri())
+            ->setType($redirection->getType())
+            ->setRedirectNodeSource($redirection->getRedirectNodeSource());
         $editForm = $this->formFactory->createNamed(
             'edit_redirection_'.$redirection->getId(),
             RedirectionType::class,
-            $redirection,
+            $copy,
             [
                 'only_query' => true,
+                'validation_groups' => false,
             ]
         );
-
-        /** @var Translation $translation */
-        $translation = $redirection->getRedirectNodeSource()?->getTranslation();
         $deleteForm = $this->formFactory->createNamed('delete_redirection_'.$redirection->getId());
+        $source = $redirection->getRedirectNodeSource();
+        $back = fn (): RedirectResponse => $this->redirect($this->generateUrl(
+            'nodesEditSEOPage',
+            [
+                'nodeId' => $source?->getNode()->getId(),
+                'translationId' => $source?->getTranslation()->getId(),
+            ]
+        ).'#manage-redirections');
 
-        $previousQuery = $redirection->getQuery();
         $editForm->handleRequest($request);
-        if ($previousQuery !== $redirection->getQuery() && $this->refusePathOfAnotherPage($editForm, $redirection)) {
-            // The refused path must not be saved by a later flush.
-            $entityManager?->refresh($redirection);
-        }
         if ($editForm->isSubmitted() && $editForm->isValid()) {
-            $entityManager?->flush();
-            $this->eventDispatcher->dispatch(new PostUpdatedRedirectionEvent($redirection));
+            $input = RedirectionInput::fromRedirection($copy);
+            if ($this->addViolations($editForm, $redirectionManager->checkUpdate($actor, $redirection, $input))) {
+                $redirectionManager->update($actor, $redirection, $input);
 
-            return $this->redirect($this->generateUrl(
-                'nodesEditSEOPage',
-                [
-                    'nodeId' => $redirection->getRedirectNodeSource()?->getNode()->getId(),
-                    'translationId' => $translation->getId(),
-                ]
-            ).'#manage-redirections');
+                return $back();
+            }
         }
 
-        // Match delete
         $deleteForm->handleRequest($request);
         if ($deleteForm->isSubmitted() && $deleteForm->isValid()) {
-            $entityManager?->remove($redirection);
-            $entityManager?->flush();
-            $this->eventDispatcher->dispatch(new PostCreatedRedirectionEvent($redirection));
+            $redirectionManager->delete($actor, $redirection);
 
-            return $this->redirect($this->generateUrl(
-                'nodesEditSEOPage',
-                [
-                    'nodeId' => $redirection->getRedirectNodeSource()?->getNode()->getId(),
-                    'translationId' => $translation->getId(),
-                ]
-            ).'#manage-redirections');
+            return $back();
         }
         $assignation['redirections'][] = [
             'redirection' => $redirection,

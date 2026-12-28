@@ -69,6 +69,10 @@ abstract class AbstractUnsplashPictureFinder extends AbstractEmbedFinder impleme
     #[\Override]
     public function getRandom(array $options = []): ?array
     {
+        // Shared service: never keep the previous photo when this call fails.
+        $this->embedId = '';
+        $this->feed = null;
+
         try {
             $response = $this->client->request(
                 'GET',

@@ -1,0 +1,40 @@
+info:
+  name: CLI token (writes)
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/cli/token"
+  body:
+    type: json
+    data: |-
+      {
+          "username": "{{username}}",
+          "password": "{{password}}",
+          "name": "Bruno (writes)",
+          "readOnly": false,
+          "expiresIn": 1
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("apiToken", res.getBody().token);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Same login, for a one-day token that may write: it replaces `apiToken`.
+  From there, every request without `dryRun=1` changes the data of `baseUrl`.
+  Revoke it with `Revoke my token` once done. No dry run.

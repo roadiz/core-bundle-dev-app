@@ -7,6 +7,7 @@ namespace RZ\Roadiz\RozierBundle\Controller\CustomForm;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormAnswerVoter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,10 +24,13 @@ final class CustomFormFieldAttributeController extends AbstractController
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS');
 
-        /** @var CustomFormAnswer $customFormAnswer */
         $customFormAnswer = $this->managerRegistry
             ->getRepository(CustomFormAnswer::class)
-            ->find($customFormAnswerId) ?? throw $this->createNotFoundException();
+            ->find($customFormAnswerId);
+        if (!$customFormAnswer instanceof CustomFormAnswer) {
+            throw $this->createNotFoundException();
+        }
+        $this->denyAccessUnlessGranted(CustomFormAnswerVoter::READ, $customFormAnswer);
         $answers = $this->getAnswersByGroups($customFormAnswer->getAnswerFields());
 
         return $this->render('@RoadizRozier/custom-form-field-attributes/list.html.twig', [

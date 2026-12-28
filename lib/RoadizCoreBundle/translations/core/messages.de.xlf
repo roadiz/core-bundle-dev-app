@@ -150,6 +150,70 @@
                 <target state="final">passwort_sollte_mindestens{{length}}_Zeichen_haben</target>
             </trans-unit>
       <!-- History entry params -->
+            <trans-unit xml:space="preserve" id="a.confirmation.email.has.already.be.sent" approved="yes">
+                <source>a.confirmation.email.has.already.be.sent</source>
+                <target state="final">Eine Bestätigungs-E-Mail wurde bereits an Sie gesendet. Überprüfen Sie Ihre E-Mails oder Ihren Spam-Ordner.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="184" approved="yes">
+                <source>back_to.users</source>
+                <target state="final">Zurück zu den Nutzern</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="172" approved="yes">
+                <source>cancel</source>
+                <target state="final">abbrechen</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="100" approved="yes">
+                <source>defaultValues</source>
+                <target state="final">Standardwerte</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="13" approved="yes">
+                <source>description</source>
+                <target state="final">Beschreibung</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="11" approved="yes">
+                <source>document.cannot_persist</source>
+                <target state="final">Das Dokument konnte nicht in der Datenbank gespeichert werden.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="440" approved="yes">
+                <source>email.type</source>
+                <target state="final">E-Mail</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="101" approved="yes">
+                <source>enter_values_comma_separated</source>
+                <target state="final">Gib die Werte mit Komma getrennt ein.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="12" approved="yes">
+                <source>name</source>
+                <target state="final">Name</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="51" approved="yes">
+                <source>passwordVerify</source>
+                <target state="final">Passwortbestätigung</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="133" approved="yes">
+                <source>setting.group</source>
+                <target state="final">Eigenschaftsgruppe</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="98" approved="yes">
+                <source>type</source>
+                <target state="final">Typ</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="89" approved="yes">
+                <source>urlAlias</source>
+                <target state="final">Url Alias </target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="132" approved="yes">
+                <source>value</source>
+                <target state="final">Wert</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="78" approved="yes">
+                <source>visible</source>
+                <target state="final">Sichtbar</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="your.account.email" approved="yes">
+                <source>your.account.email</source>
+                <target state="final">Ihr Konto E-Mail</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

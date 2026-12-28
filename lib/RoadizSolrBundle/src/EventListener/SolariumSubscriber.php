@@ -8,6 +8,9 @@ use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Events;
+use RZ\Roadiz\Contracts\NodeType\NodeTypeResolverInterface;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
+use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -15,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Event\Document\DocumentTranslationUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\FilterNodeEvent;
 use RZ\Roadiz\CoreBundle\Event\Folder\FolderUpdatedEvent;
@@ -31,7 +35,9 @@ use RZ\Roadiz\CoreBundle\Event\Realm\NodeJoinedRealmEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\NodeLeftRealmEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\RealmNodesBulkWrittenEvent;
 use RZ\Roadiz\CoreBundle\Event\Tag\TagUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
+use RZ\Roadiz\CoreBundle\Event\Translation\TranslationDeletedEvent;
+use RZ\Roadiz\CoreBundle\Model\AttributeInterface;
+use RZ\Roadiz\CoreBundle\Repository\AttributeValueRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodeRepository;
 use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
 use RZ\Roadiz\Documents\Events\DocumentDeletedEvent;
@@ -39,25 +45,21 @@ use RZ\Roadiz\Documents\Events\DocumentInFolderEvent;
 use RZ\Roadiz\Documents\Events\DocumentOutFolderEvent;
 use RZ\Roadiz\Documents\Events\DocumentUpdatedEvent;
 use RZ\Roadiz\Documents\Events\FilterDocumentEvent;
+use RZ\Roadiz\SolrBundle\Message\AbstractSolrMessage;
 use RZ\Roadiz\SolrBundle\Message\SolrDeleteMessage;
 use RZ\Roadiz\SolrBundle\Message\SolrReindexMessage;
 use RZ\Roadiz\SolrBundle\ReservedFieldResolver;
-use Symfony\Component\Console\ConsoleEvents;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
-use Symfony\Component\Messenger\Event\WorkerMessageHandledEvent;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Workflow\Event\Event;
 use Symfony\Contracts\Service\ResetInterface;
 
 #[AsDoctrineListener(event: Events::onFlush)]
-#[AsDoctrineListener(event: Events::postFlush)]
-final class SolariumSubscriber implements EventSubscriberInterface, ResetInterface
+final readonly class SolariumSubscriber implements EventSubscriberInterface, ResetInterface
 {
     /**
-     * Indexing messages wait here until the unit of work is committed.
+     * Indexing messages wait in DeferredEffects until the unit of work is committed.
      *
      * Rozier dispatches its node events *before* `EntityManager::flush()` — see
      * AbstractAdminController::editAction, where that ordering is deliberate so a
@@ -65,18 +67,12 @@ final class SolariumSubscriber implements EventSubscriberInterface, ResetInterfa
      * against the commit: the async worker re-reads the entity by id and can get
      * there first, indexing the pre-flush state. That is how a freshly published
      * node-source kept `node_status_i:10` in Solr and disappeared from search.
-     *
-     * Keyed by message class and properties: the same message is sent once.
-     *
-     * @var array<string, object>
      */
-    private array $pending = [];
-
     public function __construct(
-        private readonly MessageBusInterface $messageBus,
-        private readonly ?ReservedFieldResolver $reservedFieldResolver = null,
-        private readonly ?AllStatusesNodeRepository $allStatusesNodeRepository = null,
-        private readonly int $batchSize = 500,
+        private MessageBusInterface $messageBus,
+        private ?DeferredEffects $deferredEffects = null,
+        private ?ReservedFieldResolver $reservedFieldResolver = null,
+        private ?NodeTypeResolverInterface $nodeTypeResolver = null,
     ) {
     }
 
@@ -104,31 +100,72 @@ final class SolariumSubscriber implements EventSubscriberInterface, ResetInterfa
             DocumentUpdatedEvent::class => 'onSolariumDocumentUpdate',
             DocumentDeletedEvent::class => 'onSolariumDocumentDelete',
             FolderUpdatedEvent::class => 'onSolariumFolderUpdate', // Possibly too greedy if lots of docs tagged
-            /*
-             * Last resort for the callers that dispatch *after* their own flush
-             * (TranslateNodeMessageHandler does): without these the buffer would
-             * wait for a flush that never comes and the source stays unindexed.
-             */
-            KernelEvents::TERMINATE => 'send',
-            ConsoleEvents::TERMINATE => 'send',
-            WorkerMessageHandledEvent::class => 'send',
-            WorkerMessageFailedEvent::class => 'send',
+            TranslationDeletedEvent::class => 'onSolariumTranslationDelete',
         ];
     }
 
     /**
      * Realm ids are indexed with node-sources: a node joining or leaving a realm is
-     * reindexed, inherited realm nodes included (they are saved without any event).
-     * So are the nodes of a realm whose behaviour changes.
+     * reindexed once the flush is committed, inherited realm nodes included (they are
+     * saved without any event). So are the nodes of a realm whose behaviour changes.
      *
      * Fields holding a realm serialization group are not indexed (see ReservedFieldResolver):
      * when a realm group is created, changed or deleted, the nodes of the node-types holding
      * it are reindexed, with their ancestors aggregating their text.
+     *
+     * Attribute values are indexed under their attribute code, when it is searchable, by
+     * type: the nodes holding a value of an attribute are reindexed when it is deleted (its
+     * values are deleted by the database), or when its code, searchability or type changes.
+     * Blocks do not aggregate their attribute values into their ancestors.
+     *
+     * A node-source or node inserted, changed or deleted leaves stale text in the document
+     * of the first reachable ancestor aggregating it, under its former parent too when moved.
      */
     public function onFlush(OnFlushEventArgs $event): void
     {
         $unitOfWork = $event->getObjectManager()->getUnitOfWork();
+        foreach ([
+            ...$unitOfWork->getScheduledEntityInsertions(),
+            ...$unitOfWork->getScheduledEntityUpdates(),
+            ...$unitOfWork->getScheduledEntityDeletions(),
+        ] as $entity) {
+            if ($entity instanceof NodesSources) {
+                $entity = $entity->getNode();
+            }
+            if (!$entity instanceof Node) {
+                continue;
+            }
+            $this->deferAggregatorReindex($entity->getParent());
+            $formerParent = $unitOfWork->getEntityChangeSet($entity)['parent'][0] ?? null;
+            if ($formerParent instanceof Node) {
+                $this->deferAggregatorReindex($formerParent);
+            }
+        }
         $groups = [];
+        $attributes = [];
+        foreach ($unitOfWork->getScheduledEntityDeletions() as $entity) {
+            if ($entity instanceof AttributeInterface) {
+                $attributes[] = $entity;
+            }
+        }
+        foreach ($unitOfWork->getScheduledEntityUpdates() as $entity) {
+            if (
+                $entity instanceof AttributeInterface
+                && [] !== array_intersect_key($unitOfWork->getEntityChangeSet($entity), ['code' => 0, 'searchable' => 0, 'type' => 0])
+            ) {
+                $attributes[] = $entity;
+            }
+        }
+        if ([] !== $attributes) {
+            /** @var AttributeValueRepository $attributeValueRepository */
+            $attributeValueRepository = $event->getObjectManager()->getRepository(AttributeValue::class);
+            foreach ($attributes as $attribute) {
+                foreach ($attributeValueRepository->findNodeIdsByAttribute($attribute) as $nodeId) {
+                    $this->defer(new SolrReindexMessage(Node::class, $nodeId));
+                }
+            }
+        }
+
         foreach ([...$unitOfWork->getScheduledEntityInsertions(), ...$unitOfWork->getScheduledEntityDeletions()] as $entity) {
             // A node created in the same flush has no id yet: NodeCreatedEvent indexes it.
             if ($entity instanceof RealmNode && null !== $entity->getNode()->getId()) {
@@ -165,53 +202,77 @@ final class SolariumSubscriber implements EventSubscriberInterface, ResetInterfa
         }
     }
 
-    /**
-     * Reachable node-sources aggregate the text of their blocks and children in their
-     * document (see TreeWalkerIndexingEventSubscriber), recursively through reachable
-     * children: when a node realm changes, its ancestors documents are stale too.
-     */
     private function deferNodeReindex(Node $node): void
     {
-        for ($current = $node; $current instanceof Node; $current = $current->getParent()) {
-            if (null !== $current->getId()) {
-                $this->defer(new SolrReindexMessage(Node::class, $current->getId()));
+        if (null !== $node->getId()) {
+            $this->defer(new SolrReindexMessage(Node::class, $node->getId()));
+        }
+        $this->deferAggregatorReindex($node->getParent());
+    }
+
+    /**
+     * Reachable node-sources aggregate the text of their blocks and children in their
+     * document (see TreeWalkerIndexingEventSubscriber), down to their first reachable
+     * descendants: a node text is aggregated by its first reachable ancestor only.
+     * Without node-type resolver, the parent is reindexed.
+     */
+    private function deferAggregatorReindex(?Node $node): void
+    {
+        for (; null !== $node; $node = $node->getParent()) {
+            if ($this->nodeTypeResolver?->get($node->getNodeTypeName())?->isReachable() ?? true) {
+                if (null !== $node->getId()) {
+                    $this->defer(new SolrReindexMessage(Node::class, $node->getId()));
+                }
+
+                return;
             }
         }
     }
 
     /**
-     * The ORM has committed: the worker now reads what the editor just saved.
+     * @deprecated DeferredEffects listens to postFlush itself
      */
     public function postFlush(PostFlushEventArgs $event): void
     {
-        $this->send();
-    }
-
-    public function send(): void
-    {
-        $pending = $this->pending;
-        $this->pending = [];
-
-        foreach ($pending as $message) {
-            $this->messageBus->dispatch(new Envelope($message));
-        }
+        $this->deferredEffects?->postFlush($event);
     }
 
     /**
-     * A worker runtime (FrankenPHP, Swoole, RoadRunner) keeps this instance alive
-     * across requests, so the buffer must not outlive the one that filled it.
-     * Anything still here belongs to a request that died before any of the drains
-     * above — its transaction rolled back too, so there is nothing left to index.
+     * @deprecated use DeferredEffects::drain()
+     */
+    public function send(): void
+    {
+        $this->deferredEffects?->drain();
+    }
+
+    /**
+     * @deprecated DeferredEffects is reset by the kernel itself
      */
     #[\Override]
     public function reset(): void
     {
-        $this->pending = [];
+        $this->deferredEffects?->reset();
     }
 
-    private function defer(object $message): void
+    /**
+     * The same indexing message deferred twice is sent once. Without
+     * DeferredEffects, the message is sent right away.
+     */
+    private function defer(AbstractSolrMessage $message): void
     {
-        $this->pending[$message::class.':'.serialize($message)] = $message;
+        if (null === $this->deferredEffects) {
+            $this->messageBus->dispatch(new Envelope($message));
+
+            return;
+        }
+        $identifier = $message->getIdentifier();
+        $key = \is_int($identifier) || \is_string($identifier)
+            ? $message::class.':'.$message->getClassname().':'.$identifier
+            : null;
+        $this->deferredEffects->defer(
+            fn () => $this->messageBus->dispatch(new Envelope($message)),
+            $key,
+        );
     }
 
     public function onSolariumNodeWorkflowComplete(Event $event): void
@@ -264,21 +325,13 @@ final class SolariumSubscriber implements EventSubscriberInterface, ResetInterfa
     }
 
     /**
-     * Realm nodes written in bulk SQL raise no Doctrine event: their nodes, and the ancestors aggregating their text,
-     * are reindexed by batches. The event comes once they are written: messages are sent at once.
+     * Realm nodes written in bulk SQL raise no Doctrine event: their nodes are reindexed. The event comes once they
+     * are committed: messages are sent at once.
      */
     public function onRealmNodesBulkWritten(RealmNodesBulkWrittenEvent $event): void
     {
-        $sent = [];
-        foreach (array_chunk($event->getNodeIds(), max(1, $this->batchSize)) as $chunk) {
-            $nodeIds = $this->allStatusesNodeRepository?->findIdsWithAncestors($chunk) ?? $chunk;
-            foreach ($nodeIds as $nodeId) {
-                if (isset($sent[$nodeId])) {
-                    continue;
-                }
-                $sent[$nodeId] = true;
-                $this->messageBus->dispatch(new Envelope(new SolrReindexMessage(Node::class, $nodeId)));
-            }
+        foreach (array_unique($event->getNodeIds()) as $nodeId) {
+            $this->messageBus->dispatch(new Envelope(new SolrReindexMessage(Node::class, $nodeId)));
         }
     }
 
@@ -328,5 +381,13 @@ final class SolariumSubscriber implements EventSubscriberInterface, ResetInterfa
     public function onSolariumFolderUpdate(FolderUpdatedEvent $event): void
     {
         $this->defer(new SolrReindexMessage(Folder::class, $event->getFolder()->getId()));
+    }
+
+    /**
+     * Delete the solr documents of a deleted translation locale, once the deletion is committed.
+     */
+    public function onSolariumTranslationDelete(TranslationDeletedEvent $event): void
+    {
+        $this->defer(new SolrDeleteMessage(Translation::class, $event->getTranslation()->getLocale()));
     }
 }

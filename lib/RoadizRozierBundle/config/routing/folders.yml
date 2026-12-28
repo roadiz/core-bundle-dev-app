@@ -26,8 +26,3 @@ foldersAddPage:
         _controller: RZ\Roadiz\RozierBundle\Controller\FolderController::addAction
         parentFolderId: null
     requirements: { parentFolderId : "[0-9]+" }
-foldersExportPage:
-    path:     /export/{folderId}
-    defaults:
-        _controller: RZ\Roadiz\RozierBundle\Controller\FolderController::exportAction
-    requirements: { folderId : "[0-9]+" }

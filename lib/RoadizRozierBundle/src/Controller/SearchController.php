@@ -6,7 +6,6 @@ namespace RZ\Roadiz\RozierBundle\Controller;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Contracts\NodeType\NodeTypeClassLocatorInterface;
-use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
@@ -22,10 +21,13 @@ use RZ\Roadiz\CoreBundle\Form\NodeTypesType;
 use RZ\Roadiz\CoreBundle\Form\SeparatorType;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
+use RZ\Roadiz\CoreBundle\Node\NodesSourcesCsvExporter;
+use RZ\Roadiz\CoreBundle\Node\NodeTagger;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use RZ\Roadiz\RozierBundle\Controller\Node\NodeBulkActionTrait;
 use RZ\Roadiz\RozierBundle\Form\NodeSource\NodeSourceType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -48,9 +50,7 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Component\Validator\Constraints\GreaterThan;
-use Symfony\Component\Workflow\Registry;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
@@ -62,11 +62,8 @@ final class SearchController extends AbstractController
         private readonly NodeTypes $nodeTypesBag,
         private readonly ManagerRegistry $managerRegistry,
         private readonly FormFactoryInterface $formFactory,
-        private readonly SerializerInterface $serializer,
-        private readonly LogTrail $logTrail,
-        private readonly HandlerFactoryInterface $handlerFactory,
+        private readonly NodesSourcesCsvExporter $csvExporter,
         private readonly TranslatorInterface $translator,
-        private readonly Registry $workflowRegistry,
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
         private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
         private readonly NodeTypeClassLocatorInterface $nodeTypeClassLocator,
@@ -81,7 +78,7 @@ final class SearchController extends AbstractController
         name: 'searchNodePage',
         methods: ['GET', 'POST'],
     )]
-    public function searchNodeAction(Request $request): Response
+    public function searchNodeAction(Request $request, NodeTagger $nodeTagger, TagManager $tagManager, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted(NodeVoter::SEARCH);
 
@@ -130,7 +127,7 @@ final class SearchController extends AbstractController
          * Handle bulk tag form
          */
         $tagNodesForm = $this->buildBulkTagForm();
-        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm)) {
+        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $tagManager, $actor)) {
             return $response;
         }
         $assignation['tagNodesForm'] = $tagNodesForm->createView();
@@ -164,7 +161,7 @@ final class SearchController extends AbstractController
         requirements: ['nodeTypeName' => '[a-zA-Z]+'],
         methods: ['GET', 'POST'],
     )]
-    public function searchNodeSourceAction(Request $request, string $nodeTypeName): Response
+    public function searchNodeSourceAction(Request $request, string $nodeTypeName, NodeTagger $nodeTagger, TagManager $tagManager, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted(NodeVoter::SEARCH);
 
@@ -200,7 +197,7 @@ final class SearchController extends AbstractController
          * Handle bulk tag form
          */
         $tagNodesForm = $this->buildBulkTagForm();
-        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm)) {
+        if (null !== $response = $this->handleTagNodesForm($request, $tagNodesForm, $nodeTagger, $tagManager, $actor)) {
             return $response;
         }
         $assignation['tagNodesForm'] = $tagNodesForm->createView();
@@ -487,15 +484,7 @@ final class SearchController extends AbstractController
         if ($button instanceof ClickableInterface && $button->isClicked()) {
             $filename = 'search-'.$nodeType->getName().'-'.date('YmdHis').'.csv';
             $response = new StreamedResponse(function () use ($entities) {
-                echo $this->serializer->serialize($entities, 'csv', [
-                    ...$this->csvEncoderOptions,
-                    'groups' => [
-                        'nodes_sources',
-                        'urls',
-                        'tag_base',
-                        'document_display',
-                    ],
-                ]);
+                echo $this->csvExporter->export($entities, $this->csvEncoderOptions);
             });
             $response->headers->set('Content-Type', 'text/csv');
             $response->headers->set(

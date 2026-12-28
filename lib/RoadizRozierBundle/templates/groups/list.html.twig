@@ -35,7 +35,7 @@
                 </thead>
                 <tbody>
                     {% for item in items %}
-                        {% if is_granted(item) %}
+                        {% if is_granted('GROUP_EDIT', item) %}
                             <tr>
                                 <td>
                                     {% if not item.required %}<a href="{{ path('groupsEditPage', { id: item.id }) }}">{{ item.name }}</a>{% else %}
@@ -50,7 +50,7 @@
                                 <td class="table-actions-row">
                                     {% if not item.required %}
                                         <div class="uk-button-group">
-                                            {% if is_granted(item) %}
+                                            {% if is_granted('GROUP_EDIT', item) %}
                                                 <a class="uk-button uk-button-content uk-button-small"
                                                    href="{{ path('groupsEditPage', { id: item.id }) }}"
                                                    title="{% trans %}edit{% endtrans %}"
@@ -60,7 +60,7 @@
                                                href="{{ path('groupsExportPage', { id: item.id }) }}"
                                                title="{% trans %}export{% endtrans %}"
                                                data-uk-tooltip="{animation:true}"><i class="uk-icon-rz-download"></i></a>
-                                            {% if is_granted(item) %}
+                                            {% if is_granted('GROUP_DELETE', item) %}
                                                 <a class="uk-button uk-button-content uk-button-small uk-button-danger"
                                                    href="{{ path('groupsDeletePage', { id: item.id }) }}"
                                                    title="{% trans %}delete{% endtrans %}"

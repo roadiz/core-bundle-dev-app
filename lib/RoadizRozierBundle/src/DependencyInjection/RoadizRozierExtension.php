@@ -64,13 +64,6 @@ class RoadizRozierExtension extends Extension implements PrependExtensionInterfa
                     'interval' => '1 hour',
                     'cache_pool' => 'cache.login_link_request_email_limiter',
                 ],
-                // Current password typed to change its own credentials, per user.
-                'current_password' => [
-                    'policy' => 'sliding_window',
-                    'limit' => 5,
-                    'interval' => '15 minutes',
-                    'cache_pool' => 'cache.current_password_limiter',
-                ],
             ],
             'cache' => [
                 'pools' => [
@@ -79,7 +72,6 @@ class RoadizRozierExtension extends Extension implements PrependExtensionInterfa
                     'cache.login_reset_limiter' => null,
                     'cache.login_link_request_limiter' => null,
                     'cache.login_link_request_email_limiter' => null,
-                    'cache.current_password_limiter' => null,
                 ],
             ],
         ]);

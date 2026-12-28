@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+    <file original="" source-language="en" datatype="plaintext" target-language="fr">
+        <body>
+            <trans-unit xml:space="preserve" id="api_token.issued.subject" approved="yes">
+                <source>api_token.issued.subject</source>
+                <target state="final">Un jeton d’API personnel a été créé pour votre compte</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.issued.title" approved="yes">
+                <source>api_token.issued.title</source>
+                <target state="final">Nouveau jeton d’API personnel</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.issued.intro.%name%.%username%.%site%" approved="yes">
+                <source>api_token.issued.intro.%name%.%username%.%site%</source>
+                <target state="final">Le jeton d’API personnel « %name% » a été créé pour le compte %username% sur %site%.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.created_from" approved="yes">
+                <source>api_token.created_from</source>
+                <target state="final">Créé depuis</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.password" approved="yes">
+                <source>api_token.origin.password</source>
+                <target state="final">Connexion par mot de passe (CLI)</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.browser" approved="yes">
+                <source>api_token.origin.browser</source>
+                <target state="final">Connexion par navigateur (CLI)</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.web" approved="yes">
+                <source>api_token.origin.web</source>
+                <target state="final">Application web</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.backoffice" approved="yes">
+                <source>api_token.origin.backoffice</source>
+                <target state="final">Back-office</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.console" approved="yes">
+                <source>api_token.origin.console</source>
+                <target state="final">Commande console</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.access" approved="yes">
+                <source>api_token.access</source>
+                <target state="final">Accès</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.read_only" approved="yes">
+                <source>api_token.read_only</source>
+                <target state="final">Lecture seule</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.read_write" approved="yes">
+                <source>api_token.read_write</source>
+                <target state="final">Lecture et écriture</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.no_administration" approved="yes">
+                <source>api_token.no_administration</source>
+                <target state="final">Sans administration</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.no_administration.help" approved="yes">
+                <source>api_token.no_administration.help</source>
+                <target state="final">Ne jamais accorder de droits d’administration à ce jeton (utilisateurs, groupes, paramètres, webhooks, domaines sécurisés et leurs nœuds, traductions, types de nœuds, historique, confidentialité des documents, conservation des réponses, usurpation d’identité), même si votre compte les possède.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.created_at" approved="yes">
+                <source>api_token.created_at</source>
+                <target state="final">Créé le</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.expires_at" approved="yes">
+                <source>api_token.expires_at</source>
+                <target state="final">Expire le</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.issued.warning" approved="yes">
+                <source>api_token.issued.warning</source>
+                <target state="final">Si vous n’êtes pas à l’origine de ce jeton, révoquez-le et changez votre mot de passe dès maintenant.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.title" approved="yes">
+                <source>api_token.cli.authorize.title</source>
+                <target state="final">Autoriser un client en ligne de commande</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.title_web" approved="yes">
+                <source>api_token.cli.authorize.title_web</source>
+                <target state="final">Autoriser une application web</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.intro.%client%.%host%" approved="yes">
+                <source>api_token.cli.authorize.intro.%client%.%host%</source>
+                <target state="final">« %client% » demande un jeton d’API personnel pour votre compte sur %host%.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.warning.%port%" approved="yes">
+                <source>api_token.cli.authorize.warning.%port%</source>
+                <target state="final">Ne continuez que si vous venez de lancer cette connexion depuis un client en ligne de commande sur cet ordinateur : le jeton est remis au port %port% de cet ordinateur.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.warning_web.%origin%" approved="yes">
+                <source>api_token.cli.authorize.warning_web.%origin%</source>
+                <target state="final">Ne continuez que si vous venez de lancer cette connexion depuis l’application %origin% : le jeton lui est remis.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.allow" approved="yes">
+                <source>api_token.cli.authorize.allow</source>
+                <target state="final">Autoriser</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.deny" approved="yes">
+                <source>api_token.cli.authorize.deny</source>
+                <target state="final">Refuser</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.error" approved="yes">
+                <source>api_token.cli.authorize.error</source>
+                <target state="final">Cette demande d’autorisation n’est pas valide.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime" approved="yes">
+                <source>api_token.cli.lifetime</source>
+                <target state="final">Durée de validité</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%days%" approved="yes">
+                <source>api_token.cli.lifetime.%days%</source>
+                <target state="final">%days% jours</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%minutes%" approved="yes">
+                <source>api_token.cli.lifetime.%minutes%</source>
+                <target state="final">%minutes% minutes</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%minutes%.renewed.%max%" approved="yes">
+                <source>api_token.cli.lifetime.%minutes%.renewed.%max%</source>
+                <target state="final">%minutes% minutes, renouvelables par l’application jusqu’à %max% heures</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.title" approved="yes">
+                <source>api_token.cli.reauthenticate.title</source>
+                <target state="final">Reconnectez-vous</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.intro.%minutes%" approved="yes">
+                <source>api_token.cli.reauthenticate.intro.%minutes%</source>
+                <target state="final">L’émission d’un jeton d’API personnel exige une connexion de moins de %minutes% minutes (mot de passe ou authentification unique), et non une session mémorisée.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.submit" approved="yes">
+                <source>api_token.cli.reauthenticate.submit</source>
+                <target state="final">Se déconnecter et se reconnecter</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.title" approved="yes">
+                <source>api_token.cli.tokens.title</source>
+                <target state="final">Créer un jeton d’API personnel</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.intro" approved="yes">
+                <source>api_token.cli.tokens.intro</source>
+                <target state="final">Pour un client en ligne de commande ou un agent qui ne peut pas ouvrir de navigateur sur votre ordinateur. Le jeton n’est affiché qu’une seule fois.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.name" approved="yes">
+                <source>api_token.cli.tokens.name</source>
+                <target state="final">Nom</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.expires_in.%max%" approved="yes">
+                <source>api_token.cli.tokens.expires_in.%max%</source>
+                <target state="final">Durée de validité en jours (1 à %max%)</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.password" approved="yes">
+                <source>api_token.cli.tokens.password</source>
+                <target state="final">Mot de passe actuel</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.no_password" approved="yes">
+                <source>api_token.cli.tokens.no_password</source>
+                <target state="final">Votre compte n’a pas de mot de passe : une connexion très récente est exigée.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.submit" approved="yes">
+                <source>api_token.cli.tokens.submit</source>
+                <target state="final">Créer le jeton</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.created" approved="yes">
+                <source>api_token.cli.tokens.created</source>
+                <target state="final">Copiez ce jeton maintenant : il ne sera plus jamais affiché.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.another" approved="yes">
+                <source>api_token.cli.tokens.another</source>
+                <target state="final">Créer un autre jeton</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.form_token" approved="yes">
+                <source>api_token.cli.error.form_token</source>
+                <target state="final">Ce formulaire n’est pas valide ou a déjà été envoyé : remplissez-le à nouveau.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.password" approved="yes">
+                <source>api_token.cli.error.password</source>
+                <target state="final">Mot de passe incorrect.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.too_many_attempts" approved="yes">
+                <source>api_token.cli.error.too_many_attempts</source>
+                <target state="final">Trop de tentatives, réessayez plus tard.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.recent_login" approved="yes">
+                <source>api_token.cli.error.recent_login</source>
+                <target state="final">Reconnectez-vous, puis créez le jeton dans les 5 minutes.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.lifetime" approved="yes">
+                <source>api_token.cli.error.lifetime</source>
+                <target state="final">Durée de validité incorrecte.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.last_used_at" approved="yes">
+                <source>api_token.last_used_at</source>
+                <target state="final">Dernière utilisation</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.never_used" approved="yes">
+                <source>api_token.never_used</source>
+                <target state="final">Jamais utilisé</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.actions" approved="yes">
+                <source>api_token.actions</source>
+                <target state="final">Actions</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.title" approved="yes">
+                <source>api_token.list.title</source>
+                <target state="final">Jetons d’API personnels</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.title.%user%" approved="yes">
+                <source>api_token.list.title.%user%</source>
+                <target state="final">Jetons d’API personnels de « %user% »</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.caption" approved="yes">
+                <source>api_token.list.caption</source>
+                <target state="final">Jetons d’API personnels actifs, du plus récent au plus ancien</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.empty" approved="yes">
+                <source>api_token.list.empty</source>
+                <target state="final">Aucun jeton d’API personnel actif.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.back" approved="yes">
+                <source>api_token.list.back</source>
+                <target state="final">Retour aux jetons d’API personnels</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke" approved="yes">
+                <source>api_token.revoke</source>
+                <target state="final">Révoquer</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke.%name%" approved="yes">
+                <source>api_token.revoke.%name%</source>
+                <target state="final">Révoquer le jeton « %name% »</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke.confirm.%name%.%user%" approved="yes">
+                <source>api_token.revoke.confirm.%name%.%user%</source>
+                <target state="final">Révoquer le jeton « %name% » de l’utilisateur « %user% » ? Les clients qui l’utilisent perdent immédiatement leur accès, et cette action est irréversible.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.%name%.revoked" approved="yes">
+                <source>api_token.%name%.revoked</source>
+                <target state="final">Le jeton d’API personnel « %name% » a été révoqué.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.%name%.of.%user%.revoked" approved="yes">
+                <source>api_token.%name%.of.%user%.revoked</source>
+                <target state="final">Le jeton d’API personnel « %name% » de l’utilisateur « %user% » a été révoqué.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.%name%.replayed" approved="yes">
+                <source>api_token.%name%.replayed</source>
+                <target state="final">La session de l’application web « %name% » a été révoquée : un jeton déjà remplacé a été réutilisé.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.title" approved="yes">
+                <source>api_login.title</source>
+                <target state="final">Connexion</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.username" approved="yes">
+                <source>api_login.username</source>
+                <target state="final">Nom d’utilisateur</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.password" approved="yes">
+                <source>api_login.password</source>
+                <target state="final">Mot de passe</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.submit" approved="yes">
+                <source>api_login.submit</source>
+                <target state="final">Se connecter</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.logout" approved="yes">
+                <source>api_login.logout</source>
+                <target state="final">Se déconnecter</target>
+            </trans-unit>
+        </body>
+    </file>
+</xliff>

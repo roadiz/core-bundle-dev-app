@@ -3,7 +3,7 @@
         <li class="uk-navbar-item{% if current == 'customForm' %} uk-active{% endif %}" >
             <a class="uk-navbar-link" href="{{ path('customFormsEditPage', { id: type.id }) }}">{% trans %}custom-form.parameters{% endtrans %}</a>
         </li>
-        {% if is_granted('ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS') %}
+        {% if is_granted('EDIT_WEBHOOK', type) %}
             <li class="uk-navbar-item{% if current == 'webhook' %} uk-active{% endif %}" >
                 <a class="uk-navbar-link" href="{{ path('customFormsEditWebhookPage', { customForm: type.id }) }}">{% trans %}custom-form.webhook{% endtrans %}</a>
             </li>

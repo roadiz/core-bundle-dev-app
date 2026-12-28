@@ -1,0 +1,20 @@
+# Content counts: every number only counts what the user may list (same SQL filtering as the
+# node and document collections); a section is null without its role.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminStats:
+        shortName: AdminStats
+        description: Counts of the nodes and documents the current user may list.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_stats_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/stats
+                description: |
+                    Nodes the user may read (chroot), deleted nodes excluded, counted by node-type and
+                    by status, with their node-sources by locale (null without ROLE_ACCESS_NODES);
+                    documents listed by `/api/admin/documents` counted by mime type (null without
+                    ROLE_ACCESS_DOCUMENTS). `under` (node id, 404 unless readable) restricts the
+                    nodes to its subtree.
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\StatsProvider

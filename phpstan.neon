@@ -12,6 +12,7 @@ parameters:
         - lib/Models/src
         - lib/OpenId/src
         - lib/Random/src
+        - lib/RoadizApiBundle/src
         - lib/RoadizCoreBundle/src
         - lib/RoadizRozierBundle/src
         - lib/RoadizUserBundle/src
@@ -19,9 +20,13 @@ parameters:
         - lib/RoadizSolrBundle/src
         - src
     excludePaths:
-        - */node_modules/*
-        - */bower_components/*
-        - */static/*
+        analyseAndScan:
+            - */node_modules/*
+            - */bower_components/*
+            - */static/*
+        analyse:
+            # Former class names: declared for tools only, as children of final classes
+            - lib/RoadizRozierBundle/src/Explorer/Provider/*
     doctrine:
         repositoryClass: RZ\Roadiz\CoreBundle\Repository\EntityRepository
         objectManagerLoader: ./tests/object-manager.php
@@ -53,6 +58,8 @@ parameters:
         - '#but returns Doctrine\\Common\\Collections\\ReadableCollection<int, [^\>]+>#'
         - '#does not accept Doctrine\\Common\\Collections\\ReadableCollection<int, [^\>]+>#'
         - '#RZ\\Roadiz\\CoreBundle\\Entity\\NodesSources does not have a field named \$node\.nodeName#'
+        # UserLogEntry narrows action/objectClass per Gedmo LogEntryInterface; the DB columns are plain strings
+        - '#Property RZ\\Roadiz\\CoreBundle\\Entity\\UserLogEntry::\$(action|objectClass) type mapping mismatch: database can contain string but property expects#'
 
     reportUnmatchedIgnoredErrors: false
     treatPhpDocTypesAsCertain: false

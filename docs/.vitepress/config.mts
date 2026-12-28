@@ -86,6 +86,10 @@ export default ({ mode }) => {
                             link: "/developer/first-steps/upgrading",
                         },
                         {
+                            text: "Upgrading to 2.8",
+                            link: "/developer/upgrade/2.8",
+                        },
+                        {
                             text: "Node system",
                             collapsed: true,
                             items: [
@@ -145,13 +149,48 @@ export default ({ mode }) => {
                             text: "Security",
                             link: "/developer/security/security",
                         },
+                        {
+                            text: "User and group services",
+                            link: "/developer/security/user-services",
+                        },
                         { text: "Realms", link: "/developer/security/realms" },
-                        { text: "Tag system", link: "/developer/tags-system/" },
+                        {
+                            text: "Tag system",
+                            collapsed: true,
+                            items: [
+                                {
+                                    text: "Tags",
+                                    link: "/developer/tags-system/",
+                                },
+                                {
+                                    text: "Tag services",
+                                    link: "/developer/tags-system/application-services",
+                                },
+                            ],
+                        },
                         {
                             text: "Documents system",
-                            link: "/developer/documents-system/",
+                            collapsed: true,
+                            items: [
+                                {
+                                    text: "Documents",
+                                    link: "/developer/documents-system/",
+                                },
+                                {
+                                    text: "Document and folder services",
+                                    link: "/developer/documents-system/application-services",
+                                },
+                            ],
+                        },
+                        {
+                            text: "Site configuration services",
+                            link: "/developer/site-configuration/application-services",
                         },
                         { text: "Attributes", link: "/developer/attributes/" },
+                        {
+                            text: "Custom form and attribute services",
+                            link: "/developer/forms/application-services",
+                        },
                         {
                             text: "Forms",
                             collapsed: true,
@@ -181,6 +220,22 @@ export default ({ mode }) => {
                                 {
                                     text: "Introduction",
                                     link: "/developer/optional-bundles/",
+                                },
+                                {
+                                    text: "API Bundle",
+                                    link: "/developer/optional-bundles/api-bundle",
+                                },
+                                {
+                                    text: "Building a back-office client",
+                                    link: "/developer/optional-bundles/api-bundle-backoffice-client",
+                                },
+                                {
+                                    text: "Without the back-office",
+                                    link: "/developer/optional-bundles/api-bundle-without-rozier",
+                                },
+                                {
+                                    text: "Command line",
+                                    link: "/developer/optional-bundles/cli",
                                 },
                                 {
                                     text: "Solr Bundle",

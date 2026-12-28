@@ -1,0 +1,28 @@
+info:
+  name: User token
+  type: http
+  seq: 12
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/users/{{userId}}/tokens/{{userTokenId}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 200) {
+          bru.setVar("etag", res.getHeader("etag"));
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  An active token of the user. Saves its ETag in `etag`. A user without token is a 404: run `User tokens` first.
+  Right: `ROLE_SUPERADMIN`.

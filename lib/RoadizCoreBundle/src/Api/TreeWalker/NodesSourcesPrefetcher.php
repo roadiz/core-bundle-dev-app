@@ -216,7 +216,7 @@ final readonly class NodesSourcesPrefetcher
      */
     private function isBufferUninitialized(NodesSources $source, string $property): bool
     {
-        // Walk up from Doctrine proxies to the generated class declaring the property.
+        // Walk up to the generated class declaring the property.
         $class = new \ReflectionClass($source);
         while (!$class->hasProperty($property)) {
             $class = $class->getParentClass();

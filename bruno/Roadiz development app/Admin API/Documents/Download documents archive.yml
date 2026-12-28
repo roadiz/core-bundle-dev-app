@@ -1,0 +1,27 @@
+info:
+  name: Download documents archive
+  type: http
+  seq: 13
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/documents/download"
+  body:
+    type: json
+    data: |-
+      {
+        "ids": [{{documentId}}]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Zip archive of several files, all or nothing: one unreadable document is a 404, one without file a 422. It writes nothing, so it has no dry run and a read-only token may use it.
+  Not available in a batch.
+  Right: `ROLE_ACCESS_DOCUMENTS`.

@@ -1,0 +1,36 @@
+info:
+  name: Custom form usage
+  type: http
+  seq: 27
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/custom_forms/{{customFormId}}/usage"
+  params:
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per group (1 to 100)
+      disabled: true
+    - name: group
+      value: nodes
+      type: query
+      description: Only this group
+      disabled: true
+    - name: page
+      value: "2"
+      type: query
+      description: Page of the group
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Readable nodes holding the form.
+  Right: `ROLE_ACCESS_CUSTOMFORMS`. Costly read, with its own rate limit.

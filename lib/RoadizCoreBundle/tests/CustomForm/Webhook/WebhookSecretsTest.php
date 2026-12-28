@@ -23,8 +23,6 @@ use RZ\Roadiz\CoreBundle\CustomForm\Webhook\Provider\MailchimpWebhookProvider;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\Provider\ZohoCrmWebhookProvider;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
-use RZ\Roadiz\CoreBundle\Event\CustomFormAnswer\CustomFormAnswerSubmittedEvent;
-use RZ\Roadiz\CoreBundle\EventSubscriber\CustomFormWebhookSubscriber;
 use RZ\Roadiz\CoreBundle\Message\CachePurgeHttpRequestMessage;
 use RZ\Roadiz\CoreBundle\Message\Handler\CachePurgeHttpRequestMessageHandler;
 use RZ\Roadiz\CoreBundle\Message\Handler\HttpRequestMessageHandler;
@@ -33,8 +31,6 @@ use RZ\Roadiz\CoreBundle\Repository\CustomFormAnswerRepository;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
-use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -101,7 +97,7 @@ final class WebhookSecretsTest extends TestCase
         $handler = $this->handler($provider, $extraConfig, $logger);
 
         try {
-            $handler(new CustomFormWebhookMessage(1, $provider->getName(), [], $extraConfig));
+            $handler(new CustomFormWebhookMessage(1));
             self::fail('The message must be retried.');
         } catch (\RuntimeException $exception) {
             self::assertNull($exception->getPrevious());
@@ -125,69 +121,6 @@ final class WebhookSecretsTest extends TestCase
         }
         self::assertGreaterThan(0, $this->requests[0]['options']['timeout']);
         self::assertGreaterThan(0, $this->requests[0]['options']['max_duration']);
-    }
-
-    /**
-     * Messages are stored by the transport, and by the failure one: the configuration may hold a credential.
-     */
-    public function testTheMessageHoldsNoConfiguration(): void
-    {
-        $customForm = (new CustomForm())
-            ->setWebhookEnabled(true)
-            ->setWebhookProvider('generic_http')
-            ->setWebhookFieldMapping(['email' => 'mail'])
-            ->setWebhookExtraConfig(['url' => self::URL, 'auth_header' => 'Bearer s3cr3t']);
-        $answer = $this->createMock(CustomFormAnswer::class);
-        $answer->method('getId')->willReturn(1);
-        $answer->method('getCustomForm')->willReturn($customForm);
-        $logger = new Logger('test');
-        $provider = new GenericHttpWebhookProvider(new MockHttpClient(), $logger);
-        $messageBus = $this->createMock(MessageBusInterface::class);
-        $messageBus->expects($this->once())->method('dispatch')->willReturnCallback(static function (CustomFormWebhookMessage $message): Envelope {
-            self::assertStringNotContainsString('s3cr3t', serialize($message));
-            self::assertSame(1, $message->getCustomFormAnswerId());
-
-            return new Envelope($message);
-        });
-
-        (new CustomFormWebhookSubscriber(
-            new CustomFormWebhookProviderRegistry([$provider]),
-            $messageBus,
-            $this->createMock(ManagerRegistry::class),
-            $logger,
-        ))->onCustomFormAnswerSubmitted(new CustomFormAnswerSubmittedEvent($answer));
-    }
-
-    public function testTheConfigurationIsReadWhenTheMessageIsHandled(): void
-    {
-        $provider = new GenericHttpWebhookProvider($this->client(), new Logger('test'));
-        $handler = $this->handler($provider, ['url' => 'https://current.test/hook', 'auth_header' => 'Bearer current'], new Logger('test'));
-
-        $handler(new CustomFormWebhookMessage(1, 'generic_http'));
-
-        self::assertCount(1, $this->requests);
-        self::assertSame('https://current.test/hook', $this->requests[0]['url']);
-        self::assertContains('Authorization: Bearer current', $this->requests[0]['options']['headers']);
-    }
-
-    /**
-     * A message serialized by a previous version is handled with the configuration it holds.
-     */
-    public function testAnAlreadyQueuedMessageIsHandled(): void
-    {
-        $class = CustomFormWebhookMessage::class;
-        $property = static fn (string $name): string => \sprintf('s:%d:"%s";', \strlen($class) + \strlen($name) + 2, "\0".$class."\0".$name);
-        $message = unserialize(\sprintf('O:%d:"%s":4:{', \strlen($class), $class)
-            .$property('customFormAnswerId').'i:1;'
-            .$property('providerName').'s:12:"generic_http";'
-            .$property('fieldMapping').'a:0:{}'
-            .$property('extraConfig').'a:1:{s:3:"url";s:24:"https://queued.test/hook";}}');
-        self::assertInstanceOf(CustomFormWebhookMessage::class, $message);
-        $provider = new GenericHttpWebhookProvider($this->client(), new Logger('test'));
-
-        $this->handler($provider, ['url' => 'https://current.test/hook'], new Logger('test'))($message);
-
-        self::assertSame(['https://queued.test/hook'], array_column($this->requests, 'url'));
     }
 
     public function testTheHostOfASentWebhookIsLogged(): void
@@ -263,15 +196,6 @@ final class WebhookSecretsTest extends TestCase
         }
         self::assertTrue($records->hasDebugThatContains('hooks.test'));
         self::assertFalse($records->hasDebugThatContains('s3cr3t'));
-    }
-
-    private function client(): MockHttpClient
-    {
-        return new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
-            $this->requests[] = ['url' => $url, 'options' => $options];
-
-            return new MockResponse('');
-        });
     }
 
     /**

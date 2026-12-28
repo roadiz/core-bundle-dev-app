@@ -1,0 +1,29 @@
+info:
+  name: Node translation diff
+  type: http
+  seq: 29
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/translation_diff?from={{locale}}&to={{translationLocale}}"
+  params:
+    - name: from
+      value: "{{locale}}"
+      type: query
+      description: Reference language
+    - name: to
+      value: "{{translationLocale}}"
+      type: query
+      description: Compared language
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Compares two languages field by field: empty, different or identical. 404 when the node has no node-source in one of them.
+  Right: `ROLE_ACCESS_NODES`.

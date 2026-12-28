@@ -69,6 +69,20 @@ Ce texte **n’est pas administrable** (codé en dur). Il s’agit d’un messag
 le message de succès s'affichera en front, directement sur la page du site concernée.
 :::
 
+## Traduire un formulaire
+
+Lorsque le site a plusieurs langues, une barre de langues apparaît sur l’édition du formulaire et de chaque question.
+La langue par défaut correspond au formulaire lui-même ; les autres langues permettent de traduire :
+
+- pour le formulaire : le nom affiché, la description, les emails de destination de cette langue et les libellés de groupes ;
+- pour une question : le libellé, la description, le texte indicatif et, pour une liste de choix, le libellé de chaque choix existant.
+
+Un champ laissé vide reprend la valeur de la langue par défaut. Les choix sont toujours enregistrés dans leur version
+par défaut, ce qui permet de comparer et d’exporter ensemble les réponses de toutes les langues.
+
+Une fois le formulaire traduit, la langue de chaque réponse apparaît dans la liste des réponses, dans leur détail, dans
+l’email de notification et dans l’export.
+
 ## Questions du formulaire
 
 ![Capture d’écran 2022-03-04 à 16.00.48.webp](formulaires_personnalises/Capture_decran_2022-03-04_a_16.00.48.webp)

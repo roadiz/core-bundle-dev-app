@@ -6,6 +6,8 @@ namespace RZ\Roadiz\CoreBundle\Repository;
 
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
+use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\DocumentTranslation;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -34,5 +36,10 @@ final class DocumentTranslationRepository extends EntityRepository
             ->setParameter(':id', $id);
 
         return $qb->getQuery()->getOneOrNullResult();
+    }
+
+    public function findOneByDocumentAndTranslation(Document $document, TranslationInterface $translation): ?DocumentTranslation
+    {
+        return $this->findOneBy(['document' => $document, 'translation' => $translation]);
     }
 }

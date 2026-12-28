@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -17,6 +17,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class DocumentDownloadResponseTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const string PNG = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82";
     private const string PDF = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
 
@@ -36,7 +38,7 @@ final class DocumentDownloadResponseTest extends WebTestCase
     {
         static::getContainer()->get('doctrine')->resetManager();
         $em = $this->em();
-        // Removing a document deletes its file and empty folder (DocumentLifeCycleSubscriber).
+        // Removing a document deletes its file and empty folder (DocumentStorageSubscriber).
         foreach (array_reverse($this->created) as [$class, $id]) {
             $entity = $em->find($class, $id);
             if (null !== $entity) {
@@ -132,11 +134,6 @@ final class DocumentDownloadResponseTest extends WebTestCase
         $this->created[] = [User::class, (int) $user->getId()];
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 
     private function storage(): FilesystemOperator

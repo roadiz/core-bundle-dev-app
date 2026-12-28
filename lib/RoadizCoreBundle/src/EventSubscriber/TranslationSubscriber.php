@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\EventSubscriber;
 
-use Doctrine\Common\Cache\CacheProvider;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Event\Cache\CachePurgeRequestEvent;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Translation\TranslationDeletedEvent;
@@ -21,8 +21,10 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  */
 final readonly class TranslationSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private ManagerRegistry $managerRegistry)
-    {
+    public function __construct(
+        private ManagerRegistry $managerRegistry,
+        private ?DeferredEffects $deferredEffects = null,
+    ) {
     }
 
     #[\Override]
@@ -40,6 +42,20 @@ final readonly class TranslationSubscriber implements EventSubscriberInterface
      */
     public function purgeCache(Event $event, string $eventName, EventDispatcherInterface $dispatcher): void
     {
+        $purge = fn () => $dispatcher->dispatch(new CachePurgeRequestEvent());
+        if (null === $this->deferredEffects) {
+            $this->clear();
+            $purge();
+
+            return;
+        }
+        // After the commit: a concurrent request would otherwise cache the translations being replaced.
+        $this->deferredEffects->afterCommit($this->clear(...), self::class);
+        $this->deferredEffects->afterCommit($purge, CachePurgeRequestEvent::class, httpPurge: true);
+    }
+
+    private function clear(): void
+    {
         $manager = $this->managerRegistry->getManager();
 
         if ($manager instanceof EntityManagerInterface) {
@@ -51,13 +67,6 @@ final readonly class TranslationSubscriber implements EventSubscriberInterface
             if ($resultCache instanceof ResettableInterface) {
                 $resultCache->reset();
             }
-
-            // Legacy Doctrine result cache provider
-            if ($configuration->getResultCacheImpl() instanceof CacheProvider) {
-                $configuration->getResultCacheImpl()->deleteAll();
-            }
         }
-
-        $dispatcher->dispatch(new CachePurgeRequestEvent());
     }
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -18,6 +18,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class UserImpersonationTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
 
     /** @var list<array{class-string, int}> */
@@ -167,10 +169,5 @@ final class UserImpersonationTest extends WebTestCase
         $this->created[] = [Node::class, (int) $node->getId()];
 
         return $node;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

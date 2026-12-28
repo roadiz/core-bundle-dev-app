@@ -42,6 +42,7 @@ final readonly class NodeFactory
 
         $translation ??= $this->managerRegistry->getRepository(Translation::class)->findDefault();
 
+        $isNew = null === $node;
         if (null === $node) {
             $node = new Node();
             $node->setNodeTypeName($type->getName());
@@ -50,6 +51,9 @@ final readonly class NodeFactory
         $nodeType = $this->nodeTypesBag->get($node->getNodeTypeName());
         if (!$nodeType instanceof NodeType) {
             throw new \RuntimeException('Cannot create node from invalid NodeType.');
+        }
+        if ($isNew) {
+            $node->setVisible($nodeType->isNodesVisibleByDefault());
         }
         $node->setTtl($nodeType->getDefaultTTL());
 
@@ -69,7 +73,7 @@ final readonly class NodeFactory
          * Name node against policy
          */
         $nodeName = $this->nodeNamePolicy->getCanonicalNodeName($source);
-        if (empty($nodeName)) {
+        if ('' === $nodeName) {
             throw new \RuntimeException('Node name is empty.');
         }
         if (true === $this->allStatusesNodeRepository->exists($nodeName)) {

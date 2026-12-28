@@ -58,6 +58,42 @@ every node-source carries an `@id` IRI ending with its id (e.g. `/api/basic_bloc
 types that declare no operation. A front requesting plain `application/json` gets no `@id`: add the
 `id` serialization group to its `*_get_by_path` operations instead.
 
+## Marking pages and blocks {#markers}
+
+The front marks what it renders with the node-source ids, so that the back-office (and any tool reading
+the page) finds an element from the id it edits, whatever the front framework:
+
+| Attribute | On | Value |
+|---|---|---|
+| `data-roadiz-page` | the element holding the content of the page node-source | node-source id |
+| `data-roadiz-block` | the outermost element of each block | node-source id of the block |
+| `data-roadiz-field` (optional) | an element rendering one field, inside a marked page or block | node-type field name, e.g. `sub_title` |
+
+```html
+<main data-roadiz-page="34">
+    <h1 data-roadiz-field="title">About us</h1>
+    <section data-roadiz-block="583">
+        <h2 data-roadiz-field="title">Our team</h2>
+    </section>
+</main>
+```
+
+- The id is the node-source id as the API serves it, the last segment of its `@id`
+  (`/api/basic_blocks/583` gives `583`), compared as a string with `nodeSourceId`.
+- **Every rendered element counts**, not only the blocks the block factory renders: a component that
+  renders the elements of its child blocks itself (a slider, tabs, a list of cards) marks each of
+  them with the child's own id. Otherwise the child cannot be found, and only its parent can be
+  highlighted.
+- A block rendered several times on the page (an alias, a block shared by several parents) carries
+  the same id on each element.
+- A block that renders no element of its own is found through its closest marked ancestor.
+- `data-roadiz-field` is the node-type field name as declared in the node-type, the one the admin API
+  uses (`fields.sub_title`). It is optional, and the field belongs to the closest marked page or block.
+  Rozier sends no field yet: the marker prepares field selection, and fronts reading only the id are
+  unaffected when it comes.
+- Markers only carry ids already served by the public API. Rendering them in preview mode only is
+  enough for the live preview.
+
 ## `postMessage` protocol
 
 The column and the framed front talk over `window.postMessage`.
@@ -122,7 +158,7 @@ Rules, on both sides:
 - A message missing an expected field is ignored, never an error: the page must keep rendering.
 
 Minimal front side. `BACK_OFFICE_ORIGIN` is the scheme + authority of the Roadiz back-office
-(e.g. `https://api.example.com`), `highlightBlock()` is yours to write:
+(e.g. `https://api.example.com`), `highlightBlock()` (e.g. scroll to the element and outline it) is yours to write:
 
 ```ts
 if (window.parent !== window) {
@@ -133,8 +169,9 @@ if (window.parent !== window) {
         // Read defensively: a missing field must not break the page.
         const nodeSourceId = event.data.nodeSourceId
         if (typeof nodeSourceId !== 'string' || nodeSourceId === '') return
-        // Match the block whose `@id` ends with `/${nodeSourceId}`.
-        highlightBlock(nodeSourceId)
+        // Find the block by its marker (see "Marking pages and blocks").
+        const block = document.querySelector(`[data-roadiz-block="${CSS.escape(nodeSourceId)}"]`)
+        if (block) highlightBlock(block)
     })
     // Send once hydrated, not on load: the listener above must already be registered.
     window.parent.postMessage({ type: 'roadiz:ready' }, BACK_OFFICE_ORIGIN)

@@ -1,4 +1,4 @@
-{% extends "@RoadizRozier/admin/base.html.twig" %}
+{% extends ['@RoadizRozier/admin/base.html.twig', '@RoadizCore/standalone.html.twig'] %}
 
 {% block title %}{% trans %}disable_two_factor_authentication{% endtrans %} | {{ parent() }}{% endblock %}
 
@@ -14,7 +14,7 @@
 {%- block content_body -%}
     <article class="content">
         {% if form %}
-            {% form_theme form '@RoadizRozier/forms.html.twig' %}
+            {% if source('@RoadizRozier/forms.html.twig', true) %}{% form_theme form '@RoadizRozier/forms.html.twig' %}{% endif %}
             {{ form_start(form) }}
             {{ form_widget(form) }}
             <fieldset data-uk-margin>

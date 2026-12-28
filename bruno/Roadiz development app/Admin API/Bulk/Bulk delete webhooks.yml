@@ -1,0 +1,31 @@
+info:
+  name: Bulk delete webhooks
+  type: http
+  seq: 14
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/webhooks/bulk/delete?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "ids": ["{{webhookId}}"]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Deletes the webhooks, for good. Their `ids` are UUIDs.
+  Right: `ROLE_ACCESS_WEBHOOKS`.

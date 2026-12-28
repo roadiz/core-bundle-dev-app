@@ -1,0 +1,51 @@
+info:
+  name: Add node to realm
+  type: http
+  seq: 23
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/realms"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "realm": {{realmId}},
+        "inheritanceType": "none"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          const realms = res.getBody().realms || [];
+          if (realms.length) {
+            bru.setVar("realmNodeId", realms[realms.length - 1].id);
+          }
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Makes the node join the realm: `root` also covers its descendants, `none` the node alone, with its blocks when the realm denies access or hides blocks. A realm already joined is a 422. Saves `realmNodeId`.
+  Right: `ROLE_ACCESS_REALM_NODES`.

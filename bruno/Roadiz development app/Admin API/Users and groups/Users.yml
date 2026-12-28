@@ -1,0 +1,62 @@
+info:
+  name: Users
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/users"
+  params:
+    - name: search
+      value: editor
+      type: query
+      description: Username, email and names
+      disabled: true
+    - name: enabled
+      value: "true"
+      type: query
+      description: Enabled or disabled
+      disabled: true
+    - name: group
+      value: "{{groupId}}"
+      type: query
+      description: Members of this group
+      disabled: true
+    - name: order[lastLogin]
+      value: desc
+      type: query
+      description: Sort by id, username, email, lastLogin, createdAt or updatedAt
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const items = (res.getBody() || {})["hydra:member"] || [];
+        const login = bru.getEnvVar("username");
+        const other = items.find((user) => user.username !== login && user.email !== login);
+        if (other) {
+          bru.setVar("userId", other.id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Users you may view, sorted by username. Saves in `userId` the first one that is not the `username` of the environment: search for another one to choose the user of the next requests.
+  Right: `ROLE_ACCESS_USERS`; superadmins are listed to superadmins only.

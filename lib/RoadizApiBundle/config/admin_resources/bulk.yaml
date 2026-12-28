@@ -1,0 +1,176 @@
+# Bulk actions on the items of a listing (AdminBulkActionInterface services): the listing must be
+# granted, every selected item is voted by the action, unreadable items are never disclosed.
+# A read-only token may only dry run (roadiz_api.dry_run).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminBulkResult:
+        shortName: AdminBulkResult
+        description: Outcome of a bulk action on items of a listing, run or dry run.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_nodes_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Applies a node workflow transition (`publish`, `reject`, `review`, `archive`,
+                    `unarchive`, `delete` with descendants, `undelete`), shows or hides nodes (`show`,
+                    `hide`), links or unlinks tags (`tag`, `untag`, `parameters.tags` listing tag ids), or
+                    translates nodes (`translate`, `parameters` being the body of `/api/admin/nodes/{id}/translate`,
+                    at most 1000 node-sources created), on nodes selected by `ids` or by the `filters` of `/api/admin/nodes`, each one voted.
+                    `?dryRun=1` writes nothing.
+                security: "is_granted('SEARCH')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+            admin_documents_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/documents/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Adds documents to folders (`link_folders`) or removes them (`unlink_folders`),
+                    `parameters.folders` listing folder ids, deletes them with their raw copies (`delete`, a
+                    warning for each document still used), or makes them private or public (`private`,
+                    `public`), for documents selected by `ids` or by the `filters` of `/api/admin/documents`,
+                    each one voted. `?dryRun=1` writes nothing.
+                security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Document
+            admin_tags_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/tags/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Shows or hides tags (`show`, `hide`, TagVoter::EDIT), or deletes them with their descendants
+                    (`delete`, TagVoter::DELETE; a locked tag, or one with a locked descendant, is refused; a warning
+                    counts the tagged nodes), for tags selected by `ids` or by the `filters` of `/api/admin/tags`,
+                    each one voted. `?dryRun=1` writes nothing.
+                security: "is_granted('ROLE_ACCESS_TAGS')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Tag
+            admin_redirections_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/redirections/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Deletes redirections (`delete`) selected by `ids` or by the `filters` of
+                    `/api/admin/redirections`, each one voted. `?dryRun=1` writes nothing.
+                security: "is_granted('ROLE_ACCESS_REDIRECTIONS')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Redirection
+            admin_custom_form_answers_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/custom_form_answers/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Deletes custom form answers with their values and attachments (`delete`,
+                    CustomFormAnswerVoter::DELETE_ANSWERS on their custom form, then DELETE), selected by `ids` or by
+                    the `filters` of `/api/admin/custom_forms/{id}/answers` (`customForm` required), each one voted.
+                    `?dryRun=1` writes nothing.
+                security: "is_granted('ROLE_ACCESS_CUSTOMFORMS')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer
+            admin_users_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/users/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Enables or disables users (`enable`, `disable`, UserVoter::EDIT_SECURITY), or deletes them
+                    (`delete`, UserVoter::DELETE), selected by `ids` or by the `filters` of `/api/admin/users`, each
+                    one voted. A user the service refuses (e.g. deleting its own account, or the last active
+                    superadmin) is counted as refused; disabling or deleting a selection holding every active
+                    superadmin is a 422 that changes nothing, dry run included. `?dryRun=1` writes nothing.
+                security: "is_granted('ROLE_ACCESS_USERS')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\User
+            admin_custom_forms_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/custom_forms/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Deletes custom forms with their fields, answers and attachments (`delete`, CustomFormVoter::DELETE,
+                    and CustomFormAnswerVoter::DELETE_ANSWERS for a custom form with answers; warnings count them and
+                    the nodes losing it), selected by `ids` or by the `filters` of `/api/admin/custom_forms`, each one
+                    voted. `?dryRun=1` writes nothing.
+                security: "is_granted('ROLE_ACCESS_CUSTOMFORMS')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\CustomForm
+            admin_attributes_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/attributes/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Deletes attributes with their node values (`delete`, AttributeVoter::DELETE; a warning counts the
+                    values), selected by `ids` or by the `filters` of `/api/admin/attributes`, each one voted.
+                    `?dryRun=1` writes nothing.
+                security: "is_granted('ROLE_ACCESS_ATTRIBUTES')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Attribute
+            admin_webhooks_bulk:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/webhooks/bulk/{action}
+                uriVariables: [action]
+                description: |
+                    Deletes webhooks (`delete`, WebhookVoter::DELETE) selected by `ids` (UUIDs) or by the `filters` of
+                    `/api/admin/webhooks`, each one voted. `?dryRun=1` writes nothing.
+                security: "is_granted('ROLE_ACCESS_WEBHOOKS')"
+                input: RZ\Roadiz\ApiBundle\Admin\Bulk\AdminBulkInput
+                read: false
+                status: 200
+                processor: RZ\Roadiz\ApiBundle\Admin\State\AdminBulkProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Webhook
+            # Bulk results are no resources of their own.
+            admin_bulk_results_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/bulk_results/{action}
+                uriVariables: [action]

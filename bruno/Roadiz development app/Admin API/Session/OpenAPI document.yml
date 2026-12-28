@@ -1,0 +1,20 @@
+info:
+  name: OpenAPI document
+  type: http
+  seq: 14
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/docs.jsonopenapi"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  OpenAPI document of the admin operations, e.g. to generate a client.
+  Right: any personal token.

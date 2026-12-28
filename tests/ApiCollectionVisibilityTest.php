@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -28,6 +28,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
  */
 final class ApiCollectionVisibilityTest extends ApiTestCase
 {
+    use DoctrineTrait;
+
     protected static ?bool $alwaysBootKernel = true;
 
     /** @var list<array{class-string, int}> */
@@ -221,10 +223,5 @@ final class ApiCollectionVisibilityTest extends ApiTestCase
         $this->em()->persist($entity);
         $this->em()->flush();
         $this->created[] = [$entity::class, (int) $entity->getId()];
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

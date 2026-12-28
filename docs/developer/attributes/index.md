@@ -96,6 +96,9 @@ If you grouped your attributes, you can use `grouped_attributes` filter instead:
 - *Color*
 - *Country*: ISO 2-letters country code
 
+To create, edit, import or export attributes and attribute groups from your own code, use the
+[custom form and attribute services](../forms/application-services.md).
+
 ## Add attributes to nodes
 
 *Attribute* section is available for any node in any translations.

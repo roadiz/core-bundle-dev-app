@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
@@ -26,6 +26,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class NodeExplorerChrootTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
     private string $token;
     private Node $chroot;
@@ -160,7 +162,13 @@ final class NodeExplorerChrootTest extends WebTestCase
         $this->loginChrooted();
 
         $this->submitReferences([$this->outside->getNode()->getId()]);
-        self::assertResponseStatusCodeSame(403);
+        // The same field error as an unknown node: whether the node exists is not disclosed.
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('This value is not valid.', (string) $this->client->getResponse()->getContent());
+        self::assertSame(0, $this->em()->getRepository(NodesToNodes::class)->count([
+            'nodeA' => $this->inside->getNode()->getId(),
+            'fieldName' => $this->referenceField()->getName(),
+        ]));
     }
 
     /**
@@ -376,10 +384,5 @@ final class NodeExplorerChrootTest extends WebTestCase
         $this->created[] = [User::class, (int) $user->getId()];
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

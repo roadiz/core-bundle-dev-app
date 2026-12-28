@@ -18,6 +18,7 @@ use RZ\Roadiz\CoreBundle\Entity\Tag;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Model\TagTreeDto;
+use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use RZ\Roadiz\Utils\StringHandler;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
@@ -563,7 +564,7 @@ EOT,
         $qb->leftJoin($alias.'.translatedTags', 'tt');
 
         $criteriaFields = [];
-        foreach (self::getSearchableColumnsNames($this->_em->getClassMetadata(TagTranslation::class)) as $field) {
+        foreach (self::getSearchableColumnsNames($this->getEntityManager()->getClassMetadata(TagTranslation::class)) as $field) {
             $criteriaFields[$field] = '%'.strip_tags(\mb_strtolower($pattern)).'%';
         }
         foreach ($criteriaFields as $key => $value) {
@@ -636,11 +637,12 @@ EOT,
     /**
      * Find a tag according to the given path or create it.
      *
-     * @throws \Doctrine\ORM\ORMException
-     * @throws \Doctrine\ORM\OptimisticLockException
+     * @deprecated since 2.8, will be removed in 3.0, use TagManager::findOrCreateByPath() instead: this method
+     *             creates tags without any access check
      */
     public function findOrCreateByPath(string $tagPath, ?TranslationInterface $translation = null): ?Tag
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Method "%s()" is deprecated, use "%s::findOrCreateByPath()" instead.', __METHOD__, TagManager::class);
         $tagPath = trim($tagPath);
         $tags = explode('/', $tagPath);
         $tags = array_filter($tags);
@@ -654,7 +656,7 @@ EOT,
 
         if (null === $tag) {
             /** @var TagTranslation|null $ttag */
-            $ttag = $this->_em->getRepository(TagTranslation::class)->findOneByName($tagName);
+            $ttag = $this->getEntityManager()->getRepository(TagTranslation::class)->findOneByName($tagName);
             if (null !== $ttag) {
                 $tag = $ttag->getTag();
             }
@@ -672,7 +674,7 @@ EOT,
                 // Call recursively to create parent tag if not exists with $tags array without last element
                 $parentTag = $this->findOrCreateByPath(implode('/', array_slice($tags, 0, -1)), $translation);
             }
-            $translation ??= $this->_em->getRepository(Translation::class)->findDefault() ?? throw new \RuntimeException('No default translation found.');
+            $translation ??= $this->getEntityManager()->getRepository(Translation::class)->findDefault() ?? throw new \RuntimeException('No default translation found.');
 
             $tag = new Tag();
             $tag->setTagName($tagName);
@@ -684,9 +686,9 @@ EOT,
                 $tag->setParent($parentTag);
             }
 
-            $this->_em->persist($translatedTag);
-            $this->_em->persist($tag);
-            $this->_em->flush();
+            $this->getEntityManager()->persist($translatedTag);
+            $this->getEntityManager()->persist($tag);
+            $this->getEntityManager()->flush();
         }
 
         return $tag;
@@ -706,7 +708,7 @@ EOT,
         $tag = $this->findOneByTagName(StringHandler::slugify($tagName));
 
         if (null === $tag) {
-            $ttag = $this->_em->getRepository(TagTranslation::class)->findOneByName($tagName);
+            $ttag = $this->getEntityManager()->getRepository(TagTranslation::class)->findOneByName($tagName);
             if (null !== $ttag) {
                 $tag = $ttag->getTag();
             }
@@ -736,6 +738,38 @@ EOT,
         }
 
         return (int) $qb->getQuery()->getSingleScalarResult();
+    }
+
+    /**
+     * @param array<int|string> $ids
+     *
+     * @return list<Tag>
+     */
+    public function findByIds(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        /* @var list<Tag> */
+        return $this->createQueryBuilder('t')
+            ->andWhere('t.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * @return list<Tag>
+     */
+    public function findRootTagsOrderedByPosition(): array
+    {
+        /* @var list<Tag> */
+        return $this->createQueryBuilder('t')
+            ->andWhere('t.parent IS NULL')
+            ->orderBy('t.position', 'ASC')
+            ->getQuery()
+            ->getResult();
     }
 
     public function findByNodesSources(NodesSources $nodesSources): array

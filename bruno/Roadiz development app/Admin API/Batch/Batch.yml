@@ -1,0 +1,43 @@
+info:
+  name: Batch
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/batch?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "operations": [
+          {
+            "method": "PATCH",
+            "path": "/api/admin/nodes/{{nodeId}}",
+            "body": { "visible": true }
+          },
+          {
+            "method": "PUT",
+            "path": "/api/admin/nodes/{{nodeId}}/tags",
+            "body": { "tags": [{{tagId}}] }
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, passed on to each operation. Runs the writes in order; the first one answering 400 or more rolls them all back. Each operation keeps its own rights, and takes `If-Match` in its `headers`.
+  At most 50 operations by default. Uploads, archives, cache clears and the Solr reindex are refused.
+  Right: `ROLE_BACKEND_USER`, then that of each operation.

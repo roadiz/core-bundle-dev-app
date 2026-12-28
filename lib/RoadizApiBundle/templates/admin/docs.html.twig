@@ -1,0 +1,25 @@
+{#- Swagger UI shipped by API Platform (`assets:install`), without its header, links and web fonts. -#}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ specification.info.title }}</title>
+    <link rel="stylesheet" href="{{ asset('bundles/apiplatform/swagger-ui/swagger-ui.css') }}">
+    {# Data read by init-swagger-ui.js. json_encode(65): JSON_UNESCAPED_SLASHES|JSON_HEX_TAG, against XSS. #}
+    <script id="swagger-data" type="application/json">{{ {
+        spec: specification,
+        persistAuthorization: false,
+        withCredentials: false,
+        oauth: {enabled: false, redirectUrl: null},
+        extraConfiguration: {docExpansion: 'none', filter: true},
+    }|json_encode(65)|raw }}</script>
+</head>
+<body>
+<main id="swagger-ui"></main>
+<script src="{{ asset('bundles/apiplatform/swagger-ui/swagger-ui-bundle.js') }}"></script>
+<script src="{{ asset('bundles/apiplatform/swagger-ui/swagger-ui-standalone-preset.js') }}"></script>
+<script src="{{ asset('bundles/apiplatform/init-swagger-ui.js') }}"></script>
+</body>
+</html>

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Cache;
 
 use ApiPlatform\HttpCache\PurgerInterface;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use Symfony\Component\DependencyInjection\Attribute\AsDecorator;
 use Symfony\Component\DependencyInjection\Attribute\AutowireDecorated;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -15,6 +18,11 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * The SAME transformation is applied on both sides (response header + purge
  * requests), so tagging and invalidation stay perfectly symmetric. xkey treats
  * tags as opaque tokens, so they don't need to remain human-readable.
+ *
+ * API Platform purges during the flush. Inside TransactionRunner::run() that is before the commit: a concurrent
+ * request would cache the replaced state again, and an unreachable proxy would roll the changes back. Purges thus
+ * wait for the commit, after the invalidations of local caches, and one that fails is logged: the changes are saved
+ * already.
  */
 #[AsDecorator(
     decorates: 'api_platform.http_cache.purger',
@@ -25,12 +33,30 @@ final readonly class CompactTagPurger implements PurgerInterface
     public function __construct(
         #[AutowireDecorated]
         private PurgerInterface $decorated,
+        private ?DeferredEffects $deferredEffects = null,
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
     public function purge(array $iris): void
     {
-        $this->decorated->purge($this->compact($iris));
+        $tags = $this->compact($iris);
+        $purge = function () use ($tags): void {
+            try {
+                $this->decorated->purge($tags);
+            } catch (\Throwable $exception) {
+                $this->logger->error('HTTP cache purge failed: {message}', [
+                    'message' => $exception->getMessage(),
+                    'exception' => $exception,
+                ]);
+            }
+        };
+        if (null === $this->deferredEffects) {
+            $purge();
+
+            return;
+        }
+        $this->deferredEffects->afterCommit($purge, httpPurge: true);
     }
 
     public function getResponseHeaders(array $iris): array

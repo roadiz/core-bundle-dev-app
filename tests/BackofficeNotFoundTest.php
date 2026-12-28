@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Controller\RedirectionController;
 use RZ\Roadiz\CoreBundle\Entity\Document;
@@ -25,6 +25,8 @@ use Symfony\Component\Routing\RouterInterface;
  */
 final class BackofficeNotFoundTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const string UNKNOWN_ID = '999999999';
     private const string UNKNOWN_UUID = '00000000-0000-4000-8000-000000000000';
 
@@ -72,8 +74,6 @@ final class BackofficeNotFoundTest extends WebTestCase
             if (
                 !str_starts_with($route->getPath(), '/rz-admin/')
                 || [] === $variables
-                // Dead routes, never linked: their controller method does not exist (removed in 2.8).
-                || \in_array($name, ['foldersExportPage', 'translationsSetDefaultPage'], true)
                 || ([] !== $route->getMethods() && !\in_array('GET', $route->getMethods(), true))
             ) {
                 continue;
@@ -81,11 +81,10 @@ final class BackofficeNotFoundTest extends WebTestCase
             $parameters = [];
             foreach ($variables as $variable) {
                 $requirement = $route->getRequirement($variable) ?? (1 === preg_match('/id$/i', $variable) ? '\d+' : '.+');
-                $values = array_filter(
+                $parameters[$variable] = $route->getDefault($variable) ?? array_find(
                     ['unknown', self::UNKNOWN_ID, self::UNKNOWN_UUID],
                     fn (string $value): bool => 1 === preg_match('{^(?:'.$requirement.')$}', $value),
                 );
-                $parameters[$variable] = $route->getDefault($variable) ?? reset($values);
             }
             $this->client->request('GET', $router->generate($name, $parameters));
             $statuses[$name] = $this->client->getResponse()->getStatusCode();
@@ -120,7 +119,7 @@ final class BackofficeNotFoundTest extends WebTestCase
         $decorator = $this->create(
             NodeTypeDecorator::withNodeType($nodeType, null, NodeTypeDecoratorProperty::NODE_TYPE_DISPLAY_NAME, 'Removed')
         );
-        $this->em()->getConnection()->update('node_type_decorators', ['path' => 'RemovedType.'], ['id' => $decorator]);
+        $this->em()->getConnection()->update('node_type_decorators', ['path' => 'RemovedType'], ['id' => $decorator]);
         $this->em()->clear();
 
         $this->client->request('GET', $this->url('nodeTypeDecoratorsEditPage', ['id' => $decorator]));
@@ -154,10 +153,5 @@ final class BackofficeNotFoundTest extends WebTestCase
         $this->created[] = [$entity::class, (int) $entity->getId()];
 
         return (int) $entity->getId();
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

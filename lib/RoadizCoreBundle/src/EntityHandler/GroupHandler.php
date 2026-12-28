@@ -6,9 +6,12 @@ namespace RZ\Roadiz\CoreBundle\EntityHandler;
 
 use RZ\Roadiz\Core\Handlers\AbstractHandler;
 use RZ\Roadiz\CoreBundle\Entity\Group;
+use RZ\Roadiz\CoreBundle\User\UserGroupManager;
 
 /**
  * Handle operations with Group entities.
+ *
+ * @deprecated since 2.8, use UserGroupManager instead; will be removed in 3.0
  */
 final class GroupHandler extends AbstractHandler
 {
@@ -38,6 +41,7 @@ final class GroupHandler extends AbstractHandler
      */
     public function diff(Group $newGroup): void
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Method "%s" is deprecated, use "%s" instead.', __METHOD__, UserGroupManager::class);
         if ('' != $newGroup->getName()) {
             $this->getGroup()->setName($newGroup->getName());
         }

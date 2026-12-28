@@ -1,0 +1,20 @@
+# Rights of the current token (`rz can`, `rz can 12`): subject-less, or on a node with `?node=`
+# (404 when the node is not readable).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminCapabilities:
+        shortName: AdminCapabilities
+        description: Rights of the current personal token (roles, node attributes and creatable node-types and entities), subject-less or on a node (`?node={id}`).
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_capabilities_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/capabilities
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\CapabilitiesProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: >-
+                            subject-less node attributes and creations of the current token: ROLE_BACKEND_USER; with
+                            ?node=, the provider answers 404 unless NodeVoter::READ is granted on the node
+                            (tests/Api/Admin/NodesTest.php)

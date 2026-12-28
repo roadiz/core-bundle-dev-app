@@ -15,6 +15,7 @@ use ApiPlatform\Symfony\Doctrine\EventListener\PurgeHttpCacheListener;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Events;
+use Doctrine\Persistence\ManagerRegistry;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use Psr\Log\NullLogger;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
@@ -22,6 +23,8 @@ use RZ\Roadiz\CoreBundle\Cache\CompactTagPurger;
 use RZ\Roadiz\CoreBundle\Cache\ReverseProxyCache;
 use RZ\Roadiz\CoreBundle\Cache\ReverseProxyCacheLocator;
 use RZ\Roadiz\CoreBundle\Doctrine\EventSubscriber\RealmCacheInvalidationSubscriber;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
@@ -37,6 +40,7 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Cache\Adapter\TagAwareAdapter;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Contracts\Cache\TagAwareCacheInterface;
 
 /**
  * Realm changes must reach the HTTP caches and the realm decisions cache,
@@ -91,6 +95,24 @@ final class RealmCacheAuthTest extends ApiTestCase
         });
         self::assertNotEmpty(array_intersect($tags, $purged), 'item response not purged');
         self::assertNotEmpty(array_intersect($listTags, $purged), 'collection response not purged');
+    }
+
+    /**
+     * Node in a HIDE_BLOCKS realm, cached anonymously; realm deleted: its realm nodes go by ON DELETE CASCADE.
+     */
+    public function testRealmDeletionPurgesCachedPublicResponse(): void
+    {
+        [$article, $realm] = $this->createArticle(RealmInterface::TYPE_ROLE, RealmInterface::BEHAVIOUR_HIDE_BLOCKS);
+        $client = static::createClient();
+        $tags = $this->anonymousTags($client, '/api/articles/'.$article->getId());
+
+        $purged = $this->spyPurge(function (EntityManagerInterface $em) use ($realm): void {
+            $entity = $em->find(Realm::class, $realm->getId());
+            self::assertNotNull($entity);
+            $em->remove($entity);
+            $em->flush();
+        });
+        self::assertNotEmpty(array_intersect($tags, $purged), 'item response not purged');
     }
 
     /**
@@ -253,6 +275,66 @@ final class RealmCacheAuthTest extends ApiTestCase
             array_values(array_filter($messages, fn (object $message) => $message instanceof PurgeReverseProxyCacheMessage))
         );
         self::assertEqualsCanonicalizing(array_map(fn (NodesSources $source) => $source->getId(), $articles), $purgedIds);
+    }
+
+    /**
+     * Purged before the realm decisions are invalidated, a response could be cached again with the former ones.
+     */
+    public function testRealmDecisionsAreInvalidatedBeforeAnyHttpPurge(): void
+    {
+        [, $firstRealm] = $this->createArticle(RealmInterface::TYPE_ROLE, RealmInterface::BEHAVIOUR_NONE);
+        [, $secondRealm] = $this->createArticle(RealmInterface::TYPE_ROLE, RealmInterface::BEHAVIOUR_NONE);
+        $order = [];
+        $cache = $this->createMock(TagAwareCacheInterface::class);
+        $cache->method('invalidateTags')->willReturnCallback(function () use (&$order): bool {
+            $order[] = 'realm decisions';
+
+            return true;
+        });
+        $purger = $this->createMock(PurgerInterface::class);
+        $purger->method('purge')->willReturnCallback(function () use (&$order): void {
+            $order[] = 'http purge';
+        });
+        $c = static::getContainer();
+        $em = $c->get(EntityManagerInterface::class);
+        $effects = $c->get(DeferredEffects::class);
+        $em->getEventManager()->addEventListener([Events::onFlush, Events::postFlush], new RealmCacheInvalidationSubscriber(
+            $cache,
+            $c->get('api_platform.iri_converter'),
+            $this->createMock(MessageBusInterface::class),
+            new ReverseProxyCacheLocator([]),
+            new NullLogger(),
+            $c->get(RealmNodeRepository::class),
+            new CompactTagPurger($purger, $effects),
+            $effects,
+        ));
+
+        // One batch, two operations.
+        (new TransactionRunner($c->get(ManagerRegistry::class), $effects))->run(function () use ($em, $firstRealm, $secondRealm): void {
+            foreach ([$firstRealm, $secondRealm] as $realm) {
+                $em->find(Realm::class, $realm->getId())?->setBehaviour(RealmInterface::BEHAVIOUR_DENY);
+                $em->flush();
+            }
+        });
+
+        self::assertSame(['realm decisions', 'http purge', 'http purge'], $order);
+    }
+
+    /**
+     * Same order outside a run, where API Platform purges as soon as the changes are flushed.
+     */
+    public function testRealmDecisionsAreInvalidatedBeforeApiPlatformPurges(): void
+    {
+        $listeners = array_map(
+            fn (object $listener) => $listener::class,
+            array_values(static::getContainer()->get(EntityManagerInterface::class)->getEventManager()->getListeners(Events::postFlush)),
+        );
+
+        self::assertContains(PurgeHttpCacheListener::class, $listeners);
+        self::assertLessThan(
+            array_search(PurgeHttpCacheListener::class, $listeners, true),
+            array_search(RealmCacheInvalidationSubscriber::class, $listeners, true),
+        );
     }
 
     public function testDeletedUserLosesUserRealmGrant(): void

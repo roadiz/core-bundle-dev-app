@@ -25,4 +25,12 @@ final class WebhookRepository extends EntityRepository
     ) {
         parent::__construct($registry, Webhook::class, $dispatcher);
     }
+
+    /**
+     * @return list<Webhook> the webhooks triggered on content changes
+     */
+    public function findAutomatic(): array
+    {
+        return array_values($this->findBy(['automatic' => true]));
+    }
 }

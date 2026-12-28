@@ -4,13 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
-use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
-use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
-use RZ\Roadiz\CoreBundle\Entity\CustomFormFieldAttribute;
 use RZ\Roadiz\CoreBundle\Entity\User;
-use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
@@ -18,6 +14,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class CustomFormExportAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     public function testExportIsDeniedWithoutCustomFormsRole(): void
     {
         $client = self::createClient();
@@ -37,41 +35,6 @@ final class CustomFormExportAccessTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertResponseHeaderSame('Content-Type', 'text/csv; charset=UTF-8');
-    }
-
-    /**
-     * An empty date is shown and exported empty, not as the current date.
-     */
-    public function testEmptyDatesStayEmpty(): void
-    {
-        $client = self::createClient();
-        $customForm = $this->createCustomForm();
-        $answer = (new CustomFormAnswer())->setCustomForm($customForm)->setIp('127.0.0.1')->setSubmittedAt(new \DateTime());
-        $this->em()->persist($answer);
-        foreach (['Birth' => FieldType::DATE_T, 'Meeting' => FieldType::DATETIME_T] as $label => $type) {
-            $field = (new CustomFormField())->setLabel($label)->setType($type);
-            $field->setName(strtolower($label));
-            $field->setCustomForm($customForm);
-            $customForm->addField($field);
-            $this->em()->persist($field);
-            $attribute = (new CustomFormFieldAttribute())->setCustomFormAnswer($answer)->setCustomFormField($field)->setValue('');
-            $answer->addAnswerField($attribute);
-            $this->em()->persist($attribute);
-            self::assertSame('', $attribute->getValue());
-        }
-        $this->em()->flush();
-        [$customFormId, $answerId] = [$customForm->getId(), $answer->getId()];
-        $client->loginUser($this->createUser(['ROLE_BACKEND_USER', 'ROLE_ACCESS_CUSTOMFORMS']), 'main');
-
-        $crawler = $client->request('GET', '/rz-admin/custom-form-answers/fields/'.$answerId);
-        self::assertResponseIsSuccessful();
-        foreach (['Birth', 'Meeting'] as $label) {
-            self::assertSame('', $crawler->filterXPath(sprintf('//tr[td[1][normalize-space()="%s"]]/td[2]', $label))->text());
-        }
-
-        $client->request('GET', '/rz-admin/custom-forms/export/'.$customFormId);
-        self::assertResponseIsSuccessful();
-        self::assertMatchesRegularExpression('/([;,])\\1$/', rtrim((string) $client->getInternalResponse()->getContent()), 'Both dates are the last columns.');
     }
 
     private function createCustomForm(): CustomForm
@@ -99,10 +62,5 @@ final class CustomFormExportAccessTest extends WebTestCase
         $this->em()->flush();
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

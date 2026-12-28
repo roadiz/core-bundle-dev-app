@@ -26,6 +26,11 @@ sub vcl_recv {
         set req.http.X-Forwarded-Port = "80";
     }
 
+    # Refresh cookie of browser applications (RoadizApiBundle): these endpoints set it and read it, never cached.
+    if (req.url ~ "^/api/cli/token/(exchange|refresh)(\?|$)") {
+        return(pass);
+    }
+
     # Exclude typically large files from caching
     if (req.url ~ "\.(dmg|exe|gz|msi|pkg|tgz|zip|pdf)$") {
         return(pass);
@@ -178,7 +183,7 @@ sub vcl_backend_response {
     }
 
     # Clean backend responses only on public pages.
-    if (bereq.url !~ "^/(rz-admin|preview\.php|clear_cache\.php|install\.php|dev\.php)" && bereq.url !~ "(\?|\&)_preview=") {
+    if (bereq.url !~ "^/(rz-admin|preview\.php|clear_cache\.php|install\.php|dev\.php)" && bereq.url !~ "(\?|\&)_preview=" && bereq.url !~ "^/api/cli/token/(exchange|refresh)(\?|$)") {
         # Remove the cookie header to enable caching
         unset beresp.http.Set-Cookie;
     }

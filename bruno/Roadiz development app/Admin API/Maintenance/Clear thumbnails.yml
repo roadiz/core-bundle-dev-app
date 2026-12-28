@@ -1,0 +1,25 @@
+info:
+  name: Clear thumbnails
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/cache/assets/clear?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which only checks the right. Removes the generated thumbnails, generated again on demand. Not available in a batch.
+  Right: `ROLE_ACCESS_DOCTRINE_CACHE_DELETE`.

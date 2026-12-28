@@ -1,0 +1,46 @@
+info:
+  name: Update custom form webhook
+  type: http
+  seq: 10
+  tags:
+    - write
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/admin/custom_forms/{{customFormId}}/webhook"
+  headers:
+    - name: Content-Type
+      value: application/merge-patch+json
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "enabled": false,
+        "provider": "generic_http",
+        "extraConfig": {
+          "url": "https://webhook.example.com/hook"
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Configures the CRM webhook. `extraConfig` is write-only, merged key by key (`null` removes a key): never put a real credential in this file.
+  `fieldMapping` maps form field names to provider fields and is replaced as a whole.
+  Right: `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS`.

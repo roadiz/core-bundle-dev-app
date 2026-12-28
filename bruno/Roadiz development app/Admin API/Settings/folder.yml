@@ -1,0 +1,11 @@
+info:
+  name: Settings
+  type: folder
+  seq: 15
+
+request:
+  auth: inherit
+
+docs:
+  content: Website settings and their groups. The value of a secret setting is never returned.
+  type: text/markdown

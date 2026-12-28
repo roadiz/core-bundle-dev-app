@@ -19,6 +19,13 @@ final class NodeTypeConfiguration implements ConfigurationInterface
         $rootNode = $treeBuilder->getRootNode();
 
         $rootNode
+            ->validate()
+                ->ifTrue(fn (array $nodeType) => isset($nodeType['sharedBlock']) && [] === array_filter(
+                    $nodeType['fields'],
+                    fn (array $field) => $field['name'] === $nodeType['sharedBlock']['field'] && 'nodes' === $field['type'] && $field['visible']
+                ))
+                ->thenInvalid('"sharedBlock.field" must be the name of a visible "nodes" field of the node-type.')
+            ->end()
             ->children()
                 ->scalarNode('name')
                     ->isRequired()
@@ -32,7 +39,31 @@ final class NodeTypeConfiguration implements ConfigurationInterface
                 ->integerNode('defaultTtl')->defaultValue(60)->end()
                 ->scalarNode('description')->end()
                 ->booleanNode('visible')->defaultTrue()->end()
+                ->booleanNode('nodesVisibleByDefault')->defaultTrue()->end()
+                // Absent (null) is no rule, an empty list allows no children.
+                ->variableNode('allowedChildren')
+                    ->defaultNull()
+                    ->validate()
+                        ->ifTrue(fn (mixed $value) => null !== $value && (!\is_array($value) || !array_is_list($value) || [] !== array_filter($value, fn (mixed $name) => !\is_string($name) || '' === $name)))
+                        ->thenInvalid('"allowedChildren" must be a list of node-type names.')
+                    ->end()
+                ->end()
+                ->arrayNode('sharedBlock')
+                    ->info('Nodes of this type place a block shared by several pages')
+                    ->children()
+                        ->scalarNode('field')
+                            ->info('Visible "nodes" field referencing the shared block')
+                            ->isRequired()
+                            ->cannotBeEmpty()
+                        ->end()
+                        ->scalarNode('container')
+                            ->info('Node-type of the nodes holding the new shared blocks')
+                            ->cannotBeEmpty()
+                        ->end()
+                    ->end()
+                ->end()
                 ->booleanNode('publishable')->defaultFalse()->end()
+                ->booleanNode('unpublishable')->defaultFalse()->end()
                 ->booleanNode('attributable')->defaultFalse()->end()
                 ->booleanNode('searchable')->defaultTrue()->end()
                 ->booleanNode('sortingAttributesByWeight')->defaultFalse()->end()

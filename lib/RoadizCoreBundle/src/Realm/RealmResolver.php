@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Realm;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
@@ -24,7 +25,9 @@ use Symfony\Contracts\Service\ResetInterface;
  * between requests/messages so long-lived Messenger workers don't serve stale grants
  * for the process lifetime.
  *
- * Shared cache entries are tagged with CACHE_TAG, invalidated whenever a realm changes.
+ * Shared cache entries are tagged with CACHE_TAG, invalidated whenever a realm changes. While a
+ * TransactionRunner::run() has uncommitted writes, neither the shared cache nor the memo is read or written: the
+ * decisions are computed from the database, which sees the run's changes.
  */
 final class RealmResolver implements RealmResolverInterface, ResetInterface
 {
@@ -39,6 +42,7 @@ final class RealmResolver implements RealmResolverInterface, ResetInterface
         private readonly ManagerRegistry $managerRegistry,
         private readonly Security $security,
         private readonly TagAwareCacheInterface $cache,
+        private readonly ?DeferredEffects $deferredEffects = null,
     ) {
     }
 
@@ -97,9 +101,7 @@ final class RealmResolver implements RealmResolverInterface, ResetInterface
      */
     private function resolveRealms(): array
     {
-        $decisions = $this->cache->get('realms_decisions_'.$this->getTokenCacheKey(), function (ItemInterface $item): array {
-            $item->tag(self::CACHE_TAG);
-            $item->expiresAfter(new \DateInterval('PT1H'));
+        $decisions = $this->cached('realms_decisions_'.$this->getTokenCacheKey(), 'PT1H', function (): array {
             $decisions = ['granted' => [], 'denied' => [], 'password' => []];
             foreach ($this->managerRegistry->getRepository(Realm::class)->findBy([]) as $realm) {
                 if (RealmInterface::TYPE_PLAIN_PASSWORD === $realm->getType()) {
@@ -123,8 +125,10 @@ final class RealmResolver implements RealmResolverInterface, ResetInterface
             }
         }
 
-        $this->grantedRealms = $granted;
-        $this->deniedRealms = $denied;
+        if (!$this->bypassed()) {
+            $this->grantedRealms = $granted;
+            $this->deniedRealms = $denied;
+        }
 
         return ['granted' => $granted, 'denied' => $denied];
     }
@@ -132,43 +136,67 @@ final class RealmResolver implements RealmResolverInterface, ResetInterface
     #[\Override]
     public function getGrantedRealms(): array
     {
-        return $this->grantedRealms ?? $this->resolveRealms()['granted'];
+        return ($this->bypassed() ? null : $this->grantedRealms) ?? $this->resolveRealms()['granted'];
     }
 
     #[\Override]
     public function getDeniedRealms(): array
     {
-        return $this->deniedRealms ?? $this->resolveRealms()['denied'];
+        return ($this->bypassed() ? null : $this->deniedRealms) ?? $this->resolveRealms()['denied'];
+    }
+
+    /**
+     * @template T
+     *
+     * @param \Closure(): T $compute
+     *
+     * @return T
+     */
+    private function cached(string $key, string $ttl, \Closure $compute): mixed
+    {
+        if ($this->bypassed()) {
+            return $compute();
+        }
+
+        return $this->cache->get($key, function (ItemInterface $item) use ($ttl, $compute): mixed {
+            $item->tag(self::CACHE_TAG);
+            $item->expiresAfter(new \DateInterval($ttl));
+
+            return $compute();
+        });
+    }
+
+    /**
+     * A run with uncommitted writes: the memo, filled before, may be stale, and must not keep what it reads.
+     */
+    private function bypassed(): bool
+    {
+        if (true !== $this->deferredEffects?->hasUncommittedWrites()) {
+            return false;
+        }
+        $this->reset();
+
+        return true;
     }
 
     #[\Override]
     public function hasRealms(): bool
     {
-        if (null !== $this->hasRealms) {
-            return $this->hasRealms;
+        if ($this->bypassed()) {
+            return $this->managerRegistry->getRepository(Realm::class)->countBy([]) > 0;
         }
 
-        return $this->hasRealms = $this->cache->get('realms_has_realms', function (ItemInterface $item): bool {
-            $item->tag(self::CACHE_TAG);
-            $item->expiresAfter(new \DateInterval('PT2H'));
-
-            return $this->managerRegistry->getRepository(Realm::class)->countBy([]) > 0;
-        });
+        return $this->hasRealms ??= $this->cached('realms_has_realms', 'PT2H', fn (): bool => $this->managerRegistry->getRepository(Realm::class)->countBy([]) > 0);
     }
 
     #[\Override]
     public function hasRealmsWithSerializationGroup(): bool
     {
-        if (null !== $this->hasRealmsWithSerializationGroup) {
-            return $this->hasRealmsWithSerializationGroup;
+        if ($this->bypassed()) {
+            return $this->managerRegistry->getRepository(Realm::class)->countWithSerializationGroup() > 0;
         }
 
-        return $this->hasRealmsWithSerializationGroup = $this->cache->get('realms_has_realms_with_serialization_group', function (ItemInterface $item): bool {
-            $item->tag(self::CACHE_TAG);
-            $item->expiresAfter(new \DateInterval('PT2H'));
-
-            return $this->managerRegistry->getRepository(Realm::class)->countWithSerializationGroup() > 0;
-        });
+        return $this->hasRealmsWithSerializationGroup ??= $this->cached('realms_has_realms_with_serialization_group', 'PT2H', fn (): bool => $this->managerRegistry->getRepository(Realm::class)->countWithSerializationGroup() > 0);
     }
 
     #[\Override]

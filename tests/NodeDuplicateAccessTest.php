@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
@@ -13,10 +13,13 @@ use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\ActorAuthorizationChecker;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\AccessDecision;
+use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationChecker;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
@@ -26,6 +29,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  */
 final class NodeDuplicateAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const array ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_STATUS'];
 
     public function testDuplicatePageCopiesRealmNodes(): void
@@ -192,18 +197,39 @@ final class NodeDuplicateAccessTest extends WebTestCase
             #[\Override]
             public function isGranted(mixed $attribute, mixed $subject = null, ?AccessDecision $accessDecision = null): bool
             {
-                if (NodeVoter::CREATE_AT_ROOT === $attribute && true === ($this->denied['root'] ?? false)) {
-                    return false;
-                }
-                if (NodeVoter::CREATE === $attribute && $subject instanceof Node && $subject->getId() === ($this->denied['parentId'] ?? false)) {
-                    return false;
-                }
-
-                return $this->inner->isGranted($attribute, $subject, $accessDecision);
+                return !NodeDuplicateAccessTest::isDenied($this->denied, $attribute, $subject)
+                    && $this->inner->isGranted($attribute, $subject, $accessDecision);
             }
         });
+        // Application services vote for an explicit actor through the access decision manager.
+        $container->set(ActorAuthorizationChecker::class, new ActorAuthorizationChecker(
+            new readonly class($container->get('security.access.decision_manager'), $denied) implements AccessDecisionManagerInterface {
+                /**
+                 * @param \ArrayObject<string, mixed> $denied
+                 */
+                public function __construct(private AccessDecisionManagerInterface $inner, private \ArrayObject $denied)
+                {
+                }
+
+                #[\Override]
+                public function decide(TokenInterface $token, array $attributes, mixed $object = null, ?AccessDecision $accessDecision = null): bool
+                {
+                    return !NodeDuplicateAccessTest::isDenied($this->denied, $attributes[0] ?? null, $object)
+                        && $this->inner->decide($token, $attributes, $object, $accessDecision);
+                }
+            }
+        ));
 
         return $denied;
+    }
+
+    /**
+     * @param \ArrayObject<string, mixed> $denied
+     */
+    public static function isDenied(\ArrayObject $denied, mixed $attribute, mixed $subject): bool
+    {
+        return (NodeVoter::CREATE_AT_ROOT === $attribute && true === ($denied['root'] ?? false))
+            || (NodeVoter::CREATE === $attribute && $subject instanceof Node && $subject->getId() === ($denied['parentId'] ?? false));
     }
 
     /**
@@ -259,10 +285,5 @@ final class NodeDuplicateAccessTest extends WebTestCase
         $this->em()->flush();
 
         return $user;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

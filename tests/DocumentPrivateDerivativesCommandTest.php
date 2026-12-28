@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
 use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
@@ -27,6 +27,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  */
 final class DocumentPrivateDerivativesCommandTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     /** @var list<string> */
     private array $folders = [];
     /** @var list<array{class-string, int}> */
@@ -275,11 +277,6 @@ final class DocumentPrivateDerivativesCommandTest extends KernelTestCase
         self::assertInstanceOf(Document::class, $reloaded);
 
         return $reloaded;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 
     private function storage(): FilesystemOperator

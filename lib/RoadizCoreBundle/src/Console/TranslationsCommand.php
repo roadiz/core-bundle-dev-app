@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Console;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -53,5 +54,19 @@ class TranslationsCommand extends Command
         $io->table(['Id', 'Name', 'Locale', 'Disabled', 'Default'], $tableContent);
 
         return 0;
+    }
+
+    /**
+     * Prints the violations of a check.
+     *
+     * @return bool whether the check is valid
+     */
+    protected function printViolations(SymfonyStyle $io, CheckResult $check): bool
+    {
+        foreach ($check->violations as $violation) {
+            $io->error(('' !== $violation->getPropertyPath() ? $violation->getPropertyPath().': ' : '').$violation->getMessage());
+        }
+
+        return $check->isValid();
     }
 }

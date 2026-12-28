@@ -1,0 +1,29 @@
+# Back-office preferences of the current user: one opaque JSON object, replaced as a whole.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminPreferences:
+        shortName: AdminPreferences
+        description: Back-office preferences of the current user, an opaque JSON object owned by administration clients.
+        extraProperties:
+            roadiz_api.admin: true
+        normalizationContext:
+            preserve_empty_objects: true
+        operations:
+            admin_me_preferences_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/me/preferences
+                security: "is_granted('USER_VIEW', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\PreferencesProvider
+            admin_me_preferences_put:
+                class: ApiPlatform\Metadata\Put
+                uriTemplate: /admin/me/preferences
+                # Without URI variables, API Platform only reads safe requests: `object` is the current preferences.
+                read: true
+                security: "is_granted('USER_EDIT', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminPreferencesInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\PreferencesProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\PreferencesProcessor
+                extraProperties:
+                    roadiz_api.audit:
+                        read_only: >-
+                            replaces the preferences as a whole, nothing to check without writing:
+                            tests/Api/Admin/MePreferencesTest.php

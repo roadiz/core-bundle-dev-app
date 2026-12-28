@@ -26,6 +26,17 @@
         </fieldset>
         {{ form_end(form) }}
 
+        {% if actions is not empty %}
+            <fieldset data-uk-margin>
+                {% for action in actions %}
+                    <a class="uk-button" href="{{ action.path }}">
+                        <span class="icon-container"><i class="{{ action.icon }}"></i></span>
+                        <span class="label"><span class="label-text">{{ action.label|trans }}</span></span>
+                    </a>
+                {% endfor %}
+            </fieldset>
+        {% endif %}
+
         <div class="content-table-cont">
             <table class="content-table users uk-table">
                 {% if not user.isAccountNonExpired %}

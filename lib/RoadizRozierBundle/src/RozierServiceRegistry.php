@@ -7,9 +7,11 @@ namespace RZ\Roadiz\RozierBundle;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Bag\Settings;
 use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
+use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\RozierBundle\Event\UserActionsMenuEvent;
+use RZ\Roadiz\RozierBundle\Event\UserTabsEvent;
 use RZ\Roadiz\RozierBundle\Widget\FolderTreeWidget;
 use RZ\Roadiz\RozierBundle\Widget\NodeTreeWidget;
 use RZ\Roadiz\RozierBundle\Widget\TagTreeWidget;
@@ -100,5 +102,13 @@ final class RozierServiceRegistry implements ResetInterface
         $this->tagTree = null;
         $this->folderTree = null;
         $this->userActions = null;
+    }
+
+    /**
+     * @return array<string, array{label: string, path: string}>
+     */
+    public function getUserTabs(User $user): array
+    {
+        return $this->eventDispatcher->dispatch(new UserTabsEvent($user))->getTabs();
     }
 }

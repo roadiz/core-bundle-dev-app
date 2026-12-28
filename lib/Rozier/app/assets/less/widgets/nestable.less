@@ -366,9 +366,16 @@
             }
         }
 
-        &.datetime-publishable-future {
+        // Outside its publication period: not published yet or already unpublished
+        &.datetime-publishable-future,
+        &.datetime-unpublishable-past {
             .nodetree-published-at {
                 background-color: #ca8776;
+            }
+        }
+
+        &.datetime-publishable-future {
+            .nodetree-published-at {
                 i {
                     display: inline-block;
                 }

@@ -1,0 +1,34 @@
+info:
+  name: Node contextual menu
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/rz-admin/ajax/nodes/contextual-menu/:nodeId/:translationId"
+  headers:
+    - name: Accept
+      value: text/html
+    - name: X-Requested-With
+      value: XMLHttpRequest
+    - name: Cookie
+      value: "{{admin_cookie}}"
+  params:
+    - name: translationId
+      value: "1"
+      type: path
+    - name: nodeId
+      value: "{{nodeId}}"
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Renders the node tree contextual-menu HTML fragment (206 Partial Content).
+  Path params: `{node}` id and `{translation}` id (both integers). Requires `ROLE_ACCESS_NODES`.

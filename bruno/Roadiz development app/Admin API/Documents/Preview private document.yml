@@ -1,0 +1,28 @@
+info:
+  name: Preview private document
+  type: http
+  seq: 11
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/documents/{{previewDocumentId}}/preview?_expiration={{preview_expiration}}&_hash={{preview_hash}}"
+  params:
+    - name: _expiration
+      value: "{{preview_expiration}}"
+      type: query
+      description: Signed expiry
+    - name: _hash
+      value: "{{preview_hash}}"
+      type: query
+      description: Signature
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Small image of a private document, for an `<img>`. No token: the URL is signed and expires (403). `Documents` (first private image of the list) and `Document` save the signature.
+  A public document has no preview URL.

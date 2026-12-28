@@ -12,6 +12,7 @@ use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
 
 class IndexerFactory implements IndexerFactoryInterface
 {
@@ -34,6 +35,7 @@ class IndexerFactory implements IndexerFactoryInterface
             Document::class => $this->serviceLocator->get(DocumentIndexer::class),
             Tag::class => $this->serviceLocator->get(TagIndexer::class),
             Folder::class => $this->serviceLocator->get(FolderIndexer::class),
+            Translation::class => $this->serviceLocator->get(TranslationIndexer::class),
             default => throw new \LogicException(sprintf('No indexer found for "%s"', $classname)),
         };
     }

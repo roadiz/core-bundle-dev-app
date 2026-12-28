@@ -11,6 +11,9 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
+/**
+ * Edits a SettingGroup or, with the "data_class" option set to SettingGroupInput, a SettingGroupInput.
+ */
 class SettingGroupType extends AbstractType
 {
     #[\Override]

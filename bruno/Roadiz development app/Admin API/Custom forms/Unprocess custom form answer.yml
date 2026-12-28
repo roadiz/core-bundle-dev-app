@@ -1,0 +1,33 @@
+info:
+  name: Unprocess custom form answer
+  type: http
+  seq: 24
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/custom_form_answers/{{customFormAnswerId}}/unprocess"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Clears the processing date and user of the answer.
+  Right: `ROLE_ACCESS_CUSTOMFORMS`.

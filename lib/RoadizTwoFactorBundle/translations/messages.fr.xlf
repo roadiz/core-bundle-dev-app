@@ -90,6 +90,46 @@
                 <source>store_your_backup_codes</source>
                 <target state="final">Écrivez vos codes de secours dans un endroit sécurisé et protégé par un mot de passe.</target>
             </trans-unit>
+      <trans-unit xml:space="preserve" id="reset_two_factor_authentication" approved="yes">
+                <source>reset_two_factor_authentication</source>
+                <target state="final">Réinitialiser la double-authentification</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="are_you_sure.reset.two_factor.%name%" approved="yes">
+                <source>are_you_sure.reset.two_factor.%name%</source>
+                <target state="final">Êtes-vous sûr.e de vouloir réinitialiser la double-authentification de %name% ? Ce compte se connectera avec son seul mot de passe jusqu’à ce qu’il la configure à nouveau.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="user.%name%.two_factor.reset" approved="yes">
+                <source>user.%name%.two_factor.reset</source>
+                <target state="final">La double-authentification de l’utilisateur « %name% » a été réinitialisée.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="user.%name%.two_factor.disabled" approved="yes">
+                <source>user.%name%.two_factor.disabled</source>
+                <target state="final">L’utilisateur « %name% » a désactivé sa double-authentification.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="user.two_factor.not_configured" approved="yes">
+                <source>user.two_factor.not_configured</source>
+                <target state="final">Cet utilisateur n’a pas de double-authentification.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="two_factor.reset.revokes_personal_tokens" approved="yes">
+                <source>two_factor.reset.revokes_personal_tokens</source>
+                <target state="final">Les éventuels jetons d’API personnels de cet utilisateur seront révoqués.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="two_factor.reset.notifies_user" approved="yes">
+                <source>two_factor.reset.notifies_user</source>
+                <target state="final">Cet utilisateur sera prévenu par email.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="two_factor.reset.notification" approved="yes">
+                <source>two_factor.reset.notification</source>
+                <target state="final">Votre double-authentification a été réinitialisée</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="the.two_factor.of.your.account.%username%.was.reset.on.%site%.at.%date%" approved="yes">
+                <source>the.two_factor.of.your.account.%username%.was.reset.on.%site%.at.%date%</source>
+                <target state="final">La double-authentification de votre compte « %username% » a été réinitialisée sur %site% le %date%. Vos éventuels jetons d’API personnels ont été révoqués.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="if.you.did.not.ask.for.two_factor.reset.contact.your.administrator" approved="yes">
+                <source>if.you.did.not.ask.for.two_factor.reset.contact.your.administrator</source>
+                <target state="final">Si vous ne l’avez pas demandé, contactez votre administrateur. Configurez à nouveau la double-authentification depuis votre compte.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

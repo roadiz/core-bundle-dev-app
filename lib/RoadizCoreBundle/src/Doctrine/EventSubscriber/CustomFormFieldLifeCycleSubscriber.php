@@ -9,43 +9,40 @@ use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\Persistence\Event\LifecycleEventArgs;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormField;
-use RZ\Roadiz\CoreBundle\EntityHandler\CustomFormFieldHandler;
 
+/**
+ * Puts a new custom form field after the last one, unless its position was set before. Stateless: the position is
+ * read from the fields of its custom form, which already hold the new field (at position 0).
+ *
+ * A deleted field leaves the webhook field mapping of its custom form, whatever the path (explicit or orphan removal):
+ * a future field of the same name must not inherit it.
+ */
 #[AsDoctrineListener('prePersist')]
 #[AsDoctrineListener('onFlush')]
 final readonly class CustomFormFieldLifeCycleSubscriber
 {
-    public function __construct(private CustomFormFieldHandler $customFormFieldHandler)
-    {
-    }
-
     public function prePersist(LifecycleEventArgs $event): void
     {
         $field = $event->getObject();
-        if ($field instanceof CustomFormField) {
-            /*
-             * Automatically set position only if not manually set before.
-             */
-            if (0.0 === $field->getPosition()) {
-                /*
-                 * Put the new field after the last one of its custom form. Its own position (0) never wins.
-                 */
-                $this->customFormFieldHandler->setCustomFormField($field);
-                $field->setPosition($this->customFormFieldHandler->cleanPositions(false));
-            }
+        if (!$field instanceof CustomFormField || 0.0 !== $field->getPosition()) {
+            return;
         }
+        // After the last position, not the field count: positions keep gaps once a field is deleted.
+        $lastPosition = 0.0;
+        foreach ($field->getCustomForm()->getFields() as $sibling) {
+            $lastPosition = max($lastPosition, $sibling->getPosition());
+        }
+        $field->setPosition($lastPosition + 1);
     }
 
     /**
-     * A deleted field must leave the webhook mapping: its key would otherwise bind to a future field of the same name.
-     * Done on flush, not on preRemove: fields removed as orphans (CustomForm::removeField()) are removed after the
-     * change sets are computed.
+     * On flush, not on preRemove: orphan removals are scheduled after the change sets are computed.
      */
-    public function onFlush(OnFlushEventArgs $args): void
+    public function onFlush(OnFlushEventArgs $event): void
     {
-        $em = $args->getObjectManager();
-        $uow = $em->getUnitOfWork();
-        foreach ($uow->getScheduledEntityDeletions() as $field) {
+        $manager = $event->getObjectManager();
+        $unitOfWork = $manager->getUnitOfWork();
+        foreach ($unitOfWork->getScheduledEntityDeletions() as $field) {
             if (!$field instanceof CustomFormField) {
                 continue;
             }
@@ -54,13 +51,13 @@ final readonly class CustomFormFieldLifeCycleSubscriber
             if (
                 null === $mapping
                 || !\array_key_exists($field->getName(), $mapping)
-                || $uow->isScheduledForDelete($customForm)
+                || $unitOfWork->isScheduledForDelete($customForm)
             ) {
                 continue;
             }
             unset($mapping[$field->getName()]);
             $customForm->setWebhookFieldMapping($mapping);
-            $uow->recomputeSingleEntityChangeSet($em->getClassMetadata(CustomForm::class), $customForm);
+            $unitOfWork->recomputeSingleEntityChangeSet($manager->getClassMetadata(CustomForm::class), $customForm);
         }
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\EffectsCollectorTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
@@ -13,6 +14,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Event\Node\NodeDeletedEvent;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
@@ -36,6 +38,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 final class BulkActionItemAccessTest extends WebTestCase
 {
+    use EffectsCollectorTrait;
+
     private KernelBrowser $client;
 
     /** @var array<array{class-string, int}> */
@@ -91,6 +95,27 @@ final class BulkActionItemAccessTest extends WebTestCase
         self::assertSame(NodeStatus::PUBLISHED, $this->em()->find(Node::class, $article->getNode()->getId())?->getStatus());
     }
 
+    public function testNodeTypeListingOnlyOffersGrantedBulkActions(): void
+    {
+        $this->createArticle();
+        $this->client->loginUser($this->createUser(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES']), 'main');
+        $crawler = $this->client->request('GET', '/rz-admin/articles/list');
+        self::assertResponseIsSuccessful();
+        foreach (['bulk-delete', 'bulk-publish', 'bulk-unpublish'] as $formName) {
+            self::assertCount(0, $crawler->filter(sprintf('form[name="%s"]', $formName)), $formName);
+        }
+
+        // Refused before the confirmation page.
+        $this->client->request('GET', '/rz-admin/articles/bulk-publish');
+        self::assertResponseStatusCodeSame(403);
+
+        $this->client->loginUser($this->createUser(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_STATUS']), 'main');
+        $crawler = $this->client->request('GET', '/rz-admin/articles/list');
+        self::assertCount(0, $crawler->filter('form[name="bulk-delete"]'));
+        self::assertCount(1, $crawler->filter('form[name="bulk-publish"]'));
+        self::assertCount(1, $crawler->filter('form[name="bulk-unpublish"]'));
+    }
+
     public function testNodeTypeBulkActionsWithNodeRights(): void
     {
         $toUnpublish = $this->createArticle();
@@ -111,6 +136,82 @@ final class BulkActionItemAccessTest extends WebTestCase
         $this->em()->clear();
         self::assertSame(NodeStatus::DRAFT, $this->em()->find(Node::class, $toUnpublish->getNode()->getId())?->getStatus());
         self::assertSame(NodeStatus::DELETED, $this->em()->find(Node::class, $toDelete->getNode()->getId())?->getStatus());
+    }
+
+    /**
+     * Unpublishing a draft node only clears its publication date: the reject transition is skipped.
+     */
+    public function testNodeTypeBulkUnpublishSkipsDraftNode(): void
+    {
+        $draft = $this->createArticle();
+        $draft->getNode()->setStatus(NodeStatus::DRAFT);
+        $this->em()->flush();
+        $this->client->loginUser($this->createUser(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_STATUS']), 'main');
+
+        $this->submitBulk('/rz-admin/articles/list', '/rz-admin/articles/bulk-unpublish', 'bulk-unpublish', [$draft->getId()]);
+
+        self::assertResponseRedirects('/rz-admin/articles/list');
+        $this->em()->clear();
+        $source = $this->em()->find(NodesSources::class, $draft->getId());
+        self::assertNull($source?->getPublishedAt());
+        self::assertSame(NodeStatus::DRAFT, $source?->getNode()->getStatus());
+    }
+
+    /**
+     * A locked node refuses publication and unpublication: neither its status nor its publication date
+     * is written, and no success message is shown.
+     */
+    public function testNodeTypeBulkPublicationOfLockedNodeWritesNothing(): void
+    {
+        $draft = $this->createArticle();
+        $draft->getNode()->setStatus(NodeStatus::DRAFT)->setLocked(true);
+        $draft->setPublishedAt(null);
+        $published = $this->createArticle();
+        $published->getNode()->setLocked(true);
+        $publishedAt = $published->getPublishedAt()?->format('Y-m-d H:i:s');
+        $this->em()->flush();
+        $this->client->loginUser($this->createUser(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_STATUS']), 'main');
+
+        foreach ([['bulk-publish', $draft], ['bulk-unpublish', $published]] as [$action, $article]) {
+            $this->submitBulk('/rz-admin/articles/list', '/rz-admin/articles/'.$action, $action, [$article->getId()]);
+
+            self::assertFalse($this->client->getResponse()->isRedirection(), $action);
+            self::assertSame([], $this->client->getRequest()->getSession()->getFlashBag()->peek('confirm'), $action);
+        }
+
+        $this->em()->clear();
+        $draftSource = $this->em()->find(NodesSources::class, $draft->getId());
+        self::assertNull($draftSource?->getPublishedAt());
+        self::assertSame(NodeStatus::DRAFT, $draftSource?->getNode()->getStatus());
+        $publishedSource = $this->em()->find(NodesSources::class, $published->getId());
+        self::assertSame($publishedAt, $publishedSource?->getPublishedAt()?->format('Y-m-d H:i:s'));
+        self::assertSame(NodeStatus::PUBLISHED, $publishedSource?->getNode()->getStatus());
+    }
+
+    /**
+     * Node bulk deletion dispatches NodeDeletedEvent for each selected node, as single deletion does.
+     */
+    public function testNodeBulkDeleteDispatchesDeletionEventPerNode(): void
+    {
+        $first = $this->createArticle();
+        $second = $this->createArticle();
+        $ids = [$first->getNode()->getId(), $second->getNode()->getId()];
+        $deleted = self::collectEvents(NodeDeletedEvent::class);
+        $this->client->loginUser($this->createUser(['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_DELETE']), 'main');
+
+        $crawler = $this->client->request('GET', '/rz-admin/nodes/bulk-delete', ['deleteForm' => ['nodesIds' => json_encode($ids), 'referer' => '/rz-admin/nodes']]);
+        self::assertResponseIsSuccessful();
+        $this->client->submit($crawler->filter('#nodes-bulk-delete-form')->form());
+
+        self::assertResponseRedirects();
+        $deletedIds = array_map(fn (NodeDeletedEvent $event) => $event->getNode()->getId(), $deleted->getArrayCopy());
+        sort($deletedIds);
+        sort($ids);
+        self::assertSame($ids, $deletedIds);
+        $this->em()->clear();
+        foreach ($ids as $id) {
+            self::assertSame(NodeStatus::DELETED, $this->em()->find(Node::class, $id)?->getStatus());
+        }
     }
 
     public function testThirdPartyBulkControllerWithoutItemCheckKeepsRoleOnlyBehaviour(): void
@@ -265,8 +366,17 @@ final class BulkActionItemAccessTest extends WebTestCase
         return $user;
     }
 
+    /**
+     * A refused bulk action rolls its transaction back and closes the entity manager:
+     * reopen it, as the kernel reset does between two requests.
+     */
     private function em(): EntityManagerInterface
     {
+        $registry = self::getContainer()->get('doctrine');
+        if (!$registry->getManager()->isOpen()) {
+            $registry->resetManager();
+        }
+
         return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

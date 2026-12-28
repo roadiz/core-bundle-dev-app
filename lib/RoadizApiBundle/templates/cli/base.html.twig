@@ -1,0 +1,26 @@
+{#- Stand-alone layout, used when the back-office layout of RoadizRozierBundle is not installed. -#}
+<!DOCTYPE html>
+<html lang="{{ app.request.locale }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{{ block('content_title') }}{% endblock %}</title>
+</head>
+<body>
+<main>
+    <h1>{%- block content_title -%}{%- endblock -%}</h1>
+    {% for message in app.flashes('confirm') %}<p role="status">{{ message }}</p>{% endfor %}
+    {%- block content_header_actions -%}{%- endblock -%}
+    {%- block content_body -%}{%- endblock -%}
+</main>
+{% if app.user %}
+    <footer>
+        <form class="logout" method="post" action="{{ path('roadiz_api_logout') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('roadiz_api_logout') }}">
+            <button type="submit">{% trans %}api_login.logout{% endtrans %}</button>
+        </form>
+    </footer>
+{% endif %}
+</body>
+</html>

@@ -10,8 +10,12 @@ use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeDecorator;
 use RZ\Roadiz\CoreBundle\Enum\NodeTypeDecoratorProperty;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
+use RZ\Roadiz\CoreBundle\NodeType\NodeTypeDecoratorInput;
+use RZ\Roadiz\CoreBundle\NodeType\NodeTypeDecoratorManager;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeTypeDecoratorVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminController;
+use RZ\Roadiz\RozierBundle\Controller\ManagedCrudTrait;
 use RZ\Roadiz\RozierBundle\Form\NodeTypeDecoratorType;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,10 +23,18 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+/**
+ * Decorators are created, changed and deleted by NodeTypeDecoratorManager, which votes and validates them: forms are
+ * bound to a NodeTypeDecoratorInput, never to the stored decorator. The manager logs each change: the confirmation is
+ * only shown.
+ */
 final class NodeTypeDecoratorController extends AbstractAdminController
 {
+    use ManagedCrudTrait;
+
     public function __construct(
         private readonly DecoratedNodeTypes $nodeTypesBag,
+        private readonly NodeTypeDecoratorManager $decoratorManager,
         UrlGeneratorInterface $urlGenerator,
         EntityListManagerFactoryInterface $entityListManagerFactory,
         ManagerRegistry $managerRegistry,
@@ -34,16 +46,60 @@ final class NodeTypeDecoratorController extends AbstractAdminController
     }
 
     #[\Override]
-    public function editAction(Request $request, int|string $id): ?Response
+    public function addAction(Request $request): Response
     {
-        $this->denyAccessUnlessGranted($this->getRequiredEditionRole());
-        $decorator = $this->getRepository()->find($id);
+        $this->denyAccessUnlessGranted($this->getRequiredCreationRole());
+        $this->additionalAssignation($request);
+        $item = $this->createEmptyItem($request);
+        \assert($item instanceof NodeTypeDecorator);
+        $input = NodeTypeDecoratorInput::fromNodeTypeDecorator($item);
+        $this->decoratorManager->checkCreate($this->getActor(), $input);
+
+        return $this->handleCreation(
+            $request,
+            $this->createForm(NodeTypeDecoratorType::class, $input),
+            $item,
+            fn () => $this->decoratorManager->checkCreate($this->getActor(), $input),
+            fn () => $this->decoratorManager->create($this->getActor(), $input),
+        );
+    }
+
+    #[\Override]
+    public function editAction(Request $request, int|string $id): Response
+    {
+        $decorator = $this->findItem(NodeTypeDecorator::class, $id);
+        $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $decorator);
+        $this->additionalAssignation($request);
+        $this->denyAccessUnlessItemGranted($decorator);
+
+        $input = NodeTypeDecoratorInput::fromNodeTypeDecorator($decorator);
         // The form needs the node-type: without it, the decorator can only be deleted.
-        if ($decorator instanceof NodeTypeDecorator && null === $this->nodeTypesBag->get(explode('.', $decorator->getPath())[0])) {
+        if (null === $this->nodeTypesBag->get(explode('.', $input->path)[0])) {
             throw $this->createNotFoundException('The node type of this decorator does not exist.');
         }
 
-        return parent::editAction($request, $id);
+        return $this->handleEdition(
+            $request,
+            $this->createForm(NodeTypeDecoratorType::class, $input),
+            $decorator,
+            fn () => $this->decoratorManager->checkUpdate($this->getActor(), $decorator, $input),
+            fn () => $this->decoratorManager->update($this->getActor(), $decorator, $input),
+        );
+    }
+
+    #[\Override]
+    public function deleteAction(Request $request, int|string $id): Response
+    {
+        $decorator = $this->findItem(NodeTypeDecorator::class, $id);
+        $this->denyAccessUnlessGranted($this->getRequiredDeletionRole(), $decorator);
+        $this->additionalAssignation($request);
+        $this->denyAccessUnlessItemGranted($decorator);
+
+        return $this->handleDeletion(
+            $request,
+            $decorator,
+            fn () => $this->decoratorManager->delete($this->getActor(), $decorator),
+        );
     }
 
     #[\Override]
@@ -61,13 +117,12 @@ final class NodeTypeDecoratorController extends AbstractAdminController
     #[\Override]
     protected function createEmptyItem(Request $request): PersistableInterface
     {
-        /** @var string $nodeTypeName */
         $nodeTypeName = $request->get('nodeTypeName');
         $nodeTypeFieldName = $request->request->get('nodeTypeFieldName') ?? $request->query->get('nodeTypeFieldName');
-        $nodeType = $this->nodeTypesBag->get($nodeTypeName);
+        $nodeType = \is_string($nodeTypeName) && '' !== $nodeTypeName ? $this->nodeTypesBag->get($nodeTypeName) : null;
 
         if (null === $nodeType) {
-            throw $this->createNotFoundException('Node type '.$nodeTypeName.' does not exist.');
+            throw $this->createNotFoundException('A decorator needs an existing node type.');
         }
 
         $nodeTypeField = null;
@@ -145,8 +200,8 @@ final class NodeTypeDecoratorController extends AbstractAdminController
 
         $this->assignation['nodeTypes'] = $this->nodeTypesBag->all();
 
-        $nodeTypeName = $request->get('nodeTypeName', null);
-        if (null === $nodeTypeName) {
+        $nodeTypeName = $request->get('nodeTypeName');
+        if (!\is_string($nodeTypeName) || '' === $nodeTypeName) {
             return;
         }
         $nodeTypeFieldName = $request->request->get('nodeTypeFieldName') ?? $request->query->get('nodeTypeFieldName');
@@ -154,5 +209,16 @@ final class NodeTypeDecoratorController extends AbstractAdminController
         if ($nodeTypeFieldName && is_string($nodeTypeFieldName)) {
             $this->assignation['nodeTypeField'] = $this->nodeTypesBag->get($nodeTypeName)?->getFieldByName($nodeTypeFieldName);
         }
+    }
+
+    #[\Override]
+    protected function denyAccessUnlessItemGranted(PersistableInterface $item): void
+    {
+        // Edition and deletion share this check: vote the right of the requested action.
+        $attribute = match ($this->container->get('request_stack')->getCurrentRequest()?->attributes->get('_route')) {
+            'nodeTypeDecoratorsDeletePage' => NodeTypeDecoratorVoter::DELETE,
+            default => NodeTypeDecoratorVoter::EDIT,
+        };
+        $this->denyAccessUnlessGranted($attribute, $item);
     }
 }

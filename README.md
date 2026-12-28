@@ -16,6 +16,7 @@ This is **development app** for Roadiz v2. It aggregates all Roadiz bundles and 
 - Models
 - OpenId
 - Random
+- Cli
 - RoadizCoreBundle
 - RoadizRozierBundle
 - RoadizTwoFactorBundle
@@ -60,6 +61,21 @@ make test
 ```
 
 Note that _phpstan_ can issue wrong errors if your `lib/*` bundles are symlinked.
+
+PHPUnit runs with `APP_DEBUG=0` (forced in `phpunit.xml.dist`) for faster kernel boots; `tests/bootstrap.php` deletes `var/cache/test*` whenever config, sources, templates, translations or dependencies changed since the last run, so tests never run on a stale container.
+
+### Browser tests
+
+`tests/E2E` drives the back office in a real browser with [Playwright](https://playwright.dev), as the personas of `src/Story/PersonaStory.php`. Keep it for what PHPUnit cannot see (JavaScript, drag and drop, uploads). `serve.sh` serves the application with the assets committed in `lib/RoadizRozierBundle/public`, on a `_test` database it **drops** first: restart it before each run.
+
+```shell
+docker compose --profile=tests up -d mariadb-test redis
+docker compose run --rm --no-deps --entrypoint= -p 127.0.0.1:8090:8090 -e "DATABASE_URL=mysql://db_user:db_password@mariadb-test/db_name?serverVersion=mariadb-11.8.3&charset=utf8mb4" app tests/E2E/serve.sh
+# In another terminal, with Node.js 20+ and Google Chrome
+cd tests/E2E && npm ci && BASE_URL=http://127.0.0.1:8090 npm test
+```
+
+Failed scenarios leave a screenshot and a trace in `tests/E2E/test-results`: `npx playwright show-trace <trace.zip>`.
 
 ## Monorepo tools
 

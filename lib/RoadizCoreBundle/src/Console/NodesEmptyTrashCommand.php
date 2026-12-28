@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Console;
 
-use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
-use RZ\Roadiz\CoreBundle\Entity\Node;
-use RZ\Roadiz\CoreBundle\EntityHandler\HandlerFactory;
-use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
-use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Node\TrashManager;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -26,9 +23,11 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
 )]
 final class NodesEmptyTrashCommand extends Command
 {
+    private const int BATCH_SIZE = 100;
+
     public function __construct(
         private readonly ManagerRegistry $managerRegistry,
-        private readonly HandlerFactory $handlerFactory,
+        private readonly TrashManager $trashManager,
         private readonly AllStatusesNodeRepository $allStatusesNodeRepository,
         ?string $name = null,
     ) {
@@ -40,15 +39,8 @@ final class NodesEmptyTrashCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
 
-        $em = $this->managerRegistry
-            ->getManagerForClass(Node::class) ?? throw new \RuntimeException('No entity manager found for Node class.');
-        $countQb = $this->createNodeQueryBuilder();
-        $countQuery = $countQb->select($countQb->expr()->count('n'))
-            ->andWhere($countQb->expr()->eq('n.status', ':status'))
-            ->setParameter('status', NodeStatus::DELETED)
-            ->getQuery();
-        $emptiedCount = $countQuery->getSingleScalarResult();
-        if (0 == $emptiedCount) {
+        $emptiedCount = $this->allStatusesNodeRepository->countDeleted();
+        if (0 === $emptiedCount) {
             $io->success('Nodes trashcan is already empty.');
 
             return 0;
@@ -63,56 +55,19 @@ final class NodesEmptyTrashCommand extends Command
             return 0;
         }
 
-        $i = 0;
-        $batchSize = 100;
-        $io->progressStart((int) $emptiedCount);
-
-        $qb = $this->createNodeQueryBuilder();
-        $q = $qb->select('n')
-            ->andWhere($countQb->expr()->eq('n.status', ':status'))
-            ->setParameter('status', NodeStatus::DELETED)
-            ->getQuery();
-
-        // Removing a user chroot or one of its ancestors would remove the chroot node: they stay in the trash.
-        $keptIds = $this->allStatusesNodeRepository->findUserChrootAndAncestorIds();
-        $keptNodeNames = [];
-
-        foreach ($q->toIterable() as $row) {
-            if (\in_array($row->getId(), $keptIds, true)) {
-                $keptNodeNames[] = $row->getNodeName();
-                $io->progressAdvance();
-                continue;
-            }
-            /** @var NodeHandler $nodeHandler */
-            $nodeHandler = $this->handlerFactory->getHandler($row);
-            $nodeHandler->removeWithChildrenAndAssociations();
-            $io->progressAdvance();
-            ++$i;
-            // Call flush time to times
-            if (($i % $batchSize) === 0) {
-                $em->flush();
-                $em->clear();
-            }
+        $actor = Actor::system();
+        $io->progressStart();
+        // One transaction per batch of deleted root nodes, children included.
+        while (0 < $removed = $this->trashManager->emptyTrash($actor, self::BATCH_SIZE)) {
+            $this->managerRegistry->getManager()->clear();
+            $io->progressAdvance($removed);
         }
-
-        /*
-         * Final flush
-         */
-        $em->flush();
         $io->progressFinish();
-        if ([] !== $keptNodeNames) {
-            $io->warning(sprintf(
-                'These deleted nodes stay in the trash as they hold a user chroot: %s.',
-                implode(', ', $keptNodeNames)
-            ));
+        foreach ($this->trashManager->check($actor)->warnings as $warning) {
+            $io->warning($warning);
         }
         $io->success('Nodes trashcan has been emptied.');
 
         return 0;
-    }
-
-    protected function createNodeQueryBuilder(): QueryBuilder
-    {
-        return $this->allStatusesNodeRepository->createQueryBuilder('n');
     }
 }

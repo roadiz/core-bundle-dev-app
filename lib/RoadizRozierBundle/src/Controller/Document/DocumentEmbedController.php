@@ -5,19 +5,13 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Document;
 
 use Doctrine\Persistence\ManagerRegistry;
-use League\Flysystem\FilesystemException;
 use Psr\Log\LoggerInterface;
-use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
-use RZ\Roadiz\CoreBundle\Document\MediaFinder\SoundcloudEmbedFinder;
-use RZ\Roadiz\CoreBundle\Document\MediaFinder\YoutubeEmbedFinder;
+use RZ\Roadiz\CoreBundle\Document\DocumentEmbedder;
+use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
-use RZ\Roadiz\Documents\Events\DocumentCreatedEvent;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\FolderVoter;
 use RZ\Roadiz\Documents\Exceptions\APINeedsAuthentificationException;
-use RZ\Roadiz\Documents\MediaFinders\EmbedFinderFactory;
-use RZ\Roadiz\Documents\MediaFinders\EmbedFinderInterface;
-use RZ\Roadiz\Documents\MediaFinders\RandomImageFinder;
-use RZ\Roadiz\Documents\Models\DocumentInterface;
 use RZ\Roadiz\RozierBundle\Form\DocumentEmbedType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
@@ -25,8 +19,8 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\String\UnicodeString;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -34,29 +28,22 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 final class DocumentEmbedController extends AbstractController
 {
     public function __construct(
-        private readonly EmbedFinderFactory $embedFinderFactory,
         private readonly LoggerInterface $logger,
-        private readonly RandomImageFinder $randomImageFinder,
-        private readonly DocumentFactory $documentFactory,
         private readonly TranslatorInterface $translator,
         private readonly ManagerRegistry $managerRegistry,
-        private readonly EventDispatcherInterface $eventDispatcher,
-        private readonly LogTrail $logTrail,
-        private readonly ?string $googleServerId = null,
-        private readonly ?string $soundcloudClientId = null,
     ) {
     }
 
     /**
      * Embed external document page.
      */
-    public function embedAction(Request $request, ?int $folderId = null): Response
+    public function embedAction(Request $request, DocumentEmbedder $documentEmbedder, Actor $actor, ?int $folderId = null): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
 
-        $folder = null;
-        if (null !== $folderId && $folderId > 0) {
-            $folder = $this->managerRegistry->getRepository(Folder::class)->find($folderId);
+        $folder = $this->getFolder($folderId);
+        if (null !== $folder) {
+            $this->denyAccessUnlessGranted(FolderVoter::ATTACH, $folder);
         }
 
         $form = $this->createForm(DocumentEmbedType::class);
@@ -64,32 +51,22 @@ final class DocumentEmbedController extends AbstractController
 
         if ($form->isSubmitted() && $form->isValid()) {
             try {
-                $document = $this->embedDocument($form->getData(), $folderId);
-
-                if (is_iterable($document)) {
-                    foreach ($document as $singleDocument) {
-                        $msg = $this->translator->trans('document.%name%.uploaded', [
-                            '%name%' => (new UnicodeString((string) $singleDocument))->truncate(50, '...')->toString(),
-                        ]);
-                        $this->logTrail->publishConfirmMessage($request, $msg, $singleDocument);
-                        $this->eventDispatcher->dispatch(
-                            new DocumentCreatedEvent($singleDocument)
-                        );
+                $url = (string) ($form->getData()['embedUrl'] ?? '');
+                $check = $documentEmbedder->check($actor, $url, $folder);
+                if (!$check->isValid()) {
+                    foreach ($check->violations as $violation) {
+                        $form->addError(new FormError($this->translator->trans((string) $violation->getMessage())));
                     }
                 } else {
-                    $msg = $this->translator->trans('document.%name%.uploaded', [
-                        '%name%' => (new UnicodeString((string) $document))->truncate(50, '...')->toString(),
-                    ]);
-                    $this->logTrail->publishConfirmMessage($request, $msg, $document);
-                    $this->eventDispatcher->dispatch(
-                        new DocumentCreatedEvent($document)
-                    );
-                }
+                    foreach ($documentEmbedder->embed($actor, $url, $folder) as $document) {
+                        $this->addFlash('confirm', $this->uploadedMessage($document));
+                    }
 
-                /*
-                 * Force redirect to avoid resending form when refreshing page
-                 */
-                return $this->redirectToRoute('documentsHomePage', ['folderId' => $folderId]);
+                    /*
+                     * Force redirect to avoid resending form when refreshing page
+                     */
+                    return $this->redirectToRoute('documentsHomePage', ['folderId' => $folderId]);
+                }
             } catch (ClientExceptionInterface $e) {
                 $this->logger->error($e->getMessage());
                 if (in_array($e->getResponse()->getStatusCode(), [401, 403, 404])) {
@@ -99,6 +76,8 @@ final class DocumentEmbedController extends AbstractController
                 } else {
                     $form->addError(new FormError($this->translator->trans($e->getMessage())));
                 }
+            } catch (AccessDeniedException $e) {
+                throw $e;
             } catch (APINeedsAuthentificationException|\RuntimeException|\InvalidArgumentException $e) {
                 $form->addError(new FormError($this->translator->trans($e->getMessage())));
             }
@@ -112,10 +91,8 @@ final class DocumentEmbedController extends AbstractController
 
     /**
      * Get random external document page.
-     *
-     * @throws FilesystemException
      */
-    public function randomAction(Request $request, ?int $folderId = null): Response
+    public function randomAction(Request $request, DocumentEmbedder $documentEmbedder, Actor $actor, ?int $folderId = null): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
         if (!$this->isCsrfTokenValid('document_random', $request->request->getString('_token'))) {
@@ -123,101 +100,32 @@ final class DocumentEmbedController extends AbstractController
         }
 
         try {
-            $document = $this->randomDocument($folderId);
-            if (null === $document) {
-                throw new \RuntimeException('document.random_not_found');
-            }
-
-            $msg = $this->translator->trans('document.%name%.uploaded', [
-                '%name%' => (new UnicodeString((string) $document))->truncate(50, '...')->toString(),
-            ]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $document);
-
-            $this->eventDispatcher->dispatch(
-                new DocumentCreatedEvent($document)
-            );
+            $document = $documentEmbedder->random($actor, $this->getFolder($folderId));
+            $this->addFlash('confirm', $this->uploadedMessage($document));
+        } catch (AccessDeniedException $e) {
+            throw $e;
         } catch (\Exception $e) {
-            $this->logTrail->publishErrorMessage(
-                $request,
-                $this->translator->trans($e->getMessage())
-            );
+            $this->logger->error($e->getMessage());
+            $this->addFlash('error', $this->translator->trans($e->getMessage()));
         }
 
         return $this->redirectToRoute('documentsHomePage', ['folderId' => $folderId]);
     }
 
-    /**
-     * Download a random document.
-     *
-     * @throws FilesystemException
-     */
-    private function randomDocument(?int $folderId = null): ?DocumentInterface
+    private function getFolder(?int $folderId): ?Folder
     {
-        if ($this->randomImageFinder instanceof EmbedFinderInterface) {
-            $document = $this->createDocumentFromFinder($this->randomImageFinder, $folderId);
-            if ($document instanceof DocumentInterface) {
-                return $document;
-            }
-
-            return $document[0] ?? null;
+        if (null === $folderId || $folderId <= 0) {
+            return null;
         }
-        throw new \RuntimeException('Random image finder must be instance of '.EmbedFinderInterface::class);
+
+        return $this->managerRegistry->getRepository(Folder::class)->find($folderId)
+            ?? throw $this->createNotFoundException('Folder not found');
     }
 
-    /**
-     * @return DocumentInterface|array<DocumentInterface>
-     *
-     * @throws FilesystemException
-     */
-    private function embedDocument(array $data, ?int $folderId = null): DocumentInterface|array
+    private function uploadedMessage(Document $document): string
     {
-        if (
-            isset($data['embedUrl'])
-        ) {
-            $finder = $this->embedFinderFactory->createForUrl($data['embedUrl']);
-            if (null === $finder) {
-                throw new \RuntimeException('No embed finder found for platform '.$data['embedPlatform']);
-            }
-            if ($finder instanceof YoutubeEmbedFinder) {
-                $finder->setKey($this->googleServerId);
-            }
-            if ($finder instanceof SoundcloudEmbedFinder) {
-                $finder->setKey($this->soundcloudClientId);
-            }
-
-            return $this->createDocumentFromFinder($finder, $folderId);
-        }
-        throw new \RuntimeException('bad.request', 1);
-    }
-
-    /**
-     * @return DocumentInterface|array<DocumentInterface>
-     *
-     * @throws FilesystemException
-     */
-    private function createDocumentFromFinder(EmbedFinderInterface $finder, ?int $folderId = null): DocumentInterface|array
-    {
-        $document = $finder->createDocumentFromFeed($this->managerRegistry->getManager(), $this->documentFactory);
-
-        if (null !== $folderId && $folderId > 0) {
-            /** @var Folder|null $folder */
-            $folder = $this->managerRegistry->getRepository(Folder::class)->find($folderId);
-            if (null === $folder) {
-                throw new \RuntimeException('Folder not found');
-            }
-            if (is_iterable($document)) {
-                /** @var DocumentInterface $singleDocument */
-                foreach ($document as $singleDocument) {
-                    $singleDocument->addFolder($folder);
-                    $folder->addDocument($singleDocument);
-                }
-            } else {
-                $document->addFolder($folder);
-                $folder->addDocument($document);
-            }
-        }
-        $this->managerRegistry->getManager()->flush();
-
-        return $document;
+        return $this->translator->trans('document.%name%.uploaded', [
+            '%name%' => (new UnicodeString((string) $document))->truncate(50, '...')->toString(),
+        ]);
     }
 }

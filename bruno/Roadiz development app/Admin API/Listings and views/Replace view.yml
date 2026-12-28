@@ -1,0 +1,44 @@
+info:
+  name: Replace view
+  type: http
+  seq: 6
+  tags:
+    - write
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/admin/views/{{viewId}}"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Pending nodes",
+        "resourceClass": "RZ\\Roadiz\\CoreBundle\\Entity\\Node",
+        "operation": null,
+        "filters": {
+          "status": [
+            "pending"
+          ]
+        },
+        "shared": false,
+        "description": "Edited from Bruno",
+        "display": null
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Replaces the whole definition, checked as a creation: send every property.
+  Right: owner, or `ROLE_ACCESS_SHARED_VIEWS` for a shared view.

@@ -2,10 +2,6 @@
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
   <file original="" source-language="en" datatype="plaintext" target-language="tr">
     <body>
-      <trans-unit xml:space="preserve" id="attributes.form.type.country" approved="yes">
-                <source>attributes.form.type.country</source>
-                <target state="final">ülke türü özellikler</target>
-            </trans-unit>
       <trans-unit xml:space="preserve" id="new_attribute" approved="yes">
                 <source>new_attribute</source>
                 <target state="final">yeni özellik</target>

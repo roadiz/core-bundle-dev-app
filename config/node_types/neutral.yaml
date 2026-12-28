@@ -3,6 +3,7 @@ name: Neutral
 displayName: Neutral
 description: Neutral
 visible: true
+nodesVisibleByDefault: false
 publishable: false
 attributable: false
 sortingAttributesByWeight: false

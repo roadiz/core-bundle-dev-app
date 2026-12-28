@@ -1,0 +1,11 @@
+info:
+  name: Listings and views
+  type: folder
+  seq: 18
+
+request:
+  auth: inherit
+
+docs:
+  content: Filterable listings, saved views and their signals. A view saves the filters of a listing; a signal warns its recipients in their inbox while the view is not empty.
+  type: text/markdown

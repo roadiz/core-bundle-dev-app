@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -17,11 +17,14 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * Emptying the trash, from the back-office or with the nodes:empty-trash command, keeps the deleted nodes
- * that are a user chroot or one of its ancestors: users keep their chroot. Other deleted nodes are removed.
+ * Emptying the trash, from the back-office or with the nodes:empty-trash command, keeps the deleted roots
+ * whose subtree holds a user chroot, published or deleted, with a warning: users keep their chroot.
+ * Other deleted nodes are removed.
  */
 final class NodeEmptyTrashChrootTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
 
     /** @var list<array{class-string, int}> */
@@ -62,6 +65,12 @@ final class NodeEmptyTrashChrootTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $this->client->submit($crawler->filter('form.uk-form-stacked')->form());
         self::assertResponseRedirects();
+        $rootName = $this->em()->find(Node::class, $root)?->getNodeName();
+        self::assertNotNull($rootName);
+        // The deleted chroot below the published one is a deleted root too: one warning each.
+        $warnings = $this->client->getRequest()->getSession()->getFlashBag()->get('warning');
+        self::assertCount(2, $warnings);
+        self::assertStringContainsString($rootName, implode(' ', $warnings));
 
         $this->assertTrashKeptChroot($root, $chroot, $other, $user);
     }
@@ -144,10 +153,5 @@ final class NodeEmptyTrashChrootTest extends WebTestCase
         $this->created[] = [Node::class, (int) $node->getId()];
 
         return $node;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

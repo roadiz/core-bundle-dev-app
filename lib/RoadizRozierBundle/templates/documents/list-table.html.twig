@@ -136,7 +136,7 @@
                 </thead>
                 <tbody>
                 {% for document in documents %}
-                    {{- _self.single_document(document, thumbnailFormat) -}}
+                    {{- _self.single_document(document) -}}
                 {% else %}
                     <tr><td class="uk-text-center" colspan="9">{% trans %}no_document{% endtrans %}</td></tr>
                 {% endfor %}

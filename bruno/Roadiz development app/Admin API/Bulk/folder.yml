@@ -1,0 +1,14 @@
+info:
+  name: Bulk
+  type: folder
+  seq: 21
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    One action on several items of a listing. Every request is a dry run by default.
+
+    Select items by `ids`, or by `filters` (those of the listing, as JSON), never both; at most 200 items. Each item is voted: refused ones are counted and left unchanged. Change the last segment of the URL to run another action.
+  type: text/markdown

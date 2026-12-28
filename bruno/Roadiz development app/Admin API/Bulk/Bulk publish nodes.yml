@@ -1,0 +1,36 @@
+info:
+  name: Bulk publish nodes
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/bulk/publish?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "filters": {
+          "under": "{{nodeId}}",
+          "status": [
+            "draft"
+          ]
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Other actions with the same body: `review`, `reject`, `archive`, `unarchive`, `undelete`, `show` and `hide`. This one selects the drafts under `nodeId` with `filters`.
+  Right: `ROLE_ACCESS_NODES`, then the rights of the action on each node.

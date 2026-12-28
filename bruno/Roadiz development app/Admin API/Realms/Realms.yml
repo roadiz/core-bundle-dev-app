@@ -1,0 +1,60 @@
+info:
+  name: Realms
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/realms"
+  params:
+    - name: search
+      value: members
+      type: query
+      description: Realm names
+      disabled: true
+    - name: type
+      value: plain_password
+      type: query
+      description: plain_password, bearer_role or bearer_user
+      disabled: true
+    - name: behaviour
+      value: deny
+      type: query
+      description: none, deny or hide_blocks
+      disabled: true
+    - name: order[name]
+      value: asc
+      type: query
+      description: Sort by id, name, type or behaviour
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const items = (res.getBody() || {})["hydra:member"] || [];
+        if (items.length) {
+          bru.setVar("realmId", items[0].id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Realms, sorted by id. Passwords are never returned, see `hasPassword`. Saves the first id in `realmId`.
+  Right: `ROLE_ACCESS_REALMS`.

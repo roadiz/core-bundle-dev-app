@@ -257,6 +257,51 @@
                 <target state="final">Configuration spécifique au fournisseur. Voir la documentation du fournisseur pour les options disponibles.</target>
                 <note/>
             </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.translation.fallback" approved="yes">
+                <source>customForm.translation.fallback</source>
+                <target state="final">Les valeurs vides reprennent celles de la langue par défaut.</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.translation.email.help" approved="yes">
+                <source>customForm.translation.email.help</source>
+                <target state="final">Destinataires des réponses envoyées dans cette langue, séparés par des virgules. Si vide, les destinataires de la langue par défaut sont notifiés.</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.translation.groupLabels" approved="yes">
+                <source>customForm.translation.groupLabels</source>
+                <target state="final">Libellés des groupes</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.successMessage" approved="yes">
+                <source>customForm.successMessage</source>
+                <target state="final">Message de succès</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.successMessage.help" approved="yes">
+                <source>customForm.successMessage.help</source>
+                <target state="final">Affiché au répondant une fois le formulaire envoyé. Si vide, un message générique est affiché.</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.confirmationEmailSubject" approved="yes">
+                <source>customForm.confirmationEmailSubject</source>
+                <target state="final">Sujet de l’email de confirmation</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customForm.confirmationEmailSubject.help" approved="yes">
+                <source>customForm.confirmationEmailSubject.help</source>
+                <target state="final">Sujet de l’email de confirmation envoyé au répondant, si le site en envoie un.</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customFormField.translation.choiceLabels" approved="yes">
+                <source>customFormField.translation.choiceLabels</source>
+                <target state="final">Libellés des choix</target>
+                <note/>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="customFormField.name.help" approved="yes">
+                <source>customFormField.name.help</source>
+                <target state="final">Identifiant technique utilisé dans les exports, les webhooks et les front-ends. Il est fixé à la création du champ et ne peut pas être modifié ici.</target>
+                <note/>
+            </trans-unit>
     </body>
   </file>
 </xliff>

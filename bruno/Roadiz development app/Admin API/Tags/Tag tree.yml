@@ -1,0 +1,39 @@
+info:
+  name: Tag tree
+  type: http
+  seq: 10
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/tags/{{tagId}}/tree?depth=2&childrenPerPage=50"
+  params:
+    - name: depth
+      value: "2"
+      type: query
+      description: Levels of children (0 for none)
+    - name: childrenPerPage
+      value: "50"
+      type: query
+      description: Children per tag (1 to 100)
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const children = (res.getBody() || {}).children || [];
+        if (children.length) {
+          bru.setVar("childTagId", children[0].id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  A tag and its children. A tree over the configured size is a 422: lower `depth`.
+  Saves its first child in `childTagId`.
+  Right: `ROLE_ACCESS_TAGS`.

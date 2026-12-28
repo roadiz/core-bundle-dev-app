@@ -11,6 +11,8 @@ use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\SolrBundle\ClientRegistryInterface;
 use RZ\Roadiz\SolrBundle\NodeSourceSearchHandler;
 use Solarium\Component\EdisMax;
+use Solarium\Core\Client\Client;
+use Solarium\Exception\HttpException;
 use Solarium\QueryType\Select\Query\Query;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
@@ -242,5 +244,25 @@ final class NodeSourceSearchHandlerTest extends TestCase
             'recip(ms(NOW,published_at_dt),3.16e-11,1,1)',
             $query->getEDisMax()->getBoostFunctionsMult()
         );
+    }
+
+    /**
+     * @testWith [28, "RZ\\Roadiz\\SolrBundle\\Exception\\SolrServerNotAvailableException"]
+     *           [500, "RZ\\Roadiz\\SolrBundle\\Exception\\SolrServerNotAvailableException"]
+     *           [400, "Solarium\\Exception\\HttpException"]
+     *
+     * @param class-string<\Throwable> $expected
+     */
+    public function testUnreachableSolrIsNotAvailable(int $code, string $expected): void
+    {
+        $client = $this->createStub(Client::class);
+        $client->method('createSelect')->willReturn(new Query());
+        $client->method('execute')->willThrowException(new HttpException('Solr failed', $code));
+        $registry = $this->createStub(ClientRegistryInterface::class);
+        $registry->method('getClient')->willReturn($client);
+        $handler = new NodeSourceSearchHandler($registry, $this->createStub(ObjectManager::class), new NullLogger(), new EventDispatcher(), 2, 3);
+
+        $this->expectException($expected);
+        $handler->search('King Lear');
     }
 }

@@ -1,0 +1,45 @@
+info:
+  name: Create folder
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/folders"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "folderName": "Bruno {{$timestamp}}",
+        "visible": true,
+        "locked": false,
+        "color": "#336699"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("folderId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Creates a folder at the root and saves its id in `folderId`. The name is stored as a unique slug: a used one is a 422.
+  Right: `ROLE_ACCESS_DOCUMENTS`.

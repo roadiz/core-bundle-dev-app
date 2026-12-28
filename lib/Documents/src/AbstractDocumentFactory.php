@@ -19,14 +19,13 @@ use RZ\Roadiz\Documents\Models\TimeableInterface;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
-use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Create documents from UploadedFile.
  *
  * Factory methods do not flush, only persist in order to use it in loops.
  */
-abstract class AbstractDocumentFactory implements ResetInterface
+abstract class AbstractDocumentFactory
 {
     private ?File $file = null;
     private ?FolderInterface $folder = null;
@@ -41,48 +40,68 @@ abstract class AbstractDocumentFactory implements ResetInterface
         }
     }
 
+    /**
+     * @deprecated since 2.7.62, pass the file to createFromFile() or replaceFile() instead
+     */
     public function getFile(): File
     {
-        if (null === $this->file) {
-            throw new \BadMethodCallException('File should be defined before using it.');
-        }
+        trigger_deprecation('roadiz/documents', '2.7.62', 'Method "%s()" is deprecated, pass the file to "createFromFile()" or "replaceFile()" instead.', __METHOD__);
 
-        return $this->file;
+        return $this->getStoredFile();
     }
 
     /**
+     * @deprecated since 2.7.62, pass the file to createFromFile() or replaceFile() instead
+     *
      * @return $this
      */
     public function setFile(File $file): static
     {
+        trigger_deprecation('roadiz/documents', '2.7.62', 'Method "%s()" is deprecated, pass the file to "createFromFile()" or "replaceFile()" instead.', __METHOD__);
         $this->file = $file;
 
         return $this;
     }
 
+    /**
+     * @deprecated since 2.7.62, pass the folder to createFromFile() instead
+     */
     public function getFolder(): ?FolderInterface
     {
+        trigger_deprecation('roadiz/documents', '2.7.62', 'Method "%s()" is deprecated, pass the folder to "createFromFile()" instead.', __METHOD__);
+
         return $this->folder;
     }
 
     /**
+     * @deprecated since 2.7.62, pass the folder to createFromFile() instead
+     *
      * @return $this
      */
     public function setFolder(?FolderInterface $folder = null): static
     {
+        trigger_deprecation('roadiz/documents', '2.7.62', 'Method "%s()" is deprecated, pass the folder to "createFromFile()" instead.', __METHOD__);
         $this->folder = $folder;
 
         return $this;
     }
 
     /**
-     * The file and folder set by a request never outlive it: the next document would be stored with them.
+     * Clears the file and folder set with the deprecated setters, so they never leak to the next request.
      */
-    #[\Override]
     public function reset(): void
     {
         $this->file = null;
         $this->folder = null;
+    }
+
+    private function getStoredFile(): File
+    {
+        if (null === $this->file) {
+            throw new \BadMethodCallException('File should be defined before using it.');
+        }
+
+        return $this->file;
     }
 
     /**
@@ -167,6 +186,17 @@ abstract class AbstractDocumentFactory implements ResetInterface
     }
 
     /**
+     * Checks that a file can be stored: its name, and that it can be sanitized when it is an SVG. The file is not changed.
+     *
+     * @throws DocumentTypeNotAllowedException
+     */
+    public function assertFileIsAllowed(File $file): void
+    {
+        $this->assertFileTypeIsAllowed($this->getFileNameOf($file));
+        $this->getSanitizedSvg($file, $this->getDeclaredMimeType($file));
+    }
+
+    /**
      * @throws DocumentTypeNotAllowedException
      */
     private function assertFileTypeIsAllowed(string $filename): void
@@ -190,11 +220,11 @@ abstract class AbstractDocumentFactory implements ResetInterface
      *
      * @throws DocumentTypeNotAllowedException when it cannot be sanitized
      */
-    private function getSanitizedSvg(File $file, ?string $mimeType): ?string
+    private function getSanitizedSvg(File $file, string $mimeType): ?string
     {
         $isSvg = 'image/svg+xml' === $mimeType
             // Stored name (transliterated to ASCII): look-alike characters cannot hide ".svg"
-            || 'svg' === pathinfo(DownloadedFile::sanitizeFilename($this->getFileName()), PATHINFO_EXTENSION)
+            || 'svg' === pathinfo(DownloadedFile::sanitizeFilename($this->getFileNameOf($file)), PATHINFO_EXTENSION)
             || $this->hasSvgContent($file);
 
         if (!$isSvg) {
@@ -211,9 +241,9 @@ abstract class AbstractDocumentFactory implements ResetInterface
         $cleanSvg = $sanitizer->sanitize($dirtySvg);
 
         if (false === $cleanSvg) {
-            $this->logger->warning('SVG file could not be sanitized.', ['filename' => $this->getFileName()]);
+            $this->logger->warning('SVG file could not be sanitized.', ['filename' => $this->getFileNameOf($file)]);
 
-            throw new DocumentTypeNotAllowedException($this->getFileName(), 'svg');
+            throw new DocumentTypeNotAllowedException($this->getFileNameOf($file), 'svg');
         }
 
         return $cleanSvg;
@@ -225,6 +255,11 @@ abstract class AbstractDocumentFactory implements ResetInterface
             file_put_contents($file->getPathname(), $cleanSvg);
             $document->setMimeType('image/svg+xml');
         }
+    }
+
+    private function getDeclaredMimeType(File $file): string
+    {
+        return $file instanceof UploadedFile ? $file->getClientMimeType() : $file->getMimeType() ?? '';
     }
 
     /**
@@ -249,36 +284,24 @@ abstract class AbstractDocumentFactory implements ResetInterface
     }
 
     /**
-     * Create a document from UploadedFile, Be careful, this method does not flush, only
-     * persists current Document.
+     * Creates a document from a local file. Be careful, this method does not flush, only
+     * persists the new Document.
      *
-     * @param bool $allowEmpty      Default false, requires a local file to create new document entity
      * @param bool $allowDuplicates Default false, always import new document even if file already exists
+     *
+     * @return DocumentInterface|null null when the uploaded file is not valid
      *
      * @throws FilesystemException
      * @throws DocumentTypeNotAllowedException
      */
-    public function getDocument(bool $allowEmpty = false, bool $allowDuplicates = false): ?DocumentInterface
+    public function createFromFile(File $file, ?FolderInterface $folder = null, bool $allowDuplicates = false): ?DocumentInterface
     {
-        if (false === $allowEmpty) {
-            // Getter throw exception on null file
-            $file = $this->getFile();
-        } else {
-            $file = $this->file;
-        }
-
-        if (null === $file) {
-            $document = $this->createDocument();
-            $this->persistDocument($document);
-
-            return $document;
-        }
-
         if ($file instanceof UploadedFile && !$file->isValid()) {
             return null;
         }
 
-        $this->assertFileTypeIsAllowed($this->getFileName());
+        $fileName = $this->getFileNameOf($file);
+        $this->assertFileTypeIsAllowed($fileName);
 
         $fileHash = hash_file($this->getHashAlgorithm(), $file->getPathname());
 
@@ -295,9 +318,9 @@ abstract class AbstractDocumentFactory implements ResetInterface
                 if (null !== $existingDownscaledDocument = $existingDocument->getDownscaledDocument()) {
                     $existingDocument = $existingDownscaledDocument;
                 }
-                if (null !== $this->folder) {
-                    $existingDocument->addFolder($this->folder);
-                    $this->folder->addDocument($existingDocument);
+                if (null !== $folder) {
+                    $existingDocument->addFolder($folder);
+                    $folder->addDocument($existingDocument);
                 }
                 $this->logger->info(sprintf(
                     'File %s already exists with same checksum, do not upload it twice.',
@@ -312,12 +335,8 @@ abstract class AbstractDocumentFactory implements ResetInterface
         }
 
         $document = $this->createDocument();
-        $document->setFilename($this->getFileName());
-        if ($file instanceof UploadedFile) {
-            $document->setMimeType($file->getClientMimeType());
-        } else {
-            $document->setMimeType($file->getMimeType() ?? '');
-        }
+        $document->setFilename($fileName);
+        $document->setMimeType($this->getDeclaredMimeType($file));
 
         $this->parseSvgMimeType($document);
 
@@ -329,28 +348,41 @@ abstract class AbstractDocumentFactory implements ResetInterface
             $document->setFileHashAlgorithm($this->getHashAlgorithm());
         }
 
-        $this->writeSanitizedSvg($file, $document, $this->getSanitizedSvg($file, $document->getMimeType()));
+        $this->writeSanitizedSvg($file, $document, $this->getSanitizedSvg($file, $document->getMimeType() ?? ''));
         $this->moveFile($file, $document);
         $this->persistDocument($document);
 
-        if (null !== $this->folder) {
-            $document->addFolder($this->folder);
-            $this->folder->addDocument($document);
+        if (null !== $folder) {
+            $document->addFolder($folder);
+            $folder->addDocument($document);
         }
 
         return $document;
     }
 
     /**
-     * Updates a document from UploadedFile, Be careful, this method does not flush.
+     * Creates and persists a document without any file. Be careful, this method does not flush.
+     */
+    public function createEmpty(): DocumentInterface
+    {
+        $document = $this->createDocument();
+        $this->persistDocument($document);
+
+        return $document;
+    }
+
+    /**
+     * Replaces the file of an existing document. Be careful, this method does not flush.
+     *
+     * The new file is stored in a new folder; the previous file is left in place until the change is flushed.
+     * Metadata derived from the previous file is replaced: the hash is read from the new file (before the SVG
+     * sanitization), the size, duration and average color are cleared for message handlers to compute them again.
      *
      * @throws FilesystemException
      * @throws DocumentTypeNotAllowedException
      */
-    public function updateDocument(DocumentInterface $document): DocumentInterface
+    public function replaceFile(DocumentInterface $document, File $file): DocumentInterface
     {
-        $file = $this->getFile();
-
         if (
             $file instanceof UploadedFile
             && !$file->isValid()
@@ -358,51 +390,20 @@ abstract class AbstractDocumentFactory implements ResetInterface
             return $document;
         }
 
-        $this->assertFileTypeIsAllowed($this->getFileName());
-        // Before the previous file is deleted: an SVG may be refused.
-        $cleanSvg = $this->getSanitizedSvg($file, $file instanceof UploadedFile ? $file->getClientMimeType() : $file->getMimeType());
+        $fileName = $this->getFileNameOf($file);
+        $this->assertFileTypeIsAllowed($fileName);
+        $mimeType = $this->getDeclaredMimeType($file);
+        // Before any change of the document: an SVG may be refused.
+        $cleanSvg = $this->getSanitizedSvg($file, $mimeType);
 
-        if ($document->isLocal() && null !== $mountPath = $document->getMountPath()) {
-            /*
-             * In case file already exists
-             */
-            if ($this->documentsStorage->fileExists($mountPath)) {
-                $this->documentsStorage->delete($mountPath);
-            }
-        }
-
-        $newFilename = DownloadedFile::sanitizeFilename($this->getFileName());
-        $rawDocument = $document->getRawDocument();
-        if (
-            $newFilename == $document->getFilename()
-            // Never write over the raw document file: it is deleted with the raw document.
-            || (
-                null !== $rawDocument
-                && $newFilename === $rawDocument->getFilename()
-                && $rawDocument->getMountFolderPath() === $document->getMountFolderPath()
-            )
-        ) {
-            $previousFolder = $document->getMountFolderPath();
-
-            if (null !== $previousFolder && $this->documentsStorage->directoryExists($previousFolder)) {
-                $hasFiles = \count($this->documentsStorage->listContents($previousFolder)->toArray()) > 0;
-                // Remove previous folder if it's empty
-                if (!$hasFiles) {
-                    $this->documentsStorage->deleteDirectory($previousFolder);
-                }
-            }
-
-            $document->setFolder(DocumentFolderGenerator::generateFolderName());
-        }
-
-        $document->setFilename($this->getFileName());
-        if ($file instanceof UploadedFile) {
-            $document->setMimeType($file->getClientMimeType());
-        } else {
-            $document->setMimeType($file->getMimeType() ?? '');
-        }
+        // Never delete the previous file here: it is deleted once the change is committed, when
+        // the stored document listener sees the folder change. A new folder also busts caches.
+        $document->setFolder(DocumentFolderGenerator::generateFolderName());
+        $document->setFilename($fileName);
+        $document->setMimeType($mimeType);
         $this->parseSvgMimeType($document);
-        $this->refreshFileMetadata($file, $document);
+        // Hashed before the SVG sanitization, as createFromFile() does: duplicates are found by the uploaded content.
+        $this->replaceDerivedMetadata($document, $file);
         $this->writeSanitizedSvg($file, $document, $cleanSvg);
         $this->moveFile($file, $document);
 
@@ -410,13 +411,16 @@ abstract class AbstractDocumentFactory implements ResetInterface
     }
 
     /**
-     * Metadata derived from the previous file must not survive a file replacement: read what is cheap
-     * from the new file right away, and reset the rest so document message handlers compute it again.
+     * Size handlers skip documents which already have a size: the previous one must not survive.
      */
-    private function refreshFileMetadata(File $file, DocumentInterface $document): void
+    private function replaceDerivedMetadata(DocumentInterface $document, File $file): void
     {
+        $fileHash = hash_file($this->getHashAlgorithm(), $file->getPathname());
+        if ($document instanceof FileHashInterface && false !== $fileHash) {
+            $document->setFileHash($fileHash);
+            $document->setFileHashAlgorithm($this->getHashAlgorithm());
+        }
         if ($document instanceof SizeableInterface) {
-            // Size handlers skip documents that already have a size.
             $document->setImageWidth(0);
             $document->setImageHeight(0);
         }
@@ -426,12 +430,45 @@ abstract class AbstractDocumentFactory implements ResetInterface
         if ($document instanceof DisplayableInterface) {
             $document->setImageAverageColor(null);
         }
-        if ($document instanceof FileHashInterface) {
-            // Same hash as getDocument() so duplicate detection never serves this document for its previous file.
-            $fileHash = hash_file($this->getHashAlgorithm(), $file->getPathname());
-            $document->setFileHash(false !== $fileHash ? $fileHash : null);
-            $document->setFileHashAlgorithm(false !== $fileHash ? $this->getHashAlgorithm() : null);
+    }
+
+    /**
+     * Create a document from UploadedFile, Be careful, this method does not flush, only
+     * persists current Document.
+     *
+     * @deprecated since 2.7.62, use createFromFile() or createEmpty() instead
+     *
+     * @param bool $allowEmpty      Default false, requires a local file to create new document entity
+     * @param bool $allowDuplicates Default false, always import new document even if file already exists
+     *
+     * @throws FilesystemException
+     * @throws DocumentTypeNotAllowedException
+     */
+    public function getDocument(bool $allowEmpty = false, bool $allowDuplicates = false): ?DocumentInterface
+    {
+        trigger_deprecation('roadiz/documents', '2.7.62', 'Method "%s()" is deprecated, use "createFromFile()" or "createEmpty()" instead.', __METHOD__);
+
+        $file = $allowEmpty ? $this->file : $this->getStoredFile();
+        if (null === $file) {
+            return $this->createEmpty();
         }
+
+        return $this->createFromFile($file, $this->folder, $allowDuplicates);
+    }
+
+    /**
+     * Updates a document from UploadedFile, Be careful, this method does not flush.
+     *
+     * @deprecated since 2.7.62, use replaceFile() instead
+     *
+     * @throws FilesystemException
+     * @throws DocumentTypeNotAllowedException
+     */
+    public function updateDocument(DocumentInterface $document): DocumentInterface
+    {
+        trigger_deprecation('roadiz/documents', '2.7.62', 'Method "%s()" is deprecated, use "replaceFile()" instead.', __METHOD__);
+
+        return $this->replaceFile($document, $this->getStoredFile());
     }
 
     /**
@@ -452,23 +489,28 @@ abstract class AbstractDocumentFactory implements ResetInterface
         }
     }
 
+    /**
+     * File name of the file set with the deprecated setFile().
+     */
     protected function getFileName(): string
     {
-        $file = $this->getFile();
+        return $this->getFileNameOf($this->getStoredFile());
+    }
 
+    private function getFileNameOf(File $file): string
+    {
         if ($file instanceof UploadedFile) {
-            $fileName = $file->getClientOriginalName();
-        } elseif (
+            return $file->getClientOriginalName();
+        }
+        if (
             $file instanceof DownloadedFile
             && null !== $file->getOriginalFilename()
             && '' !== $file->getOriginalFilename()
         ) {
-            $fileName = $file->getOriginalFilename();
-        } else {
-            $fileName = $file->getFilename();
+            return $file->getOriginalFilename();
         }
 
-        return $fileName;
+        return $file->getFilename();
     }
 
     /**
@@ -480,7 +522,7 @@ abstract class AbstractDocumentFactory implements ResetInterface
     {
         $downloadedFile = DownloadedFile::fromUrl($downloadUrl);
         if (null !== $downloadedFile) {
-            return $this->setFile($downloadedFile)->getDocument();
+            return $this->createFromFile($downloadedFile, $this->folder);
         }
 
         return null;

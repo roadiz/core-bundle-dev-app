@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Webhook;
 
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Webhook\Exception\TooManyWebhookTriggeredException;
 use RZ\Roadiz\CoreBundle\Webhook\Message\WebhookMessageFactoryInterface;
 use Symfony\Component\Messenger\Envelope;
@@ -16,10 +17,14 @@ final readonly class ThrottledWebhookDispatcher implements WebhookDispatcher
         private WebhookMessageFactoryInterface $messageFactory,
         private MessageBusInterface $messageBus,
         private RateLimiterFactoryInterface $throttledWebhooksLimiter,
+        private ?DeferredEffects $deferredEffects = null,
     ) {
     }
 
     /**
+     * Throttling and lastTriggeredAt are handled right away; the webhook message
+     * itself waits for the current changes to be committed.
+     *
      * @throws \Exception
      */
     #[\Override]
@@ -40,7 +45,12 @@ final readonly class ThrottledWebhookDispatcher implements WebhookDispatcher
             throw new TooManyWebhookTriggeredException($limit->getRetryAfter());
         }
         $message = $this->messageFactory->createMessage($webhook);
-        $this->messageBus->dispatch(new Envelope($message));
+        $send = fn () => $this->messageBus->dispatch(new Envelope($message));
+        if (null === $this->deferredEffects) {
+            $send();
+        } else {
+            $this->deferredEffects->defer($send, 'webhook:'.$webhook->getId());
+        }
         $webhook->setLastTriggeredAt(new \DateTime());
     }
 }

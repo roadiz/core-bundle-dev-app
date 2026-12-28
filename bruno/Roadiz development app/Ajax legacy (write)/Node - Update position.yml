@@ -1,0 +1,42 @@
+info:
+  name: Node - Update position
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/rz-admin/ajax/nodes/position"
+  body:
+    type: form-urlencoded
+    data:
+      - name: csrfToken
+        value: "{{ajaxToken}}"
+      - name: id
+        value: "1"
+      - name: newParentId
+        value: "2"
+        disabled: true
+      - name: prevId
+        value: "3"
+        disabled: true
+      - name: nextId
+        value: "4"
+        disabled: true
+      - name: firstPosition
+        value: "true"
+        disabled: true
+      - name: lastPosition
+        value: "true"
+        disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Move node `id` under `newParentId` (omit / 0 to move to root) and place it either between
+  siblings (`prevId` / `nextId`), or `firstPosition` / `lastPosition`.

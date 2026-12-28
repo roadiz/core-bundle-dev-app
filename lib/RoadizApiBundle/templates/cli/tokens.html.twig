@@ -1,0 +1,56 @@
+{% extends ['@RoadizRozier/admin/base.html.twig', '@RoadizApi/cli/base.html.twig'] %}
+
+{%- block content_title -%}{% trans %}api_token.cli.tokens.title{% endtrans %}{%- endblock -%}
+
+{%- block content_body -%}
+    <article class="content content-cli-tokens">
+        {% if secret is defined %}
+            <p class="uk-alert uk-alert-warning" role="alert">{% trans %}api_token.cli.tokens.created{% endtrans %}</p>
+            <pre><code class="api-token-secret">{{ secret }}</code></pre>
+            <dl>
+                <dt>{% trans %}api_token.cli.tokens.name{% endtrans %}</dt>
+                <dd>{{ token.name }}</dd>
+                <dt>{% trans %}api_token.access{% endtrans %}</dt>
+                <dd>{{ (token.readOnly ? 'api_token.read_only' : 'api_token.read_write')|trans }}{% if not token.hasAdministration %}, {{ 'api_token.no_administration'|trans|lower }}{% endif %}</dd>
+                <dt>{% trans %}api_token.expires_at{% endtrans %}</dt>
+                <dd>{{ token.expiresAt|date('Y-m-d H:i T') }}</dd>
+            </dl>
+            <p><a class="uk-button rz-no-ajax-link" href="{{ path('roadiz_api_cli_tokens') }}"><i class="uk-icon-rz-plus"></i> {% trans %}api_token.cli.tokens.another{% endtrans %}</a></p>
+        {% else %}
+            <p>{% trans %}api_token.cli.tokens.intro{% endtrans %}</p>
+            {% if error %}
+                <p class="uk-alert uk-alert-danger" role="alert">{{ error|trans }}</p>
+            {% endif %}
+            <form method="post" action="{{ path('roadiz_api_cli_tokens') }}" class="uk-form uk-form-stacked" autocomplete="off">
+                <div class="uk-form-row">
+                    <label class="uk-form-label" for="api_token_name">{% trans %}api_token.cli.tokens.name{% endtrans %}</label>
+                    <input class="form-control" type="text" id="api_token_name" name="name" value="{{ values.name }}" maxlength="255" required>
+                </div>
+                <div class="uk-form-row">
+                    <label class="uk-form-label" for="api_token_expires_in">{{ 'api_token.cli.tokens.expires_in.%max%'|trans({'%max%': max_lifetime}) }}</label>
+                    <input class="form-control" type="number" id="api_token_expires_in" name="expires_in" value="{{ values.expires_in }}" min="1" max="{{ max_lifetime }}" required>
+                </div>
+                <div class="uk-form-row">
+                    <label class="uk-form-label" for="api_token_read_only">{% trans %}api_token.read_only{% endtrans %}</label>
+                    <input type="checkbox" id="api_token_read_only" name="read_only" value="1"{% if values.read_only %} checked{% endif %}>
+                </div>
+                <div class="uk-form-row">
+                    <label class="uk-form-label" for="api_token_no_administration">{% trans %}api_token.no_administration{% endtrans %}</label>
+                    <input type="checkbox" id="api_token_no_administration" name="administration" value="0" aria-describedby="api_token_no_administration_help"{% if not values.administration %} checked{% endif %}>
+                    <p class="uk-form-help-block" id="api_token_no_administration_help">{% trans %}api_token.no_administration.help{% endtrans %}</p>
+                </div>
+                {% if requires_password %}
+                    <div class="uk-form-row">
+                        <label class="uk-form-label" for="api_token_password">{% trans %}api_token.cli.tokens.password{% endtrans %}</label>
+                        <input class="form-control" type="password" id="api_token_password" name="password" autocomplete="current-password" required>
+                    </div>
+                {% else %}
+                    <p>{% trans %}api_token.cli.tokens.no_password{% endtrans %}</p>
+                {% endif %}
+                <input type="hidden" name="_token" value="{{ csrf_token(csrf_token_id) }}">
+                <button class="uk-button uk-button-primary" type="submit"><i class="uk-icon-rz-plus"></i> {% trans %}api_token.cli.tokens.submit{% endtrans %}</button>
+            </form>
+        {% endif %}
+        <p><a class="uk-button" href="{{ path('roadiz_api_tokens') }}"><i class="uk-icon-rz-back-parent"></i> {% trans %}api_token.list.back{% endtrans %}</a></p>
+    </article>
+{%- endblock -%}

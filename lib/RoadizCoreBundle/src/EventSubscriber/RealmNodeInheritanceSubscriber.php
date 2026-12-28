@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\EventSubscriber;
 
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Event\FilterNodeEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
@@ -19,8 +20,10 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 final readonly class RealmNodeInheritanceSubscriber implements EventSubscriberInterface
 {
-    public function __construct(private MessageBusInterface $bus)
-    {
+    public function __construct(
+        private MessageBusInterface $bus,
+        private ?DeferredEffects $deferredEffects = null,
+    ) {
     }
 
     #[\Override]
@@ -39,9 +42,8 @@ final readonly class RealmNodeInheritanceSubscriber implements EventSubscriberIn
         /*
          * Do not store objects in async operations to avoid issues with Doctrine Object manager
          */
-        $this->bus->dispatch(new Envelope(new SearchRealmNodeInheritanceMessage(
-            $event->getNode()->getId()
-        )));
+        $nodeId = $event->getNode()->getId();
+        $this->dispatch(new SearchRealmNodeInheritanceMessage($nodeId), $nodeId);
     }
 
     public function onNodeJoinedRealm(AbstractRealmNodeEvent $event): void
@@ -49,10 +51,9 @@ final readonly class RealmNodeInheritanceSubscriber implements EventSubscriberIn
         /*
          * Do not store objects in async operations to avoid issues with Doctrine Object manager
          */
-        $this->bus->dispatch(new Envelope(new ApplyRealmNodeInheritanceMessage(
-            $event->getRealmNode()->getNode()->getId(),
-            $event->getRealmNode()->getRealm()->getId()
-        )));
+        $nodeId = $event->getRealmNode()->getNode()->getId();
+        $realmId = $event->getRealmNode()->getRealm()->getId();
+        $this->dispatch(new ApplyRealmNodeInheritanceMessage($nodeId, $realmId), $nodeId, $realmId);
     }
 
     public function onNodeLeftRealm(AbstractRealmNodeEvent $event): void
@@ -60,10 +61,23 @@ final readonly class RealmNodeInheritanceSubscriber implements EventSubscriberIn
         /*
          * Do not store objects in async operations to avoid issues with Doctrine Object manager
          */
-        $this->bus->dispatch(new Envelope(new CleanRealmNodeInheritanceMessage(
-            $event->getRealmNode()->getNode()->getId(),
-            $event->getRealmNode()->getRealm()->getId(),
-            $event->getRealmNode()->getId()
-        )));
+        $nodeId = $event->getRealmNode()->getNode()->getId();
+        $realmId = $event->getRealmNode()->getRealm()->getId();
+        $this->dispatch(new CleanRealmNodeInheritanceMessage($nodeId, $realmId), $nodeId, $realmId);
+    }
+
+    /**
+     * Sent once the node changes are committed: the worker reads them from the database.
+     */
+    private function dispatch(object $message, int|string|null ...$ids): void
+    {
+        $send = fn () => $this->bus->dispatch(new Envelope($message));
+        if (null === $this->deferredEffects) {
+            $send();
+
+            return;
+        }
+        $key = \in_array(null, $ids, true) ? null : $message::class.':'.implode(':', $ids);
+        $this->deferredEffects->defer($send, $key);
     }
 }

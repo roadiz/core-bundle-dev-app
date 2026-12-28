@@ -1,0 +1,10 @@
+name: Local public user
+variables:
+  - name: baseUrl
+    value: http://localhost:8681
+  - secret: true
+    name: token
+  - secret: true
+    name: username
+  - secret: true
+    name: password

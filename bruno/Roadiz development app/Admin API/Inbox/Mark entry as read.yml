@@ -1,0 +1,22 @@
+info:
+  name: Mark entry as read
+  type: http
+  seq: 4
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/me/inbox/{{inboxEntryId}}/read"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  No dry run. Undo it with `Mark entry as unread`.
+  Right: owner of the entry, with a token that may write.

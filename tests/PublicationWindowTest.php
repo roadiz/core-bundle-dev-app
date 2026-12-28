@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
-use Doctrine\ORM\EntityManagerInterface;
+use App\GeneratedEntity\NSBasicBlock;
+use App\Tests\Helper\DoctrineTrait;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
@@ -22,13 +23,16 @@ use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Routing\RedirectionPathResolver;
+use RZ\Roadiz\SolrBundle\Solarium\SolariumFactoryInterface;
 
 /**
- * Content whose publication date is not reached yet is only available in preview, however it is reached: redirections,
- * attribute values or tags.
+ * Content outside its publication window (`publishedAt`, `unpublishedAt`) is only available in preview, however it
+ * is reached: redirections, attribute values, tags, or the text pages aggregate from their blocks in the search index.
  */
 final class PublicationWindowTest extends ApiTestCase
 {
+    use DoctrineTrait;
+
     protected static ?bool $alwaysBootKernel = true;
 
     private string $prefix;
@@ -65,7 +69,9 @@ final class PublicationWindowTest extends ApiTestCase
     public static function windowProvider(): iterable
     {
         yield 'published' => ['published', 200];
+        yield 'published, with an end date' => ['ending', 200];
         yield 'scheduled' => ['scheduled', 404];
+        yield 'expired' => ['expired', 404];
         yield 'draft' => ['draft', 404];
     }
 
@@ -195,7 +201,7 @@ final class PublicationWindowTest extends ApiTestCase
      */
     public static function sharedTagProvider(): iterable
     {
-        foreach (['scheduled', 'draft'] as $state) {
+        foreach (['scheduled', 'expired', 'draft'] as $state) {
             yield $state.' node first' => [$state, false];
             yield $state.' node last' => [$state, true];
         }
@@ -212,6 +218,41 @@ final class PublicationWindowTest extends ApiTestCase
         }
 
         return $tag;
+    }
+
+    /**
+     * The search index has no date to filter the text a page aggregates from its blocks: a block with an end date is
+     * never aggregated, and a scheduled one is by the first indexing following its publication.
+     */
+    public function testPagesOnlyAggregateBlocksWithoutEndDate(): void
+    {
+        $page = $this->createSource('Page', 'published');
+        foreach (['published', 'ending', 'scheduled', 'expired', 'draft'] as $state) {
+            $group = $this->createSource('GroupBlock', $state, $page->getNode());
+            foreach ([$page, $group] as $parent) {
+                $block = $this->createSource('BasicBlock', $parent === $page ? $state : 'published', $parent->getNode());
+                self::assertInstanceOf(NSBasicBlock::class, $block);
+                $block->setContent($this->prefix.$state.($parent === $page ? 'block' : 'nested'));
+            }
+        }
+        $this->em()->flush();
+
+        $text = $this->indexText($page);
+        foreach (['block', 'nested'] as $level) {
+            self::assertStringContainsString($this->prefix.'published'.$level, $text);
+            foreach (['ending', 'scheduled', 'expired', 'draft'] as $state) {
+                self::assertStringNotContainsString($this->prefix.$state.$level, $text);
+            }
+        }
+    }
+
+    private function indexText(NodesSources $source): string
+    {
+        $text = static::getContainer()->get(SolariumFactoryInterface::class)
+            ->createWithNodesSources($source)->getFieldsAssoc()['collection_txt_en'] ?? '';
+        self::assertIsString($text);
+
+        return $text;
     }
 
     /**
@@ -288,6 +329,11 @@ final class PublicationWindowTest extends ApiTestCase
         );
         $source->getNode()->setStatus('draft' === $state ? NodeStatus::DRAFT : NodeStatus::PUBLISHED);
         $source->setPublishedAt(new \DateTime('scheduled' === $state ? '+1 day' : '-2 days'));
+        $source->setUnpublishedAt(match ($state) {
+            'ending' => new \DateTime('+1 day'),
+            'expired' => new \DateTime('-1 day'),
+            default => null,
+        });
         $this->em()->flush();
         $this->created[] = [Node::class, (int) $source->getNode()->getId()];
 
@@ -299,10 +345,5 @@ final class PublicationWindowTest extends ApiTestCase
         $this->em()->persist($entity);
         $this->em()->flush();
         $this->created[] = [$entity::class, (int) $entity->getId()];
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

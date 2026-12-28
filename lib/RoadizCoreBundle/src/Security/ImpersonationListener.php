@@ -7,7 +7,6 @@ namespace RZ\Roadiz\CoreBundle\Security;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\Security\Core\Authentication\Token\SwitchUserToken;
-use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Http\Event\SwitchUserEvent;
 use Symfony\Component\Security\Http\SecurityEvents;
@@ -20,7 +19,7 @@ use Symfony\Component\Security\Http\SecurityEvents;
 final readonly class ImpersonationListener
 {
     public function __construct(
-        private AccessDecisionManagerInterface $accessDecisionManager,
+        private ActorAuthorizationChecker $authorizationChecker,
     ) {
     }
 
@@ -31,11 +30,8 @@ final readonly class ImpersonationListener
     {
         $token = $event->getToken();
         // Leaving an impersonation gives the original token back: always allowed.
-        if (
-            $token instanceof SwitchUserToken
-            && !$this->accessDecisionManager->decide($token->getOriginalToken(), [UserVoter::IMPERSONATE], $event->getTargetUser())
-        ) {
-            throw new AccessDeniedException('You cannot impersonate this user.');
+        if ($token instanceof SwitchUserToken) {
+            $this->authorizationChecker->denyAccessUnlessGranted(Actor::fromToken($token->getOriginalToken()), UserVoter::IMPERSONATE, $event->getTargetUser());
         }
     }
 }

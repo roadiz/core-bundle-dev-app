@@ -5,17 +5,25 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Console;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Effect\TransactionRunner;
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\User\UserManager;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 final class UsersInactiveCommand extends Command
 {
-    public function __construct(private readonly ManagerRegistry $managerRegistry, ?string $name = null)
-    {
+    public function __construct(
+        private readonly ManagerRegistry $managerRegistry,
+        private readonly UserManager $userManager,
+        private readonly TransactionRunner $transactionRunner,
+        ?string $name = null,
+    ) {
         parent::__construct($name);
     }
 
@@ -124,10 +132,21 @@ final class UsersInactiveCommand extends Command
             return 0;
         }
 
-        foreach ($inactiveUsers as $user) {
-            $this->managerRegistry->getManager()->remove($user);
+        // One transaction: the last active superadmin or a refused user deletes nobody.
+        try {
+            $this->transactionRunner->run(function () use ($inactiveUsers): void {
+                foreach ($inactiveUsers as $user) {
+                    $this->userManager->delete(Actor::system(), $user);
+                }
+            });
+        } catch (ValidationFailedException $exception) {
+            foreach ($exception->getViolations() as $violation) {
+                $io->error((string) $violation->getMessage());
+            }
+            $io->comment('No user has been deleted.');
+
+            return 1;
         }
-        $this->managerRegistry->getManager()->flush();
         $io->success(sprintf(
             '%d inactive users have been deleted.',
             count($inactiveUsers)

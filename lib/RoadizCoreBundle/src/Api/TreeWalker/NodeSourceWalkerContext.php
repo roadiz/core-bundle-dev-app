@@ -33,7 +33,36 @@ readonly class NodeSourceWalkerContext implements WalkerContextInterface
         private NodeTypeResolver $nodeTypeResolver,
         private PreviewResolverInterface $previewResolver,
         private NodeTypeClassLocatorInterface $nodeTypeClassLocator,
+        private bool $realmFiltered = true,
     ) {
+    }
+
+    /**
+     * Children are filtered by the realms of the current user (NodesSourcesRepository::filterByDeniedRealms()).
+     */
+    public function isRealmFiltered(): bool
+    {
+        return $this->realmFiltered;
+    }
+
+    /**
+     * A copy walking children whatever the current user realms, for a caller applying realm rules of its own
+     * that must not depend on who runs it (search indexing runs anonymously in workers). Never for delivery.
+     */
+    public function withoutRealmFilter(): self
+    {
+        return new self(
+            $this->stopwatch,
+            $this->nodeTypesBag,
+            $this->nodeSourceApi,
+            $this->requestStack,
+            $this->managerRegistry,
+            $this->cacheAdapter,
+            $this->nodeTypeResolver,
+            $this->previewResolver,
+            $this->nodeTypeClassLocator,
+            false,
+        );
     }
 
     public function getStopwatch(): Stopwatch

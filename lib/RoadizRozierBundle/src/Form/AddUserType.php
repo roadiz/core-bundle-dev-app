@@ -7,6 +7,9 @@ namespace RZ\Roadiz\RozierBundle\Form;
 use RZ\Roadiz\CoreBundle\Form\GroupsType;
 use Symfony\Component\Form\FormBuilderInterface;
 
+/**
+ * The groups field is not mapped: UserManager::create() receives them.
+ */
 class AddUserType extends UserType
 {
     #[\Override]
@@ -19,6 +22,7 @@ class AddUserType extends UserType
             'required' => false,
             'multiple' => true,
             'expanded' => true,
+            'mapped' => false,
         ])
         ;
     }

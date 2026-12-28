@@ -10,32 +10,38 @@ use Doctrine\Persistence\ObjectRepository;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\Core\Handlers\HandlerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
-use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesDeletedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
-use RZ\Roadiz\CoreBundle\Node\NodeDuplicator;
+use RZ\Roadiz\CoreBundle\Node\NodeCreationInput;
+use RZ\Roadiz\CoreBundle\Node\NodeCreator;
+use RZ\Roadiz\CoreBundle\Node\NodeDuplicatorService;
 use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
+use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\NodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\CoreBundle\Traits\FormViolationsTrait;
 use RZ\Roadiz\CoreBundle\Workflow\NodeWorkflow;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Contracts\EventDispatcher\Event;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -50,6 +56,8 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkController
 {
+    use FormViolationsTrait;
+
     protected ?Tag $tag = null;
     protected ?Node $shadowContainer = null;
 
@@ -108,6 +116,14 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
         }
 
         $this->assignation['tags'] = $this->getUsedTags();
+
+        // Only offer the bulk actions the user may run (see bulkPublishAction() and bulkDeleteAction()).
+        if (!$this->isGranted('ROLE_ACCESS_NODES_STATUS')) {
+            unset($this->assignation['bulkPublishForm'], $this->assignation['bulkUnpublishForm']);
+        }
+        if (!$this->isGranted('ROLE_ACCESS_NODES_DELETE')) {
+            unset($this->assignation['bulkDeleteForm']);
+        }
         $this->assignation['shadowTitle'] = false !== $this->getShadowContainer()->getNodeSources()->first()
             ? $this->getShadowContainer()->getNodeSources()->first()->getTitle()
             : $this->getShadowContainer()->getNodeName();
@@ -155,27 +171,24 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
         return $this->uniqueNodeGenerator->generate(
             $this->nodeTypes->get($this->getNodeTypeName()) ?? throw new \RuntimeException(sprintf('Node type %s is not defined.', $this->getNodeTypeName())),
             $this->translationRepository->findDefault() ?? throw new \RuntimeException('No default translation found.'),
-            // @phpstan-ignore-next-line
-            $this->nodeRepository->findOneByNodeName($this->getShadowRootNodeName()) ?? throw new \RuntimeException(sprintf('No shadow root node "%s" found.', $this->getShadowRootNodeName())),
+            $this->getShadowContainer(),
             pushToTop: false, // Do not push to top, it would update all presentations updateAt date
             flush: false,
         );
     }
 
     /**
+     * Duplicates the template node next to it, for the current user: it needs DUPLICATE on the template
+     * and CREATE on its parent.
+     *
      * @param TEntity $template
      *
      * @return TEntity A new duplicated node source, flushed
      */
     protected function createFromDuplication(NodesSources $template): NodesSources
     {
-        // Duplicate from selected presentation template
-        $duplicator = new NodeDuplicator(
-            $template->getNode(),
-            $this->managerRegistry->getManagerForClass(Node::class) ?? throw new \RuntimeException('No entity manager found for Node class.'),
-            $this->nodeNamePolicy
-        );
-        $duplicatedNode = $duplicator->duplicate();
+        // Do not renumber the siblings: it would update every item of the shadow container.
+        $duplicatedNode = $this->container->get(NodeDuplicatorService::class)->duplicate($this->getActor(), $template->getNode(), cleanPositions: false);
 
         // @phpstan-ignore-next-line
         return $duplicatedNode->getNodeSources()->first() ?: throw new \RuntimeException('Duplicated node has no source.');
@@ -195,7 +208,8 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
 
     protected function getShadowContainer(): Node
     {
-        $this->shadowContainer ??= $this->nodeRepository->findOneByNodeName($this->getShadowRootNodeName()) ?? throw new \RuntimeException(sprintf('No shadow root node "%s" found.', $this->getShadowRootNodeName()));
+        // A missing container node is a content issue (not created yet, renamed): not found, not a server error.
+        $this->shadowContainer ??= $this->nodeRepository->findOneByNodeName($this->getShadowRootNodeName()) ?? throw new NotFoundHttpException(sprintf('No shadow root node "%s" found.', $this->getShadowRootNodeName()));
 
         return $this->shadowContainer;
     }
@@ -252,15 +266,26 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
             $dateTime = \DateTime::createFromInterface($dateTime);
         }
 
+        $node = $item->getNode();
+        $transition = match (true) {
+            // Unpublishing a draft node only clears its publication date.
+            null === $dateTime => $node->getStatus()->isDraft() ? null : 'reject',
+            $dateTime <= new \DateTime() => 'publish',
+            default => null,
+        };
+        /*
+         * Applied before the date changes: a transition refused or not enabled (locked node, current status)
+         * throws, and nothing of the item is written.
+         */
+        if (null !== $transition) {
+            $warnings = $this->getNodeStatusTransitioner()->check($this->getActor(), $node, $transition)->warnings;
+            $this->getNodeStatusTransitioner()->apply($this->getActor(), $node, $transition);
+            foreach ($warnings as $warning) {
+                $this->addFlash('warning', $warning);
+            }
+        }
+
         $item->setPublishedAt($dateTime);
-
-        if (null === $dateTime) {
-            $this->workflow->apply($item->getNode(), 'reject');
-        }
-
-        if (null !== $dateTime && $dateTime <= new \DateTime()) {
-            $this->workflow->apply($item->getNode(), 'publish');
-        }
     }
 
     #[\Override]
@@ -333,37 +358,46 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
         $this->denyAccessUnlessGranted($this->getRequiredCreationRole());
         $this->additionalAssignation($request);
 
+        $nodeCreator = $this->container->get(NodeCreator::class);
+        $creationInput = new NodeCreationInput(
+            nodeType: $this->nodeTypes->get($this->getNodeTypeName()) ?? throw new \RuntimeException(sprintf('Node type %s is not defined.', $this->getNodeTypeName())),
+            translation: $this->translationRepository->findDefault() ?? throw new \RuntimeException('No default translation found.'),
+            parent: $this->getShadowContainer(),
+        );
+        // Votes now: items are created under the shadow container. Its violations are shown on submit.
+        $nodeCreator->check($this->getActor(), $creationInput);
+
         $input = $this->createInputDto();
         $form = $this->createForm($this->getFormType(), $input);
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
             /*
-             * Creates and populates item from input DTO and request.
+             * Creates and populates item from input DTO and request, then dispatches the creation events
+             * once the item is flushed.
              */
-            $item = $this->populateItem($input, $request);
+            try {
+                $item = $nodeCreator->create(
+                    $this->getActor(),
+                    $creationInput,
+                    build: fn (): NodesSources => $this->populateItem($input, $request),
+                    // @phpstan-ignore-next-line argument.type (the item built by populateItem() is a TEntity)
+                    events: fn (NodesSources $item): mixed => $this->dispatchSingleOrMultipleEvent($this->createCreateEvent($item)),
+                );
 
-            $entityManager = $this->managerRegistry
-                ->getManagerForClass($this->getEntityClass()) ?? throw new \RuntimeException('No entity manager found for '.$this->getEntityClass().' class.');
-            /*
-             * Events are dispatched before entity manager is flushed
-             * to be able to throw exceptions before it is persisted.
-             */
-            $event = $this->createCreateEvent($item);
-            $this->dispatchSingleOrMultipleEvent($event);
+                $this->addFlash('confirm', $this->translator->trans(
+                    '%namespace%.%item%.was_created',
+                    [
+                        '%item%' => $this->getEntityName($item),
+                        '%namespace%' => $this->translator->trans($this->getNamespace()),
+                    ]
+                ));
 
-            $entityManager->flush();
-
-            $msg = $this->translator->trans(
-                '%namespace%.%item%.was_created',
-                [
-                    '%item%' => $this->getEntityName($item),
-                    '%namespace%' => $this->translator->trans($this->getNamespace()),
-                ]
-            );
-            $this->logTrail->publishConfirmMessage($request, $msg, $item);
-
-            return $this->redirectToEditPage($item);
+                return $this->redirectToEditPage($item);
+            } catch (ValidationFailedException $exception) {
+                // A node-type not allowed under the shadow container.
+                $this->addViolations($form, new CheckResult($exception->getViolations()));
+            }
         }
 
         $this->assignation['form'] = $form->createView();
@@ -390,9 +424,30 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
         return $this->redirectToEditPage($item);
     }
 
+    /*
+     * Each bulk-altered node is voted with NodeVoter::EDIT_STATUS or NodeVoter::DELETE: refuse users without
+     * the matching role before the confirmation page.
+     */
+    #[\Override]
+    public function bulkPublishAction(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted('ROLE_ACCESS_NODES_STATUS');
+
+        return parent::bulkPublishAction($request);
+    }
+
+    #[\Override]
+    public function bulkUnpublishAction(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted('ROLE_ACCESS_NODES_STATUS');
+
+        return parent::bulkUnpublishAction($request);
+    }
+
     #[\Override]
     public function bulkDeleteAction(Request $request): Response
     {
+        $this->denyAccessUnlessGranted('ROLE_ACCESS_NODES_DELETE');
         $this->additionalAssignation($request);
 
         return $this->bulkAction(
@@ -426,11 +481,8 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
         $node = $data->getNode();
 
         if (1 === $node->getNodeSources()->count()) {
-            $this->eventDispatcher->dispatch(new NodeDeletedEvent($node));
-
-            /** @var NodeHandler $nodeHandler */
-            $nodeHandler = $this->handlerFactory->getHandler($node);
-            $nodeHandler->softRemoveWithChildren();
+            // Dispatches NodeDeletedEvent once the node is deleted.
+            $this->getNodeStatusTransitioner()->applyMany($this->getActor(), [$node], 'delete', true);
         } else {
             $this->eventDispatcher->dispatch(new NodesSourcesDeletedEvent($data));
             $this->removeItem($data);
@@ -441,6 +493,33 @@ abstract class AbstractSingleNodeTypeController extends AbstractAdminWithBulkCon
     public function deleteAction(Request $request, int|string $id): ?Response
     {
         throw new \LogicException('Use default node CRUD routes');
+    }
+
+    #[\Override]
+    public static function getSubscribedServices(): array
+    {
+        return [
+            ...parent::getSubscribedServices(),
+            NodeStatusTransitioner::class => NodeStatusTransitioner::class,
+            NodeDuplicatorService::class => NodeDuplicatorService::class,
+            NodeCreator::class => NodeCreator::class,
+        ];
+    }
+
+    private function getNodeStatusTransitioner(): NodeStatusTransitioner
+    {
+        return $this->container->get(NodeStatusTransitioner::class);
+    }
+
+    /**
+     * The actor of the current request.
+     */
+    private function getActor(): Actor
+    {
+        $token = $this->container->get('security.token_storage')->getToken()
+            ?? throw $this->createAccessDeniedException('An authenticated user is required.');
+
+        return Actor::fromToken($token);
     }
 
     abstract protected function getShadowRootNodeName(): string;

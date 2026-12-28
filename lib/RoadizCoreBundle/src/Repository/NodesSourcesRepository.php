@@ -234,6 +234,28 @@ class NodesSourcesRepository extends StatusAwareRepository
     }
 
     /**
+     * Whether path resolution may serve the node-source, with the rules of findOneByIdentifierAndTranslation(),
+     * when it is reached by something else than its own path (a redirection).
+     */
+    public function isServedByPath(NodesSources $nodeSource, bool $availableTranslation): bool
+    {
+        $qb = $this->createQueryBuilder(self::NODESSOURCES_ALIAS);
+        $qb->select(self::NODESSOURCES_ALIAS.'.id')
+            ->andWhere($qb->expr()->eq(self::NODESSOURCES_ALIAS.'.id', ':id'))
+            ->setParameter('id', $nodeSource->getId());
+
+        if ($availableTranslation) {
+            $qb->innerJoin(self::NODESSOURCES_ALIAS.'.translation', self::TRANSLATION_ALIAS)
+                ->andWhere($qb->expr()->eq(self::TRANSLATION_ALIAS.'.available', ':available'))
+                ->setParameter('available', true);
+        }
+
+        $this->alterQueryBuilderWithAuthorizationChecker($qb);
+
+        return null !== $qb->getQuery()->getOneOrNullResult();
+    }
+
+    /**
      * Finds the home page source for path resolution: DENY realms are checked by
      * the caller (401), see filterByDeniedRealms().
      *
@@ -276,7 +298,7 @@ class NodesSourcesRepository extends StatusAwareRepository
             $qb->andWhere($qb->expr()->lte(static::NODE_ALIAS.'.status', ':node_status'));
             $qb->setParameter('node_status', NodeStatus::PUBLISHED);
             if (true !== $this->isDisplayingNotPublishedNodes()) {
-                $this->previewChrootResolver?->restrictQueryBuilder($qb, static::NODE_ALIAS, $prefix.'.publishedAt');
+                $this->previewChrootResolver?->restrictQueryBuilder($qb, static::NODE_ALIAS, $prefix);
             }
 
             return $qb;
@@ -286,6 +308,12 @@ class NodesSourcesRepository extends StatusAwareRepository
          * Forbid unpublished node for anonymous and not backend users.
          */
         $qb->andWhere($qb->expr()->lte($prefix.'.publishedAt', ':now'));
+        $qb->andWhere(
+            $qb->expr()->orX(
+                $qb->expr()->gt($prefix.'.unpublishedAt', ':now'),
+                $qb->expr()->isNull($prefix.'.unpublishedAt')
+            )
+        );
         $qb->andWhere($qb->expr()->eq(static::NODE_ALIAS.'.status', ':node_status'));
         $qb->setParameter('node_status', NodeStatus::PUBLISHED);
         $qb->setParameter('now', new \DateTime('now'));
@@ -774,10 +802,10 @@ class NodesSourcesRepository extends StatusAwareRepository
 
         if (count($nodeSourceClasses) > 0) {
             $qb->andWhere($qb->expr()->orX(
-                ...array_map(
+                ...array_values(array_map(
                     fn (string $nodeSourceClass) => $qb->expr()->isInstanceOf(static::NODESSOURCES_ALIAS, $nodeSourceClass),
                     $nodeSourceClasses
-                )
+                ))
             ));
         }
 

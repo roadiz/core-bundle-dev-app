@@ -9,6 +9,7 @@ use Doctrine\ORM\Event\PreUpdateEventArgs;
 use Doctrine\ORM\Events;
 use Doctrine\Persistence\Event\LifecycleEventArgs;
 use Psr\Log\LoggerInterface;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Event\User\UserCreatedEvent;
 use RZ\Roadiz\CoreBundle\Event\User\UserDeletedEvent;
@@ -35,6 +36,7 @@ final readonly class UserLifeCycleSubscriber
         private PasswordHasherFactoryInterface $passwordHasherFactory,
         private LoggerInterface $logger,
         private bool $useGravatar,
+        private ?DeferredEffects $deferredEffects = null,
     ) {
     }
 
@@ -142,12 +144,17 @@ final readonly class UserLifeCycleSubscriber
                 $user->setPasswordRequestedAt(new \DateTime());
                 $user->setConfirmationToken($tokenGenerator->generateToken());
 
-                $this->userViewer->sendPasswordResetLink(
+                // Sent once the new user is committed.
+                $send = fn () => $this->userViewer->sendPasswordResetLink(
                     $user,
-                    'loginResetPage',
-                    '@RoadizCore/email/users/welcome_user_email.html.twig',
-                    '@RoadizCore/email/users/welcome_user_email.txt.twig'
+                    htmlTemplate: '@RoadizCore/email/users/welcome_user_email.html.twig',
+                    txtTemplate: '@RoadizCore/email/users/welcome_user_email.txt.twig'
                 );
+                if (null === $this->deferredEffects) {
+                    $send();
+                } else {
+                    $this->deferredEffects->defer($send);
+                }
             } else {
                 $this->setPassword($user, $user->getPlainPassword());
             }

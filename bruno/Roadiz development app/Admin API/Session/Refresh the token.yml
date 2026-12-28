@@ -1,0 +1,32 @@
+info:
+  name: Refresh the token
+  type: http
+  seq: 15
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/cli/token/refresh"
+  headers:
+    - name: Origin
+      value: https://admin.example.com
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("apiToken", res.getBody().token);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  No dry run: exchanges the refresh cookie set by `Exchange a browser code` for a new token, saved in `apiToken`.
+  Only for a browser application of `web_cookie_redirect_uris`: set `Origin` to its origin, any other one is a 403.

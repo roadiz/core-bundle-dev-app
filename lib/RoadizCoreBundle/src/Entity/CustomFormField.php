@@ -7,6 +7,7 @@ namespace RZ\Roadiz\CoreBundle\Entity;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormFieldRepository;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
@@ -60,6 +61,18 @@ class CustomFormField extends AbstractField implements \Stringable
         SymfonySerializer\Ignore]
     private Collection $customFormFieldAttributes;
 
+    /**
+     * @var Collection<int, CustomFormFieldTranslation>
+     */
+    #[ORM\OneToMany(
+        mappedBy: 'customFormField',
+        targetEntity: CustomFormFieldTranslation::class,
+        cascade: ['ALL'],
+        orphanRemoval: true
+    ),
+        SymfonySerializer\Ignore]
+    private Collection $translations;
+
     #[ORM\Column(name: 'field_required', type: 'boolean', nullable: false, options: ['default' => false]),
         SymfonySerializer\Groups(['custom_form'])]
     private bool $required = false;
@@ -102,6 +115,7 @@ class CustomFormField extends AbstractField implements \Stringable
     {
         parent::__construct();
         $this->customFormFieldAttributes = new ArrayCollection();
+        $this->translations = new ArrayCollection();
     }
 
     /**
@@ -121,6 +135,14 @@ class CustomFormField extends AbstractField implements \Stringable
         }
 
         return $this;
+    }
+
+    /**
+     * False for a new field not attached to a custom form yet.
+     */
+    public function hasCustomForm(): bool
+    {
+        return isset($this->customForm);
     }
 
     public function getCustomForm(): CustomForm
@@ -191,11 +213,86 @@ class CustomFormField extends AbstractField implements \Stringable
         return array_values(array_filter(array_map(trim(...), explode(',', $this->defaultValues ?? ''))));
     }
 
+    /**
+     * Values in non-default translations. The field's own values hold the default translation.
+     *
+     * @return Collection<int, CustomFormFieldTranslation>
+     */
+    public function getTranslations(): Collection
+    {
+        return $this->translations;
+    }
+
+    /**
+     * Never reads the translations collection for the default translation, nor without translation.
+     */
+    public function getTranslationFor(?TranslationInterface $translation): ?CustomFormFieldTranslation
+    {
+        if (null === $translation || $translation->isDefaultTranslation()) {
+            return null;
+        }
+
+        return $this->translations->findFirst(
+            fn (int $key, CustomFormFieldTranslation $fieldTranslation) => $fieldTranslation->getTranslation()->getLocale() === $translation->getLocale()
+        );
+    }
+
+    public function getLabelFor(?TranslationInterface $translation): string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getLabel()) ?? $this->getLabel();
+    }
+
+    public function getDescriptionFor(?TranslationInterface $translation): ?string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getDescription()) ?? $this->getDescription();
+    }
+
+    public function getPlaceholderFor(?TranslationInterface $translation): ?string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getPlaceholder()) ?? $this->getPlaceholder();
+    }
+
+    /**
+     * Choices as label => key, in the default values order. The key is the default translation choice, which answers
+     * store whatever the submission translation; labels of unknown keys are ignored. When two translated labels collide,
+     * the default translation choices are used, so that no choice is lost.
+     *
+     * @return array<array-key, string>
+     */
+    public function getChoicesFor(?TranslationInterface $translation): array
+    {
+        $keys = $this->getDefaultValuesAsArray();
+        $labels = $this->getTranslationFor($translation)?->getChoiceLabels() ?? [];
+        $choices = [];
+        foreach ($keys as $key) {
+            $label = self::filled($labels[$key] ?? null) ?? $key;
+            if (isset($choices[$label])) {
+                return array_combine($keys, $keys);
+            }
+            $choices[$label] = $key;
+        }
+
+        return $choices;
+    }
+
+    /**
+     * An empty translated value falls back to the default translation one.
+     */
+    private static function filled(?string $value): ?string
+    {
+        return null === $value || '' === $value ? null : $value;
+    }
+
     public function __clone()
     {
         if ($this->id) {
             $this->id = null;
             $this->customFormFieldAttributes = new ArrayCollection();
+            $translations = $this->translations;
+            $this->translations = new ArrayCollection();
+            foreach ($translations as $translation) {
+                (clone $translation)->setCustomFormField($this);
+            }
         }
     }
 }

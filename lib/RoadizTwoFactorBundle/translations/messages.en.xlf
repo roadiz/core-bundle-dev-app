@@ -90,6 +90,46 @@
                 <source>store_your_backup_codes</source>
                 <target state="final">Make sure you store your recovery codes in a safe and password-protected place.</target>
             </trans-unit>
+      <trans-unit xml:space="preserve" id="reset_two_factor_authentication" approved="yes">
+                <source>reset_two_factor_authentication</source>
+                <target state="final">Reset two-factor authentication</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="are_you_sure.reset.two_factor.%name%" approved="yes">
+                <source>are_you_sure.reset.two_factor.%name%</source>
+                <target state="final">Are you sure you want to reset the two-factor authentication of %name%? They will log in with their password alone until they set it up again.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="user.%name%.two_factor.reset" approved="yes">
+                <source>user.%name%.two_factor.reset</source>
+                <target state="final">Two-factor authentication of user “%name%” was reset.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="user.%name%.two_factor.disabled" approved="yes">
+                <source>user.%name%.two_factor.disabled</source>
+                <target state="final">User “%name%” disabled their two-factor authentication.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="user.two_factor.not_configured" approved="yes">
+                <source>user.two_factor.not_configured</source>
+                <target state="final">This user does not have two-factor authentication.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="two_factor.reset.revokes_personal_tokens" approved="yes">
+                <source>two_factor.reset.revokes_personal_tokens</source>
+                <target state="final">Personal API tokens of this user, if any, will be revoked.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="two_factor.reset.notifies_user" approved="yes">
+                <source>two_factor.reset.notifies_user</source>
+                <target state="final">This user will be notified by email.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="two_factor.reset.notification" approved="yes">
+                <source>two_factor.reset.notification</source>
+                <target state="final">Your two-factor authentication was reset</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="the.two_factor.of.your.account.%username%.was.reset.on.%site%.at.%date%" approved="yes">
+                <source>the.two_factor.of.your.account.%username%.was.reset.on.%site%.at.%date%</source>
+                <target state="final">The two-factor authentication of your account “%username%” was reset on %site% at %date%. Your personal API tokens, if any, were revoked.</target>
+            </trans-unit>
+      <trans-unit xml:space="preserve" id="if.you.did.not.ask.for.two_factor.reset.contact.your.administrator" approved="yes">
+                <source>if.you.did.not.ask.for.two_factor.reset.contact.your.administrator</source>
+                <target state="final">If you did not ask for it, contact your administrator. Set up two-factor authentication again from your account.</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

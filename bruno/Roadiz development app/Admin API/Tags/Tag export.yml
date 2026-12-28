@@ -1,0 +1,29 @@
+info:
+  name: Tag export
+  type: http
+  seq: 11
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/tags/{{tagId}}/export?depth=2&locale[]={{locale}}"
+  params:
+    - name: depth
+      value: "2"
+      type: query
+      description: Levels of children (0 for the tag only)
+    - name: locale[]
+      value: "{{locale}}"
+      type: query
+      description: Only these languages, repeatable
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  A tag and its descendants, as items. Too many tags is a 422.
+  Right: `ROLE_ACCESS_TAGS`. Costly read, with its own rate limit.

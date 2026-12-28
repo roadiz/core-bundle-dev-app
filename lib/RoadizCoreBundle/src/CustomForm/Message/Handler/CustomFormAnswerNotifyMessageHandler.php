@@ -9,6 +9,7 @@ use League\Flysystem\FilesystemOperator;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\Message\CustomFormAnswerNotifyMessage;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Entity\CustomFormTranslation;
 use RZ\Roadiz\CoreBundle\Notifier\CustomFormAnswerNotification;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormAnswerRepository;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
@@ -50,6 +51,10 @@ final readonly class CustomFormAnswerNotifyMessageHandler
             ['name' => 'ip.address', 'value' => $answer->getIp()],
             ['name' => 'submittedAt', 'value' => $answer->getSubmittedAt()?->format('Y-m-d H:i:s')],
         ];
+        // The answer language only matters once the custom form is translated.
+        if (null !== $answer->getLocale() && $answer->getCustomForm()->isTranslated()) {
+            $emailFields[] = ['name' => 'customFormAnswer.locale', 'value' => $answer->getLocale()];
+        }
         $emailFields = array_merge(
             $emailFields,
             $answer->toArray(false)
@@ -73,12 +78,18 @@ final readonly class CustomFormAnswerNotifyMessageHandler
     }
 
     /**
+     * Recipients of the answer language when translated, else the custom form ones.
+     *
      * @return RecipientInterface[]
      */
     private function getCustomFormReceivers(CustomFormAnswer $answer): array
     {
+        $customForm = $answer->getCustomForm();
+        $translation = null === $answer->getLocale() ? null : $customForm->getTranslations()->findFirst(
+            fn (int $key, CustomFormTranslation $customFormTranslation) => $customFormTranslation->getTranslation()->getLocale() === $answer->getLocale()
+        )?->getTranslation();
         $receiver = array_filter(
-            array_map(trim(...), explode(',', $answer->getCustomForm()->getEmail() ?? ''))
+            array_map(trim(...), explode(',', $customForm->getEmailFor($translation) ?? ''))
         );
 
         return array_map(fn (string $email) => new Recipient(email: $email), $receiver);

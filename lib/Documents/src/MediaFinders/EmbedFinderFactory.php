@@ -66,6 +66,14 @@ class EmbedFinderFactory
         return null;
     }
 
+    /**
+     * @return list<string> the configured platform names
+     */
+    public function getPlatforms(): array
+    {
+        return array_map(strval(...), array_keys($this->embedPlatforms));
+    }
+
     public function supports(?string $mediaPlatform): bool
     {
         return

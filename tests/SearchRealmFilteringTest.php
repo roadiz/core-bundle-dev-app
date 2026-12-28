@@ -140,27 +140,73 @@ final class SearchRealmFilteringTest extends KernelTestCase
         self::assertNull($this->searchQuery()->getFilterQuery('realm_deny'));
     }
 
-    public function testRealmGatedSourceIndexesOnlyItsTitleAsText(): void
+    /**
+     * A reachable node-source keeps its own text, so users the realm grants find it by its
+     * content: the filter queries leave it out for the others.
+     */
+    public function testRealmGatedPageIndexesItsOwnText(): void
     {
         self::bootKernel();
         $public = $this->createSource('Article');
         $denied = $this->createSource('Article', RealmInterface::BEHAVIOUR_DENY);
+        $hidingBlocks = $this->createSource('Article', RealmInterface::BEHAVIOUR_HIDE_BLOCKS);
 
-        $deniedFields = $this->index($denied);
-        self::assertSame($this->realmIds($denied), $deniedFields['node_realm_ids_is']);
-        // Filter and facet fields are kept: filter queries leave the document out for users the realm does not grant.
-        foreach (['title', 'title_txt_en', 'node_status_i', 'node_type_s', 'locale_s', SolariumNodeSource::IDENTIFIER_KEY, 'facet_tags_ss', 'facet_tags_slugs_ss', 'all_tags_slugs_ss', 'price_i'] as $kept) {
-            self::assertArrayHasKey($kept, $deniedFields);
+        foreach ([$denied, $hidingBlocks] as $source) {
+            $fields = $this->index($source);
+            self::assertSame($this->realmIds($source), $fields['node_realm_ids_is']);
+            foreach (['tags_txt', 'content_txt_en', 'summary_t', 'facet_tags_ss', 'price_i'] as $kept) {
+                self::assertArrayHasKey($kept, $fields);
+            }
+            self::assertSame(['Secret title', 'Secret content'], $fields['collection_txt']);
         }
-        foreach (['tags_txt', 'content_txt_en', 'summary_t'] as $stripped) {
-            self::assertArrayNotHasKey($stripped, $deniedFields);
-        }
-        self::assertSame(['Secret title'], $deniedFields['collection_txt']);
 
         $publicFields = $this->index($public);
         self::assertSame([], $publicFields['node_realm_ids_is']);
-        self::assertArrayHasKey('facet_tags_ss', $publicFields);
         self::assertArrayHasKey('content_txt_en', $publicFields);
+    }
+
+    /**
+     * Blocks in a realm hiding content are searchable only by their title.
+     */
+    public function testRealmGatedBlockIndexesOnlyItsTitleAsText(): void
+    {
+        self::bootKernel();
+        $hiddenBlock = $this->createSource('BasicBlock', RealmInterface::BEHAVIOUR_HIDE_BLOCKS);
+        $deniedBlock = $this->createSource('BasicBlock', RealmInterface::BEHAVIOUR_DENY);
+
+        foreach ([$hiddenBlock, $deniedBlock] as $source) {
+            $fields = $this->index($source);
+            self::assertSame($this->realmIds($source), $fields['node_realm_ids_is']);
+            // Filter and facet fields are kept: filter queries leave the document out for users the realm does not grant.
+            foreach (['title', 'title_txt_en', 'node_status_i', 'node_type_s', 'locale_s', SolariumNodeSource::IDENTIFIER_KEY, 'facet_tags_ss', 'facet_tags_slugs_ss', 'all_tags_slugs_ss', 'price_i'] as $kept) {
+                self::assertArrayHasKey($kept, $fields);
+            }
+            foreach (['tags_txt', 'content_txt_en', 'summary_t'] as $stripped) {
+                self::assertArrayNotHasKey($stripped, $fields);
+            }
+            self::assertSame(['Secret title'], $fields['collection_txt']);
+        }
+    }
+
+    /**
+     * Pages aggregate their blocks text in their document, but never text gated by a realm
+     * hiding content from a public page.
+     */
+    public function testRealmGatedBlocksTextIsNotAggregatedInPages(): void
+    {
+        self::bootKernel();
+        $term = 'gated'.bin2hex(random_bytes(4));
+        $publicPage = $this->createPage($term.'public');
+        $this->createBlock($publicPage, $term.'publicblock');
+        $this->createBlock($publicPage, $term.'hiddenblock', RealmInterface::BEHAVIOUR_HIDE_BLOCKS);
+        $this->createBlock($publicPage, $term.'deniedblock', RealmInterface::BEHAVIOUR_DENY);
+
+        $publicText = $this->indexDocument($publicPage)['collection_txt_en'] ?? '';
+        self::assertIsString($publicText);
+        self::assertStringContainsString($term.'public', $publicText);
+        self::assertStringContainsString($term.'publicblock', $publicText);
+        self::assertStringNotContainsString($term.'hiddenblock', $publicText);
+        self::assertStringNotContainsString($term.'deniedblock', $publicText);
     }
 
     /**
@@ -184,13 +230,12 @@ final class SearchRealmFilteringTest extends KernelTestCase
             $fields = $this->indexDocument($article);
             self::assertArrayNotHasKey('realm_a_secret_txt_en', $fields);
             self::assertArrayNotHasKey('realm_b_secret_txt_en', $fields, 'A realm group reserves its fields on any node-source.');
-            if (null === $behaviour || RealmInterface::BEHAVIOUR_NONE === $behaviour) {
-                self::assertSame($term.'content', $fields['content_txt_en'] ?? null);
-            }
+            self::assertSame($term.'content', $fields['content_txt_en'] ?? null);
             $collection = $fields['collection_txt_en'] ?? '';
             self::assertIsString($collection);
             self::assertStringNotContainsString($term.'secreta', $collection);
             self::assertStringNotContainsString($term.'secretb', $collection);
+            self::assertStringContainsString($term.'content', $collection);
             self::assertIsArray($fields['collection_txt']);
             self::assertNotContains($term.'secreta', $fields['collection_txt']);
             self::assertNotContains($term.'secretb', $fields['collection_txt']);
@@ -220,18 +265,23 @@ final class SearchRealmFilteringTest extends KernelTestCase
         self::bootKernel();
         $term = 'blockreserved'.bin2hex(random_bytes(4));
         $this->addDetachedRealm('realm_a');
-        $this->setFieldSerializationGroups('BasicBlock', 'contenttest', ['Realm-A']);
+        $this->setFieldSerializationGroups('BasicBlock', 'contenttest', ['realm_a']);
 
+        $em = static::getContainer()->get(EntityManagerInterface::class);
         foreach ([RealmInterface::BEHAVIOUR_NONE, null] as $behaviour) {
-            $page = $this->createSource('Page', $behaviour, serializationGroup: 'realm_a');
+            $page = $this->createSource('Page');
             self::assertInstanceOf(NSPage::class, $page);
+            if (null !== $behaviour) {
+                // Not ROOT: its descendants would inherit the realm.
+                $this->addRealm($em, $page->getNode(), $behaviour, 'realm_a', RealmInterface::INHERITANCE_NONE);
+            }
             $page->setContent($term.'page');
             $block = $this->createSource('BasicBlock', parent: $page->getNode());
             self::assertInstanceOf(NSBasicBlock::class, $block);
             $block->setContent($term.'public');
             $block->setContenttest($term.'secret');
-            static::getContainer()->get(EntityManagerInterface::class)->flush();
-            self::assertSame($this->realmIds($page), $this->realmIds($block), 'The block inherits the realms of its page only.');
+            $em->flush();
+            self::assertSame([], $this->realmIds($block), 'The block must be in no realm.');
 
             $text = $this->indexDocument($page)['collection_txt_en'] ?? '';
             self::assertIsString($text);
@@ -305,27 +355,66 @@ final class SearchRealmFilteringTest extends KernelTestCase
     }
 
     /**
-     * A page in a DENY realm is indexed by its title only (see NodeSourceSearchRealmFilterSubscriber):
-     * the text of its blocks, inheriting its realm or not, never reaches its document.
+     * A page in a DENY realm is left out for users the realm does not grant: it keeps the
+     * text of its blocks inheriting that realm, whoever runs the indexing, but not of a
+     * block gated by another realm. A page in a HIDE_BLOCKS realm stays
+     * visible to everyone: it aggregates no block text.
      */
-    public function testDeniedPageDocumentKeepsOnlyItsTitle(): void
+    public function testDeniedPageAggregatesBlocksSharingItsRealm(): void
     {
         self::bootKernel();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
         $term = 'denypage'.bin2hex(random_bytes(4));
-        $page = $this->createSource('Page');
-        self::assertInstanceOf(NSPage::class, $page);
-        $page->setTitle($term.'title');
-        $page->setContent($term.'page');
-        $pageRealm = $this->addRealm(static::getContainer()->get(EntityManagerInterface::class), $page->getNode(), RealmInterface::BEHAVIOUR_DENY);
-        $inheriting = $this->createSource('BasicBlock', parent: $page->getNode());
+        $deniedPage = $this->createPage($term.'page');
+        $pageRealm = $this->addRealm($em, $deniedPage->getNode(), RealmInterface::BEHAVIOUR_DENY);
+        $inheriting = $this->createSource('BasicBlock', parent: $deniedPage->getNode());
         self::assertInstanceOf(NSBasicBlock::class, $inheriting);
-        $inheriting->setContent($term.'inherited');
-        $this->attachRealm($inheriting->getNode(), $pageRealm);
-        static::getContainer()->get(EntityManagerInterface::class)->flush();
+        $inheriting->setTitle($term.'inherited');
+        $otherDeny = $this->createSource('BasicBlock', RealmInterface::BEHAVIOUR_DENY, $deniedPage->getNode());
+        self::assertInstanceOf(NSBasicBlock::class, $otherDeny);
+        $otherDeny->setTitle($term.'otherdeny');
+        $hidingPage = $this->createPage($term.'hidingpage', RealmInterface::BEHAVIOUR_HIDE_BLOCKS);
+        $this->createBlock($hidingPage, $term.'hidingpageblock');
+        $em->flush();
+        // Blocks inherit the page DENY realm when saved.
+        self::assertSame([$pageRealm->getId()], $this->realmIds($inheriting));
+        self::assertContains($pageRealm->getId(), $this->realmIds($otherDeny));
+        self::assertCount(2, $this->realmIds($otherDeny));
 
-        $fields = $this->indexDocument($page);
-        self::assertSame([$term.'title'], $fields['collection_txt']);
-        self::assertSame($term.'title', $fields['collection_txt_en'] ?? null);
+        $deniedText = $this->indexDocument($deniedPage)['collection_txt_en'] ?? '';
+        self::assertIsString($deniedText);
+        self::assertStringContainsString($term.'page', $deniedText);
+        self::assertStringContainsString($term.'inherited', $deniedText);
+        self::assertStringNotContainsString($term.'otherdeny', $deniedText);
+
+        $hidingText = $this->indexDocument($hidingPage)['collection_txt_en'] ?? '';
+        self::assertIsString($hidingText);
+        self::assertStringContainsString($term.'hidingpage', $hidingText);
+        self::assertStringNotContainsString($term.'hidingpageblock', $hidingText);
+    }
+
+    /**
+     * Users the realm grants are not filtered: they find the gated page by its own text.
+     */
+    public function testSearchQueryIsNotFilteredForGrantedUsers(): void
+    {
+        self::bootKernel();
+        $denied = $this->createSource('Article', RealmInterface::BEHAVIOUR_DENY);
+        $hidingBlocks = $this->createSource('Article', RealmInterface::BEHAVIOUR_HIDE_BLOCKS);
+        $realmIds = [...$this->realmIds($denied), ...$this->realmIds($hidingBlocks)];
+        self::assertNotNull($this->searchQuery()->getFilterQuery('realm_deny'));
+
+        $user = new User();
+        $user->setUsername('search-realm-member');
+        static::getContainer()->get(TokenStorageInterface::class)->setToken(
+            new UsernamePasswordToken($user, 'main', ['ROLE_USER', 'ROLE_SEARCH_REALM_TEST'])
+        );
+
+        $query = $this->searchQuery();
+        $filters = ($query->getFilterQuery('realm_deny')?->getQuery() ?? '').' '.($query->getFilterQuery('realm_hide_blocks')?->getQuery() ?? '');
+        foreach ($realmIds as $realmId) {
+            self::assertDoesNotMatchRegularExpression('/\\b'.$realmId.'\\b/', $filters);
+        }
     }
 
     public function testBackendUsersGetRealmGatedResults(): void
@@ -463,7 +552,25 @@ final class SearchRealmFilteringTest extends KernelTestCase
         return $container->get(SolariumFactoryInterface::class)->createWithNodesSources($source)->getFieldsAssoc();
     }
 
-    private function createSource(string $nodeTypeName, ?string $realmBehaviour = null, ?string $serializationGroup = null, ?Node $parent = null): NodesSources
+    private function createPage(string $content, ?string $realmBehaviour = null): NSPage
+    {
+        $page = $this->createSource('Page', $realmBehaviour);
+        self::assertInstanceOf(NSPage::class, $page);
+        $page->setContent($content);
+        static::getContainer()->get(EntityManagerInterface::class)->flush();
+
+        return $page;
+    }
+
+    private function createBlock(NodesSources $parent, string $content, ?string $realmBehaviour = null): void
+    {
+        $block = $this->createSource('BasicBlock', $realmBehaviour, $parent->getNode());
+        self::assertInstanceOf(NSBasicBlock::class, $block);
+        $block->setContent($content);
+        static::getContainer()->get(EntityManagerInterface::class)->flush();
+    }
+
+    private function createSource(string $nodeTypeName, ?string $realmBehaviour = null, ?Node $parent = null, ?string $serializationGroup = null): NodesSources
     {
         $container = static::getContainer();
         $em = $container->get(EntityManagerInterface::class);
@@ -507,7 +614,7 @@ final class SearchRealmFilteringTest extends KernelTestCase
         return $realm;
     }
 
-    private function addRealm(EntityManagerInterface $em, Node $node, string $behaviour, ?string $serializationGroup = null): Realm
+    private function addRealm(EntityManagerInterface $em, Node $node, string $behaviour, ?string $serializationGroup = null, string $inheritanceType = RealmInterface::INHERITANCE_ROOT): Realm
     {
         $realm = new Realm();
         $realm->setName('search-realm-'.uniqid());
@@ -520,23 +627,9 @@ final class SearchRealmFilteringTest extends KernelTestCase
         $realmNode = new RealmNode();
         $realmNode->setNode($node);
         $realmNode->setRealm($realm);
-        $realmNode->setInheritanceType(RealmInterface::INHERITANCE_ROOT);
+        $realmNode->setInheritanceType($inheritanceType);
         $em->persist($realmNode);
 
         return $realm;
-    }
-
-    /**
-     * Inherited realm node, as applied to descendants.
-     */
-    private function attachRealm(Node $node, Realm $realm): void
-    {
-        $em = static::getContainer()->get(EntityManagerInterface::class);
-        $realmNode = new RealmNode();
-        $realmNode->setNode($node);
-        $realmNode->setRealm($realm);
-        $realmNode->setInheritanceType(RealmInterface::INHERITANCE_AUTO);
-        $em->persist($realmNode);
-        $em->flush();
     }
 }

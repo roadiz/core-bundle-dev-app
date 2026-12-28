@@ -10,7 +10,7 @@ When a CustomForm is submitted, the webhook system can automatically send the fo
 
 - **Multiple Providers**: Built-in support for popular CRM systems.
 - **Field Mapping**: Map CustomForm fields to provider-specific fields.
-- **Async Processing**: Webhooks are dispatched asynchronously via Symfony Messenger.
+- **Async Processing**: Webhooks are dispatched asynchronously via Symfony Messenger, on the `async` transport: a worker (`bin/console messenger:consume async`) must be running.
 - **Idempotency**: Each webhook dispatch uses the CustomFormAnswer ID to ensure idempotent processing.
 - **Retry Logic**: Failed webhooks are automatically retried via Symfony Messenger's retry mechanism.
 - **Extensible**: Easy to add custom webhook providers at project level.
@@ -107,15 +107,21 @@ Map your CustomForm field names to provider field names:
 ## How it works
 
 1. User submits a CustomForm
-2. `CustomFormAnswerSubmittedEvent` is dispatched
+2. The answer is flushed, then `CustomFormAnswerSubmittedEvent` is dispatched
 3. `CustomFormWebhookSubscriber` checks if webhooks are enabled
-4. If enabled, a `CustomFormWebhookMessage` is dispatched to Symfony Messenger
+4. If enabled, a `CustomFormWebhookMessage` is dispatched to Symfony Messenger once the transaction is committed. It
+   only holds the answer identifier: the webhook configuration, which may hold credentials, is never stored in the
+   transport nor in failed messages
 5. `CustomFormWebhookMessageHandler` processes the message asynchronously:
-   - Loads the CustomFormAnswer and the current webhook configuration of its CustomForm
-   - Gets the configured webhook provider
+   - Loads the CustomFormAnswer, and skips it when the answer was deleted or the webhook disabled since
+   - Reads the webhook provider, field mapping and configuration from the custom form, as they are when handled
    - Maps form fields to provider fields
    - Sends the webhook to the external system
 6. If the webhook fails, Symfony Messenger will retry based on the retry policy
+
+`mapAnswerData()` adds metadata keys to the mapped fields: `_submitted_at`, `_ip` and `_custom_form_answer_id`, plus
+`_locale`, the language the answer was submitted in, once the custom form is translated. Built-in CRM providers drop
+keys starting with `_`; the generic HTTP provider sends them.
 
 ## Creating custom webhook providers
 
@@ -126,10 +132,14 @@ To add a custom webhook provider in your project:
 ```php
 <?php
 
+declare(strict_types=1);
+
 namespace App\CustomForm\Webhook\Provider;
 
+use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\AbstractCustomFormWebhookProvider;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final readonly class MyCustomProvider extends AbstractCustomFormWebhookProvider
 {
@@ -137,7 +147,7 @@ final readonly class MyCustomProvider extends AbstractCustomFormWebhookProvider
         HttpClientInterface $httpClient,
         LoggerInterface $logger,
         #[\SensitiveParameter]
-        private readonly ?string $apiKey = null,
+        private ?string $apiKey = null,
     ) {
         parent::__construct($httpClient, $logger);
     }
@@ -221,10 +231,12 @@ services:
 
 ### 3. Add Environment Variable
 
-Add to `.env`:
+Declare the variable with an empty value in the committed `.env`, and set the real value outside the repository
+(see [Passing secrets to a provider](#passing-secrets-to-a-provider)):
 
 ```bash
-APP_CUSTOM_API_KEY=your-key-here
+# .env (committed)
+APP_CUSTOM_API_KEY=
 ```
 
 ## Security
@@ -232,11 +244,40 @@ APP_CUSTOM_API_KEY=your-key-here
 - **Access Control**: Webhook configuration requires `ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS` role
 - **Credentials of the configuration**: a `getConfigSchema()` field with `'secret' => true`, as the `auth_header` of the
   generic HTTP provider, is never displayed (an empty field keeps the stored value). It is forgotten when the provider
-  changes, or when a field of `url` type changes, unless it is given again. It is stored in clear in the database, but
-  not in the queued webhook messages: prefer credentials read from the environment by your own provider
+  changes, or when a field of `url` type changes, unless it is given again
 - **Logs**: failures are logged, and kept by the failure transport, with the host, the status code and the class of the
   exception. Only the message of an `\InvalidArgumentException` thrown by a provider is kept: never put a credential in
   it. Exclude the `http_client` channel from your production Monolog handlers: Symfony logs full URLs there
+
+### Passing secrets to a provider
+
+The field mapping and the **Extra Configuration** are stored in clear in the database (`webhookExtraConfig` column of
+the custom form): except for `secret` fields, they are readable by every user granted
+`ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS`, and they are present in every database dump. Never put an API key, a token or an `auth_header` there: keep the extra
+configuration for non-secret settings such as a list or audience ID.
+
+To send a secret, develop your own provider (see [Creating custom webhook providers](#creating-custom-webhook-providers))
+and inject the secret as a constructor argument from an environment variable:
+
+```yaml
+# config/services.yaml
+services:
+    App\CustomForm\Webhook\Provider\MyCustomProvider:
+        arguments:
+            $apiKey: '%env(APP_CUSTOM_API_KEY)%'
+        tags: ['roadiz_core.custom_form_webhook_provider']
+```
+
+Symfony resolves `%env(APP_CUSTOM_API_KEY)%` at runtime from, in order: real environment variables (set by your
+container orchestrator or hosting), the [secrets vault](https://symfony.com/doc/current/configuration/secrets.html)
+(`bin/console secrets:set APP_CUSTOM_API_KEY`), then the dotenv files. With dotenv, set the value in the non-committed
+`.env.local` (or `.env.prod.local`) and keep an empty default in `.env`. Mark the constructor argument
+`#[\SensitiveParameter]` so it never appears in stack traces, and make `isConfigured()` return `false` when it is empty:
+the provider then refuses to send instead of calling the CRM without credentials.
+
+Built-in providers follow the same pattern: their keys come from the `APP_*_WEBHOOK_*` variables above, never from the
+extra configuration. The Generic HTTP provider is the exception, its `auth_header` lives in the extra configuration:
+use it for testing only.
 
 ## Troubleshooting
 

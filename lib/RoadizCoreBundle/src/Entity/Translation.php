@@ -751,7 +751,9 @@ class Translation implements \Stringable, TranslationInterface
     #[\Override]
     public function setOverrideLocale(?string $overrideLocale): Translation
     {
-        $this->overrideLocale = StringHandler::slugify($overrideLocale);
+        // An empty override is no override: an empty string would collide with the other ones in the unique index.
+        $overrideLocale = StringHandler::slugify($overrideLocale);
+        $this->overrideLocale = '' !== $overrideLocale ? $overrideLocale : null;
 
         return $this;
     }

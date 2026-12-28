@@ -1,0 +1,65 @@
+info:
+  name: Custom form answers
+  type: http
+  seq: 20
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/custom_forms/{{customFormId}}/answers"
+  params:
+    - name: locale
+      value: "{{locale}}"
+      type: query
+      description: Language of the answer
+      disabled: true
+    - name: processed
+      value: "false"
+      type: query
+      description: Processed or not
+      disabled: true
+    - name: submittedAt[after]
+      value: 2026-01-01
+      type: query
+      description: Submitted from this date
+      disabled: true
+    - name: submittedAt[before]
+      value: 2026-12-31
+      type: query
+      description: Submitted until this date
+      disabled: true
+    - name: order[submittedAt]
+      value: asc
+      type: query
+      description: Sort by id or submittedAt
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const items = (res.getBody() || {})["hydra:member"] || [];
+        if (items.length) {
+          bru.setVar("customFormAnswerId", items[0].id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Answers of the form, latest first, without their values. Saves the first id in `customFormAnswerId`. Answers are created by the public form, not by this API.
+  Right: `ROLE_ACCESS_CUSTOMFORMS`.

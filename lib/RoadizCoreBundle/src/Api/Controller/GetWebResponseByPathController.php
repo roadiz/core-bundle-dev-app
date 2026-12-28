@@ -16,10 +16,10 @@ use RZ\Roadiz\CoreBundle\Api\DataTransformer\WebResponseDataTransformerInterface
 use RZ\Roadiz\CoreBundle\Api\Model\WebResponseInterface;
 use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
-use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\NodeType\ApiResourceOperationNameGenerator;
 use RZ\Roadiz\CoreBundle\Preview\PreviewChrootResolver;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
+use RZ\Roadiz\CoreBundle\Repository\NodesSourcesRepository;
 use RZ\Roadiz\CoreBundle\Routing\PathResolverInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -39,6 +39,7 @@ final class GetWebResponseByPathController extends AbstractController
         private readonly LoggerInterface $logger,
         private readonly LocaleSwitcher $localeSwitcher,
         private readonly PreviewChrootResolver $previewChrootResolver,
+        private readonly NodesSourcesRepository $nodesSourcesRepository,
     ) {
     }
 
@@ -149,7 +150,11 @@ final class GetWebResponseByPathController extends AbstractController
          */
         if ($resource instanceof Redirection) {
             if (null !== $nodeSource = $resource->getRedirectNodeSource()) {
-                if (!$this->isServedByItsOwnPath($nodeSource)) {
+                // The node-source is not served when its own path is not: path resolver rules apply.
+                if (
+                    !$nodeSource->isReachable()
+                    || !$this->nodesSourcesRepository->isServedByPath($nodeSource, !$this->previewResolver->isPreview())
+                ) {
                     throw new ResourceNotFoundException('Cannot resolve resource path.');
                 }
                 $resource = $nodeSource;
@@ -187,21 +192,6 @@ final class GetWebResponseByPathController extends AbstractController
          * Or plain entity
          */
         return $resource;
-    }
-
-    /**
-     * The target of a redirection is not served when its own path is not: same rules as NodesSourcesPathResolver.
-     */
-    private function isServedByItsOwnPath(NodesSources $nodeSource): bool
-    {
-        if (!$nodeSource->isReachable()) {
-            return false;
-        }
-        if ($this->previewResolver->isPreview()) {
-            return $nodeSource->getNode()->getStatus()->value <= NodeStatus::PUBLISHED->value;
-        }
-
-        return $nodeSource->isPublished() && $nodeSource->getTranslation()->isAvailable();
     }
 
     protected function addResourceToCacheTags(?Request $request, PersistableInterface $resource): void

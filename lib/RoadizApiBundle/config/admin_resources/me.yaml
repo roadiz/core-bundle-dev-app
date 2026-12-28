@@ -1,0 +1,13 @@
+# Current actor: user, effective roles, chroot and the token serving the request.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminMe:
+        shortName: AdminMe
+        description: Current user of the personal token, with its effective rights and the API contract version.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_me_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/me
+                security: "is_granted('VIEW_OWN', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\MeProvider

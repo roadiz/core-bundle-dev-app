@@ -1,5 +1,4 @@
 <nodes-search-container inline-template>
-    {{isActive}}
     <div id="nodes-sources-search" v-bind:class="{ 'focus-on': isFocus }">
         <form id="nodes-sources-search-form"
               v-on:submit.prevent action="{{ path('searchAjax') }}"

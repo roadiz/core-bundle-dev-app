@@ -1,0 +1,50 @@
+info:
+  name: Place shared block
+  type: http
+  seq: 4
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/placements"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "sharedBlock": {{sharedBlockId}},
+        "placement": {
+          "position": "last"
+        }
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("placementId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Shows `sharedBlockId` under `nodeId`, as a draft, and saves the placement in `placementId`. `title`, `locales` and `nodeType` are optional. The shared block must be published or readable, else a 422.
+  Right: `ROLE_ACCESS_NODES`.

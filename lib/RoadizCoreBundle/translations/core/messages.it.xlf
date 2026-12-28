@@ -138,6 +138,252 @@
                 <note>Error message meaning that user can’t use that value for this object (eg. Object name is already used).</note>
             </trans-unit>
       <!-- History entry params -->
+            <trans-unit xml:space="preserve" id="a.confirmation.email.has.already.be.sent" approved="yes">
+                <source>a.confirmation.email.has.already.be.sent</source>
+                <target state="final"> È già stata inviata un'email di conferma, controlla la posta indesiderata.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="184" approved="yes">
+                <source>back_to.users</source>
+                <target state="final">Ritorna alla lista utenti</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="437" approved="yes">
+                <source>boolean.type</source>
+                <target state="final">Tipo boolean</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="172" approved="yes">
+                <source>cancel</source>
+                <target state="final">Cancella</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="444" approved="yes">
+                <source>children-nodes.type</source>
+                <target state="final">Sotto etichette</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="choose.a.new.password" approved="yes">
+                <source>choose.a.new.password</source>
+                <target state="final">Scegli una nuova password</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="408" approved="yes">
+                <source>choose.value</source>
+                <target state="final">Scegli un valore</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="collection.type" approved="yes">
+                <source>collection.type</source>
+                <target state="final">Collezione</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="colour.type" approved="yes">
+                <source>colour.type</source>
+                <target state="final">Colore</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="country.type" approved="yes">
+                <source>country.type</source>
+                <target state="final">Paese (ISO 3166-1 alpha-2)</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="css.type" approved="yes">
+                <source>css.type</source>
+                <target state="final">Tipo CSS</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="custom-forms.type" approved="yes">
+                <source>custom-forms.type</source>
+                <target state="final">Modulo personalizzato</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="434" approved="yes">
+                <source>date-time.type</source>
+                <target state="final">Data e ora </target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="date.type" approved="yes">
+                <source>date.type</source>
+                <target state="final">Data</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="439" approved="yes">
+                <source>decimal.type</source>
+                <target state="final">Numero decimale</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="100" approved="yes">
+                <source>defaultValues</source>
+                <target state="final">Valori predefiniti</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="13" approved="yes">
+                <source>description</source>
+                <target state="final">descrizione</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="11" approved="yes">
+                <source>document.cannot_persist</source>
+                <target state="final">il documento non può persistere</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="443" approved="yes">
+                <source>documents.type</source>
+                <target state="final">Documenti</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="440" approved="yes">
+                <source>email.type</source>
+                <target state="final">Email </target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="embed.document.already_exists" approved="yes">
+                <source>embed.document.already_exists</source>
+                <target state="final">Il documento da integrare esiste già.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="101" approved="yes">
+                <source>enter_values_comma_separated</source>
+                <target state="final">Immettere tutti i valori separati da virgola.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="form_has_errors.check_you_fields" approved="yes">
+                <source>form_has_errors.check_you_fields</source>
+                <target state="final">Il tuo formulario ha errori, controlla i campi sottolineati.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="geographic.coordinates.type" approved="yes">
+                <source>geographic.coordinates.type</source>
+                <target state="final">Coordinate geografiche singole</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="ignore" approved="yes">
+                <source>ignore</source>
+                <target state="final">Ignora</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="438" approved="yes">
+                <source>integer.type</source>
+                <target state="final">Numero intero</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="json.type" approved="yes">
+                <source>json.type</source>
+                <target state="final">Codice di tipo JSON</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="list.tags.to_link" approved="yes">
+                <source>list.tags.to_link</source>
+                <target state="final">Elenca le etichette da collegare al nodo</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="361" approved="yes">
+                <source>login</source>
+                <target state="final">Login</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="many-to-many.type" approved="yes">
+                <source>many-to-many.type</source>
+                <target state="final">Unionbe multipla (molti a molti)</target>
+                <note>Node-type field type for Doctrine Many-to-many relationship</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="many-to-one.type" approved="yes">
+                <source>many-to-one.type</source>
+                <target state="final">Unione semplice (tanti ad uno)</target>
+                <note>Node-type field type for Doctrine Many-to-one relationship</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="436" approved="yes">
+                <source>markdown.type</source>
+                <target state="final">Markdown</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="442" approved="yes">
+                <source>multiple-choice.type</source>
+                <target state="final">Scelta multipla</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="multiple-provider.type" approved="yes">
+                <source>multiple-provider.type</source>
+                <target state="final">Relazione multipla usando un fornitore</target>
+                <note>Node-type field type for Provider manual many-to-many relationship.</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="multiple.geographic.coordinates.type" approved="yes">
+                <source>multiple.geographic.coordinates.type</source>
+                <target state="final">Coordinate geografiche multiple</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="12" approved="yes">
+                <source>name</source>
+                <target state="final">nome</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="no.embed.document.found" approved="yes">
+                <source>no.embed.document.found</source>
+                <target state="final">Nessun documento da integrare è stato trovato.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="nodes.type" approved="yes">
+                <source>nodes.type</source>
+                <target state="final">Riferimenti del nodo</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="password.must.match" approved="yes">
+                <source>password.must.match</source>
+                <target state="final">Le password devono corrispondere</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="51" approved="yes">
+                <source>passwordVerify</source>
+                <target state="final">verifica password</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="redirection.moved_permanently" approved="yes">
+                <source>redirection.moved_permanently</source>
+                <target state="final">Spostato definitivamente</target>
+                <note>Redirection type description for 301 Moved Permanently</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="redirection.moved_temporarily" approved="yes">
+                <source>redirection.moved_temporarily</source>
+                <target state="final">Spostato temporaneamente</target>
+                <note>Redirection type description for 302 Moved Temporarily</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="133" approved="yes">
+                <source>setting.group</source>
+                <target state="final">impostazioni gruppo</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="441" approved="yes">
+                <source>single-choice.type</source>
+                <target state="final">Scelta unica</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="single-provider.type" approved="yes">
+                <source>single-provider.type</source>
+                <target state="final">Relazione singola usando un fornitore</target>
+                <note>Node-type field type for Provider manual many-to-one relationship.</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="433" approved="yes">
+                <source>string.type</source>
+                <target state="final">Linea di caratteri</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="435" approved="yes">
+                <source>text.type</source>
+                <target state="final">Testo</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="98" approved="yes">
+                <source>type</source>
+                <target state="final">Tipo</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="89" approved="yes">
+                <source>urlAlias</source>
+                <target state="final">Url alias </target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="use.new_or_existing.tags_with_hierarchy" approved="yes">
+                <source>use.new_or_existing.tags_with_hierarchy</source>
+                <target state="final">Utilizzare un'etichetta nuova o esistente tenendo conto della struttura ad albero</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="132" approved="yes">
+                <source>value</source>
+                <target state="final">valore</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="78" approved="yes">
+                <source>visible</source>
+                <target state="final">Visibile</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="yaml.type" approved="yes">
+                <source>yaml.type</source>
+                <target state="final">Codice YAML</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="your.account.email" approved="yes">
+                <source>your.account.email</source>
+                <target state="final">Email collegata al tuo account</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="{0} no.customFormField|{1} 1.customFormField|]1,Inf] %count%.customFormFields" approved="yes">
+                <source>{0} no.customFormField|{1} 1.customFormField|]1,Inf] %count%.customFormFields</source>
+                <target state="final">{0} Nessun campo | {1} 1 campo|] 1, Inf] %count% campi</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="day" approved="yes">
+                <source>day</source>
+                <target state="final">Giorno</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="hour" approved="yes">
+                <source>hour</source>
+                <target state="final">Ora</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="minute" approved="yes">
+                <source>minute</source>
+                <target state="final">Minuti</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="month" approved="yes">
+                <source>month</source>
+                <target state="final">Mese</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="year" approved="yes">
+                <source>year</source>
+                <target state="final">Anno</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

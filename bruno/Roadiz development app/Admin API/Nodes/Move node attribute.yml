@@ -1,0 +1,39 @@
+info:
+  name: Move node attribute
+  type: http
+  seq: 21
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/attribute_values/{{attributeValueId}}/move"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "position": "first"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Places the value `first`, `last`, or `before` or `after` a `sibling` value of the same node.
+  Right: `ROLE_ACCESS_NODE_ATTRIBUTES`.

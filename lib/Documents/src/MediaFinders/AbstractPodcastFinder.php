@@ -94,8 +94,7 @@ abstract class AbstractPodcastFinder extends AbstractEmbedFinder
                     $itunes = $item->children($namespaces['itunes']);
 
                     if (null !== $file) {
-                        $documentFactory->setFile($file);
-                        $document = $documentFactory->getDocument(false, $this->areDuplicatesAllowed());
+                        $document = $documentFactory->createFromFile($file, null, $this->areDuplicatesAllowed());
                         if (null !== $document) {
                             /*
                              * Create document metas

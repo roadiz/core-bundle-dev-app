@@ -1,6 +1,6 @@
 ---
 parameters:
-    roadiz_core.cms_version: '2.7.72'
+    roadiz_core.cms_version: '2.7.63'
     roadiz_core.cms_version_prefix: 'main'
     env(APP_NAMESPACE): "roadiz"
     env(APP_VERSION): "0.1.0"
@@ -53,7 +53,6 @@ services:
             $useAcceptLanguageHeader: '%roadiz_core.use_accept_language_header%'
             $healthCheckToken: '%roadiz_core.health_check_token%'
             $ffmpegPath: '%roadiz_core.medias.ffmpeg_path%'
-            $maxDecodedPixels: '%roadiz_core.medias.max_decoded_pixels%'
             $useTypedNodeNames: '%roadiz_core.use_typed_node_names%'
             $maxVersionsShowed: '%roadiz_core.max_versions_showed%'
             $webResponseClass: '%roadiz_core.web_response_class%'
@@ -64,6 +63,9 @@ services:
             $forceLocaleWithUrlAlias: '%roadiz_core.force_locale_with_url_aliases%'
             $customPublicScheme: '%roadiz_core.custom_public_scheme%'
             $customPreviewScheme: '%roadiz_core.custom_preview_scheme%'
+            $passwordResetUrl: '%roadiz_core.password_reset_url%'
+            $passwordRequestUrl: '%roadiz_core.password_request_url%'
+            $backofficeHomeUrl: '%roadiz_core.backoffice_home_url%'
             $leafletMapTileUrl: '%roadiz_core.leaflet_map_tile_url%'
             $mapsDefaultLocation: '%roadiz_core.maps_default_location%'
             $useConstraintViolationList: '%roadiz_core.use_constraint_violation_list%'
@@ -75,18 +77,60 @@ services:
     RZ\Roadiz\CoreBundle\:
         resource: '../src/'
         exclude:
+            - '../src/Attribute/*Input.php'
+            - '../src/Backoffice/BackofficeMenuEntry.php'
+            - '../src/CustomForm/*Input.php'
             - '../src/DependencyInjection/'
+            - '../src/Effect/CheckResult.php'
             - '../src/Entity/'
             - '../src/Event/'
+            - '../src/Explorer/*ExplorerItem.php'
+            # Registered below: a scan would alias ExplorerItemFactoryInterface to it, over the factory of another bundle.
+            - '../src/Explorer/EntityExplorerItemFactory.php'
             - '../src/Importer/'
             - '../src/Kernel.php'
             - '../src/ListManager/'
             - '../src/Mailer/'
+            - '../src/Node/NodeCreationInput.php'
+            - '../src/Node/NodeSettingsInput.php'
+            - '../src/NodeSource/NodesSourcesInput.php'
             - '../src/Model/'
+            - '../src/Security/Actor.php'
             - '../src/Serializer/Normalizer/'
             - '../src/Tests/'
+            - '../src/User/GroupInput.php'
+            - '../src/User/UserDetailsInput.php'
+            - '../src/User/UserInput.php'
+            - '../src/User/UserSecurityInput.php'
             - '../src/Traits/'
             - '../src/Captcha/'
+
+    RZ\Roadiz\CoreBundle\Explorer\EntityExplorerItemFactory: ~
+
+    #
+    # Shared caches read by admin writes and voters: "cache.app" (the TransactionAwareCachePool service) and the
+    # Doctrine result cache are bypassed while a TransactionRunner run has uncommitted writes. wrap() keeps a
+    # tag-aware pool tag-aware.
+    #
+    RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool:
+        factory: ['RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool', 'wrap']
+        arguments: ['@cache.app', '@RZ\Roadiz\CoreBundle\Effect\DeferredEffects']
+    RZ\Roadiz\CoreBundle\Node\CachedNodeOffspringResolver:
+        arguments:
+            $cache: '@RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool'
+    RZ\Roadiz\CoreBundle\Routing\OptimizedNodesSourcesGraphPathAggregator:
+        arguments:
+            $cacheAdapter: '@RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool'
+    roadiz_core.transaction_aware_result_cache:
+        class: RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool
+        factory: ['RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool', 'wrap']
+        decorates: doctrine.orm.default_result_cache
+        arguments: ['@.inner', '@RZ\Roadiz\CoreBundle\Effect\DeferredEffects']
+
+    # Declared by RoadizCoreExtension, shared with the token pages of RoadizApiBundle.
+    RZ\Roadiz\CoreBundle\User\UserManager:
+        arguments:
+            $currentPasswordLimiter: '@limiter.current_password'
 
     RZ\Roadiz\CoreBundle\EntityHandler\:
         resource: '../src/EntityHandler/'
@@ -145,6 +189,8 @@ services:
     #
     # These API doctrine extension must be called last before pagination
     # to perform on existing JOIN with node entities (found after filtering)
+    #
+    # AttributeValueQueryExtension: `node` is a single-valued association, its join always reads the same node.
     #
     RZ\Roadiz\CoreBundle\Api\Extension\AttributeValueQueryExtension:
         tags: [
@@ -392,11 +438,6 @@ services:
             - { name: monolog.logger, channel: doctrine }
             - { name: doctrine.event_subscriber }
 
-    RZ\Roadiz\Documents\Events\DocumentLifeCycleSubscriber:
-        tags:
-            - { name: monolog.logger, channel: doctrine }
-            - { name: doctrine.event_subscriber }
-
     RZ\Roadiz\Core\Events\LeafEntityLifeCycleSubscriber:
         tags:
             - { name: monolog.logger, channel: doctrine }
@@ -418,6 +459,11 @@ services:
     RZ\Roadiz\CoreBundle\Security\Authorization\Voter\:
         resource: '../src/Security/Authorization/Voter'
         tags: [ 'security.voter' ]
+
+    RZ\Roadiz\CoreBundle\Security\Authorization\Voter\GroupVoter:
+        tags: [ 'security.voter' ]
+        arguments:
+            $accessDecisionManager: '@security.access.decision_manager'
 
     RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface:
         alias: RZ\Roadiz\CoreBundle\Preview\RequestPreviewRevolver
@@ -579,7 +625,9 @@ services:
         public: true
 
     RZ\Roadiz\Documents\DownscaleImageManager: ~
-    RZ\Roadiz\Documents\StoredImageReader: ~
+    RZ\Roadiz\Documents\StoredImageReader:
+        arguments:
+            $maxDecodedPixels: '%roadiz_core.medias.max_decoded_pixels%'
     RZ\Roadiz\Documents\DocumentArchiver: ~
     #
     # Console commands
@@ -620,6 +668,8 @@ services:
         tags: [ { name: 'router', priority: 100 } ]
     RZ\Roadiz\CoreBundle\Routing\NodeRouter:
         lazy: true
+        arguments:
+            $nodeSourceUrlCacheAdapter: '@RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool'
         tags: [ { name: 'router', priority: 0 } ]
 
     RZ\Roadiz\Documents\UrlGenerators\DocumentUrlGeneratorInterface:
@@ -639,6 +689,8 @@ services:
         tags: [ { name: 'roadiz_core.path_resolver', priority: 0 }  ]
     roadiz_core.path_resolvers.redirections:
         class: RZ\Roadiz\CoreBundle\Routing\RedirectionPathResolver
+        arguments:
+            $cacheAdapter: '@RZ\Roadiz\CoreBundle\Cache\TransactionAwareCachePool'
         tags: [ { name: 'roadiz_core.path_resolver', priority: 10 }  ]
     #
     # Twig
@@ -678,6 +730,11 @@ services:
     RZ\Roadiz\CoreBundle\Node\NodeNamePolicyFactory: ~
     RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface:
         factory: ['@RZ\Roadiz\CoreBundle\Node\NodeNamePolicyFactory', 'create']
+
+    RZ\Roadiz\CoreBundle\Node\NodeDuplicator:
+        arguments:
+            $originalNode: null
+        public: true
 
     RZ\Roadiz\CoreBundle\Repository\NodeTypeRepositoryInterface:
         class: 'RZ\Roadiz\CoreBundle\Repository\NodeTypeFilesRepository'

@@ -1,0 +1,38 @@
+info:
+  name: Unarchive node
+  type: http
+  seq: 14
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/unarchive"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+    - name: recursive
+      value: "1"
+      type: query
+      description: Descendants too, each one voted
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Takes the node out of the archive, as a draft. A transition the current status or a lock forbids is a 422 with the blocker `code`.
+  Right: `ROLE_ACCESS_NODES` and `ROLE_ACCESS_NODES_STATUS`.

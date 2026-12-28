@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Serializer\Normalizer;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Attribute\AttributeManager;
 use RZ\Roadiz\CoreBundle\Entity\AttributeGroup;
 use RZ\Roadiz\CoreBundle\Entity\AttributeGroupTranslation;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
+/**
+ * @deprecated since 2.8, will be removed in 3.0, import attributes with AttributeManager::import() instead
+ */
 final readonly class AttributeGroupNormalizer implements DenormalizerInterface
 {
     public function __construct(
@@ -29,6 +33,7 @@ final readonly class AttributeGroupNormalizer implements DenormalizerInterface
     #[\Override]
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): AttributeGroup
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Denormalizing attributes with "%s" is deprecated, import them with "%s::import()" instead.', self::class, AttributeManager::class);
         $groupCanonicalName = $data['canonicalName'];
         if (!is_string($groupCanonicalName)) {
             throw new \InvalidArgumentException('Attribute group canonicalName must be a string.');

@@ -1,0 +1,39 @@
+info:
+  name: Replace group roles
+  type: http
+  seq: 21
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/admin/groups/{{groupId}}/roles?dryRun=1"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "roles": [
+          "ROLE_ACCESS_NODES",
+          "ROLE_ACCESS_DOCUMENTS"
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Replaces the roles of the group, for all its members. You only give or take away roles you hold (422).
+  Right: `ROLE_ACCESS_GROUPS` and every role the group gives.

@@ -1,0 +1,13 @@
+{% extends '@RoadizCore/email/base_email.txt.twig' %}
+
+{% block title %}{% trans %}two_factor.reset.notification{% endtrans %}{% endblock %}
+
+{% block content_table %}
+{{ 'the.two_factor.of.your.account.%username%.was.reset.on.%site%.at.%date%'|trans({
+    '%username%': username,
+    '%site%': meta.siteName,
+    '%date%': resetAt|format_datetime('medium', 'short'),
+}) }}
+
+{% trans %}if.you.did.not.ask.for.two_factor.reset.contact.your.administrator{% endtrans %}
+{% endblock %}

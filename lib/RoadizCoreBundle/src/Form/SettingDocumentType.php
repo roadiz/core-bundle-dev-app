@@ -6,7 +6,9 @@ namespace RZ\Roadiz\CoreBundle\Form;
 
 use Doctrine\Persistence\ManagerRegistry;
 use League\Flysystem\FilesystemOperator;
+use RZ\Roadiz\CoreBundle\Document\DocumentUploader;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\CoreBundle\Setting\SettingManager;
 use RZ\Roadiz\Documents\AbstractDocumentFactory;
 use RZ\Roadiz\Documents\Exceptions\DocumentTypeNotAllowedException;
 use Symfony\Component\Form\AbstractType;
@@ -17,6 +19,11 @@ use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
+/**
+ * @deprecated since 2.8, will be removed in 3.0: it stores the uploaded document inside a data transformer, without
+ *             any vote nor event, and clears the value when no file is sent. Bind SettingType to a SettingInput, upload
+ *             the file with DocumentUploader and save the document id with SettingManager instead.
+ */
 final class SettingDocumentType extends AbstractType
 {
     public function __construct(
@@ -29,6 +36,7 @@ final class SettingDocumentType extends AbstractType
     #[\Override]
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'The "%s" form type is deprecated, upload the document with "%s" and save its id with "%s" instead.', self::class, DocumentUploader::class, SettingManager::class);
         $builder->addModelTransformer(new CallbackTransformer(
             function ($value) {
                 if (null !== $value) {
@@ -46,9 +54,8 @@ final class SettingDocumentType extends AbstractType
             },
             function ($file) {
                 if ($file instanceof UploadedFile && $file->isValid()) {
-                    $this->documentFactory->setFile($file);
                     try {
-                        $document = $this->documentFactory->getDocument();
+                        $document = $this->documentFactory->createFromFile($file);
                     } catch (DocumentTypeNotAllowedException $exception) {
                         throw new TransformationFailedException($exception->getMessage(), 0, $exception);
                     }

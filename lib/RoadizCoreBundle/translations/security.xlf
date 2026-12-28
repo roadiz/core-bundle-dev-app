@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
-    <file source-language="none" original="" target-language="en" datatype="plaintext">
+    <file source-language="none" original="" datatype="plaintext">
         <body>
             <trans-unit id="Your user account is not enabled. Contact an administrator" xml:space="preserve">
                 <source>Your user account is not enabled. Contact an administrator.</source>

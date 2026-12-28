@@ -18,7 +18,8 @@ use Intervention\Image\Interfaces\ImageInterface;
 use League\Flysystem\FilesystemOperator;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
-use RZ\Roadiz\CoreBundle\Document\ImageSizeReader;
+use Psr\Log\NullLogger;
+use RZ\Roadiz\CoreBundle\Document\DocumentSizeReader;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentAverageColorMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentRawMessage;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentSizeMessage;
@@ -26,6 +27,7 @@ use RZ\Roadiz\CoreBundle\Document\MessageHandler\DocumentAverageColorMessageHand
 use RZ\Roadiz\CoreBundle\Document\MessageHandler\DocumentRawMessageHandler;
 use RZ\Roadiz\CoreBundle\Document\MessageHandler\DocumentSizeMessageHandler;
 use RZ\Roadiz\CoreBundle\Entity\Document;
+use RZ\Roadiz\Documents\Console\DocumentSizeCommand;
 use RZ\Roadiz\Documents\DownscaleImageManager;
 use RZ\Roadiz\Documents\StoredImageReader;
 use Symfony\Component\Lock\LockFactory;
@@ -54,6 +56,7 @@ final class StoredImageReaderTest extends TestCase
         yield 'JPEG in several scans' => [self::jpeg(1000, 600, 0xC0, 0x11, scanComponents: 1)];
         yield 'not an image' => ['not an image'];
         yield 'empty file' => [''];
+        // Its only dimensions are in a comment.
         yield 'unknown dimensions' => ["\x00\x00\x00\x18ftypheic\x00\x00\x00\x00"];
     }
 
@@ -92,11 +95,16 @@ final class StoredImageReaderTest extends TestCase
         (new StoredImageReader(new ImageManager($driver), $this->storage($content), 1_000_000))->read('image');
     }
 
-    public function testTooLargeJpegKeepsTheSizeOfItsHeader(): void
+    public function testRefusedImageKeepsTheSizeOfItsHeader(): void
     {
-        $reader = new ImageSizeReader(new ImageManager(GdDriver::class), 2_000_000);
+        $storage = $this->storage(self::jpeg(3000, 600, 0xC2, 0x11));
+        $document = (new Document())->setFolder('folder')->setFilename('image.jpg')->setMimeType('image/jpeg');
+        $reader = new StoredImageReader(new ImageManager(GdDriver::class), $storage, 2_000_000);
 
-        self::assertSame([3000, 600], $reader->read(self::jpeg(3000, 600, 0xC2, 0x11)));
+        // Over the max pixel size (2500), but never downscaled.
+        (new DocumentSizeReader($reader, $storage, new NullLogger(), 2500))->read($document);
+
+        self::assertSame([3000, 600], [$document->getImageWidth(), $document->getImageHeight()]);
     }
 
     /**
@@ -104,17 +112,22 @@ final class StoredImageReaderTest extends TestCase
      */
     public function testTooLargeJpegKeepsItsOrientation(): void
     {
-        $jpeg = self::rotatedJpeg(3000, 600);
+        $storage = $this->storage(self::rotatedJpeg(3000, 600));
         $size = \function_exists('exif_read_data') ? [600, 3000] : [3000, 600];
 
-        self::assertSame($size, (new ImageSizeReader(new ImageManager(GdDriver::class), 2_000_000))->read($jpeg));
-        self::assertSame([3000, 600], (new ImageSizeReader(new ImageManager(GdDriver::class, autoOrientation: false), 2_000_000))->read($jpeg));
+        self::assertSame($size, (new StoredImageReader(new ImageManager(GdDriver::class), $storage, 2_000_000))->readSize('image'));
+        self::assertSame([3000, 600], (new StoredImageReader(new ImageManager(GdDriver::class, autoOrientation: false), $storage, 2_000_000))->readSize('image'));
     }
 
-    public function testCorruptJpegHasNoSize(): void
+    public function testSizeCommandReadsTheHeaderOfATooLargeJpeg(): void
     {
-        $this->expectException(DecoderException::class);
-        (new ImageSizeReader(new ImageManager(GdDriver::class), 2_000_000))->read(self::jpeg(30, 60, 0xC0, 0x11));
+        $storage = $this->storage(self::jpeg(3000, 600, 0xC2, 0x11));
+        $imageManager = new ImageManager(GdDriver::class);
+        $document = (new Document())->setFolder('folder')->setFilename('image.jpg')->setMimeType('image/jpeg');
+
+        $this->runSizeCommand($document, $imageManager, $storage, new StoredImageReader($imageManager, $storage, 2_000_000));
+
+        self::assertSame([3000, 600], [$document->getImageWidth(), $document->getImageHeight()]);
     }
 
     public function testPagesOfAnyDimensionsAreCountedWithImagick(): void
@@ -147,45 +160,46 @@ final class StoredImageReaderTest extends TestCase
     }
 
     /**
-     * Animations often have many pixels, but their size is certain.
+     * Animations often have many pixels, but their size is certain: neither the pixel limit nor the max pixel size apply.
      */
     public function testSizeOfAnAnimationIsReadFromItsHeader(): void
     {
         $driver = $this->createMock(DriverInterface::class);
         $driver->method('config')->willReturn(new Config());
         $driver->expects($this->never())->method('handleInput');
-        $reader = new ImageSizeReader(new ImageManager($driver), 1_000_000);
+        $imageManager = new ImageManager($driver);
 
-        self::assertSame([1000, 900], $reader->read(self::gif(1000, 900, [[1, 1], [1, 1]])));
-        self::assertSame([800, 700], $reader->read($this->storage(self::webp(800, 700, 3))->readStream('image')));
-        // As the documents:size command does.
-        $storedReader = new StoredImageReader(new ImageManager($driver), $this->storage(self::gif(1000, 900, [[1, 1], [1, 1]])), 1_000_000);
-        self::assertSame([1000, 900], $storedReader->readSize('image'));
+        foreach (['image/gif' => self::gif(1000, 900, [[1, 1], [1, 1]]), 'image/webp' => self::webp(1000, 900, 3)] as $mimeType => $content) {
+            $storage = $this->storage($content);
+            $reader = new StoredImageReader($imageManager, $storage, 1_000_000);
+            self::assertSame([1000, 900], $reader->readSize('image'));
+
+            $document = (new Document())->setFolder('folder')->setFilename('image')->setMimeType($mimeType);
+            (new DocumentSizeReader($reader, $storage, new NullLogger(), 500))->read($document);
+            self::assertSame([1000, 900], [$document->getImageWidth(), $document->getImageHeight()]);
+
+            $document->setImageWidth(0)->setImageHeight(0);
+            $this->runSizeCommand($document, $imageManager, $storage, $reader);
+            self::assertSame([1000, 900], [$document->getImageWidth(), $document->getImageHeight()]);
+        }
+
         $this->expectException(DecoderException::class);
-        $reader->read(self::pngHeader(1001, 1000));
+        (new StoredImageReader($imageManager, $this->storage(self::pngHeader(1001, 1000)), 1_000_000))->readSize('image');
     }
 
     public function testSizeThatCannotBeStoredIsRefused(): void
     {
-        $reader = new ImageSizeReader(new ImageManager(GdDriver::class));
+        $reader = new StoredImageReader(new ImageManager(GdDriver::class), $this->storage(self::gif(32768, 1, [[1, 1]])), 1_000_000);
 
         $this->expectException(DecoderException::class);
         $this->expectExceptionMessage('32768 x 1');
-        $reader->read(self::gif(32768, 1, [[1, 1]]));
+        $reader->readSize('image');
     }
 
-    public function testSizeOfAnImageIsReadFromAStreamOrAPath(): void
+    private function runSizeCommand(Document $document, ImageManager $imageManager, FilesystemOperator $storage, StoredImageReader $reader): void
     {
-        $path = (string) tempnam(sys_get_temp_dir(), 'image_size_');
-        file_put_contents($path, self::png(20, 10));
-        $reader = new ImageSizeReader(new ImageManager(GdDriver::class));
-
-        try {
-            self::assertSame([20, 10], $reader->read($path));
-            self::assertSame([20, 10], $reader->read(fopen($path, 'r')));
-        } finally {
-            unlink($path);
-        }
+        $command = new DocumentSizeCommand($this->createMock(ManagerRegistry::class), $imageManager, $storage, $reader);
+        (new \ReflectionMethod($command, 'updateDocumentSize'))->invoke($command, $document);
     }
 
     /**
@@ -198,7 +212,7 @@ final class StoredImageReaderTest extends TestCase
         $driver->method('config')->willReturn(new Config());
         $driver->expects($this->never())->method('handleInput');
         $storage = $this->storage(self::pngHeader(50000, 50000));
-        $imageManager = new ImageManager($driver);
+        $reader = new StoredImageReader(new ImageManager($driver), $storage);
         $document = (new Document())->setFolder('folder')->setFilename('image.png')->setMimeType('image/png');
         $document->setImageWidth(1)->setImageHeight(1);
         $repository = $this->createMock(ObjectRepository::class);
@@ -217,10 +231,10 @@ final class StoredImageReaderTest extends TestCase
         };
         $shared = [new LockFactory(new InMemoryStore()), $managerRegistry, $logger, $storage];
 
-        (new DocumentSizeMessageHandler(new ImageSizeReader($imageManager), ...$shared))(new DocumentSizeMessage(1));
-        (new DocumentAverageColorMessageHandler($imageManager, ...$shared))(new DocumentAverageColorMessage(1));
+        (new DocumentSizeMessageHandler(new DocumentSizeReader($reader, $storage, $logger, 2500), ...$shared))(new DocumentSizeMessage(1));
+        (new DocumentAverageColorMessageHandler($reader, ...$shared))(new DocumentAverageColorMessage(1));
         (new DocumentRawMessageHandler(
-            new DownscaleImageManager($this->createMock(EntityManagerInterface::class), $storage, $imageManager, $logger, 2500),
+            new DownscaleImageManager($this->createMock(EntityManagerInterface::class), $storage, $reader, $logger, 2500),
             ...$shared,
         ))(new DocumentRawMessage(1));
 

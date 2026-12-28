@@ -7,6 +7,15 @@
     <header class="content-header header-custom-form-fields header-custom-form-field-edit">
          <h1 class="content-title custom-form-field-edit-title">{{ "edit.nodeTypeField.%name%"|trans({'%name%': field.getName})|u.truncate(25, '[…]', true) }}</h1>
          <a class="content-header-nav-back uk-navbar-content" href="{{ path('customFormFieldsListPage', { customFormId: customForm.getId }) }}" title="{% trans %}back_to.customFormFields{% endtrans %}" data-uk-tooltip="{animation:true}"><i class="uk-icon-rz-back-parent"></i></a>
+         {% if available_translations is defined %}
+             {% include '@RoadizRozier/custom-forms/translationBar.html.twig' with {
+                 available_translations: available_translations,
+                 current: translation|default(null),
+                 route: 'customFormFieldsEditTranslationPage',
+                 route_params: { customFormFieldId: field.id },
+                 default_path: path('customFormFieldsEditPage', { customFormFieldId: field.id }),
+             } only %}
+         {% endif %}
     </header>
     {% block subcontent %}{% endblock %}
     {% include '@RoadizRozier/custom-form-fields/actionsMenu.html.twig' %}

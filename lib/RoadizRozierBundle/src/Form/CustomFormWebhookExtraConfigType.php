@@ -13,6 +13,7 @@ use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\PasswordType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\OptionsResolver\Options;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
@@ -34,16 +35,17 @@ final class CustomFormWebhookExtraConfigType extends AbstractType
         /** @var CustomForm|null $customForm */
         $customForm = $options['custom_form'];
 
-        if (null === $customForm || null === $customForm->getWebhookProvider()) {
+        $providerName = $options['provider'];
+        if (null === $customForm || null === $providerName) {
             return;
         }
 
-        $provider = $this->providerRegistry->getProvider($customForm->getWebhookProvider());
+        $provider = $this->providerRegistry->getProvider($providerName);
         if (null === $provider) {
             return;
         }
 
-        $stored = $customForm->getWebhookExtraConfig() ?? [];
+        $stored = $providerName === $customForm->getWebhookProvider() ? $customForm->getWebhookExtraConfig() ?? [] : [];
         foreach ($provider->getConfigSchema() as $fieldName => $field) {
             if ($field['secret'] ?? false) {
                 $isStored = !empty($stored[$fieldName]);
@@ -101,8 +103,11 @@ final class CustomFormWebhookExtraConfigType extends AbstractType
                 'placeholder' => '{"list_id": "123"}',
             ],
             'custom_form' => null,
+            // The provider whose configuration fields are shown, the one of the custom form by default.
+            'provider' => fn (Options $options): ?string => $options['custom_form']?->getWebhookProvider(),
         ]);
 
         $resolver->setAllowedTypes('custom_form', ['null', CustomForm::class]);
+        $resolver->setAllowedTypes('provider', ['null', 'string']);
     }
 }

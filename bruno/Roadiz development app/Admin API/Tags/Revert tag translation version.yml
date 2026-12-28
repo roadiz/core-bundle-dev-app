@@ -1,0 +1,30 @@
+info:
+  name: Revert tag translation version
+  type: http
+  seq: 17
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/tag_translations/{{tagTranslationId}}/versions/{{version}}/revert?dryRun=1"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which lists the changes. Restores the values of the version as a new version; values that no longer fit are skipped with a warning.
+  Right: `ROLE_ACCESS_VERSIONS` on a readable tag, and `ROLE_ACCESS_TAGS`.

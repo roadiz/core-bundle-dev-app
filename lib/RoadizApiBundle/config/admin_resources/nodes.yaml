@@ -1,0 +1,580 @@
+# Nodes (`rz node view`, `rz node list`): every item is filtered by NodeVoter::READ (chroot
+# included), whatever its status; realms protect the public website only, as in the back-office.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNode:
+        shortName: AdminNode
+        description: A node and its node-sources, fields serialized according to their node-type field.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_nodes_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/nodes
+                description: |
+                    Nodes the current user may read, sorted by id. Filters: `search` (titles and node names),
+                    `nodeType[]`, `status[]` (all but `deleted` by default), `parent` (id, 404 outside the
+                    chroot), `under` (id, the node and its descendants at any level, 404 outside the chroot),
+                    `tags[]` (ids, any), `exists[tags]`, `exists[source]` (a node-source in `locale`, any
+                    language without it), `exists[metaDescription]` (`false`: reachable nodes with a node-source in `locale`
+                    without effective meta-description, as the `missing_seo_metadata` report), `locale`, `missingLocale`
+                    (no node-source in this language), `translationState[{locale}]` (`complete`, `partial`, `missing`,
+                    several separated by commas, whatever `locale`), `nodeName`, `path` (as in public URLs, drafts included),
+                    `visible`, `locked`, `shadow`, `container` (whether the node is a container: its children are
+                    hidden from the tree and listed by `parent`), `sharedBlock` (whether the node is a shared block, see the
+                    `sharedBlock` key of node-types), `createdAt[after|before]`, `updatedAt[after|before]`,
+                    `publishedAt[after|before]`, `unpublishedAt[after|before]`, `publication[]` (`published`,
+                    `scheduled`, `unpublished`), `website[]` (`yes`, `scheduled`, `no`, `none`);
+                    `order[id|nodeName|position|createdAt|updatedAt|title|publishedAt]=asc|desc` (`title` and
+                    `publishedAt` of the node-source in `locale`, else in the default language). `with[]=tags` lists
+                    the tags of each node, as the item does (`null` without it).
+                security: "is_granted('SEARCH')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeCollectionProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Node
+            admin_nodes_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/nodes/{id}
+                # Digits only (as patch and delete, else a 405): `/admin/nodes/usage_counts` counts usages.
+                requirements: { id: '\d+' }
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                extraProperties:
+                    # Computed at read time: they change with the ancestors, the blocks, or with time.
+                    roadiz_api.etag: { ignore: [addresses, website, translationState] }
+                    # /usage, /logs, /versions of the node, /versions of its node-sources (AdminBehaviorResourceExtractor).
+                    roadiz_api.behaviors:
+                        usage:
+                            operations:
+                                get:
+                                    description: |
+                                        Group `nodes`: readable nodes (chroot) referencing the node in a `nodes` field the user
+                                        may view, at most `itemsPerPage` (default 50, 1 to 100) items per group;
+                                        `?group={key}&page=` pages one group. 404 unless the node is readable.
+                        logs:
+                            logs_security: "is_granted('READ_LOGS', object)"
+                            operations:
+                                get_collection:
+                                    security: "is_granted('SEARCH')"
+                                    description: |
+                                        Logs of the node and of its node-sources, newest first (id as tiebreaker). 404 unless
+                                        the node is readable, 403 unless its logs are (NodeVoter::READ_LOGS, which excludes
+                                        a chrooted user's own chroot node). `clientIp` and `additionalData` (user email…)
+                                        are null without ROLE_ACCESS_LOGS.
+                        versions:
+                            - operations:
+                                  get_collection:
+                                      description: |
+                                          Versions of the node settings, newest first: number, action, date and username. 404
+                                          unless the node is readable, 403 without ROLE_ACCESS_VERSIONS.
+                                  get:
+                                      description: A version with the versioned node settings in `data`. 404 for an unknown version.
+                            # Node-source ids are those of the node item `sources`.
+                            - uri: /admin/node_sources/{id}
+                              class: RZ\Roadiz\CoreBundle\Entity\NodesSources
+                              security: "is_granted('READ', object.getNode())"
+                              operations:
+                                  get_collection:
+                                      description: |
+                                          Versions of the node-source, newest first: number, action, date and username. 404
+                                          unless its node is readable, 403 without ROLE_ACCESS_VERSIONS.
+                                  get:
+                                      description: |
+                                          A version with its `title`, `publishedAt`, `unpublishedAt` and node-type `fields` values in `data`
+                                          (filtered and serialized as the node item fields; relations are not versioned), to
+                                          compare with the current node-source before overwriting it. 404 for an unknown version.
+                                  # VersionReverter: NodesSourcesUpdater votes each restored value (EDIT_BASE_CONTENT for the title…).
+                                  revert:
+                                      security: "is_granted('EDIT_CONTENT', object.getEntity())"
+            # Settings (NodeUpdater votes each changed field): EDIT_CONTENT only as a guard, so that an
+            # editor with the status right alone may still hide a node.
+            admin_nodes_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/nodes/{id}
+                requirements: { id: '\d+' }
+                # Declared here: a project may not configure api_platform.patch_formats.
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates the node settings.
+                description: |
+                    Updates the node settings (NodeVoter::READ, else 404, then EDIT_CONTENT), in
+                    `application/merge-patch+json`: an absent or `null` property is unchanged, an unknown one
+                    ignored. `nodeName`, `dynamicNodeName`, `childrenOrder`, `childrenOrderDirection`, `ttl` and
+                    `stackTypes` (node-type names replacing the stack types, `[]` for none) need the settings right,
+                    `visible`, `hideChildren`, `locked` and `shadow` the status right, `home` the home right (refused
+                    to chrooted users): 403 for a changed property the user may not set. A node name already used,
+                    an unknown `childrenOrder`, a negative `ttl` or an unknown node-type in `stackTypes` is a 422.
+                    Everything is saved in one transaction. 200 with the node, whose `addressEffects` lists the
+                    addresses and redirections changed; `dryRun=1` checks only and answers the planned
+                    `addressEffects` too.
+                security: "is_granted('EDIT_CONTENT', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeSettingsInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeSettingsProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Trash (NodeStatusTransitioner `delete`, as the bulk action): no hard delete.
+            admin_nodes_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/nodes/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Moves a node to the trash.
+                description: |
+                    Moves the node and its descendants to the trash (NodeVoter::READ, else 404, then DELETE, and
+                    EDIT_CONTENT and DELETE on each node), as the back-office; descendants where it is not
+                    enabled are left unchanged. Already deleted or locked node: 422 with the workflow blocker
+                    `code`. With `placements=1`, the placements of the shared block go to the trash too, all or
+                    nothing: the same rights are needed on each of them (403 without telling which one), and a locked
+                    placement is a 422. 204; `dryRun=1` checks only and answers the current status of each node in
+                    `changes`. Use `/api/admin/nodes/{id}/undelete` to restore it.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTransitionProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Emptying the trash (TrashManager): EMPTY_TRASH has no subject (refused to chrooted users).
+            admin_nodes_trash_empty:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/trash/empty
+                input: false
+                output: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTrashEmpty
+                status: 200
+                openapi:
+                    summary: Empties the node trash.
+                description: |
+                    Removes for good the deleted nodes, with their descendants and node-sources (NodeVoter::EMPTY_TRASH:
+                    the node delete role, refused to chrooted users), as the back-office. A deleted node whose subtree
+                    holds a user chroot stays in the trash. `limit` (a positive integer) removes at most that many
+                    deleted root nodes, in one transaction; all by default. 200 with `removed`, the number of deleted
+                    root nodes removed. `dryRun=1` writes nothing and answers the trash count before and after
+                    (`limit` ignored) and a warning per deleted node kept for a chroot.
+                securityPostDenormalize: "is_granted('EMPTY_TRASH', object)"
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTrashEmptyProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Creations (NodeCreator): the parent is read as the node item (404 outside the chroot).
+            admin_nodes_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes
+                openapi:
+                    summary: Creates a node at the root.
+                description: |
+                    Creates a node and its first node-source at the root (NodeVoter::CREATE_AT_ROOT, refused
+                    to chrooted users), see `/api/admin/nodes/{id}/children` for the body. `dryRun=1` checks only.
+                securityPostDenormalize: "is_granted('CREATE_AT_ROOT', object)"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeCreationInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeCreateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_children_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/children
+                uriVariables: [id]
+                openapi:
+                    summary: Creates a node under a parent node.
+                description: |
+                    Creates a node and its first node-source under the node (NodeVoter::CREATE, 404 unless
+                    the node is readable): `nodeType` (allowed under the parent), `locale` (default
+                    translation by default), `title` (generated by default), `visible` (node-type default by
+                    default), `hideChildren`, `locked`, `placement` (`{position: first|last|before|after,
+                    sibling}`, last by default; `sibling` is a child of the parent, 404 unless readable).
+                    Flags other than the defaults need the status right. An unknown node-type or locale is
+                    a 422. 201 with the node; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeCreationInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeCreateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Move (NodeMoverService): MOVE on the node, then CREATE on the parent (CREATE_AT_ROOT at the root).
+            admin_node_move:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/move
+                uriVariables: [id]
+                status: 200
+                openapi:
+                    summary: Moves a node.
+                description: |
+                    Moves the node (NodeVoter::READ, else 404, then MOVE) under `parent` (absent: the current
+                    parent, `null`: the root; CREATE on it, CREATE_AT_ROOT at the root), just `before` or
+                    `after` a sibling (a child of the parent), else at `position`. An unreadable parent or
+                    sibling is a 404; a locked node, a move under the node itself or a descendant, an invalid
+                    sibling or a node-type not allowed under the new parent is a 422. 200 with `node` and the
+                    `redirections` from its former paths; `dryRun=1` checks only. Both answer `addressEffects`:
+                    the `addresses` changed (`{node, nodeSource, locale, before, after}`, descendants included,
+                    the first 100, `total` counts them all) and the `redirections` `created`, `retargeted` or
+                    `removed`. Only the moved node is redirected, in `prod` and when published.
+                throwOnNotFound: true
+                security: "is_granted('MOVE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeMoveInput
+                output: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeMove
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeMoveProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Duplication and paste (NodeDuplicatorService): DUPLICATE on the node, then CREATE on the copy
+            # parent (CREATE_AT_ROOT at the root). Synchronous and uncapped, as in the back-office.
+            admin_node_duplicate:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/duplicate
+                uriVariables: [id]
+                openapi:
+                    summary: Duplicates a node with its children.
+                description: |
+                    Duplicates the node and its descendants (NodeVoter::READ, else 404, then DUPLICATE) as
+                    drafts keeping their realms, under `parent` (absent: the parent of the original, `null`: the
+                    root; CREATE on it, CREATE_AT_ROOT at the root), just `before` or `after` a sibling (a child
+                    of the parent), else last; without any of them, next to the original. An unreadable parent
+                    or sibling is a 404; a locked node, an invalid sibling or a node-type not allowed under the
+                    parent is a 422. 201 with the copy; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('DUPLICATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeDuplicateInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeDuplicateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Shared blocks (SharedBlockManager), for the node-types declaring `sharedBlock`.
+            admin_node_placements_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/placements
+                uriVariables: [id]
+                openapi:
+                    summary: Places a shared block under a node.
+                description: |
+                    Creates a placement of `sharedBlock` (node id) under the node (NodeVoter::READ, else 404, then
+                    CREATE), as a draft, in the translations the node and the shared block have in common, or in
+                    `locales` among them: `placement` (`{position: first|last|before|after, sibling}`, last by
+                    default), `title` (those of the shared block by default), `nodeType` (only needed when several
+                    node-types declaring `sharedBlock` accept it there). A shared block that does not exist, or is
+                    neither published nor readable, a node inside a shared block, no translation in common or no
+                    node-type accepting it is a 422. 201 with the placement; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminSharedBlockPlacementInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SharedBlockProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_share:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/share
+                uriVariables: [id]
+                openapi:
+                    summary: Makes a shared block of a node.
+                description: |
+                    Moves the node and its descendants (NodeVoter::READ, else 404, then MOVE) under a node holding the
+                    shared blocks and creates a placement at its place (CREATE on both parents, EDIT_STATUS unless the
+                    node is a draft), with its status, visibility, translations and titles: `title` (new title of the
+                    shared block), `container` (node id, only needed when the user may create under several ones),
+                    `nodeType` (as for a placement). No container, a node holding a placement or inside a shared
+                    block, a locked node, or a realm the node would lose is a 422. 201 with the placement, the shared
+                    block keeps its id; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('MOVE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminSharedBlockShareInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SharedBlockProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_unpack:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/unpack
+                uriVariables: [id]
+                input: false
+                openapi:
+                    summary: Replaces a placement by a copy of its shared block.
+                description: |
+                    Duplicates the shared block and its descendants at the place of the placement (NodeVoter::READ,
+                    else 404, then DELETE on it, DUPLICATE on the shared block, CREATE on the parent and EDIT_STATUS
+                    unless the copy is a draft) and moves the placement to the trash. The copy takes the status (a
+                    draft when the shared block is not published) and the visibility of the placement. A node that is
+                    not the placement of one shared block, a locked placement or a locked shared block is a 422. 201
+                    with the copy; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\SharedBlockProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Transtype (NodeTranstyperService): what the new type does not fit is only warned, the node keeps its place.
+            admin_node_transtype:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/transtype
+                uriVariables: [id]
+                status: 200
+                openapi:
+                    summary: Changes the node-type of a node.
+                description: |
+                    Changes the node-type of the node (NodeVoter::READ, else 404, then TRANSTYPE) to `nodeType`:
+                    its node-sources are replaced, keeping the values of the fields of the same name and type,
+                    documents, URL aliases and redirections; the node id is kept. An unknown node-type, the
+                    current one or one without a node-source class is a 422. 200 with the node; `dryRun=1`
+                    checks only and lists in `warnings` the values that will be lost and when the new type is
+                    not proposed or not allowed under the parent, is not accepted by node reference fields
+                    pointing to the node, or does not allow the types of its children.
+                throwOnNotFound: true
+                security: "is_granted('TRANSTYPE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTranstypeInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTranstypeProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Translation (NodeTranslatorService): TRANSLATE on the node, then on each translated descendant.
+            # Synchronous and uncapped, as in the back-office.
+            admin_node_translate:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/translate
+                uriVariables: [id]
+                status: 200
+                openapi:
+                    summary: Translates a node, with its blocks or descendants.
+                description: |
+                    Translates the node (NodeVoter::READ, else 404, then TRANSLATE) into `to`, copying its
+                    node-source in `from` (absent or `null`: the default translation; a node without it is copied
+                    from the default translation, else from its first node-source). With `offspring: true`, its
+                    descendants are translated too (TRANSLATE on each one) and those already translated are
+                    skipped, so that an interrupted translation can be resumed. With `blocks: true`, the same for the
+                    blocks of the page only, sub-pages left out: it completes a page whose `translationState` is
+                    `partial`; a block with a node-source neither in `from` nor in the default translation is left
+                    out. `offspring` wins over `blocks`. An unknown locale, a node already translated (without
+                    `offspring` nor `blocks`) or without any node-source is a 422. 200 with the node;
+                    `dryRun=1` checks only and lists in `warnings` the nodes copied from another locale than `from`.
+                throwOnNotFound: true
+                security: "is_granted('TRANSLATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTranslateInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTranslateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Tags (NodeTagger): EDIT_TAGS on the node, then ATTACH on each newly linked tag.
+            admin_node_tags_put:
+                class: ApiPlatform\Metadata\Put
+                uriTemplate: /admin/nodes/{id}/tags
+                uriVariables: [id]
+                openapi:
+                    summary: Replaces the tags of a node.
+                description: |
+                    Replaces the tags of the node (NodeVoter::READ, else 404, then EDIT_TAGS) with `tags`, a list of tag ids kept in order (`[]` removes them all); the same list again
+                    changes nothing. An unknown or unreadable tag is a 404, a newly linked tag the user may not
+                    attach a 403. 200 with the node; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT_TAGS', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTagsInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTagsProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Attribute values (NodeAttributeManager, which votes EDIT_ATTRIBUTE): a value is loaded inside the node, else 404.
+            admin_node_attribute_values_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/attribute_values
+                uriVariables: [id]
+                openapi:
+                    summary: Adds an attribute to a node.
+                description: |
+                    Adds the `attribute` (id) to the node (NodeVoter::READ, else 404, then EDIT_ATTRIBUTE), last, without
+                    any value. An unknown attribute is a 404; a node-type without attributes is a 422. 201 with the
+                    node; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT_ATTRIBUTE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeAttributeInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeAttributeValueProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_attribute_value_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/nodes/{id}/attribute_values/{attributeValue}
+                uriVariables: [id]
+                requirements: { id: '\d+', attributeValue: '\d+' }
+                openapi:
+                    summary: Updates an attribute value of a node.
+                description: |
+                    Updates the attribute value of the node (NodeVoter::READ, else 404, then EDIT_ATTRIBUTE) in
+                    `application/merge-patch+json`: `realm` (id, `null` for none, shared by every translation) and
+                    `values` by locale (`{"fr": "x", "en": null}`, `null` removes the value of that translation); an
+                    absent property or locale is unchanged, other properties are ignored. Values are typed by the
+                    attribute type: integer, number, boolean, else a string (dates in any DateTime format). A value of
+                    another node or an unknown realm is a 404; an unknown locale, a value of the wrong type, longer
+                    than 254 characters, an invalid email or an enum value outside the options of its translation is
+                    a 422 by `values.{locale}`. 200 with the node; `dryRun=1` checks only.
+                security: "is_granted('EDIT_ATTRIBUTE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeAttributeValueProcessor
+                # The node answered is identified by its item, not by this route ({attributeValue} is no node identifier).
+                normalizationContext: { item_uri_template: admin_nodes_get }
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_attribute_value_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/nodes/{id}/attribute_values/{attributeValue}
+                uriVariables: [id]
+                requirements: { id: '\d+', attributeValue: '\d+' }
+                openapi:
+                    summary: Removes an attribute from a node.
+                description: |
+                    Removes the attribute value and its translations from the node (NodeVoter::READ, else 404, then
+                    EDIT_ATTRIBUTE). A value of another node is a 404. 204; `dryRun=1` checks only.
+                security: "is_granted('EDIT_ATTRIBUTE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeAttributeValueProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_attribute_value_move:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/attribute_values/{attributeValue}/move
+                uriVariables: [id]
+                requirements: { id: '\d+', attributeValue: '\d+' }
+                status: 200
+                openapi:
+                    summary: Moves an attribute value among those of its node.
+                description: |
+                    Moves the attribute value (NodeVoter::READ, else 404, then EDIT_ATTRIBUTE) `first`, `last`, or
+                    `before` or `after` the `sibling`, another attribute value of the node (else 422). A value of
+                    another node is a 404. 200 with the node; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT_ATTRIBUTE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminPlacementInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeAttributeValueProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Realms (NodeRealmManager, which votes EDIT_REALMS): a realm node is loaded inside the node, else 404.
+            admin_node_realms_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/realms
+                uriVariables: [id]
+                openapi:
+                    summary: Makes a node join a realm.
+                description: |
+                    Makes the node join the `realm` (id) (NodeVoter::READ, else 404, then EDIT_REALMS), with
+                    `inheritanceType` `root` (default: its descendants inherit the realm, written at once) or `none`
+                    (the node alone). An unknown realm is a 404; a realm already joined or any other inheritance type
+                    is a 422. 201 with the node; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT_REALMS', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeRealmInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeRealmProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_node_realm_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/nodes/{id}/realms/{realmNode}
+                uriVariables: [id]
+                requirements: { id: '\d+', realmNode: '\d+' }
+                openapi:
+                    summary: Makes a node leave a realm.
+                description: |
+                    Makes the node leave the realm of the realm node (an `id` of the node `realms`) (NodeVoter::READ,
+                    else 404, then EDIT_REALMS); the realm nodes its descendants inherited are removed asynchronously. A
+                    realm node of another node is a 404. 204; `dryRun=1` checks only.
+                security: "is_granted('EDIT_REALMS', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeRealmProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Workflow transitions (NodeStatusTransitioner), named as the bulk actions: EDIT_CONTENT as a
+            # common guard, then NodeTransitionApplier votes the transition attributes on each node.
+            admin_node_transition:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/nodes/{id}/{transition}
+                uriVariables: [id]
+                requirements:
+                    id: '\d+'
+                    transition: 'publish|reject|review|archive|unarchive|undelete'
+                input: false
+                status: 200
+                openapi:
+                    summary: Applies a workflow transition to a node.
+                description: |
+                    Applies the workflow transition (`publish`, `reject`, `review`, `archive`, `unarchive`,
+                    `undelete`) to the node (NodeVoter::READ, else 404, then EDIT_CONTENT, then the status right,
+                    PUBLISH, UNPUBLISH or ARCHIVE, or DELETE and UNDELETE for `undelete`), and to its descendants
+                    with `recursive=1` (each one voted; those where it is not enabled are left unchanged). A
+                    transition not enabled on the node (current status, locked node) is a 422 with the workflow
+                    blocker `code`. 200 with the node; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT_CONTENT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\NodeTransitionProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+    # Subtree export: same filtering as the node item, descendants restricted to the chroot.
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeExport:
+        shortName: AdminNodeExport
+        description: A node as its item (node-sources and their fields) with its children, down to the requested depth.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_node_export_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/nodes/{id}/export
+                description: |
+                    A node and its descendants down to `depth` (default 1, 0 for the node only), each with
+                    its node-sources and field values as `/api/admin/nodes/{id}`, nested in `children`
+                    (sorted by position then id, stacks included, deleted nodes excluded). `locale[]`
+                    restricts the node-sources to these locales (default: all; an unknown locale is a 400).
+                    A subtree of more than `roadiz_api.admin.tree_max_nodes` nodes is a 422.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeExportProvider
+                extraProperties:
+                    roadiz_api.costly: true
+            # CSV export of the back-office (node and search exports): the nodes of the node listing, chroot included.
+            admin_nodes_export_csv:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/nodes/export/csv
+                openapi:
+                    summary: Exports node-sources as CSV.
+                description: |
+                    The node-sources of the nodes `/api/admin/nodes` lists with the same filters (chroot included,
+                    all statuses but `deleted` by default), in `locale` or in every language, as a `text/csv`
+                    attachment, streamed, in the listing order: one row per node-source with its fields, URLs, tags
+                    and documents, as the back-office node and search exports (`parent` exports the children of a
+                    node, `nodeType` and `fields.{field}` a search). Fields the user may not view are left out. Cells
+                    starting with `=`, `+`, `-` or `@` are prefixed with `'` so that spreadsheets do not run them as
+                    formulas. 403 without NodeVoter::SEARCH, 404 for a `parent` or `under` out of the chroot, 400 for an
+                    invalid filter, 422 for more than `roadiz_api.admin.csv_export_max_sources` node-sources (5000
+                    by default).
+                # `Accept: text/csv` is accepted; errors stay problem+json.
+                outputFormats:
+                    csv: ['text/csv']
+                    jsonld: ['application/ld+json']
+                    json: ['application/json']
+                security: "is_granted('SEARCH')"
+                # The provider answers the file.
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeCsvExportProvider
+                extraProperties:
+                    roadiz_api.costly: true
+    # Translation diff: same filtering as the node item.
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminNodeTranslationDiff:
+        shortName: AdminNodeTranslationDiff
+        description: The state of each node-type field between two node-sources of a node.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_node_translation_diff_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/nodes/{id}/translation_diff
+                description: |
+                    Compares the node-sources of `from` and `to` (required locales, different, see
+                    `/api/admin/translations`; an unknown locale is a 400): for each node-type field the user
+                    may view, `empty`, `emptyFrom`, `emptyTo`, `different` or `identical`. Relations shared by
+                    every translation (nodes, custom forms) are not compared. 404 when the node has no
+                    node-source in one of the locales.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\NodeTranslationDiffProvider
+    # Preview URL: issues a preview JWT, refused to read-only tokens and chrooted users (PreviewUrlProvider). Generated by
+    # the `preview_url` behaviour of the admin items (roadiz_api.behaviors).
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminPreviewUrl:
+        shortName: AdminPreviewUrl
+        description: Preview URL of an entity, carrying a short-lived preview JWT.
+        extraProperties:
+            roadiz_api.admin: true
+        # Operations: generated only.

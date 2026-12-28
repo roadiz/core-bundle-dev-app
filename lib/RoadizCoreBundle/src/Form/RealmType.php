@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Form;
 
-use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
-use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
+use RZ\Roadiz\CoreBundle\Realm\RealmInput;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -19,6 +18,14 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 
 final class RealmType extends AbstractType
 {
+    private const array ROLE_OPTIONS = [
+        'label' => 'realm.role',
+        'help' => 'realm.role.help',
+        'multiple' => false,
+        'required' => false,
+        'placeholder' => 'realm.role.placeholder',
+    ];
+
     public function __construct(private readonly Security $security)
     {
     }
@@ -26,7 +33,7 @@ final class RealmType extends AbstractType
     #[\Override]
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        // Serialization groups widen API normalization context: superadmin only.
+        // Serialization groups widen API normalization context: superadmin only (RealmManager refuses other changes).
         $canEditSerializationGroup = $this->security->isGranted('ROLE_SUPERADMIN');
 
         $builder->add('name', TextType::class, [
@@ -64,43 +71,32 @@ final class RealmType extends AbstractType
             'by_reference' => true,
             'required' => false,
             'disabled' => !$canEditSerializationGroup,
-        ])->add('role', RolesType::class, [
-            'label' => 'realm.role',
-            'help' => 'realm.role.help',
-            'multiple' => false,
-            'required' => false,
-            'placeholder' => 'realm.role.placeholder',
-        ])->add('users', UserCollectionType::class, [
+        ])->add('role', RolesType::class, self::ROLE_OPTIONS)->add('users', UserCollectionType::class, [
             'label' => 'realm.users',
             'help' => 'realm.users.help',
             'required' => false,
         ]);
 
-        if ($canEditSerializationGroup) {
-            return;
-        }
-
-        // Realm::setName() also derives a group from the name: keep the original one.
-        $originalGroup = null;
-        $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use (&$originalGroup): void {
-            $realm = $event->getForm()->getData();
-            $originalGroup = $realm instanceof Realm ? $realm->getSerializationGroup() : null;
-        });
-        $builder->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) use (&$originalGroup): void {
+        // RolesType only lists roles the editor holds, so an unheld realm role would be wiped on submit:
+        // show it read-only instead (a disabled field keeps its model value and ignores submitted data).
+        $builder->addEventListener(FormEvents::PRE_SET_DATA, function (FormEvent $event): void {
             $realm = $event->getData();
-            if ($realm instanceof Realm) {
-                $realm->setSerializationGroup($originalGroup);
+            $role = $realm instanceof RealmInput ? $realm->role : null;
+            if (null === $role || '' === $role || $this->security->isGranted($role)) {
+                return;
             }
-        }, 1);
+            $event->getForm()->add('role', RolesType::class, [
+                ...self::ROLE_OPTIONS,
+                'choices' => [$role => $role],
+                'disabled' => true,
+            ]);
+        });
     }
 
     #[\Override]
     public function configureOptions(OptionsResolver $resolver): void
     {
-        $resolver->setDefault('data_class', Realm::class);
-        $resolver->setDefault('constraints', [
-            new UniqueEntity(['name']),
-            new UniqueEntity(['serializationGroup']),
-        ]);
+        // RealmManager validates the input, its uniqueness included.
+        $resolver->setDefault('data_class', RealmInput::class);
     }
 }

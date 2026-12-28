@@ -1,0 +1,34 @@
+info:
+  name: Bulk tag nodes
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/bulk/tag?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "ids": [{{nodeId}}],
+        "parameters": {
+          "tags": [{{tagId}}]
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Adds the `tags` after those of each node; `untag` removes them.
+  Right: `ROLE_ACCESS_NODES`.

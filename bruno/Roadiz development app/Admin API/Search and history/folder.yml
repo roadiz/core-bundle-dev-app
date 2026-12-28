@@ -1,0 +1,11 @@
+info:
+  name: Search and history
+  type: folder
+  seq: 17
+
+request:
+  auth: inherit
+
+docs:
+  content: Search across content, statistics and change history.
+  type: text/markdown

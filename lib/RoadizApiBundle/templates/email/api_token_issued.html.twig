@@ -1,0 +1,37 @@
+{% extends '@RoadizCore/email/base_email.html.twig' %}
+
+{% block title %}<title>{% trans %}api_token.issued.title{% endtrans %}</title>{% endblock %}
+
+{% block content_table %}
+<table width="100%" cellpadding="0" cellspacing="0">
+    <tr>
+        <td class="content-block">
+            <h1 itemprop="name">{% trans %}api_token.issued.title{% endtrans %}</h1>
+        </td>
+    </tr>
+    <tr>
+        <td class="content-block">
+            <p>{{ 'api_token.issued.intro.%name%.%username%.%site%'|trans({'%name%': token_name, '%username%': username, '%site%': meta.siteName}) }}</p>
+            <table class="invoice-items" cellpadding="0" cellspacing="0">
+                <tr>
+                    <td>{% trans %}api_token.created_from{% endtrans %}</td>
+                    <td class="alignright">{{ ('api_token.origin.' ~ token_origin)|trans }}</td>
+                </tr>
+                <tr>
+                    <td>{% trans %}api_token.access{% endtrans %}</td>
+                    <td class="alignright">{{ (token_read_only ? 'api_token.read_only' : 'api_token.read_write')|trans }}{% if not token_administration %}, {{ 'api_token.no_administration'|trans|lower }}{% endif %}</td>
+                </tr>
+                <tr>
+                    <td>{% trans %}api_token.created_at{% endtrans %}</td>
+                    <td class="alignright">{{ token_created_at|date('Y-m-d H:i T') }}</td>
+                </tr>
+                <tr>
+                    <td>{% trans %}api_token.expires_at{% endtrans %}</td>
+                    <td class="alignright">{{ token_expires_at|date('Y-m-d H:i T') }}</td>
+                </tr>
+            </table>
+            <p><strong>{% trans %}api_token.issued.warning{% endtrans %}</strong></p>
+        </td>
+    </tr>
+</table>
+{% endblock %}

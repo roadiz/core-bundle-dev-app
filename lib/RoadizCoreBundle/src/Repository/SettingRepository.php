@@ -6,8 +6,10 @@ namespace RZ\Roadiz\CoreBundle\Repository;
 
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\NoResultException;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
+use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -26,6 +28,25 @@ final class SettingRepository extends EntityRepository
         EventDispatcherInterface $dispatcher,
     ) {
         parent::__construct($registry, Setting::class, $dispatcher);
+    }
+
+    /**
+     * Searches the text columns, the value of non-secret settings only: a secret value could otherwise be rebuilt
+     * character by character from the search results.
+     */
+    #[\Override]
+    protected function classicLikeComparison(
+        string $pattern,
+        QueryBuilder $qb,
+        string $alias = EntityRepository::DEFAULT_ALIAS,
+    ): QueryBuilder {
+        $value = $qb->expr()->literal('%'.strip_tags(\mb_strtolower($pattern)).'%');
+        foreach (self::getSearchableColumnsNames($this->getClassMetadata()) as $field) {
+            $like = $qb->expr()->like(sprintf('LOWER(%s.%s)', $alias, $field), $value);
+            $qb->orWhere('value' === $field ? $qb->expr()->andX($like, sprintf('%s.secret = false', $alias)) : $like);
+        }
+
+        return $qb;
     }
 
     /**
@@ -73,5 +94,23 @@ final class SettingRepository extends EntityRepository
         $query->enableResultCache(3600, 'RZSettingAll');
 
         return array_map(current(...), $query->getScalarResult());
+    }
+
+    /**
+     * The settings of a group, or every setting.
+     *
+     * @return Setting[]
+     */
+    public function findForExport(?SettingGroup $group = null): array
+    {
+        return null !== $group ? $this->findByGroup($group) : $this->findAll();
+    }
+
+    /**
+     * @return Setting[]
+     */
+    public function findByGroup(SettingGroup $group): array
+    {
+        return $this->findBy(['settingGroup' => $group]);
     }
 }

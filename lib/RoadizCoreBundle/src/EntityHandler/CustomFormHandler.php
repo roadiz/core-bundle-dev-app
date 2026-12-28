@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\EntityHandler;
 
 use Doctrine\Common\Collections\Criteria;
+use Doctrine\Common\Collections\Order;
 use RZ\Roadiz\Core\Handlers\AbstractHandler;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 
@@ -34,7 +35,7 @@ final class CustomFormHandler extends AbstractHandler
         }
 
         $criteria = Criteria::create();
-        $criteria->orderBy(['position' => 'ASC']);
+        $criteria->orderBy(['position' => Order::Ascending]);
         $fields = $this->customForm->getFields()->matching($criteria);
         $i = 1;
         $lastPosition = 0.0;
@@ -42,8 +43,7 @@ final class CustomFormHandler extends AbstractHandler
             if ($setPositions) {
                 $field->setPosition($i);
             }
-            // Positions may have gaps when they are not reset (e.g. after a field deletion).
-            $lastPosition = max($lastPosition, $field->getPosition());
+            $lastPosition = $field->getPosition();
             ++$i;
         }
 
@@ -51,6 +51,7 @@ final class CustomFormHandler extends AbstractHandler
             $this->objectManager->flush();
         }
 
+        // Without renumbering, positions may have gaps: the field count would not be after the last one.
         return $lastPosition + 1;
     }
 }

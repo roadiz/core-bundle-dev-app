@@ -1,0 +1,42 @@
+# Router resource of AdminSurfaceKernel: the application routes, plus security meta-test
+# fixtures (routes of the surface that API Platform does not serve).
+application:
+    resource: 'kernel::loadRoutes'
+    type: service
+
+roadiz_api_test_fixture_admin_plain_route:
+    path: /api/admin/test_fixtures/plain_route
+
+roadiz_api_test_fixture_cli_plain_route:
+    path: /api/cli/test_fixtures/plain_route
+
+# Outside the ^/api/admin/ firewall pattern, still part of the surface.
+roadiz_api_test_fixture_admin_format_route:
+    path: /api/admin.json
+
+# Looks like an API Platform route, but no such operation exists.
+roadiz_api_test_fixture_fake_api_route:
+    path: /api/admin/test_fixtures/fake_api_route
+    defaults:
+        _api_resource_class: RZ\Roadiz\ApiBundle\Tests\Security\Fixtures\Resource\ValidResource
+        _api_operation_name: admin_test_fixture_unknown
+
+# Not served by API Platform, with a reason: no violation.
+roadiz_api_test_fixture_exempted_route:
+    path: /api/admin/test_fixtures/exempted_route
+    options:
+        roadiz_api.audit:
+            route: 'proves that a reasoned exemption lifts the rule'
+
+# Exemption outside the surface, and exemption without reason.
+roadiz_api_test_fixture_obsolete_exemption_route:
+    path: /test_fixtures/obsolete_exemption_route
+    options:
+        roadiz_api.audit:
+            route: 'outside the surface'
+
+roadiz_api_test_fixture_unreasoned_route:
+    path: /api/admin/test_fixtures/unreasoned_route
+    options:
+        roadiz_api.audit:
+            route: ''

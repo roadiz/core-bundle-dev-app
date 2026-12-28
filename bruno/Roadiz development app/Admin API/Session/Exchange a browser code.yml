@@ -1,0 +1,37 @@
+info:
+  name: Exchange a browser code
+  type: http
+  seq: 12
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/cli/token/exchange"
+  body:
+    type: json
+    data: |-
+      {
+        "code": "paste-the-code",
+        "code_verifier": "paste-the-verifier",
+        "redirect_uri": "http://127.0.0.1:53682/callback"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("apiToken", res.getBody().token);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Last step of the browser login (authorization code with PKCE): exchanges the `code` received on `redirect_uri` for a token saved in `apiToken`. Get the code from `/rz-admin/cli/authorize` and paste it with its verifier.
+  The code is valid once, for 60 seconds; any invalid one is the same 400. Limited to 10 requests per minute. No dry run.

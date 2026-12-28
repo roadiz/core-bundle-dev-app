@@ -15,6 +15,7 @@ use RZ\Roadiz\SolrBundle\Exception\SolrServerNotConfiguredException;
 use Solarium\Core\Client\Client;
 use Solarium\Core\Query\Helper;
 use Solarium\Exception\ExceptionInterface;
+use Solarium\Exception\HttpException;
 use Solarium\QueryType\Select\Query\Query;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\ResetInterface;
@@ -245,7 +246,7 @@ abstract class AbstractSearchHandler implements SearchHandlerInterface, ResetInt
         $event = $this->eventDispatcher->dispatch($this->createSearchQueryEvent($query, $args));
         $query = $event->getQuery();
 
-        $response = $this->getSolr()->execute($query)->getData();
+        $response = $this->execute($query);
 
         $fuzzyQueryTxt = $this->buildFuzzyQuery($q);
         if ($fuzzyQueryTxt === $queryTxt || 0 !== ($response['response']['numFound'] ?? 0)) {
@@ -264,7 +265,19 @@ abstract class AbstractSearchHandler implements SearchHandlerInterface, ResetInt
             'query' => $fuzzyQueryTxt,
         ]);
 
-        return $this->getSolr()->execute($query)->getData();
+        return $this->execute($query);
+    }
+
+    /**
+     * @throws SolrServerNotAvailableException when Solr does not answer; a query it refuses (4xx) stays an error
+     */
+    private function execute(Query $query): array
+    {
+        try {
+            return $this->getSolr()->execute($query)->getData();
+        } catch (HttpException $e) {
+            throw $e->getCode() >= 400 && $e->getCode() < 500 ? $e : new SolrServerNotAvailableException(previous: $e);
+        }
     }
 
     /**

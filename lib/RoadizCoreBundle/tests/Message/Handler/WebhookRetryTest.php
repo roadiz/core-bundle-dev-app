@@ -15,6 +15,8 @@ use RZ\Roadiz\CoreBundle\CustomForm\Webhook\CustomFormWebhookProviderRegistry;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\Provider\GenericHttpWebhookProvider;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\CustomFormAnswer;
+use RZ\Roadiz\CoreBundle\Message\Handler\HttpRequestMessageHandler;
+use RZ\Roadiz\CoreBundle\Message\HttpRequestMessage;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormAnswerRepository;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -33,12 +35,35 @@ use Symfony\Component\Messenger\Worker;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
- * A failing custom form webhook is retried as the transport strategy says (3 times by default), then kept in the failure
+ * A failing webhook is retried as the transport strategy says (3 times by default), then kept in the failure
  * transport; at once when sending it again would give the same result.
  */
 final class WebhookRetryTest extends TestCase
 {
     private int $requests = 0;
+
+    /**
+     * @return iterable<string, array{int, int, int}>
+     */
+    public static function siteWebhookProvider(): iterable
+    {
+        yield 'sent' => [200, 1, 0];
+        yield 'server error' => [500, 4, 1];
+        yield 'unreachable' => [0, 4, 1];
+        yield 'too many requests' => [429, 4, 1];
+        yield 'refused' => [404, 1, 1];
+    }
+
+    /**
+     * @dataProvider siteWebhookProvider
+     */
+    public function testSiteWebhook(int $status, int $requests, int $failed): void
+    {
+        $handler = new HttpRequestMessageHandler($this->client($status), new NullLogger());
+
+        self::assertSame($failed, $this->work(new HttpRequestMessage('POST', 'https://hooks.test/build'), $handler));
+        self::assertSame($requests, $this->requests);
+    }
 
     /**
      * @return iterable<string, array{array<string, mixed>, int, int, int}>
@@ -74,7 +99,7 @@ final class WebhookRetryTest extends TestCase
             new NullLogger(),
         );
 
-        self::assertSame($failed, $this->work(new CustomFormWebhookMessage(1, $provider->getName()), $handler));
+        self::assertSame($failed, $this->work(new CustomFormWebhookMessage(1), $handler));
         self::assertSame($requests, $this->requests);
     }
 

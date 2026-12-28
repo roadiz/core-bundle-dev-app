@@ -6,12 +6,13 @@ namespace RZ\Roadiz\RozierBundle\Controller\Node;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Node;
-use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
-use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
+use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Node\NodeOffspringResolverInterface;
-use RZ\Roadiz\CoreBundle\Node\NodeTranslator;
+use RZ\Roadiz\CoreBundle\Node\NodeTranslationInput;
+use RZ\Roadiz\CoreBundle\Node\NodeTranslatorService;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodesSourcesRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Form\TranslateNodeType;
@@ -32,7 +33,6 @@ final class TranslateController extends AbstractController
         private readonly LogTrail $logTrail,
         private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
-        private readonly NodeTranslator $nodeTranslator,
         private readonly AllStatusesNodesSourcesRepository $allStatusesNodesSourcesRepository,
         private readonly MessageBusInterface $bus,
         private readonly TranslateAssistantEstimator $translateAssistantEstimator,
@@ -56,6 +56,8 @@ final class TranslateController extends AbstractController
             message: 'Node does not exist'
         )]
         Node $node,
+        NodeTranslatorService $nodeTranslatorService,
+        Actor $actor,
     ): Response {
         $this->denyAccessUnlessGranted(NodeVoter::TRANSLATE, $node);
 
@@ -101,34 +103,37 @@ final class TranslateController extends AbstractController
                     $assignation['estimate'] = $estimate;
                 }
 
-                if ($isDryRun) {
-                    // Nothing to do: the estimate is the whole point, fall through to rendering.
-                } elseif (!$useAssistant) {
-                    try {
-                        $this->nodeTranslator->translateNode($sourceTranslation, $destinationTranslation, $node, $translateOffspring);
-                        $this->managerRegistry->getManagerForClass(NodesSources::class)?->flush();
-                        $msg = $this->translator->trans('node.%name%.translated', [
-                            '%name%' => $node->getNodeName(),
-                        ]);
-                        /** @var NodesSources|false $nodeSource */
-                        $nodeSource = $node->getNodeSources()->first();
-                        $this->logTrail->publishConfirmMessage(
-                            $request,
-                            $msg,
-                            $nodeSource ?: null
-                        );
+                $input = new NodeTranslationInput($sourceTranslation, $destinationTranslation, $translateOffspring);
+                $check = $isDryRun ? null : $nodeTranslatorService->check($actor, $node, $input);
 
-                        return $this->redirectToRoute(
-                            'nodesEditSourcePage',
-                            ['nodeId' => $node->getId(), 'translationId' => $destinationTranslation->getId()]
-                        );
-                    } catch (EntityAlreadyExistsException $e) {
-                        $form->addError(new FormError($e->getMessage()));
+                if (null === $check) {
+                    // Nothing to do: the estimate is the whole point, fall through to rendering.
+                } elseif (!$check->isValid()) {
+                    foreach ($check->violations as $violation) {
+                        $form->addError(new FormError((string) $violation->getMessage()));
                     }
+                } elseif (!$useAssistant) {
+                    $nodeTranslatorService->translate($actor, $node, $input);
+                    $this->addFlash('confirm', $this->translator->trans('node.%name%.translated', [
+                        '%name%' => $node->getNodeName(),
+                    ]));
+                    foreach ($check->warnings as $warning) {
+                        $this->addFlash('warning', $warning);
+                    }
+
+                    return $this->redirectToRoute(
+                        'nodesEditSourcePage',
+                        ['nodeId' => $node->getId(), 'translationId' => $destinationTranslation->getId()]
+                    );
                 } elseif (null !== $estimate && !$estimate->fitsInQuota()) {
                     // Refuse up front rather than let the worker die halfway through the subtree.
                     $form->addError(new FormError(
                         $this->translator->trans('translate_assistant.estimate.exceeds_quota')
+                    ));
+                } elseif (!($user = $this->getUser()) instanceof User) {
+                    // The worker votes again for a persisted user: accounts without one cannot run in background.
+                    $form->addError(new FormError(
+                        $this->translator->trans('translate_assistant.error.requires_local_user')
                     ));
                 } else {
                     $this->bus->dispatch(new TranslateNodeMessage(
@@ -136,6 +141,7 @@ final class TranslateController extends AbstractController
                         $sourceTranslation->getId(),
                         $destinationTranslation->getId(),
                         $translateOffspring,
+                        $user->getId(),
                     ));
                     $this->logTrail->publishConfirmMessage(
                         $request,

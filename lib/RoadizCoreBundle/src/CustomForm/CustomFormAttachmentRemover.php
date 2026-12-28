@@ -40,7 +40,13 @@ final readonly class CustomFormAttachmentRemover
             return false;
         }
 
-        $this->removeThumbnails($document, $entityManager, $isAttributeDeleted);
+        foreach ($repository->findThumbnailsIncludingPrivate($document) as $thumbnail) {
+            // Kept without original, a private one would be readable without the right to read the answer, unless it is
+            // attached to another answer itself.
+            if (($thumbnail->isPrivate() && $thumbnail->getCustomFormFieldAttributes()->isEmpty()) || !$this->isUsedElsewhere($thumbnail, $isAttributeDeleted, $settingIds)) {
+                $this->delete($thumbnail, $entityManager);
+            }
+        }
         // Removed anyway with the document (cascade).
         $raw = $document->getRawDocument();
         if ($raw instanceof Document) {
@@ -49,25 +55,6 @@ final readonly class CustomFormAttachmentRemover
         $this->delete($document, $entityManager);
 
         return true;
-    }
-
-    /**
-     * Without original, thumbnails would lose their link with the answer, and its rights. Those used elsewhere are kept.
-     *
-     * @param (\Closure(CustomFormFieldAttribute): bool)|null $isAttributeDeleted whether an attribute is being deleted
-     */
-    public function removeThumbnails(Document $document, EntityManagerInterface $entityManager, ?\Closure $isAttributeDeleted = null): void
-    {
-        /** @var DocumentRepository $repository */
-        $repository = $entityManager->getRepository(Document::class);
-        $settingIds = $repository->getAllDocumentsIdUsedInSettings();
-        foreach ($repository->findThumbnailsIncludingPrivate($document) as $thumbnail) {
-            // Kept without original, a private one would be readable without the right to read the answer, unless it is
-            // attached to another answer itself.
-            if (($thumbnail->isPrivate() && $thumbnail->getCustomFormFieldAttributes()->isEmpty()) || !$this->isUsedElsewhere($thumbnail, $isAttributeDeleted ?? static fn (): bool => false, $settingIds)) {
-                $this->delete($thumbnail, $entityManager);
-            }
-        }
     }
 
     /**

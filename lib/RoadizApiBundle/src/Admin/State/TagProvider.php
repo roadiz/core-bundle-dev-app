@@ -1,0 +1,60 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RZ\Roadiz\ApiBundle\Admin\State;
+
+use ApiPlatform\Metadata\CollectionOperationInterface;
+use ApiPlatform\Metadata\Operation;
+use ApiPlatform\State\Pagination\TraversablePaginator;
+use RZ\Roadiz\ApiBundle\Admin\Document\AdminDocumentNormalizer;
+use RZ\Roadiz\ApiBundle\Admin\Resource\AdminTag;
+use RZ\Roadiz\ApiBundle\Repository\AdminTagRepository;
+use RZ\Roadiz\ApiBundle\Security\AdminAuthentication;
+use RZ\Roadiz\CoreBundle\Entity\Tag;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\TagVoter;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+
+/**
+ * `GET /api/admin/tags[/{id}]`: tags; the item is null (404) unless TagVoter::READ is granted,
+ * and holds the documents of its translations (opaque when not readable). Filters: `search`
+ * (tag names and translated names), `parent`, `order[…]`.
+ *
+ * @implements AdminFilteredCollectionProviderInterface<AdminTag>
+ *
+ * @internal
+ */
+final readonly class TagProvider implements AdminFilteredCollectionProviderInterface
+{
+    public function __construct(
+        private AdminAuthentication $adminAuthentication,
+        private AuthorizationCheckerInterface $authorizationChecker,
+        private AdminTagRepository $tagRepository,
+        private AdminDocumentNormalizer $documentNormalizer,
+        private AdminListingCollection $collection,
+    ) {
+    }
+
+    /**
+     * @return TraversablePaginator<AdminTag>|AdminTag|null
+     */
+    #[\Override]
+    public function provide(Operation $operation, array $uriVariables = [], array $context = []): TraversablePaginator|AdminTag|null
+    {
+        // Defense in depth: only a personal token of the api_admin firewall (401 otherwise).
+        $this->adminAuthentication->getUser();
+
+        if (!$operation instanceof CollectionOperationInterface) {
+            $id = AdminQueryFilters::itemId($uriVariables['id'] ?? null);
+            $tag = null !== $id ? $this->tagRepository->find($id) : null;
+
+            return null !== $tag && $this->authorizationChecker->isGranted(TagVoter::READ, $tag) ? AdminTag::fromEntity($tag, $this->documentNormalizer) : null;
+        }
+
+        return $this->collection->provide($operation, $context, function (object|array $tag): AdminTag {
+            \assert($tag instanceof Tag);
+
+            return AdminTag::fromEntity($tag);
+        });
+    }
+}

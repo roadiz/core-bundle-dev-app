@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Form\Node;
 
 use RZ\Roadiz\CoreBundle\Entity\Node;
+use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Form\DataTransformer\NodeTypeTransformer;
 use RZ\Roadiz\CoreBundle\Form\NodeStatesType;
 use RZ\Roadiz\CoreBundle\Form\NodeTypesType;
+use RZ\Roadiz\CoreBundle\Node\ChildTypePolicy;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Event\SubmitEvent;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
@@ -21,8 +23,10 @@ use Symfony\Component\Validator\Constraints\NotNull;
 
 final class AddNodeType extends AbstractType
 {
-    public function __construct(private readonly NodeTypeTransformer $nodeTypeTransformer)
-    {
+    public function __construct(
+        private readonly NodeTypeTransformer $nodeTypeTransformer,
+        private readonly ChildTypePolicy $childTypePolicy,
+    ) {
     }
 
     #[\Override]
@@ -42,8 +46,12 @@ final class AddNodeType extends AbstractType
         ]);
 
         if (true === $options['showNodeType']) {
+            $data = $options['data'] ?? null;
+            $parent = $data instanceof Node ? $data->getParent() : null;
             $builder->add('nodeTypeName', NodeTypesType::class, [
                 'label' => 'nodeType',
+                // Only the node-types allowed under the new node parent.
+                'choice_filter' => fn (?string $name) => null === $name || $this->childTypePolicy->isAllowed($parent, $name),
                 'constraints' => [
                     new NotNull(),
                     new NotBlank(),
@@ -57,11 +65,7 @@ final class AddNodeType extends AbstractType
             'required' => false,
             'help' => 'dynamic_node_name_will_follow_any_title_change_on_default_translation',
         ]);
-        $builder->add('visible', CheckboxType::class, [
-            'label' => 'node.visible',
-            'help' => 'node.visible.help',
-            'required' => false,
-        ]);
+        // No visibility: the new node takes its node-type default (nodesVisibleByDefault), changed afterwards in its settings.
         $builder->add('hideChildren', CheckboxType::class, [
             'label' => 'node.hideChildren',
             'help' => 'node.hideChildren.help',
@@ -80,6 +84,10 @@ final class AddNodeType extends AbstractType
         $builder->add('status', NodeStatesType::class, [
             'label' => 'node.status',
             'required' => true,
+            // A new node always has a status, and is never created in the trash.
+            'placeholder' => false,
+            'empty_data' => (string) NodeStatus::DRAFT->value,
+            'choices' => array_values(array_filter(NodeStatus::cases(), fn (NodeStatus $status) => NodeStatus::DELETED !== $status)),
         ]);
 
         $builder->addEventListener(FormEvents::SUBMIT, function (SubmitEvent $event) {

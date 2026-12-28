@@ -1,0 +1,42 @@
+info:
+  name: Update folder
+  type: http
+  seq: 5
+  tags:
+    - write
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/admin/folders/{{folderId}}"
+  headers:
+    - name: Content-Type
+      value: application/merge-patch+json
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "visible": false,
+        "color": "#993366"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Merge-patch of `folderName`, `visible`, `locked` and `color` (`null` for the default one).
+  Right: `ROLE_ACCESS_DOCUMENTS`.

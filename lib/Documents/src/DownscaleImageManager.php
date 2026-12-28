@@ -7,7 +7,6 @@ namespace RZ\Roadiz\Documents;
 use Doctrine\ORM\EntityManagerInterface;
 use Intervention\Image\Encoders\AutoEncoder;
 use Intervention\Image\Exceptions\RuntimeException as ImageException;
-use Intervention\Image\ImageManager;
 use Intervention\Image\Interfaces\ImageInterface;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\FilesystemOperator;
@@ -18,18 +17,14 @@ use RZ\Roadiz\Documents\Models\FileHashInterface;
 
 final readonly class DownscaleImageManager
 {
-    private StoredImageReader $imageReader;
-
     public function __construct(
         private EntityManagerInterface $em,
         private FilesystemOperator $documentsStorage,
-        ImageManager $imageManager,
+        private StoredImageReader $imageReader,
         private ?LoggerInterface $logger = null,
         private int $maxPixelSize = 0,
         private string $rawImageSuffix = '.raw',
-        ?StoredImageReader $imageReader = null,
     ) {
-        $this->imageReader = $imageReader ?? new StoredImageReader($imageManager, $documentsStorage);
     }
 
     /**

@@ -19,11 +19,12 @@ use League\Flysystem\FilesystemOperator;
  */
 final readonly class StoredImageReader
 {
+    /** Image sizes are stored in signed SMALLINT columns. */
+    private const int MAX_STORED_SIZE = 32767;
+
     public const int DEFAULT_MAX_PIXELS = 64_000_000;
     // Memory used by a frame, in pixels, whatever its size.
     private const int FRAME_COST = 10_000;
-    /** Image sizes are stored in signed SMALLINT columns. */
-    private const int MAX_STORED_SIZE = 32767;
 
     public function __construct(
         private ImageManager $imageManager,
@@ -40,52 +41,49 @@ final readonly class StoredImageReader
      */
     public function read(string $mountPath, ?int $maxPixels = null): ImageInterface
     {
-        $stream = $this->documentsStorage->readStream($mountPath);
-        $content = (string) stream_get_contents($stream);
-        fclose($stream);
-
-        return self::decode($this->imageManager, $content, min($this->maxDecodedPixels, $maxPixels ?? $this->maxDecodedPixels));
+        return $this->decode($this->content($mountPath), min($this->maxDecodedPixels, $maxPixels ?? $this->maxDecodedPixels));
     }
 
     /**
+     * Reads the size of the image, auto-oriented. An animation is not decoded: it often has many pixels, but the size in
+     * its header is certain.
+     *
      * @return array{int, int} width and height
      *
      * @throws FilesystemException
-     * @throws ImageException      when the file is not a readable image, or has too many or unknown pixels
+     * @throws ImageException      when the file is not a readable image, has too many or unknown pixels, or a size
+     *                             that cannot be stored
      */
     public function readSize(string $mountPath): array
     {
-        $stream = $this->documentsStorage->readStream($mountPath);
-        $content = (string) stream_get_contents($stream);
-        fclose($stream);
+        $size = $this->sizeOf($this->content($mountPath));
+        if (max($size) > self::MAX_STORED_SIZE) {
+            throw new DecoderException(sprintf('The image is too large for its size to be stored: %d x %d.', ...$size));
+        }
 
-        return self::size($this->imageManager, $content, $this->maxDecodedPixels);
+        return $size;
     }
 
     /**
-     * @return array{int, int} width and height
+     * @return array{int, int}
      *
-     * @throws ImageException when the content is not a readable image, or has too many or unknown pixels
+     * @throws ImageException
      */
-    public static function size(ImageManager $imageManager, string $content, int $maxPixels = self::DEFAULT_MAX_PIXELS): array
+    private function sizeOf(string $content): array
     {
         // Never rotated: the header is enough, whatever the number of frames.
         $size = @getimagesizefromstring($content);
-        if (false !== $size && max($size[0], $size[1]) > self::MAX_STORED_SIZE) {
-            throw new DecoderException(sprintf('The image is too large for its size to be stored: %d x %d.', $size[0], $size[1]));
-        }
         if (false !== $size && (\IMAGETYPE_GIF === $size[2] || (\IMAGETYPE_WEBP === $size[2] && !str_contains($content, 'EXIF')))) {
             return [$size[0], $size[1]];
         }
-        $usesImagick = $imageManager->driver() instanceof ImagickDriver;
-        if (false !== $size && \IMAGETYPE_JPEG === $size[2] && self::countPixels($content, $maxPixels, $usesImagick) > $maxPixels) {
+        if (false !== $size && \IMAGETYPE_JPEG === $size[2] && $this->countPixels($content, $this->maxDecodedPixels) > $this->maxDecodedPixels) {
             // Too large to be decoded: it keeps the size of its header, unless its orientation is not certain.
-            $orientation = $imageManager->driver()->config()->autoOrientation ? self::jpegOrientation($content, $usesImagick) : 1;
+            $orientation = $this->imageManager->driver()->config()->autoOrientation ? $this->jpegOrientation($content) : 1;
             if (null !== $orientation) {
                 return $orientation >= 5 && $orientation <= 8 ? [$size[1], $size[0]] : [$size[0], $size[1]];
             }
         }
-        $image = self::decode($imageManager, $content, $maxPixels);
+        $image = $this->decode($content, $this->maxDecodedPixels);
 
         return [$image->width(), $image->height()];
     }
@@ -93,13 +91,13 @@ final readonly class StoredImageReader
     /**
      * @return int|null the EXIF orientation, 1 when there is none, null when it is not certain
      */
-    private static function jpegOrientation(string $content, bool $usesImagick): ?int
+    private function jpegOrientation(string $content): ?int
     {
         if (!str_contains($content, "Exif\x00\x00")) {
             return 1;
         }
         // With GD, Intervention does not rotate an image whose EXIF data cannot be read. Imagick has its own reader.
-        $unknown = $usesImagick ? null : 1;
+        $unknown = $this->usesImagick() ? null : 1;
         $stream = \function_exists('exif_read_data') ? fopen('php://memory', 'r+') : false;
         if (false === $stream) {
             return $unknown;
@@ -118,31 +116,43 @@ final readonly class StoredImageReader
     }
 
     /**
+     * @throws FilesystemException
+     */
+    private function content(string $mountPath): string
+    {
+        $stream = $this->documentsStorage->readStream($mountPath);
+        $content = (string) stream_get_contents($stream);
+        fclose($stream);
+
+        return $content;
+    }
+
+    /**
      * @throws ImageException when the content is not a readable image, or has too many or unknown pixels
      */
-    public static function decode(ImageManager $imageManager, string $content, int $maxPixels = self::DEFAULT_MAX_PIXELS): ImageInterface
+    private function decode(string $content, int $limit): ImageInterface
     {
-        $pixels = self::countPixels($content, $maxPixels, $imageManager->driver() instanceof ImagickDriver);
+        $pixels = $this->countPixels($content, $limit);
         if (null === $pixels) {
             throw new DecoderException('The dimensions of the image are unknown: it is not decoded.');
         }
-        if ($pixels > $maxPixels) {
-            throw new DecoderException(sprintf('Decoding the image takes the memory of %d pixels, the limit is %d.', $pixels, $maxPixels));
+        if ($pixels > $limit) {
+            throw new DecoderException(sprintf('Decoding the image takes the memory of %d pixels, the limit is %d.', $pixels, $limit));
         }
 
-        return $imageManager->read($content, BinaryImageDecoder::class);
+        return $this->imageManager->read($content, BinaryImageDecoder::class);
     }
 
     /**
      * @return int|null the pixels of all frames once decoded, plus the memory taken by the decoder converted into
      *                  pixels, null when they are unknown
      */
-    private static function countPixels(string $content, int $limit, bool $usesImagick): ?int
+    private function countPixels(string $content, int $limit): ?int
     {
         $size = @getimagesizefromstring($content);
         if (false === $size) {
             // HEIC files are not read by getimagesizefromstring() before PHP 8.5.
-            return 'ftyp' === substr($content, 4, 4) && $usesImagick ? self::pingPixels($content) : null;
+            return 'ftyp' === substr($content, 4, 4) && $this->usesImagick() ? self::pingPixels($content) : null;
         }
         [$width, $height, $type] = $size;
         if (max($width, $height) > $limit) {
@@ -154,7 +164,7 @@ final readonly class StoredImageReader
             default => $width * $height,
         };
         // Imagick decodes all the pages of a file, whose dimensions may differ from the first one.
-        if ($pixels <= $limit && $usesImagick) {
+        if ($pixels <= $limit && $this->usesImagick()) {
             $pixels = self::pingPixels($content);
         }
         if (\IMAGETYPE_JPEG === $type && null !== $pixels) {
@@ -208,6 +218,11 @@ final readonly class StoredImageReader
         }
 
         return $progressive ? 1.0 + $samples / 2 : 1.0;
+    }
+
+    private function usesImagick(): bool
+    {
+        return $this->imageManager->driver() instanceof ImagickDriver;
     }
 
     private static function addFrames(int $framePixels, int $frames): int

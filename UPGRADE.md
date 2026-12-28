@@ -1,5 +1,6 @@
 # Upgrade guide
 
+- [Upgrade to 2.8](#upgrade-to-28)
 - [Upgrade to 2.7](#upgrade-to-27)
 - [Upgrade to 2.6](#upgrade-to-26)
 - [Upgrade to 2.5](#upgrade-to-25)
@@ -8,43 +9,373 @@
 - [Upgrade to 2.2](#upgrade-to-22)
 - [Upgrade to 2.1](#upgrade-to-21)
 
+# Upgrade to 2.8
+
+Roadiz 2.8 moves to Doctrine ORM 3 and PHP 8.4; the back-office interface is the same as in 2.7. This section lists
+the operations to perform. Why, diffs and edge cases: [Upgrading to 2.8: details][u28].
+
+[u28]: https://docs.roadiz.io/developer/upgrade/2.8.html
+
+## Requirements
+
+- **PHP 8.4** or newer, 8.5 supported, with the `xmlreader` extension ([details][u28-php]).
+- **Doctrine ORM 3**, DBAL 4 and Persistence 4: every third-party bundle must support ORM 3 ([details][u28-orm]).
+- `roadiz/nodetype-contracts` `^4.0.0` if you implement `NodeTypeInterface` yourself ([details][u28-every]).
+
+## Upgrade steps
+
+1. **Back up the database and let the Messenger workers empty their queues** ([why][u28-deploy]).
+2. **Update `composer.json`**, then run `composer update --no-scripts` ([details][u28-packages]): `"php": ">=8.4"`,
+   Roadiz packages `2.8`, `doctrine/orm` `^3.6`, `doctrine/doctrine-bundle` `^2.19`, `scienta/doctrine-json-functions`
+   `^6.0`, and `doctrine/doctrine-fixtures-bundle` `^4.3` (dev). The `cache:clear` script would fail until step 7.
+3. **Update `config/packages/doctrine.yaml`**: also remove `auto_generate_proxy_classes` and `proxy_dir` from
+   `when@prod`, switch `type: annotation` mappings to `type: attribute`, and keep `types:` under `dbal:` even with
+   several `connections:` ([details][u28-doctrine]).
+
+   ```diff
+    doctrine:
+        dbal:
+   +        types:
+   +            array:
+   +                class: RZ\Roadiz\CoreBundle\Doctrine\DBAL\Types\ArrayType
+        orm:
+   -        auto_generate_proxy_classes: true
+   -        enable_lazy_ghost_objects: true
+   +        enable_native_lazy_objects: true
+   ```
+4. **Port your code to ORM 3 and your custom DBAL types to DBAL 4**, then run PHPStan with `phpstan/phpstan-doctrine`
+   ([changes][u28-code]).
+5. **Add `unpublishable: true`** to the node-types that should show the unpublication date ([details][u28-every]).
+   ⚠ A node-type declaring its own `unpublished_at` field breaks the update: drop it, delete its generated class and
+   keep its data ([procedure][u28-unpublished]).
+6. **Update `config/packages/role_hierarchy.yaml`**: declare `ROLE_ACCESS_DOCUMENTS_PRIVACY` under `ROLE_SUPERADMIN`,
+   add `ROLE_ACCESS_PREVIEW` under a redefined `ROLE_BACKEND_USER`, and grant the roles some groups now need
+   ([list][u28-roles]).
+7. **Regenerate the node-source entities, run the migrations, then diff your own schema** ([details][u28-schema]):
+
+   ```bash
+   bin/console generate:nsentities
+   bin/console doctrine:migrations:migrate
+   bin/console doctrine:migrations:diff     # review the generated migration, then migrate again
+   bin/console doctrine:migrations:migrate
+   bin/console doctrine:schema:validate
+   ```
+8. **Review your overrides** against the breaking changes below: services redefined with explicit arguments, copied
+   controllers, reused form types, template overrides.
+9. **Copy the server settings**, unless you did for 2.7.71 ([details][u28-server]): the nginx or Caddy rule sandboxing
+   public files, the `http_client` channel excluded from the production Monolog handlers, a `memory_limit` for the
+   Messenger workers. Also configure a Messenger `failure_transport`, unless you did for 2.7.72.
+10. **Check your scripts and deployment steps**: `translations:*` and `users:*` commands fail on unsafe operations,
+    imports save everything or nothing ([details][u28-deploy]).
+11. **Publish the assets, clear the caches and the Redis sessions, restart the workers**: `bin/console assets:install`,
+    `bin/console cache:clear`, `bin/console cache:pool:clear --all`, `bin/console messenger:stop-workers`.
+12. **Coming from 2.7.66 or older**: run `bin/console realms:inheritance:rebuild` and `bin/console documents:size`
+    ([2.7 notes](#search-and-realms-since-2764)). The documents storage must be reachable: `documents:size` lists the
+    images it cannot read, and keeps their size.
+13. **With the Solr bundle**: run `bin/console solr:reindex`, even from the latest 2.7: the indexed text of pages
+    changes ([details][u28-deploy]).
+14. **Run `bin/console users:duplicates`**, and rename one account of each pair it lists ([details][u28-deploy]).
+
+## Breaking changes to check in your code
+
+Each link says who is concerned and what to do.
+
+- **Doctrine**: native lazy objects replace proxy classes ([details][u28-code]); the
+  `RZ\Roadiz\Core\AbstractEntities\AbstractField` alias is removed ([details][u28-services]).
+- ⚠ **Forms are bound to input objects** and saved by services: a reused or extended form bound to an entity silently
+  saves nothing. Node [settings][u28-node-form], [node-source and SEO][u28-ns-form], [documents][u28-documents],
+  [tags][u28-tags], [site configuration][u28-config], [users and groups][u28-users], [custom forms and
+  attributes][u28-cfa], [realms and node-type decorators][u28-api-30].
+- **Controllers and services**: [voters, voting strategy, read-only tokens, constructors][u28-services];
+  [node-type admin controllers][u28-single-nt]; [copied node controllers, `NodeBulkActionTrait`, templates][u28-copied];
+  [list sorting and secret fields][u28-sorting].
+- **Markdown**: links to unsafe URLs (`javascript:`…) are no longer rendered ([details][u28-markdown]).
+- **Events**: [node events after the flush][u28-events]; [local caches cleared after the commit][u28-caches]; custom
+  form webhooks need an `async` worker ([details][u28-cfa]).
+- **Rules**: [node-source field votes][u28-votes]; [document attachments][u28-attach]; [chroot nodes][u28-chroot];
+  [choice lists without a placeholder][u28-choices];
+  [validation constraints][u28-constraints]; [node-type rules][u28-nt-rules]; [translating with offspring][u28-translate];
+  [attribute values][u28-attributes]; [translations and `openid_default_roles` setting][u28-config];
+  [users and groups][u28-user-voters]; [own credentials and impersonation][u28-users];
+  [refused file types and largest image][u28-documents]; [custom form names and webhook credentials][u28-cfa].
+- **Messages and routes**: [`TranslateNodeMessage` user id][u28-assistant]; removed routes `foldersExportPage`
+  ([details][u28-documents]) and `translationsSetDefaultPage` ([details][u28-config]);
+  [translated violations][u28-messages]; [plain text back-office messages][u28-plain-text]; [other changes][u28-other].
+- ⚠ **Solr**: node-sources in content-hiding realms are indexed with their full text: query Solr through
+  `NodeSourceSearchHandler` or add the realm filters ([details](https://docs.roadiz.io/developer/optional-bundles/solr-bundle.html#realms)).
+
+Other changes need no action unless you rely on the previous behaviour ([behaviour changes][u28-behaviour]).
+Deprecated APIs and their replacements: [deprecations][u28-deprecations].
+
+## Optional `roadiz/api-bundle`
+
+New optional bundle: an administration REST API under `/api/admin/*`, inactive until `roadiz_api.admin.enabled` is
+`true`. Install and enable it with the [API Bundle guide](https://docs.roadiz.io/developer/optional-bundles/api-bundle.html#installation).
+
+- **Clients and bundles written against contract `0.26.0`**: `0.27.0` adds node-source, attribute, realm, stack type,
+  version revert, document and folder writes, `ETag`/`If-Match` (`412`) and `POST /api/admin/batch`; bundle
+  operations may set `roadiz_api.etag` (`false`, `{ignore: […]}`) and `roadiz_api.batch: false`, and service-backed
+  translation handlers implement `check()` ([details][u28-api]).
+- **Clients and bundles written against contract `0.27.0`**: `0.28.0` adds document downloads, tag, URL alias,
+  redirection and attribute writes, tag and redirection bulk actions, cache clears, the Solr full reindex and node-type
+  exports; costly operations use the costly limiter whatever their method, and the `subjectless` audit exemption
+  accepts a write without URI variable nor input. With several hosts, set a shared `LOCK_DSN` for the
+  `solr-full-reindex` lock ([details][u28-api-28]).
+- **Clients and bundles written against contract `0.28.0`**: `0.29.0` adds custom form, field and answer management
+  (writes, CRM webhook with a write-only configuration, translations, answer processing, deletion and CSV export);
+  custom form `/usage` answers `404` instead of `403` without the role ([details][u28-api-29]).
+- **Clients and bundles written against contract `0.29.0`**: `0.30.0` adds user, group, setting, language, webhook, realm
+  and node-type decorator management, the node CSV export, user, custom form, attribute and webhook bulk actions, the
+  paths of each listing, and tokens without administration (`--no-admin`, `roadiz_api.admin.administration_roles`):
+  check that your voters read the token roles, not the `User` entity. `findReadable()` of a bulk action may receive UUID
+  strings, `?dryRun=1` on the revocation of your own token no longer revokes it, and the dry run of a custom form
+  webhook no longer tells whether a configuration key is set. New `roadiz_api.admin` options: `token_retention_days`
+  (`api:tokens:purge`, daily), `csv_export_max_sources` and `extra_administration_roles` ([details][u28-api-30]).
+- **Clients and bundles written against contract `0.30.0`**: `0.31.0` adds token rotation for browser applications, the
+  back-office context and menu, node addresses and the effects of moves on them, publication filters, more facets, the
+  grouped activity, the language of labels, and shared blocks; `0.32.0` adds subtree and missing language filters
+  and two sorts to the node listing. ⚠ Add the `^/api/cli/token/rotate$` rule to
+  `security.yaml` before the `^/api/cli/` one, and install the `sodium` PHP extension ([details][u28-api-31]).
+
+[u28-php]: https://docs.roadiz.io/developer/upgrade/2.8.html#php-8-4-minimum
+[u28-orm]: https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-orm-3
+[u28-packages]: https://docs.roadiz.io/developer/upgrade/2.8.html#updated-packages
+[u28-doctrine]: https://docs.roadiz.io/developer/upgrade/2.8.html#doctrine-configuration-changes
+[u28-code]: https://docs.roadiz.io/developer/upgrade/2.8.html#code-changes-required-in-your-project
+[u28-every]: https://docs.roadiz.io/developer/upgrade/2.8.html#every-project
+[u28-unpublished]: https://docs.roadiz.io/developer/upgrade/2.8.html#projects-that-already-declared-an-unpublished-at-node-type-field
+[u28-roles]: https://docs.roadiz.io/developer/upgrade/2.8.html#roles
+[u28-schema]: https://docs.roadiz.io/developer/upgrade/2.8.html#checking-the-schema
+[u28-deploy]: https://docs.roadiz.io/developer/upgrade/2.8.html#deployment
+[u28-server]: https://docs.roadiz.io/developer/upgrade/2.8.html#web-server-logs-and-workers
+[u28-services]: https://docs.roadiz.io/developer/upgrade/2.8.html#voters-and-services-in-your-php-code
+[u28-node-form]: https://docs.roadiz.io/developer/upgrade/2.8.html#custom-node-form-bound-to-nodesettingsinput
+[u28-ns-form]: https://docs.roadiz.io/developer/upgrade/2.8.html#nodesourcetype-and-nodesourceseotype-bound-to-nodessourcesinput
+[u28-documents]: https://docs.roadiz.io/developer/upgrade/2.8.html#documents-and-folders
+[u28-tags]: https://docs.roadiz.io/developer/upgrade/2.8.html#tags
+[u28-config]: https://docs.roadiz.io/developer/upgrade/2.8.html#settings-translations-webhooks-and-redirections
+[u28-users]: https://docs.roadiz.io/developer/upgrade/2.8.html#users-groups-and-two-factor-authentication
+[u28-cfa]: https://docs.roadiz.io/developer/upgrade/2.8.html#custom-forms-and-attributes
+[u28-single-nt]: https://docs.roadiz.io/developer/upgrade/2.8.html#new-votes-in-abstractsinglenodetypecontroller
+[u28-copied]: https://docs.roadiz.io/developer/upgrade/2.8.html#copied-controllers-nodebulkactiontrait-and-template-overrides
+[u28-sorting]: https://docs.roadiz.io/developer/upgrade/2.8.html#back-office-list-sorting
+[u28-markdown]: https://docs.roadiz.io/developer/upgrade/2.8.html#markdown
+[u28-events]: https://docs.roadiz.io/developer/upgrade/2.8.html#node-events-dispatched-after-the-flush
+[u28-caches]: https://docs.roadiz.io/developer/upgrade/2.8.html#local-caches-cleared-after-the-commit
+[u28-choices]: https://docs.roadiz.io/developer/upgrade/2.8.html#choice-lists-without-a-placeholder
+[u28-votes]: https://docs.roadiz.io/developer/upgrade/2.8.html#field-votes-and-refused-references
+[u28-attach]: https://docs.roadiz.io/developer/upgrade/2.8.html#attaching-custom-form-answer-attachments
+[u28-chroot]: https://docs.roadiz.io/developer/upgrade/2.8.html#a-node-that-is-a-user-chroot-cannot-be-deleted
+[u28-constraints]: https://docs.roadiz.io/developer/upgrade/2.8.html#new-validation-constraints
+[u28-nt-rules]: https://docs.roadiz.io/developer/upgrade/2.8.html#node-type-rules
+[u28-translate]: https://docs.roadiz.io/developer/upgrade/2.8.html#translating-into-a-language-the-node-already-has
+[u28-attributes]: https://docs.roadiz.io/developer/upgrade/2.8.html#attribute-values
+[u28-user-voters]: https://docs.roadiz.io/developer/upgrade/2.8.html#users-and-groups-voters
+[u28-assistant]: https://docs.roadiz.io/developer/upgrade/2.8.html#translation-assistant-messages
+[u28-messages]: https://docs.roadiz.io/developer/upgrade/2.8.html#translated-service-messages
+[u28-plain-text]: https://docs.roadiz.io/developer/upgrade/2.8.html#back-office-messages-and-tooltips
+[u28-other]: https://docs.roadiz.io/developer/upgrade/2.8.html#other-changes
+[u28-behaviour]: https://docs.roadiz.io/developer/upgrade/2.8.html#behaviour-changes
+[u28-deprecations]: https://docs.roadiz.io/developer/upgrade/2.8.html#deprecations
+[u28-api]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-27-0
+[u28-api-28]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-28-0
+[u28-api-29]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-29-0
+[u28-api-30]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-30-0
+[u28-api-31]: https://docs.roadiz.io/developer/upgrade/2.8.html#admin-api-contract-0-31-0
+
 # Upgrade to 2.7
 
-## ⚠ Breaking changes
+- [⚠ Breaking changes and required actions](#-breaking-changes-and-required-actions)
+- [Behaviour changes](#behaviour-changes)
+- [Deprecations](#deprecations)
 
-- Upgrade Symfony dependencies to 7.4
-- Requires `api-platform/*` **4.2** minimum (`^4.2`), for TypeInfo-based property metadata.
-- Removed `FolderNormalizer`, `DocumentNormalizer`, `DocumentSourcesNormalizer`, `TagTranslationNormalizer`, `CustomFormNormalizer`, `AttributeValueNormalizer`, `NodesSourcesPathNormalizer` and `NodesSourcesTypeNormalizer` classes from `RZ\Roadiz\CoreBundle\Serializer\Normalizer` (their service ids remain as deprecated aliases). Code type-hinting or instantiating them must use the matching `RZ\Roadiz\CoreBundle\Serializer\Enricher` class.
-- NodeSourceWalkerContext requires a new service `NodeTypeClassLocatorInterface` in its constructor.
-- Removed `Node::sterile` property and `Node::isSterile()` method.
-- Removed deprecated `Node` status constants in favor of `NodeStatus` enum
-- Custom forms and contact form now return a constraint violation list in JSON format: `roadiz_core.useConstraintViolationList: true`. This requires to configure `roadiz_core.customFormPostOperationName` with your custom form operation name if you want to use this feature.
-- Interface **setter** methods now return `static` instead of `self` to allow proper fluent interface in subclasses. Make sure to update your class methods signatures if you implement any of the following interfaces:
-  - AttributeValueInterface
-  - AttributeValueTranslationInterface
-  - BlocksAwareWebResponseInterface
-  - ContextualizedDocumentInterface
-  - DateTimedInterface
-  - EntityListManagerInterface
-  - LeafInterface
-  - PositionedInterface
-  - RealmsAwareWebResponseInterface
-- Removed obsolete `roadiz/fonts-bundle`
-- Replaced the `rezozero/liform-bundle` fork with the official `limenius/liform-bundle`. It ships no Symfony Flex recipe, so it is **not** auto-registered — add it to your `config/bundles.php` or `cache:clear` fails with *"Parent definition `Limenius\Liform\Transformer\AbstractTransformer` does not exist"*:
+## ⚠ Breaking changes and required actions
+
+### Dependencies and bundles
+
+- Symfony dependencies are upgraded to 7.4.
+- `api-platform/*` **4.2** minimum (`^4.2`) is required, for TypeInfo-based property metadata.
+- The obsolete `roadiz/fonts-bundle` is removed, with the `getFontsFilesPath()` and `getFontsFilesBasePath()` methods of
+  `RZ\Roadiz\Documents\Models\FileAwareInterface`.
+- The `rezozero/liform-bundle` fork is replaced with the official `limenius/liform-bundle`. It ships no Symfony Flex
+  recipe, so it is **not** auto-registered: add it to your `config/bundles.php`, or `cache:clear` fails with
+  *"Parent definition `Limenius\Liform\Transformer\AbstractTransformer` does not exist"*:
   ```php
   Limenius\LiformBundle\LimeniusLiformBundle::class => ['all' => true],
   ```
-- `POST /api/token` now rejects (401) a 2FA-enabled account authenticating with username+password only — a valid TOTP or backup code must be sent as an additional `_auth_code` field in the request body. Any API client (mobile app, SPA, script) authenticating a 2FA-enabled user must be updated to prompt for and send this field. Accounts without 2FA are unaffected.
-- `POST /api/users/signup` with an email that's already registered now returns the same success response as a fresh signup (the existing account holder is notified out-of-band instead) — it no longer returns a 422 identifying the email as taken. Frontend signup forms relying on that 422 to show an inline "email already used" message must be updated to rely on the out-of-band email instead.
-- Removed `getFontsFilesPath` and `getFontsFilesBasePath` methods from `RZ\Roadiz\Documents\Models\FileAwareInterface`
-- GraphQL is no longer served by Roadiz: the GraphQL entry point, GraphiQL and GraphQL Playground (including routes declared by your project) answer **404**, whatever your configuration. Set `api_platform.graphql.enabled: false` in `config/packages/api_platform.yaml` and remove any GraphQL route from `config/routes.yaml`. If your `config/api_resources/*.yml` files still declare non-empty `graphQlOperations`, remove them when disabling GraphQL, or the whole API answers 500.
-- Back-office node tree and node explorer are restricted to the user's chroot: a chrooted user can no longer browse the tree outside it, and the node explorer only lists nodes inside the chroot plus **published** nodes outside it (so a shared published page can still be referenced, an unpublished one cannot). Node reference fields refuse newly added unpublished nodes outside the chroot; existing references to them are kept and shown as anonymous items. For chrooted users, the node explorer search uses the database instead of Solr.
 
-## Security-audit hardening (no configuration required)
+### Database, commands and workers
 
-A batch of quick security fixes landed with sensible built-in defaults — **no project changes are required to upgrade**, but you may want to review or tune them:
+- Run the Doctrine migrations: Core migrations drop `nodes.sterile`, and add `nodes.shadow`, the custom form webhook
+  columns and `webhooks.secret` (since 2.7.38).
+- **Run `bin/console documents:privatize:derivatives` once after upgrading** (`--dry-run` only lists the changes).
+  - It makes private, and moves to the private storage, every public thumbnail or raw copy of a private document that
+    no node-source, tag, attribute or setting uses, and purges the processed assets cache of the documents it made
+    private. Running it again changes nothing.
+  - It only lists, for a manual review, the derivatives also used elsewhere and the public documents linked to custom
+    form answers.
+  - Documents referenced only by a project entity are not detected as used: review the `--dry-run` output first.
+- On standalone Solr cores (e.g. `solr-precreate`), **run `bin/console solr:init` then `bin/console solr:reindex`
+  once** (see [Solr](#solr)).
+- Password-reset confirmation emails are now sent asynchronously through Messenger: run a worker on your `async`
+  transport.
 
-- **New rate limiters, pre-configured:** `RoadizUserBundle` and `RoadizTwoFactorBundle` now each prepend a default `framework.rate_limiter` entry and dedicated `framework.cache` pool (`password_request_email` and `two_factor_login` respectively) via `PrependExtensionInterface`, so the container compiles out of the box. Declare a limiter/pool of the same name yourself to override the default (project config always takes precedence over the bundle's):
+### Configuration
+
+- GraphQL is no longer served by Roadiz: the GraphQL entry point, GraphiQL and GraphQL Playground (including routes
+  declared by your project) answer **404**, whatever your configuration.
+  - Set `api_platform.graphql.enabled: false` in `config/packages/api_platform.yaml`.
+  - Remove any GraphQL route from `config/routes.yaml`.
+  - Remove non-empty `graphQlOperations` from your `config/api_resources/*.yml` files, or the whole API answers 500.
+- Custom forms and the contact form return a constraint violation list in JSON format
+  (`roadiz_core.useConstraintViolationList: true`). To use it, set `roadiz_core.customFormPostOperationName` to your
+  custom form operation name.
+- Remove `types: [WebResponse]` from the `WebResponse` resource in `config/api_resources/web_response.yml`
+  (`shortName: WebResponse` already sets the JSON-LD `@type`). API Platform passes operation `types` down to nested
+  objects, so every `AutoChildrenNodeSourceWalker` below the first level of `blocks` was typed `WebResponse`.
+- Both `login_link` firewalls of the reference `config/packages/security.yaml` (`api` and `main`) now bind `password`
+  into `signature_properties`, so a password change invalidates any outstanding login-link email. The `main` firewall
+  link also uses `check_post_only: true`, like the API link: the emailed link opens a small "confirm sign-in" page that
+  auto-submits a POST, instead of authenticating on a plain GET. Apply both to your own `security.yaml`.
+- Recommended web server change: serve public SVG, HTML and XML documents from `/files/` with
+  `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, as the example
+  `docker/nginx/conf.d/default.dev.conf` and `docker/frankenphp/Caddyfile` now do. Apply it to your own nginx or Caddy
+  configuration.
+- New optional role `ROLE_ACCESS_DOCUMENTS_PRIVACY`: declare it in your `config/packages/role_hierarchy.yaml` (e.g.
+  under `ROLE_SUPERADMIN`) and grant it to the groups that should keep this permission. Once declared, only users
+  granted with it can change whether a document is private in the back-office document form (the checkbox is
+  read-only for others). Until it is declared, `ROLE_ACCESS_DOCUMENTS` still allows it.
+
+### API clients and front-ends
+
+- `POST /api/token` now rejects (401) a 2FA-enabled account authenticating with username and password only: a valid
+  TOTP or backup code must be sent as an additional `_auth_code` field in the request body. Update any API client
+  (mobile app, SPA, script) authenticating a 2FA-enabled user. Accounts without 2FA are unaffected.
+- `POST /api/users/signup` with an already registered email returns the same success response as a fresh signup
+  instead of a 422 identifying the email as taken. The existing account holder gets a "someone tried to sign up with
+  your email" notification with a password-reset link. Signup forms relying on that 422 must rely on this email instead.
+- Users referenced by node-source fields (e.g. a `User` many-to-one or many-to-many field) no longer expose
+  `pictureUrl`, `groupNames`, `locale` nor their API IRI (`@id`, or the IRI-only reference), whatever the serialization
+  groups declared in your `config/api_resources/*.yml` (`user` group included). Fields from groups you added on purpose
+  (`human`, `user_personal`, `user_public`) are kept. Set `roadiz_core.exposeNodesSourcesUsersData: true` to restore
+  the previous output.
+- Tree-walker `children` (any `RZ\TreeWalker\WalkerInterface`, including your own walkers) no longer get a random `@id`
+  skolem IRI (`/api/.well-known/genid/…`): the same content always serializes to the same JSON, cacheable by content
+  (ETag). If your project exposes walkers in an array property (e.g. `CommonContent::$menus`), give it
+  `#[ApiProperty(genId: false)]` **and** type its elements with your concrete walker class, otherwise top-level walkers
+  still get a skolem IRI:
+  ```php
+  /** @var array<string, MenuNodeSourceWalker>|null */
+  #[ApiProperty(genId: false)]
+  public ?array $menus = null;
+  ```
+- Document `altSources` items (entities and DTOs) are normalized with the new minimal `document_source` group (since
+  2.7.52): only `mimeType`, `type`, `relativePath` and `publicUrl` remain, as sources only differ by encoding.
+  `imageWidth`, `imageHeight`, `mediaDuration`, `hotspot`, `alt`, `embedId`, `embedPlatform`, `imageAverageColor` and
+  `processable` are no longer exposed on sources.
+- Nodes and node-sources gated by a DENY-behaviour `Realm` are excluded from every API read path (`GET /api/nodes`,
+  `/api/nodes_sources`, `/api/pages/{id}`, `/api/articles`, etc.), not only from `GET /api/web_response_by_path`.
+
+### PHP code
+
+- `FolderNormalizer`, `DocumentNormalizer`, `DocumentSourcesNormalizer`, `TagTranslationNormalizer`,
+  `CustomFormNormalizer`, `AttributeValueNormalizer`, `NodesSourcesPathNormalizer` and `NodesSourcesTypeNormalizer`
+  classes are removed from `RZ\Roadiz\CoreBundle\Serializer\Normalizer` (their service ids remain as deprecated
+  aliases, see [Serialization](#api-responses-and-serialization)). Code type-hinting or instantiating them must use the
+  matching `RZ\Roadiz\CoreBundle\Serializer\Enricher` class.
+- `NodeSourceWalkerContext` requires a new `NodeTypeClassLocatorInterface` service in its constructor.
+- `Node::sterile` property and `Node::isSterile()` method are removed.
+- Deprecated `Node` status constants are removed in favor of the `NodeStatus` enum.
+- Interface **setter** methods return `static` instead of `self`, for fluent interfaces in subclasses. Update your
+  method signatures if you implement `AttributeValueInterface`, `AttributeValueTranslationInterface`,
+  `BlocksAwareWebResponseInterface`, `ContextualizedDocumentInterface`, `DateTimedInterface`,
+  `EntityListManagerInterface`, `LeafInterface`, `PositionedInterface` or `RealmsAwareWebResponseInterface`.
+- `AbstractDocumentFinder::findVideosWithFilename()` and `findAudiosWithFilename()` now return arrays (since 2.7.52).
+- `NodeVoter::EDIT_CONTENT` now grants access to a chrooted user's chroot node itself. Review your own `EDIT_CONTENT`
+  checks (controllers, templates, API operations): use the new `NodeVoter::EDIT_BASE_CONTENT` attribute for actions
+  that must exclude the user chroot (see [Nodes](#nodes)).
+- Since 2.7.38, outbound webhooks and reverse-proxy (Varnish) and Cloudflare purges shared the private-network-blocking
+  `HttpRequestMessage`: purges to a private host (`http://varnish`, a Docker IP) failed silently. Since 2.7.57, core
+  purges dispatch the new `CachePurgeHttpRequestMessage`, handled with the raw `http_client`; `HttpRequestMessage` and
+  `HttpRequestMessageInterface` keep the private-network guard.
+  - If you dispatch `HttpRequestMessage` yourself to a host from your own configuration, switch to
+    `CachePurgeHttpRequestMessage`. Never build it from a user-supplied URI.
+  - A Node.js worker reading the `async` transport must also accept this new message type.
+- Custom `solr:init` subscribers should print benign messages with `writeln()` or `note()`: a warning now makes
+  `solr:init` fail. `AbstractSolrInitializationSubscriber` calls `/solr/{name}/schema` instead of
+  `/api/collections/{name}/schema` and gains a protected `isFilter()` method.
+
+### Back-office customizations
+
+- The back-office node tree and node explorer are restricted to the user's chroot. A chrooted user can no longer
+  browse the tree outside it, and the node explorer only lists nodes inside the chroot plus **published** nodes outside
+  it (a shared published page can still be referenced, an unpublished one cannot). Node reference fields refuse newly
+  added unpublished nodes outside the chroot; existing references to them are kept and shown as anonymous items. For
+  chrooted users, the node explorer search uses the database instead of Solr.
+- Twig front-end pages routed by `NodeRouter` (home page included) now apply DENY-behaviour realms like
+  `GET /api/web_response_by_path`: a visitor the realm does not grant gets a 401 with the realm `WWW-Authenticate`
+  challenge before your controller runs (`NodesSourcesRealmSubscriber`).
+  - Controllers that only denied access have nothing to do.
+  - Controllers that answered a denied visitor themselves (password form, redirection to a login page) are no longer
+    called for that visitor: handle `UnauthorizedHttpException` in a `kernel.exception` listener for
+    `cmf_routing_object` routes, or switch the realm to `hide_blocks`/`none` and keep the check in the controller.
+  - If a project deliberately rendered a DENY-realm page to everyone, switch that realm to another behaviour.
+- Back-office actions `nodesRemoveStackTypePage`, `customFormsDuplicatePage` and `documentsRandomPage` only accept
+  `POST` requests with a CSRF token. If your project links to these routes or overrides their templates, use a `POST`
+  form with `csrf_token('remove_stack_type')`, `csrf_token('custom_form_duplicate')` or `csrf_token('document_random')`
+  in a `_token` field.
+- The back-office document upload endpoint (`DocumentController::uploadAction`) requires a valid CSRF token again. The
+  built-in Dropzone uploader already sends one in the ajax token header; only a custom uploader built directly against
+  this endpoint needs updating.
+- `review`, `reject` and `unarchive` node workflow transitions now require `NodeVoter::EDIT_STATUS`.
+
+### Tree-walker and `WebResponse` performance (since 2.7.52)
+
+Tree-walker normalization no longer issues one query per walker item and per documents, nodes reference or URL alias.
+`WebResponse` blocks are prefetched automatically by the new `NodesSourcesPrefetcher`. See
+[Avoid N+1 queries in tree-walkers][doc-walkers-n1].
+
+[doc-walkers-n1]: https://docs.roadiz.io/developer/api/web_response.html#avoid-n-1-queries-in-tree-walkers
+
+- Regenerate node-source entities (`bin/console generate:nsentities`) to get the new `set{Field}Dtos()` documents
+  setters. Until then, documents fields are not prefetched: no error, but a warning is logged on cache warmup.
+- If you extend `WebResponseOutputDataTransformer` with your own constructor, forward its new optional
+  `$nodesSourcesPrefetcher` argument. Classes using `BlocksAwareWebResponseOutputDataTransformerTrait` directly must
+  override `getNodesSourcesPrefetcher()`. Otherwise blocks are not prefetched.
+- Call `NodesSourcesPrefetcher::prefetchWalkers()` in your `GetCommonContentController` for menus and footers walkers.
+- Review `document_folders` in your `common_content` serialization groups: `DocumentDtoNormalizer` then loads the full
+  `Document`, its folders and their translations (3 queries per document). Keep it only if API consumers read
+  `folders` on common content documents.
+- Nodes reference fields are prefetched through the generic `NodesSourcesRepository`, with the same publication, Realm
+  and allowed node-types filters as generated getters. If you override `findByNodesSourcesAndFieldNameAndTranslation()`
+  in a node-type repository to add your own filters, they are bypassed for prefetched fields: filter the result in your
+  node-source getter instead.
+- Tree-walker definitions using `NodeSourceDefinitionTrait::getQueryBuilder()` now fetch-join URL aliases. If your own
+  definition paginates this query builder (`setMaxResults()`), a node-source with several URL aliases takes several
+  rows.
+- `GetWebResponseByPathController` now switches locale-aware services to the resolved item locale. Projects that worked
+  around it in a `WebResponseDataTransformerInterface` decorator (calling
+  `TranslatableListener::setTranslatableLocale()`) can remove it.
+
+## Behaviour changes
+
+These changes need no action unless your project relies on the previous behaviour.
+
+### Accounts and authentication
+
+- `UserChecker` checks whether an account is enabled after the password is verified (`checkPostAuth()`), no longer
+  before (`checkPreAuth()`). On `POST /api/token` and the back-office login, a wrong password gets the same
+  "Invalid credentials." answer for a disabled account as for an enabled one; a disabled account with the right
+  password is still refused with its dedicated message. Switching to a disabled user (`_su`) is refused too.
+- `POST /api/token` for a 2FA-enabled account requires `_auth_code` (see
+  [API clients and front-ends](#api-clients-and-front-ends)): Scheb 2FA is session-based and could not run on the
+  stateless `api_login` firewall.
+- New rate limiters, pre-configured by their bundles: `password_request_email` (`RoadizUserBundle`) caps
+  password-reset requests per targeted email address, in addition to the existing per-IP limiter; `two_factor_login`
+  (`RoadizTwoFactorBundle`, applied as soon as the bundle is enabled) throttles the `2fa_login_check` step. Each bundle
+  prepends its `framework.rate_limiter` entry and its own cache pool (`cache.password_request_email_limiter`,
+  `cache.two_factor_login_limiter`), so the container compiles without project changes. Declare a limiter or a pool of
+  the same name to override the default (project config takes precedence):
   ```yaml
   # config/packages/framework.yaml — optional, only to override the bundled defaults
   framework:
@@ -60,51 +391,172 @@ A batch of quick security fixes landed with sensible built-in defaults — **no 
               rate: { interval: '1 minutes', amount: 5 }
               cache_pool: 'cache.two_factor_login_limiter'
   ```
-  - `password_request_email` caps password-reset requests **per targeted email address**, in addition to the pre-existing per-IP limiter — closes an IP-rotating mailbox-flooding gap in `UserPasswordRequestProcessor`.
-  - `two_factor_login` throttles the `2fa_login_check` step (Scheb 2FA ships no built-in throttling for that step); the subscriber is auto-registered by `RoadizTwoFactorBundle`, so it applies as soon as the bundle is enabled.
-  - Each limiter gets its own bundle-provided cache pool (`cache.password_request_email_limiter`, `cache.two_factor_login_limiter`), so you don't need to touch `config/packages/cache.yaml` either — only add a pool of the same name there if you want a different adapter/backend for it.
-- Document uploads (backoffice and public custom-form fields) now reject a denylist of web-executable file extensions (`.php`, `.phtml`, `.html`, `.js`, `.htaccess`, etc. — see `AbstractDocumentFactory::getForbiddenFileExtensions()`); SVG uploads are sanitized server-side before storage.
-- Backoffice document downloads (`DocumentHandler::getDownloadResponse()`) always send `X-Content-Type-Options: nosniff`. Only passive types (raster images, audio, video, PDF, plain text) can still be served inline: any other type (HTML, SVG, XML…) is sent as an attachment with `Content-Security-Policy: sandbox`, even when inline display is requested.
-- The backoffice document upload endpoint (`DocumentController::uploadAction`) requires a valid CSRF token again (it was previously disabled). The built-in Dropzone uploader already sends one via the existing ajax token header; only a custom uploader built directly against this endpoint would need updating.
-- OpenID Connect id_token signatures are now actually verified (`SignedWith` was missing from the validation constraints), and a token asserting `email_verified: false` is now rejected. Review your IdP's JWKS endpoint and key rotation if you use OpenID login.
-- API Platform's `NotFilter` now respects the same `isPropertyEnabled()` allowlist as other filters (parity with `IntersectionFilter`) — filtering on a non-searchable property is now a no-op instead of silently building a working predicate.
-- Nodes/NodesSources gated by a DENY-behaviour `Realm` are now excluded from every API collection and item read path (`GET /api/nodes`, `/api/nodes_sources`, `/api/pages/{id}`, `/api/articles`, etc.), not just `GET /api/web_response_by_path` — closes a gap where a realm-protected page's raw NodesSources data was still readable directly. Search results follow the same rules since 2.7.64 (see [Search and realms](#search-and-realms-since-2764)).
-  `GET /api/web_response_by_path` keeps answering 401 with a `WWW-Authenticate` challenge for a realm-protected page, including the home page (`/`, `/{locale}`), which no longer answers 404 (new `NodesSourcesRepository::findOneHomeByTranslation()`).
-  System reads through `AllStatusesNodesSourcesRepository` (universal fields duplication, `nodes:force-universal`, translation, reverse-proxy purge, URL path aggregation) are no longer filtered by realms, so they keep seeing gated node sources from the CLI and Messenger workers, where no user is authenticated.
-- Twig front-end pages routed by `NodeRouter` (including the home page) now apply DENY-behaviour realms like `GET /api/web_response_by_path`: a visitor the realm does not grant gets a 401 with the realm `WWW-Authenticate` challenge, before your controller runs (`NodesSourcesRealmSubscriber`). Projects whose controllers only denied access have nothing to do. Controllers that answered a denied visitor themselves (password form, redirection to a login page) are no longer called for that visitor: handle `UnauthorizedHttpException` in a `kernel.exception` listener for `cmf_routing_object` routes, or switch the realm to `hide_blocks`/`none` and keep the check in the controller. If a project deliberately rendered a DENY-realm page to everyone, switch that realm to another behaviour.
-- New optional role `ROLE_ACCESS_DOCUMENTS_PRIVACY`: once you declare it in your `config/packages/role_hierarchy.yaml` (e.g. under `ROLE_SUPERADMIN`), only users granted with it can change whether a document is private in the back-office document form; the checkbox is read-only for others. Until it is declared, `ROLE_ACCESS_DOCUMENTS` still allows it. Every privacy change is now logged through `LogTrail`, like other back-office document actions. Declare the role and grant it to the groups that should keep this permission.
-- `POST /api/token` for a 2FA-enabled account now requires a valid TOTP/backup code as an extra `_auth_code` field (see Breaking changes above) — Scheb 2FA is session-based and could not previously run on the stateless `api_login` firewall.
-- Both `login_link` firewalls (`api` and `main`) now bind `password` into `signature_properties`, so a password change invalidates any outstanding login-link email. The `main` firewall's link also gained `check_post_only: true` (parity with the API link) — clicking the raw emailed link now lands on a small "confirm sign-in" page that auto-submits a POST, instead of authenticating on a plain GET, so a mail-scanner's link prefetch can no longer consume it.
-- `POST /api/users/signup` with an already-registered email now returns the same success response as a fresh signup instead of a 422 (see Breaking changes above) — the existing account holder gets a "someone tried to sign up with your email" notification with a password-reset link instead.
-- Documents attached to custom form answers, and every document derived from them (thumbnails, raw originals), now also require `ROLE_ACCESS_CUSTOMFORMS` in the back-office (download, preview, edit, adjust, bulk and folder downloads). No derived document is created for them anymore, and an uploaded file is never merged with an existing private document. A private document that the previous deduplication linked to an answer by mistake becomes inaccessible without this role. Existing data is handled by the `documents:privatize:derivatives` command below.
-- **Run `bin/console documents:privatize:derivatives` once after upgrading** (`--dry-run` only lists the changes). It makes private, and moves to the private storage, every public thumbnail or raw copy of a private document that no node-source, tag, attribute or setting uses. It only lists, for a manual review, the derivatives also used elsewhere and the public documents linked to custom form answers. Documents referenced only by a project entity are not detected as used: review the `--dry-run` output first. The processed assets cache is purged when a document was made private. Running it again changes nothing.
-- `Webhook` entities gained an optional `secret` field: when set, outbound webhook POSTs carry an `X-Roadiz-Signature: sha256=<hmac>` header (HMAC-SHA256 of the raw JSON body) so receivers can verify the payload came from this instance. Existing webhooks without a secret are unaffected (no header sent).
-- Duplicating a node (`NodeDuplicator`, used by the back-office duplicate and paste actions) now copies the realms attached to the original node and to its duplicated children. Back-office duplication also requires the right to create nodes under the original node's parent (`NodeVoter::CREATE`), or at root (`NodeVoter::CREATE_AT_ROOT`), like pasting already did.
-- In the back-office user form, a chrooted user manager (not superadmin) can no longer change another user's email nor username: both fields are read-only, as the password field is already hidden since 2.7.58. Its own email and username stay editable, and unchrooted managers are unaffected. The form now recognizes the edited account as the current user's own by entity id, no longer by comparing the current username with the edited account's username or email.
-- Whenever a user email changes (own profile, back-office user form, API, console command…), the previous address now receives a notification email (`@RoadizCore/email/users/email_changed_email.*.twig`), sent once the change is saved. It does not show the new address. No email is sent on account creation or when the email stays the same.
-- In the back-office node creation forms, the *visible* and *hide children* checkboxes are only shown to users allowed to edit node statuses (`ROLE_ACCESS_NODES_STATUS`), like status, locked and shadow already were. Other users create nodes with the default values (visible, children shown).
-- Back-office node creation now asks `NodeVoter::EDIT_STATUS` on the new node's parent before showing the status, locked, shadow, visible and hide children fields, so a project voter that overrides `EDIT_STATUS` is honoured. Creating at root or directly under the user's chroot still only requires `ROLE_ACCESS_NODES_STATUS`.
-- Back-office document usage page only lists the node-sources the user can read (`NodeVoter::READ`, so chrooted users only see usages inside their chroot).
-- Back-office explorer providers can require a role by implementing the new optional `RZ\Roadiz\CoreBundle\Explorer\RoleAwareExplorerProviderInterface` (`getRequiredRole()`). Providers that do not implement it still only require `ROLE_BACKEND_USER`; built-in providers are unchanged.
-- Back-office redirections after a form (`referer` parameter) only follow local paths: values starting with `//` or `/\`, or holding a control character, are ignored.
-- Deleting a back-office folder requires `ROLE_ACCESS_DOCUMENTS_DELETE`, like deleting a document; the delete buttons are hidden for other users.
-- Back-office translate assistant endpoints (`translateAssistantTranslate`, `translateAssistantRephrase`) require `ROLE_BACKEND_USER` and only accept same-origin browser requests (`Sec-Fetch-Site: same-origin`, or a matching `Origin` header when the browser sends no Fetch Metadata), so other sites cannot spend your translation quota.
-- Back-office actions `nodesRemoveStackTypePage`, `customFormsDuplicatePage` and `documentsRandomPage` only accept `POST` requests with a CSRF token; built-in templates submit a form. If your project links to these routes or overrides their templates, use a `POST` form with `csrf_token('remove_stack_type')`, `csrf_token('custom_form_duplicate')` or `csrf_token('document_random')` in a `_token` field.
-- Back-office CSV exports (custom form answers, nodes, search results) now prefix cells starting with `=`, `+`, `-`, `@`, tab or carriage return with a single quote, so that spreadsheets display them as text. Set `roadiz_rozier.csv_encoder_options.csv_escape_formulas: false` to restore raw values.
-- API Platform responses to a request carrying an `Authorization` header (JWT, realm password…) are now sent with `Cache-Control: private` and without `s-maxage`, whatever the `cache_headers` configuration, so that no shared cache or CDN stores them. Anonymous responses keep their public cache headers.
-- `UserChecker` now checks whether an account is enabled after the password is verified (`checkPostAuth()`), no longer before (`checkPreAuth()`): on `POST /api/token` and the back-office login, a wrong password gets the same "Invalid credentials." answer for a disabled account as for an enabled one. A disabled account with the right password is still refused with its dedicated message. Switching to a disabled user (`_su`) is now refused too.
-- `UniqueNodeGenerator::generateFromDto()` (back-office node creation, `POST /rz-admin/nodes/create`) now requires `ROLE_ACCESS_TAGS` when a tag is given, and refuses the creation otherwise. `UniqueNodeGenerator::generate()` is unchanged and performs no access check (fixtures, project code).
-- In the back-office node settings form, the "home" checkbox is removed for chrooted users (`NodeController::editAction`, whatever the configured `roadiz_rozier.node_form`): only users without chroot can choose the home page.
-- Users referenced by node-source fields (e.g. a `User` many-to-one or many-to-many field) no longer expose `pictureUrl`, `groupNames`, `locale` nor their API IRI (`@id`, or the IRI-only reference) in API responses, whatever the serialization groups declared in your `config/api_resources/*.yml` (`user` group included). Fields from groups you added on purpose (`human`, `user_personal`, `user_public`) are kept. Set `roadiz_core.exposeNodesSourcesUsersData: true` to restore the previous output.
-- Only superadmins can set a realm serialization group in the back-office realm form; the field is read-only for other realm managers, and realms they create no longer get a group derived from their name.
-- Deleting a custom form answer, a custom form field or a whole custom form now also deletes the private documents attached to it, with their thumbnails and raw originals (`CustomFormAttachmentRemoveSubscriber`), unless they are still used elsewhere: by another answer, a node-source, a tag, an attribute or a setting. Public documents linked to an answer are kept. `custom-form-answer:prune` now keeps the documents still used elsewhere too, and deletes their thumbnails.
-- Cleaning realm inheritance (`CleanRealmNodeInheritanceMessage`, sent when a node leaves a realm or is updated) no longer removes a realm still given by a `root` realm node: it does nothing while one of the node ancestors still holds the realm as `root`, and keeps descendant nodes holding it as `root` along with their own descendants.
-- Private PDF and video documents no longer get a thumbnail (private thumbnails were never displayed). Existing private thumbnails are kept.
-- Audio and video custom form attachments get their duration and dimensions extracted again (still without thumbnail).
-- Recommended web server change: serve public SVG, HTML and XML documents from `/files/` with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, as the example `docker/nginx/conf.d/default.dev.conf` and `docker/frankenphp/Caddyfile` now do. Apply it to your own nginx or Caddy configuration.
-- Chroot-ed users can now edit their chroot content: `NodeVoter::EDIT_CONTENT` grants access to the user chroot itself, no more need for a neutral parent node. Review your own `EDIT_CONTENT` checks (controllers, templates, API operations): use the new `NodeVoter::EDIT_BASE_CONTENT` attribute for actions that must exclude the user chroot. `EDIT_BASE_CONTENT` locks node-source title, publication dates and URL aliases (SEO page), and the new `NodeVoter::TRANSLATE` attribute prevents creating new translations. `review`, `reject` and `unarchive` node workflow transitions now require `EDIT_STATUS`.
+- Whenever a user email changes (own profile, back-office user form, API, console command…), the previous address
+  receives a notification email (`@RoadizCore/email/users/email_changed_email.*.twig`) once the change is saved. It
+  does not show the new address. No email is sent on account creation or when the email stays the same.
+- OpenID Connect id_token signatures are now verified (`SignedWith` constraint), and a token asserting
+  `email_verified: false` is rejected. Review your IdP's JWKS endpoint and key rotation if you use OpenID login.
 
-## Long-running workers (since 2.7.62)
+### Users and groups
+
+- A chrooted user manager can no longer change another user's email nor username (read-only fields; the password field
+  is already hidden since 2.7.58). Its own email and username stay editable, and unchrooted managers are unaffected. The
+  form recognizes the current user's own account by entity id, no longer by username or email.
+
+### Nodes
+
+- Chrooted users can edit their chroot content: `NodeVoter::EDIT_CONTENT` grants access to the user chroot itself, no
+  need for a neutral parent node anymore. On the chroot, the new `NodeVoter::EDIT_BASE_CONTENT` attribute locks the
+  node-source title, publication dates and URL aliases (SEO page), and the new `NodeVoter::TRANSLATE` attribute
+  prevents creating new translations.
+- Back-office node creation forms only show the *visible* and *hide children* checkboxes to users allowed to edit node
+  statuses (`ROLE_ACCESS_NODES_STATUS`), like status, locked and shadow; other users create nodes with the default
+  values (visible, children shown). The form asks `NodeVoter::EDIT_STATUS` on the new node's parent before showing
+  these fields, so a project voter overriding `EDIT_STATUS` is honoured; creating at root or directly under the user's
+  chroot still only requires `ROLE_ACCESS_NODES_STATUS`.
+- The node settings form no longer shows the "home" checkbox to chrooted users (`NodeController::editAction`, whatever
+  the configured `roadiz_rozier.node_form`): only users without chroot can choose the home page.
+- Duplicating a node (`NodeDuplicator`, used by the back-office duplicate and paste actions) copies the realms attached
+  to the original node and its duplicated children. Back-office duplication also requires `NodeVoter::CREATE` on the
+  original node's parent, or `NodeVoter::CREATE_AT_ROOT`, like pasting already did.
+- `UniqueNodeGenerator::generateFromDto()` (back-office node creation, `POST /rz-admin/nodes/create`) requires
+  `ROLE_ACCESS_TAGS` when a tag is given, and refuses the creation otherwise. `UniqueNodeGenerator::generate()` is
+  unchanged and performs no access check (fixtures, project code).
+
+### Realms
+
+- DENY-behaviour realms apply to every API read path (see [API clients and front-ends](#api-clients-and-front-ends)) and
+  to Twig pages (see [Back-office customizations](#back-office-customizations)).
+- `GET /api/web_response_by_path` keeps answering 401 with a `WWW-Authenticate` challenge for a realm-protected page,
+  including the home page (`/`, `/{locale}`), which no longer answers 404 (new
+  `NodesSourcesRepository::findOneHomeByTranslation()`).
+- System reads through `AllStatusesNodesSourcesRepository` (universal fields duplication, `nodes:force-universal`,
+  translation, reverse-proxy purge, URL path aggregation) are not filtered by realms, so the CLI and Messenger workers,
+  where no user is authenticated, still see gated node-sources.
+- Cleaning realm inheritance (`CleanRealmNodeInheritanceMessage`, sent when a node leaves a realm or is updated) no
+  longer removes a realm still given by a `root` realm node: it does nothing while one of the node ancestors holds the
+  realm as `root`, and keeps descendant nodes holding it as `root` along with their own descendants.
+- Only superadmins can set a realm serialization group in the back-office realm form (read-only for other realm
+  managers), and realms they create no longer get a group derived from their name.
+
+### Documents and uploads
+
+- Document uploads (back-office and public custom-form fields) reject a denylist of web-executable file extensions
+  (`.php`, `.phtml`, `.html`, `.js`, `.htaccess`, etc., see `AbstractDocumentFactory::getForbiddenFileExtensions()`).
+  SVG uploads are sanitized server-side before storage.
+- Back-office document downloads (`DocumentHandler::getDownloadResponse()`) always send
+  `X-Content-Type-Options: nosniff`. Only passive types (raster images, audio, video, PDF, plain text) are served
+  inline; any other type (HTML, SVG, XML…) is sent as an attachment with `Content-Security-Policy: sandbox`, even when
+  inline display is requested.
+- Documents attached to custom form answers, and every document derived from them (thumbnails, raw originals), also
+  require `ROLE_ACCESS_CUSTOMFORMS` in the back-office (download, preview, edit, adjust, bulk and folder downloads). No
+  derived document is created for them anymore, and an uploaded file is never merged with an existing private document.
+  A private document that the previous deduplication linked to an answer by mistake becomes inaccessible without this
+  role (see `documents:privatize:derivatives` in [required actions](#database-commands-and-workers)).
+- Deleting a custom form answer, a custom form field or a whole custom form deletes the private documents attached to
+  it, with their thumbnails and raw originals (`CustomFormAttachmentRemoveSubscriber`), unless another answer, a
+  node-source, a tag, an attribute or a setting still uses them. Public documents linked to an answer are kept.
+  `custom-form-answer:prune` also keeps the documents still used elsewhere, and deletes their thumbnails.
+- Private PDF and video documents no longer get a thumbnail (private thumbnails were never displayed). Existing private
+  thumbnails are kept.
+- Audio and video custom form attachments get their duration and dimensions extracted again (still without thumbnail).
+- Every document privacy change is logged through `LogTrail`, like other back-office document actions.
+- Deleting a back-office folder requires `ROLE_ACCESS_DOCUMENTS_DELETE`, like deleting a document; the delete buttons
+  are hidden for other users.
+- The back-office document usage page only lists the node-sources the user can read (`NodeVoter::READ`: chrooted users
+  only see usages inside their chroot).
+- Document alternative sources (since 2.7.52): `AbstractDocumentFinder::findVideosWithFilename()` and
+  `findAudiosWithFilename()` (used by `altSources`, video and audio Twig renderers and back-office preview) only return
+  documents of the same type: an `audio/ogg` file is no longer a video source. Video sources accept `.m4v` and no longer
+  `.avi` (not playable in browsers, and `video/x-msvideo` was never a Roadiz video). Audio sources accept `.oga`,
+  `.opus`, `.flac` and `.weba`. `audio/opus` and `audio/x-flac` are recognized as audio documents.
+- `DocumentDto` alternative sources (since 2.7.52): with `roadiz_core.useDocumentDto` enabled, local video and audio
+  `DocumentDto` normalized with the `document_display_sources` group expose `altSources`, like `Document` entities, each
+  fetched in one query per document without hydrating entities. Sources are looked up with
+  `AbstractDocumentFinder::VIDEO_SOURCE_EXTENSIONS` / `AUDIO_SOURCE_EXTENSIONS` in
+  `DocumentRepository::findDtoByFilenames()`: a custom `DocumentFinderInterface` implementation is not used for DTOs.
+
+### Back-office
+
+- Redirections after a form (`referer` parameter) only follow local paths: values starting with `//` or `/\`, or
+  holding a control character, are ignored.
+- Translate assistant endpoints (`translateAssistantTranslate`, `translateAssistantRephrase`) require
+  `ROLE_BACKEND_USER` and only accept same-origin browser requests (`Sec-Fetch-Site: same-origin`, or a matching
+  `Origin` header when the browser sends no Fetch Metadata).
+- CSV exports (custom form answers, nodes, search results) prefix cells starting with `=`, `+`, `-`, `@`, tab or
+  carriage return with a single quote, so that spreadsheets display them as text. Set
+  `roadiz_rozier.csv_encoder_options.csv_escape_formulas: false` to restore raw values.
+- `CustomForm.color` values are validated with an anchored hex-color regex and escaped in the back-office list template.
+- Sidebar bookmarks are configurable with `roadiz_rozier.bookmarks`.
+- The project admin logo is configurable in `config/packages/roadiz_core.yaml`:
+  ```yaml
+  roadiz_core:
+      projectLogoUrl: '%env(string:APP_PROJECT_LOGO_URL)%'
+  ```
+- New `RZ\Roadiz\RozierBundle\EntityThumbnail\EntityThumbnailProviderInterface` system to get a thumbnail URL for any
+  Roadiz entity.
+- Roadiz can integrate with external translation services to translate Markdown fields automatically.
+- Roadiz Core and Rozier bundles map their routes with attributes.
+- Back-office explorer providers can require a role by implementing the new optional
+  `RZ\Roadiz\CoreBundle\Explorer\RoleAwareExplorerProviderInterface` (`getRequiredRole()`). Other providers still only
+  require `ROLE_BACKEND_USER`; built-in providers are unchanged.
+
+### API responses and serialization
+
+- API Platform responses to a request carrying an `Authorization` header (JWT, realm password…) are sent with
+  `Cache-Control: private` and without `s-maxage`, whatever the `cache_headers` configuration, so that no shared cache
+  or CDN stores them. Anonymous responses keep their public cache headers.
+- API Platform's `NotFilter` respects the same `isPropertyEnabled()` allowlist as other filters (parity with
+  `IntersectionFilter`): filtering on a non-searchable property is a no-op.
+- Core API Platform item normalizer decorators are replaced by `NormalizationEnricherInterface` services run by a single
+  `EnrichingItemNormalizer` (since 2.7.51). Each decorator added a layer to every `supportsNormalization()` call, which
+  cost about 10% of uncached API request time on block-heavy pages: migrate your own decorators to enrichers to get the
+  same gain (see [Deprecations](#deprecations) and
+  [Enriching normalized items](https://docs.roadiz.io/developer/api/serialization.html#enriching-normalized-items)).
+  - Projects decorating the deprecated normalizer services keep working; to change a core enrichment, decorate or
+    replace the matching enricher in `RZ\Roadiz\CoreBundle\Serializer\Enricher`.
+  - Core enrichments all run before any project decorator. Before, `NodesSourcesTypeNormalizer` (decoration priority
+    -10) ran after project decorators with a higher priority.
+  - Nested documents and folders (`document_folders`, `tag_documents`, `attribute_documents`,
+    `document_display_sources` groups) are normalized through the Serializer, so project decorators and enrichers apply
+    to them too.
+  - JSON key order may change for keys added by enrichers. There is no semantic impact, but snapshot tests may need
+    updating.
+
+### Webhooks and outbound HTTP
+
+- `Webhook` entities have an optional `secret` field: when set, outbound webhook POSTs carry an
+  `X-Roadiz-Signature: sha256=<hmac>` header (HMAC-SHA256 of the raw JSON body), so receivers can verify the payload
+  came from this instance. Webhooks without a secret send no header.
+- Outbound webhooks go through the private-network-blocking HTTP client already used by media finders (see
+  `CachePurgeHttpRequestMessage` in [PHP code](#php-code) for cache purges).
+- Embed and podcast feed fetches (`AbstractEmbedFinder`, `AbstractPodcastFinder`) are capped at a 5MB response size and
+  a timeout.
+
+### Custom-form webhooks
+
+- A submitted custom form can be dispatched automatically to external systems (CRMs or any HTTP endpoint).
+- Submissions emit a `CustomFormAnswerSubmittedEvent`, which dispatches a `CustomFormWebhookMessage` through Symfony
+  Messenger, idempotent per `CustomFormAnswer` id. It is not an `AsyncMessage`: route it to your `async` transport
+  to send it in the background and retry it on failure.
+- Built-in providers: Brevo, Mailchimp, HubSpot, Zoho CRM and generic HTTP; you can plug in custom providers.
+- Provider settings and field mapping (form fields to provider-specific fields) are configured per form in the admin UI.
+
+### Solr
+
+- `solr:init` supports standalone Solr cores (e.g. `solr-precreate`), not only SolrCloud. Before, it reported success
+  on a standalone core but applied nothing: the core kept Solr's default `frenchLightStem` schema (see
+  [required actions](#database-commands-and-workers)).
+- French stemming is configurable with `roadiz_solr.schema` (`french_stemmer`, `ascii_folding`,
+  `french_stemmer_overrides`), defaulting to `frenchMinimalStem`. SolrCloud collections already initialized keep the
+  same schema with the default configuration: no action needed unless you change `roadiz_solr.schema`.
+- `solr:init` returns a failure exit code when the core or collection cannot be reloaded (e.g. it does not exist) or
+  when any initialization subscriber prints a warning (schema API error, missing field type).
+- See [Initializing the Solr schema][doc-solr-schema].
+
+[doc-solr-schema]: https://docs.roadiz.io/developer/optional-bundles/solr-bundle.html#initializing-the-solr-schema
+
+### Long-running workers (since 2.7.62)
 
 Services no longer keep request state between two requests or Messenger messages handled by the same kernel
 (FrankenPHP worker mode, or any runtime that reuses the kernel). No configuration change is required.
@@ -126,7 +578,7 @@ Services no longer keep request state between two requests or Messenger messages
   (they were cached up to 2 hours). `RealmResolver` now takes a `Symfony\Contracts\Cache\TagAwareCacheInterface`
   (autowired to `cache.app.taggable`).
 
-## Search and realms (since 2.7.64)
+### Search and realms (since 2.7.64)
 
 - Solr node-source searches (`GET /api/search` and any project code using `NodeSourceSearchHandler`) now follow realm
   rules like API collections: node-sources gated by a DENY realm the current user is not granted, and blocks of nodes
@@ -136,7 +588,7 @@ Services no longer keep request state between two requests or Messenger messages
 - `GlobalNodeSourceSearchHandler` now leaves out node-sources gated by a realm the current user is not granted, also
   without Solr. It takes a new optional `NodesSourcesRepository` constructor argument (autowired).
 
-## Search indexing and realms (since 2.7.65)
+### Search indexing and realms (since 2.7.65)
 
 - **Run `bin/console solr:reindex` after upgrading.**
 - Node-type fields whose serialization groups are *all* realm serialization groups are only serialized for users
@@ -152,7 +604,7 @@ Services no longer keep request state between two requests or Messenger messages
   a public parent document.
 - `SolariumNodeSource::getFieldsAssoc()` and `NodesSourcesIndexingEvent` keep their signatures.
 
-## Realms (since 2.7.66)
+### Realms (since 2.7.66)
 
 - **Inherited realm nodes are written with the node.** A node created, moved or duplicated (with placement) under a
   node holding a realm as `root`, and the descendants of a node joining a realm as `root`, get their `auto` realm nodes
@@ -164,8 +616,8 @@ Services no longer keep request state between two requests or Messenger messages
   `--prune` also removes the `auto` realm nodes no longer inherited, including the ones set by hand: review the
   `--dry-run --prune` list first, and give such nodes a `root` or `none` realm node instead.
 - The back-office realm node form no longer offers the `auto` inheritance type.
-- **Then run `bin/console solr:reindex`**: realm nodes written in bulk (by the rebuild command, or for saved
-  descendants) do not reindex their node-sources, and documents indexed before the upgrade may lack their realms.
+- **Then run `bin/console solr:reindex`**: documents indexed before the upgrade may lack their realms, and the
+  ancestors aggregating the text of realm nodes written in bulk are not reindexed.
 - Realms now apply to every node-source read path, with the same rules as API collections: breadcrumbs
   (`NodesSourcesBreadcrumbsFactory`, web responses), the Twig `|parent` filter, tree walkers (blocks, menus,
   `children_count`), attribute values (`/api/attribute_values`, `node_source_attributes()` and the `attributes`
@@ -187,187 +639,32 @@ Services no longer keep request state between two requests or Messenger messages
   a public field serialized only in a custom group (e.g. `[event_list]`) loses its filters, and its query parameters
   are then silently ignored (unfiltered collection). To keep them, add `nodes_sources_base` to the field
   serialization groups (node-type YAML files) and regenerate the entities.
-- New autowired constructor arguments: `NodesSourcesBreadcrumbsFactory`, `AttributeValueRealmExtension`,
-  `AttributesExtension`, `RealmCacheInvalidationSubscriber`, `ApplyRealmNodeInheritanceMessageHandler` and
-  `CleanRealmNodeInheritanceMessageHandler`; update any manual service definition. `NodesSourcesRepository::filterByDeniedRealms()`
-  is now public. Queued `CleanRealmNodeInheritanceMessage` messages are still handled.
+- `NodesSourcesRepository::filterByDeniedRealms()` is now public. In 2.8, `CleanRealmNodeInheritanceMessage` is sent
+  once the realm node removal is committed: messages queued by 2.7.66 to 2.7.68 cannot be decoded by 2.8, so let the
+  workers empty their queues before upgrading (see [Upgrade steps](#upgrade-steps)).
 
-## Documents and custom forms (since 2.7.67)
+### Documents and custom forms (since 2.7.67)
 
 - **Replacing a document file refreshes its metadata.** Size, duration, average colour and file hash are reset and
-  computed again from the new file, and the raw document of the previous file is deleted. During the request, the image
-  size is only read from the file header, when its orientation is certain; `DocumentSizeMessageHandler` now always
-  computes the size of local images again, even when one is set (except embeds, which keep the size given by their
-  platform). Documents replaced before this version may keep a wrong size: run `bin/console documents:size` to fix them.
-- `RZ\Roadiz\CoreBundle\Document\DocumentFactory` takes an optional `int $maxPixelSize` constructor argument, bound
-  to `%rz_intervention_request.max_pixel_size%`: code building it by hand keeps working without it.
+  computed again from the new file, and the raw document of the previous file is deleted (in 2.8, unless the previous
+  file is kept as an `original_` document, which then gets the raw document: `DocumentFileReplacer::replace()`). During
+  the request, the image size is only read from the file header, when its orientation is certain
+  (`DocumentSizeReader::readFromHeader()`); `DocumentSizeMessageHandler` now always computes the size of local images
+  again, even when one is set (except embeds, which keep the size given by their platform). Documents replaced before
+  this version may keep a wrong size: run `bin/console documents:size` to fix them.
 - **A custom-form field keeps its technical name once saved.** Renaming its label no longer renames it, so answers,
-  exports and webhook mappings keep pointing at it; call `setName()` to rename it explicitly. Two fields of a form can
-  no longer share a name. A new field is placed after the last one, and deleting a field removes its key from the
-  webhook field mapping.
+  exports and webhook mappings keep pointing at it; set a new name explicitly to rename it. Two fields of a form never
+  share a name (in 2.8, a derived name gets a numeric suffix, and an explicit name must be unused). A new field is
+  placed after the last one, and deleting a field removes its key from the webhook field mapping.
 
-## Accounts, publication dates and access (since 2.7.71)
+## Deprecations
 
-No configuration is required.
+| Deprecated | Use instead |
+| --- | --- |
+| `AbstractPathNormalizer` and item normalizer decorators (since 2.7.51) | `NormalizationEnricherInterface` services, run by `EnrichingItemNormalizer` |
+| Service ids `FolderNormalizer`, `DocumentNormalizer`, `DocumentSourcesNormalizer`, `TagTranslationNormalizer`, `CustomFormNormalizer`, `AttributeValueNormalizer`, `NodesSourcesPathNormalizer`, `NodesSourcesTypeNormalizer` (class-named ids in `RZ\Roadiz\CoreBundle\Serializer\Normalizer`) and `roadiz_core.serializer.normalizer.{folder,document,document_sources,tag,custom_form,attribute_value,nodes_sources_path}.json` | Now aliases of the `EnrichingItemNormalizer` services: decorate or replace the matching enricher in `RZ\Roadiz\CoreBundle\Serializer\Enricher` |
+| `LoggableSubscriber` (since 2.7.62) | Nothing: the `Gedmo\Loggable\LoggableListener` service reads the token at flush time |
 
-- **Own account.** Changing its own email or username in the back-office asks for the current password, as changing the
-  password does. After 5 attempts in 15 minutes for a user, the form refuses any password; the right one resets the
-  count. Declare a `current_password` limiter in `framework.rate_limiter` to change this default. An account without
-  password (SSO, login link) needs a login less than 5 minutes old instead, and can now set a password this way. A
-  project form type extending `UserType` with its own constructor should give the new optional `OwnCredentialsChecker`
-  argument to its parent, else attempts are neither limited nor logged.
-- **Same password.** Giving a password equal to the stored one is now a change like any other: new hash,
-  `UserPasswordChangedEvent`, email to the user, session of the user closed elsewhere.
-- **Impersonation.** `switch_user` answers `403` when the target holds a role, or a node scope, the current user does not
-  (`UserVoter::IMPERSONATE`, voted on every firewall). Superadmins are not concerned. If other users impersonate website
-  accounts, give them the roles of these accounts (e.g. `ROLE_PUBLIC_USER`, `ROLE_EMAIL_VALIDATED`), directly or in your
-  role hierarchy. In an override of `users/user_row.html.twig`, vote `USER_IMPERSONATE` before showing the link.
-- **Group import.** `install`, `app:install` and any call to `GroupsImporter::import()` no longer give `ROLE_SUPERADMIN`
-  to an existing group having members who are not superadmins: they show or log a warning and import its other roles. The
-  back-office import by a superadmin is unchanged.
-- **`openid_default_roles` setting.** Only superadmins create, edit, rename, delete or import it; `ROLE_ACCESS_SETTINGS`
-  still reads it. A settings file holding it is refused as a whole to other users.
-- **Redirections from the SEO page of a node.** Without `ROLE_ACCESS_REDIRECTIONS`, a redirection cannot take the path of
-  a published page the user may not edit.
-- **Custom form attachments.** Adjusting an attached image keeps no copy of the previous file, and deleting an attachment
-  deletes its thumbnails.
-- **Publication dates in the API.** `/api/web_response_by_path` answers `404` for a redirection to a node-source which
-  its own path would not serve (scheduled, unavailable translation, not reachable) and for redirections forming a cycle.
-  `/api/attribute_values`, and `/api/tags` filtered by nodes, ignore nodes without any node-source already published; a
-  tag is only found by a node filter if that very node is published. The same applies outside the chroot of a chrooted
-  user in preview.
-## Files, webhooks and workers (since 2.7.71)
-
-To copy in your project:
-
-- ⚠ **Web server**: serve every public file a browser may display as a document with `Content-Security-Policy: sandbox`
-  and `X-Content-Type-Options: nosniff`. The former rule only covered `svg|html?|xml`: copy the new list of extensions
-  (whole rules in `docker/nginx/conf.d/default.dev.conf` and `docker/frankenphp/Caddyfile`). With nginx, this `location`
-  comes before the one of static assets:
-
-  ```nginx
-  location ~* ^/files/.*\.(?:svgz?|s?htm|[a-z]*ml|xht|xslt?|xsd|wsdl|rss|atom|xspf|rdf|owl|gpx|xul|xbl|htc)$ {
-      add_header Content-Security-Policy "sandbox";
-      add_header X-Content-Type-Options "nosniff";
-      # and the other headers and try_files of your static files
-  }
-  ```
-
-  ```
-  # Caddy
-  @activeFiles path_regexp (?i)^/files/.*\.(svgz?|s?htm|[a-z]*ml|xht|xslt?|xsd|wsdl|rss|atom|xspf|rdf|owl|gpx|xul|xbl|htc)$
-  header @activeFiles {
-      Content-Security-Policy "sandbox"
-      X-Content-Type-Options "nosniff"
-  }
-  ```
-
-- ⚠ **Logs**: in production, exclude the `http_client` channel from your Monolog handlers
-  (`channels: ["!event", "!doctrine", "!deprecation", "!http_client"]`): Symfony logs the full URL of every outgoing
-  request there.
-- **Messenger workers**: give them a `memory_limit` instead of `-1`, lower than the memory of their container (`768M`
-  suits the default `max_decoded_pixels`).
-
-What changes:
-
-- Images over `roadiz_core.medias.max_decoded_pixels` (64 megapixels by default, all frames included), or with unknown
-  dimensions, are stored but no longer decoded: no average color nor downscaled version, and no size except for
-  animations. Raise it if your editors upload larger images
-  ([details](https://docs.roadiz.io/developer/first-steps/manual_config.html#largest-decoded-image)). Use
-  `StoredImageReader::read()` rather than `ImageManager::read()` to decode a stored file in your own code.
-- Files with a `.svgz`, `.rss`, `.atom`, `.xspf`, `.xsl`, `.xslt`, `.xul`, `.xbl` or `.htc` extension can no longer be
-  uploaded nor replace a file. Stored ones are still served. Other XML files (`.xml`, `.kml`, `.gpx`…) are accepted.
-- An SVG image is recognized by its content, whatever its name and declared type: it is always sanitized, and stored
-  with the `image/svg+xml` type. One that cannot be sanitized is refused with a `DocumentTypeNotAllowedException` (still
-  a `RuntimeException`), before the previous file is deleted.
-- `DocumentArchiver::archive()` returns the path of a unique temporary file, without `.zip` extension: name the download
-  yourself, as `archiveAndServe()` does, and delete the file.
-- Custom-form webhooks: the back-office no longer displays the authorization header of the generic HTTP provider. An
-  empty field keeps it, a checkbox removes it, and it is forgotten when the provider or the URL changes, unless it is
-  given again. Flag a credential of your own `getConfigSchema()` with `'secret' => true` to get the same behaviour.
-- `CustomFormWebhookMessage` no longer carries the field mapping nor the extra configuration: the handler reads them
-  from the custom form, and sends nothing when its webhook has been disabled since. Messages already queued are handled
-  as before, and the constructor still accepts both arguments.
-- Failed webhooks and HTTP request messages are logged, and kept by the failure transport, with their host, status code
-  and exception class only: no URL, no error message.
-- In a long-running worker, document factories (file and folder), `TranslationViewer`, `NodeSourceApi`, the random
-  picture finder, OpenID keys and pending version entries are reset between requests. Set the file and the folder of a
-  document factory in the same request as the document creation. A subclass of one of these classes that declares its own
-  `reset()` must keep `public function reset(): void` and call `parent::reset()`.
-## Documents and workers (since 2.7.72)
-
-What to do:
-
-- Configure a Messenger `failure_transport`: a document message that ends its worker twice (memory exhausted, killed
-  container) is now given up instead of blocking the queue. Without this transport, the message is lost.
-- Keep the `cache.app` pool in a storage that outlives the worker, e.g. Redis: these attempts are counted there.
-- Leave the container of your workers at least 512 MB above their `memory_limit`, or lower
-  `roadiz_core.medias.max_decoded_pixels`
-  ([details](https://docs.roadiz.io/developer/first-steps/manual_config.html#largest-decoded-image)).
-- Universal documents could be added to those of a translation instead of replacing them. Existing duplicates are not
-  removed: look for several rows with the same `ns_id`, `document_id` and `field_name` in `nodes_sources_documents`. An
-  editor may also have attached a document twice on purpose.
-
-What changes:
-
-- Progressive JPEG images count for up to 2.5 times their pixels in `max_decoded_pixels`, as decoding them takes more
-  memory. A JPEG over the limit keeps the size of its header.
-
-## Back-office messages and tooltips (since 2.7.70)
-
-- Tooltips (`data-uk-tooltip`) and notifications (`UIkit.notify`, flash messages) of the back-office show **plain text**. HTML your project puts on purpose in a `title`, a translation or a flash message is shown as text: remove it.
-- The `dashboard_iframe` setting only outputs its `<iframe>` elements, with an http(s) or local URL and presentation attributes: any other markup around them is dropped.
-- If your project overrides `base.html.twig`, `dashboard/index.html.twig` or `widgets/drawer.html.twig` of RoadizRozierBundle, report their changes: labels of `RozierConfig` use `escape('js')`.
-- Publish the back-office assets again (`bin/console assets:install`) and clear the caches of your browsers and proxies if they ignore file names.
-
-## New custom-form webhook system
-
-- When a CustomForm is submitted, Roadiz can now dispatch the submission to external systems (CRMs or any HTTP endpoint) automatically.
-- Webhooks are async: submissions emit a CustomFormAnswerSubmittedEvent, which queues a CustomFormWebhookMessage and processes it via Symfony Messenger.
-- Built-in providers include Brevo, Mailchimp, HubSpot, Zoho CRM, and a generic HTTP option; you can also plug in custom providers.
-- Field mapping and provider settings are configured per form in the admin UI; this controls how form fields map to provider-specific fields.
-- The system is idempotent per CustomFormAnswer ID and uses Messenger retry policies on failure
-
-## Other changes
-
-- Roadiz can integrate with external translation services to automatically translate Markdown fields.
-- Switched to attributes for mapping Routes in Roadiz Core and Rozier bundles
-- Fluent setters on key interfaces return `static` to support subclassing.
-- Back-office sidebar bookmarks are now configurable via `roadiz_rozier.bookmarks`
-- Project admin logo is now configurable in `config/packages/roadiz_core.yaml`
-```yaml
-roadiz_core:
-    projectLogoUrl: '%env(string:APP_PROJECT_LOGO_URL)%'
-```
-- New `RZ\Roadiz\RozierBundle\EntityThumbnail\EntityThumbnailProviderInterface` system to get a thumbnail URL for any Roadiz entity.
-- Password-reset confirmation emails are now dispatched asynchronously via Messenger instead of synchronously, closing a timing side-channel that let an attacker distinguish existing from non-existing accounts.
-- Embed/podcast feed fetches (`AbstractEmbedFinder`, `AbstractPodcastFinder`) are now capped at a 5MB response size and a timeout, to prevent a memory/DoS issue on very large or slow feeds.
-- Outbound webhooks now go through the same private-network-blocking HTTP client already used by media finders (SSRF hardening).
-  - Since 2.7.38 this also blocked reverse-proxy (Varnish) and Cloudflare purges, which shared `HttpRequestMessage`: purges to a private host (`http://varnish`, a Docker IP) failed silently. Since 2.7.57, core purges dispatch the new `CachePurgeHttpRequestMessage`, handled with the raw `http_client`. `HttpRequestMessage` and `HttpRequestMessageInterface` keep the private-network guard. If you dispatch `HttpRequestMessage` yourself to a host from your own configuration, switch to `CachePurgeHttpRequestMessage`; never build it from a user-supplied URI. A Node.js worker reading the `async` transport must also accept this new message type.
-- `CustomForm.color` values are now validated with an anchored hex-color regex and escaped in the backoffice list template.
-- `solr:init` now supports standalone Solr cores (e.g. `solr-precreate`), not only SolrCloud. Before, it reported success on a standalone core but applied nothing: the core kept Solr's default `frenchLightStem` schema. French stemming is now configurable with `roadiz_solr.schema` (`french_stemmer`, `ascii_folding`, `french_stemmer_overrides`), defaulting to `frenchMinimalStem`. **On standalone cores, run `bin/console solr:init` then `bin/console solr:reindex` once.** SolrCloud collections already initialized keep the same schema with the default configuration: no action needed unless you change `roadiz_solr.schema`. `solr:init` now returns a failure exit code when the core or collection cannot be reloaded (e.g. it does not exist) or when any initialization subscriber prints a warning (schema API error, missing field type): custom subscribers should use `writeln()` or `note()` for benign messages. `AbstractSolrInitializationSubscriber` now calls the `/solr/{name}/schema` endpoint (instead of `/api/collections/{name}/schema`) and gains a protected `isFilter()` method. See [Initializing the Solr schema](https://docs.roadiz.io/developer/optional-bundles/solr-bundle.html#initializing-the-solr-schema).
-- **Serializer:** core API Platform item normalizer decorators are replaced by `NormalizationEnricherInterface` services run by a single `EnrichingItemNormalizer` (since 2.7.51). Each decorator added a layer to every `supportsNormalization()` call, which cost about 10% of uncached API request time on block-heavy pages. `AbstractPathNormalizer` is deprecated but keeps working: migrate your own decorators to enrichers to get the same gain. See [Enriching normalized items](https://docs.roadiz.io/developer/api/serialization.html#enriching-normalized-items).
-  - **Deprecated services:** `FolderNormalizer`, `DocumentNormalizer`, `DocumentSourcesNormalizer`, `TagTranslationNormalizer`, `CustomFormNormalizer`, `AttributeValueNormalizer`, `NodesSourcesPathNormalizer` and `NodesSourcesTypeNormalizer` (class-named ids in `RZ\Roadiz\CoreBundle\Serializer\Normalizer`), and `roadiz_core.serializer.normalizer.{folder,document,document_sources,tag,custom_form,attribute_value,nodes_sources_path}.json` are now deprecated aliases of the `EnrichingItemNormalizer` services. Projects decorating them keep working; to change a core enrichment, decorate or replace the matching enricher in `RZ\Roadiz\CoreBundle\Serializer\Enricher`. The PHP classes themselves are removed.
-  - Core enrichments now all run before any project decorator. Before, `NodesSourcesTypeNormalizer` (decoration priority -10) ran after project decorators with a higher priority.
-  - Nested documents and folders (`document_folders`, `tag_documents`, `attribute_documents`, `document_display_sources` groups) are now normalized through the Serializer, so project decorators and enrichers apply to them too.
-  - JSON key order may change for keys added by enrichers. There is no semantic impact, but snapshot tests may need updating.
-- **API:** remove `types: [WebResponse]` from the `WebResponse` resource in your `config/api_resources/web_response.yml` (`shortName: WebResponse` already sets the JSON-LD `@type`). API Platform passes operation `types` down to nested objects, so every `AutoChildrenNodeSourceWalker` below the first level of `blocks` was typed `WebResponse` instead of `AutoChildrenNodeSourceWalker`.
-- **API:** tree-walker `children` (any `RZ\TreeWalker\WalkerInterface`, including your own walkers) no longer get a random `@id` skolem IRI (`/api/.well-known/genid/…`). The same content now always serializes to the same JSON, which makes responses cacheable by content (ETag). If your project exposes walkers in an array property (e.g. `CommonContent::$menus`), give it `#[ApiProperty(genId: false)]` **and** type its elements with your concrete walker class, otherwise top-level walkers still get a skolem IRI:
-```php
-/** @var array<string, MenuNodeSourceWalker>|null */
-#[ApiProperty(genId: false)]
-public ?array $menus = null;
-```
-- **API performance** (since 2.7.52): tree-walker normalization no longer issues one query per walker item and per documents, nodes reference or URL alias. `WebResponse` blocks are prefetched automatically by the new `NodesSourcesPrefetcher`. See [Avoid N+1 queries in tree-walkers](https://docs.roadiz.io/developer/api/web_response.html#avoid-n-1-queries-in-tree-walkers).
-  - If you extend `WebResponseOutputDataTransformer` with your own constructor, forward its new optional `$nodesSourcesPrefetcher` argument. Classes using `BlocksAwareWebResponseOutputDataTransformerTrait` directly must override `getNodesSourcesPrefetcher()`. Otherwise blocks are not prefetched.
-  - Regenerate node-source entities (`bin/console generate:nsentities`) to get the new `set{Field}Dtos()` documents setters. Until then, documents fields are not prefetched; there is no error, but a warning is logged on cache warmup.
-  - Nodes reference fields are prefetched through the generic `NodesSourcesRepository`, with the same publication, Realm and allowed node-types filters as generated getters. If you override `findByNodesSourcesAndFieldNameAndTranslation()` in a node-type repository to add your own filters, they are bypassed for prefetched fields: filter the result in your node-source getter instead.
-  - Call `NodesSourcesPrefetcher::prefetchWalkers()` in your `GetCommonContentController` for menus and footers walkers.
-  - Review `document_folders` in your `common_content` serialization groups: `DocumentDtoNormalizer` then loads the full `Document`, its folders and their translations (3 queries per document). Keep it only if API consumers read `folders` on common content documents.
-  - Tree-walker definitions using `NodeSourceDefinitionTrait::getQueryBuilder()` now fetch-join URL aliases. If your own definition paginates this query builder (`setMaxResults()`), a node-source with several URL aliases takes several rows.
-  - `GetWebResponseByPathController` now switches locale-aware services to the resolved item locale. Projects that worked around it in a `WebResponseDataTransformerInterface` decorator (calling `TranslatableListener::setTranslatableLocale()`) can remove it.
-- **`DocumentDto` alternative sources** (since 2.7.52): with `roadiz_core.useDocumentDto` enabled, local video and audio `DocumentDto` normalized with the `document_display_sources` group now expose `altSources`, like `Document` entities. Each source is a `DocumentDto` normalized with the `document_source` group only, fetched in one query per document without hydrating entities. Sources are looked up with `AbstractDocumentFinder::VIDEO_SOURCE_EXTENSIONS` / `AUDIO_SOURCE_EXTENSIONS` in `DocumentRepository::findDtoByFilenames()`: a custom `DocumentFinderInterface` implementation is not used for DTOs.
-- **Document alternative sources** (since 2.7.52): `AbstractDocumentFinder::findVideosWithFilename()` / `findAudiosWithFilename()` (used by `altSources`, video/audio Twig renderers and backoffice preview) now only return documents of the same type: an `audio/ogg` file is no longer a video source. Video sources accept `.m4v` and no longer `.avi` (not playable in browsers, and `video/x-msvideo` was never a Roadiz video). Audio sources accept `.oga`, `.opus`, `.flac` and `.weba`. Both methods now return arrays. `audio/opus` and `audio/x-flac` MIME types are now recognized as audio documents. `altSources` items (entities and DTOs) are now normalized with the new minimal `document_source` group: only `mimeType`, `type`, `relativePath` and `publicUrl` remain (sources only differ by encoding), `imageWidth`, `imageHeight`, `mediaDuration`, `hotspot`, `alt`, `embedId`, `embedPlatform`, `imageAverageColor` and `processable` are no longer exposed on sources.
 
 # Upgrade to 2.6
 

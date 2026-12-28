@@ -6,6 +6,9 @@ namespace RZ\Roadiz\OpenId\Authentication\Provider;
 
 use Symfony\Component\HttpFoundation\ParameterBag;
 
+/**
+ * Roles of the "openid_default_roles" setting (comma separated), given to every virtual OpenID account.
+ */
 class SettingsRoleStrategy implements JwtRoleStrategy
 {
     public const SETTING_NAME = 'openid_default_roles';
@@ -29,6 +32,9 @@ class SettingsRoleStrategy implements JwtRoleStrategy
             return null;
         }
 
-        return array_map(fn ($role) => trim((string) $role), explode(',', $settings));
+        return array_values(array_filter(
+            array_map(trim(...), explode(',', $settings)),
+            static fn (string $role): bool => str_starts_with($role, 'ROLE_'),
+        ));
     }
 }

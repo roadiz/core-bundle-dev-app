@@ -1,0 +1,39 @@
+info:
+  name: Create a new public user
+  type: http
+  seq: 5
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/users/signup"
+  headers:
+    - name: x-g-recaptcha-response
+      value: ""
+    - name: x-cf-turnstile-response
+      value: ""
+  body:
+    type: json
+    data: |-
+      {
+        "email": "bruno-{{$timestamp}}@example.com",
+        "plainPassword": "{{$randomPassword}}{{$randomPassword}}"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Creates a public account with a random password, never the account of the environment.

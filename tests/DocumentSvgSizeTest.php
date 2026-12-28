@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use League\Flysystem\FilesystemOperator;
 use RZ\Roadiz\CoreBundle\Document\Message\DocumentSvgMessage;
 use RZ\Roadiz\CoreBundle\Document\MessageHandler\DocumentSvgMessageHandler;
@@ -18,6 +18,8 @@ use Symfony\Component\Console\Tester\CommandTester;
  */
 final class DocumentSvgSizeTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     private const string SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20"/>';
 
     private ?Document $document = null;
@@ -104,10 +106,5 @@ final class DocumentSvgSizeTest extends KernelTestCase
     private function storage(): FilesystemOperator
     {
         return static::getContainer()->get('documents.storage');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

@@ -7,11 +7,12 @@ namespace RZ\Roadiz\RozierBundle\Controller\User;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
-use RZ\Roadiz\CoreBundle\Event\User\UserJoinedGroupEvent;
-use RZ\Roadiz\CoreBundle\Event\User\UserLeavedGroupEvent;
 use RZ\Roadiz\CoreBundle\Form\GroupsType;
+use RZ\Roadiz\CoreBundle\Security\Actor;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\GroupVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\CoreBundle\Traits\FormViolationsTrait;
+use RZ\Roadiz\CoreBundle\User\UserGroupManager;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
@@ -21,30 +22,28 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[AsController]
+/**
+ * Groups of a user are changed by UserGroupManager, which votes GROUP_ASSIGN on each group added or removed.
+ */
 final class UserGroupController extends AbstractController
 {
+    use FormViolationsTrait;
+
     public function __construct(
         private readonly ManagerRegistry $managerRegistry,
+        private readonly UserGroupManager $userGroupManager,
         private readonly TranslatorInterface $translator,
-        private readonly EventDispatcherInterface $eventDispatcher,
-        private readonly LogTrail $logTrail,
     ) {
     }
 
-    public function editGroupsAction(Request $request, int $userId): Response
+    public function editGroupsAction(Request $request, int $userId, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_USERS');
-
-        /** @var User|null $user */
-        $user = $this->managerRegistry->getRepository(User::class)->find($userId);
-        if (null === $user) {
-            throw $this->createNotFoundException();
-        }
-        $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
+        $user = $this->findUser($userId);
+        $this->denyAccessUnlessGranted(UserVoter::EDIT_GROUPS, $user);
 
         $form = $this->buildEditGroupsForm($user);
         $form->handleRequest($request);
@@ -52,7 +51,7 @@ final class UserGroupController extends AbstractController
         if ($form->isSubmitted() && $form->isValid()) {
             $data = $form->getData();
             if ($data['userId'] == $user->getId()) {
-                if (array_key_exists('group', $data) && $data['group'][0] instanceof Group) {
+                if (array_key_exists('group', $data) && ($data['group'][0] ?? null) instanceof Group) {
                     $group = $data['group'][0];
                 } elseif (array_key_exists('group', $data) && is_numeric($data['group'])) {
                     $group = $this->managerRegistry->getRepository(Group::class)->find($data['group']);
@@ -61,23 +60,21 @@ final class UserGroupController extends AbstractController
                 }
 
                 if (null !== $group) {
-                    $user->addGroup($group);
-                    $this->managerRegistry->getManager()->flush();
-                    $this->eventDispatcher->dispatch(new UserJoinedGroupEvent($user, $group));
+                    /** @var list<Group> $groups */
+                    $groups = array_values([...$user->getGroups()->toArray(), $group]);
+                    if ($this->addViolations($form, $this->userGroupManager->checkSetUserGroups($actor, $user, $groups))) {
+                        $this->userGroupManager->setUserGroups($actor, $user, $groups);
+                        // UserGroupManager logs the change: the message is only shown.
+                        $this->addFlash('confirm', $this->translator->trans('user.%user%.group.%group%.linked', [
+                            '%user%' => $user->getUserName(),
+                            '%group%' => $group->getName(),
+                        ]));
 
-                    $msg = $this->translator->trans('user.%user%.group.%group%.linked', [
-                        '%user%' => $user->getUserName(),
-                        '%group%' => $group->getName(),
-                    ]);
-                    $this->logTrail->publishConfirmMessage($request, $msg, $user);
-
-                    /*
-                     * Force redirect to avoid resending form when refreshing page
-                     */
-                    return $this->redirectToRoute(
-                        'usersEditGroupsPage',
-                        ['userId' => $user->getId()]
-                    );
+                        /*
+                         * Force redirect to avoid resending form when refreshing page
+                         */
+                        return $this->redirectToRoute('usersEditGroupsPage', ['userId' => $user->getId()]);
+                    }
                 }
             }
         }
@@ -88,49 +85,31 @@ final class UserGroupController extends AbstractController
         ]);
     }
 
-    public function removeGroupAction(Request $request, int $userId, int $groupId): Response
+    public function removeGroupAction(Request $request, int $userId, int $groupId, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_USERS');
-
-        /** @var User|null $user */
-        $user = $this->managerRegistry->getRepository(User::class)->find($userId);
-        /** @var Group|null $group */
-        $group = $this->managerRegistry->getRepository(Group::class)->find($groupId);
-
-        if (null === $user) {
-            throw $this->createNotFoundException();
-        }
-        if (null === $group) {
-            throw $this->createNotFoundException();
-        }
-        $this->denyAccessUnlessGranted(UserVoter::EDIT, $user);
-
-        if (!$this->isGranted($group)) {
-            throw $this->createAccessDeniedException();
-        }
+        $user = $this->findUser($userId);
+        $group = $this->managerRegistry->getRepository(Group::class)->find($groupId)
+            ?? throw $this->createNotFoundException();
+        $groups = array_values(array_filter($user->getGroups()->toArray(), fn (Group $userGroup) => $userGroup->getId() !== $group->getId()));
+        // Votes USER_EDIT_GROUPS and GROUP_ASSIGN before showing the page.
+        $check = $this->userGroupManager->checkSetUserGroups($actor, $user, $groups);
+        $this->denyAccessUnlessGranted(GroupVoter::ASSIGN, $group);
 
         $form = $this->createForm(FormType::class);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $user->removeGroup($group);
-            $this->managerRegistry->getManager()->flush();
-
-            $this->eventDispatcher->dispatch(new UserLeavedGroupEvent($user, $group));
-
-            $msg = $this->translator->trans('user.%user%.group.%group%.removed', [
+        if ($form->isSubmitted() && $form->isValid() && $this->addViolations($form, $check)) {
+            $this->userGroupManager->setUserGroups($actor, $user, $groups);
+            $this->addFlash('confirm', $this->translator->trans('user.%user%.group.%group%.removed', [
                 '%user%' => $user->getUserName(),
                 '%group%' => $group->getName(),
-            ]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $user);
+            ]));
 
             /*
              * Force redirect to avoid resending form when refreshing page
              */
-            return $this->redirectToRoute(
-                'usersEditGroupsPage',
-                ['userId' => $user->getId()]
-            );
+            return $this->redirectToRoute('usersEditGroupsPage', ['userId' => $user->getId()]);
         }
 
         return $this->render('@RoadizRozier/users/removeGroup.html.twig', [
@@ -138,6 +117,12 @@ final class UserGroupController extends AbstractController
             'group' => $group,
             'form' => $form->createView(),
         ]);
+    }
+
+    private function findUser(int $userId): User
+    {
+        return $this->managerRegistry->getRepository(User::class)->find($userId)
+            ?? throw $this->createNotFoundException();
     }
 
     private function buildEditGroupsForm(User $user): FormInterface

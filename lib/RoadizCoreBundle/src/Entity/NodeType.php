@@ -38,8 +38,32 @@ final class NodeType implements NodeTypeInterface, \Stringable
     private ?string $description = null;
     #[SymfonySerializer\Groups(['node_type:display', 'node_type', 'node_type:import']),]
     private bool $visible = true;
+    /**
+     * Visibility given to the nodes of this type created without an explicit one (changing it never touches existing nodes).
+     */
+    #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
+    private bool $nodesVisibleByDefault = true;
+    /**
+     * Node-type names allowed for the children of the nodes of this type (the parent stack types are allowed too):
+     * null for no rule, an empty list for no children.
+     *
+     * @var list<string>|null
+     */
+    #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
+    private ?array $allowedChildren = null;
+    /**
+     * Declares the nodes of this type as placements of shared blocks: `field` is the `nodes` field referencing the
+     * shared block, `container` the node-type of the nodes holding the new shared blocks (optional). Null for an
+     * ordinary node-type.
+     *
+     * @var array{field: string, container?: string}|null
+     */
+    #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
+    private ?array $sharedBlock = null;
     #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
     private bool $publishable = false;
+    #[SymfonySerializer\Groups(['node_type', 'node_type:import']),]
+    private bool $unpublishable = false;
 
     /**
      * @var bool define if this node-type produces nodes that will have attributes
@@ -141,6 +165,61 @@ final class NodeType implements NodeTypeInterface, \Stringable
         return $this;
     }
 
+    public function isNodesVisibleByDefault(): bool
+    {
+        return $this->nodesVisibleByDefault;
+    }
+
+    public function setNodesVisibleByDefault(bool $nodesVisibleByDefault): static
+    {
+        $this->nodesVisibleByDefault = $nodesVisibleByDefault;
+
+        return $this;
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    public function getAllowedChildren(): ?array
+    {
+        return $this->allowedChildren;
+    }
+
+    /**
+     * @param list<string>|null $allowedChildren
+     */
+    public function setAllowedChildren(?array $allowedChildren): static
+    {
+        $this->allowedChildren = $allowedChildren;
+
+        return $this;
+    }
+
+    /**
+     * @return array{field: string, container?: string}|null
+     */
+    public function getSharedBlock(): ?array
+    {
+        return $this->sharedBlock;
+    }
+
+    /**
+     * @param array{field: string, container?: string}|null $sharedBlock
+     */
+    public function setSharedBlock(?array $sharedBlock): static
+    {
+        // Same names as setName() and NodeTypeField::setName() give.
+        if (null !== $sharedBlock) {
+            $sharedBlock['field'] = StringHandler::variablize($sharedBlock['field']);
+            if (isset($sharedBlock['container'])) {
+                $sharedBlock['container'] = StringHandler::classify($sharedBlock['container']);
+            }
+        }
+        $this->sharedBlock = $sharedBlock;
+
+        return $this;
+    }
+
     #[\Override]
     public function isPublishable(): bool
     {
@@ -150,6 +229,19 @@ final class NodeType implements NodeTypeInterface, \Stringable
     public function setPublishable(bool $publishable): NodeType
     {
         $this->publishable = $publishable;
+
+        return $this;
+    }
+
+    #[\Override]
+    public function isUnpublishable(): bool
+    {
+        return $this->unpublishable;
+    }
+
+    public function setUnpublishable(bool $unpublishable): NodeType
+    {
+        $this->unpublishable = $unpublishable;
 
         return $this;
     }

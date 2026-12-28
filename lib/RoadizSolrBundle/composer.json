@@ -19,19 +19,19 @@
     "minimum-stability": "dev",
     "prefer-stable": true,
     "require": {
-        "php": ">=8.3",
+        "php": ">=8.4",
         "ext-ctype": "*",
         "ext-iconv": "*",
         "ext-zip": "*",
         "ext-json": "*",
         "ext-mbstring": "*",
-        "doctrine/doctrine-bundle": "^2.8.1",
-        "doctrine/orm": "~2.20.0",
+        "doctrine/doctrine-bundle": "^2.19",
+        "doctrine/orm": "^3.6",
         "nelmio/solarium-bundle": "^5.1",
-        "roadiz/core-bundle": "2.7.*",
-        "roadiz/documents": "2.7.*",
-        "roadiz/models": "2.7.*",
-        "roadiz/markdown": "2.7.*",
+        "roadiz/core-bundle": "2.8.*",
+        "roadiz/documents": "2.8.*",
+        "roadiz/models": "2.8.*",
+        "roadiz/markdown": "2.8.*",
         "solarium/solarium": "^6.3.6",
         "symfony/cache": "7.4.*",
         "symfony/console": "7.4.*",
@@ -39,6 +39,7 @@
         "symfony/flex": "^2.4.7",
         "symfony/framework-bundle": "7.4.*",
         "symfony/http-kernel": "7.4.*",
+        "symfony/lock": "7.4.*",
         "symfony/messenger": "7.4.*",
         "symfony/serializer": "7.4.*",
         "symfony/string": "7.4.*",
@@ -50,8 +51,12 @@
         "phpstan/phpdoc-parser": "<2",
         "phpstan/phpstan-doctrine": "^2.0.13",
         "phpunit/phpunit": "^9.6",
+        "roadiz/api-bundle": "2.8.*",
         "symfony/phpunit-bridge": "^7.0",
         "symfony/stopwatch": "7.4.*"
+    },
+    "suggest": {
+        "roadiz/api-bundle": "Queues a full reindex from the administration API (POST /api/admin/solr/reindex)"
     },
     "config": {
         "optimize-autoloader": true,
@@ -83,8 +88,8 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "2.7.x-dev",
-            "dev-develop": "2.8.x-dev"
+            "dev-main": "2.8.x-dev",
+            "dev-develop": "2.9.x-dev"
         }
     }
 }

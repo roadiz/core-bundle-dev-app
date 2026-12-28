@@ -1,4 +1,4 @@
-{% extends "@RoadizRozier/admin/base.html.twig" %}
+{% extends ['@RoadizRozier/admin/base.html.twig', '@RoadizCore/standalone.html.twig'] %}
 
 {% block title %}{% trans %}two_factor_authentication{% endtrans %} | {{ parent() }}{% endblock %}
 
@@ -8,14 +8,17 @@
     <article class="content">
         {% if form %}
             <h2>{% trans %}start_two_factor_activation{% endtrans %}</h2>
-            {% form_theme form '@RoadizRozier/forms.html.twig' %}
+            {% if source('@RoadizRozier/forms.html.twig', true) %}{% form_theme form '@RoadizRozier/forms.html.twig' %}{% endif %}
             {{ form_start(form) }}
             {{ form_widget(form) }}
             <fieldset data-uk-margin>
                 <legend class="uk-alert uk-alert-info"><i class="uk-icon uk-icon-warning"></i> {% trans %}are_you_sure.activate.two_factor{% endtrans %}</legend>
                 <div class="uk-button-group">
-                    <a href="{{ path('usersHomePage') }}"
+                    {% set users_path = optional_path('usersHomePage') %}
+                    {% if users_path %}
+                    <a href="{{ users_path }}"
                        class="uk-button"><i class="uk-icon-rz-back-parent"></i> {% trans %}cancel{% endtrans %}</a>
+                    {% endif %}
                     <button class="uk-button uk-button-primary" type="submit">
                         <span class="icon-container"><i class="uk-icon-lock"></i></span>
                         <span class="label"><span class="label-text">
@@ -33,7 +36,7 @@
                 </div>
                 <div class="uk-width-small-1-2">
                     <h2>{% trans %}enter_generated_code_to_finalize{% endtrans %}</h2>
-                    {% form_theme totpForm '@RoadizRozier/forms.html.twig' %}
+                    {% if source('@RoadizRozier/forms.html.twig', true) %}{% form_theme totpForm '@RoadizRozier/forms.html.twig' %}{% endif %}
                     {{ form_start(totpForm) }}
                     {{ form_widget(totpForm) }}
                     <fieldset data-uk-margin>

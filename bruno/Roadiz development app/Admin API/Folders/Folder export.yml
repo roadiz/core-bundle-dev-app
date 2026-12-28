@@ -1,0 +1,29 @@
+info:
+  name: Folder export
+  type: http
+  seq: 12
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/folders/{{folderId}}/export?depth=2&locale[]={{locale}}"
+  params:
+    - name: depth
+      value: "2"
+      type: query
+      description: Levels of children (0 for the folder only)
+    - name: locale[]
+      value: "{{locale}}"
+      type: query
+      description: Only these languages, repeatable
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  A folder, its descendants and the metadata of their documents. Too many items is a 422.
+  Right: `ROLE_ACCESS_DOCUMENTS`. Costly read, with its own rate limit.

@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\Repository;
 
 use Doctrine\ORM\NonUniqueResultException;
-use Doctrine\ORM\OptimisticLockException;
-use Doctrine\ORM\ORMException;
 use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -31,10 +29,18 @@ final class FolderRepository extends EntityRepository
     }
 
     /**
+     * @return list<Folder>
+     */
+    public function findRootFoldersOrderedByPosition(): array
+    {
+        return $this->findBy(['parent' => null], ['position' => 'ASC']);
+    }
+
+    /**
      * Find a folder according to the given path or create it.
      *
-     * @throws ORMException
-     * @throws OptimisticLockException
+     * @deprecated since 2.8, will be removed in 3.0, use FolderManager::findOrCreateByPath() instead: this method
+     *             creates folders without any access check
      */
     public function findOrCreateByPath(string $folderPath, ?TranslationInterface $translation = null): ?Folder
     {
@@ -71,13 +77,13 @@ final class FolderRepository extends EntityRepository
             $folder->setParent($parentFolder);
         }
 
-        $translation ??= $this->_em->getRepository(Translation::class)->findDefault() ?? throw new \InvalidArgumentException('No default translation found.');
+        $translation ??= $this->getEntityManager()->getRepository(Translation::class)->findDefault() ?? throw new \InvalidArgumentException('No default translation found.');
         $folderTranslation = new FolderTranslation($folder, $translation);
         $folderTranslation->setName($folderName);
 
-        $this->_em->persist($folder);
-        $this->_em->persist($folderTranslation);
-        $this->_em->flush();
+        $this->getEntityManager()->persist($folder);
+        $this->getEntityManager()->persist($folderTranslation);
+        $this->getEntityManager()->flush();
 
         return $folder;
     }
@@ -178,7 +184,7 @@ final class FolderRepository extends EntityRepository
         $qb->leftJoin($alias.'.translatedFolders', 'tf');
 
         $criteriaFields = [];
-        foreach (self::getSearchableColumnsNames($this->_em->getClassMetadata(FolderTranslation::class)) as $field) {
+        foreach (self::getSearchableColumnsNames($this->getEntityManager()->getClassMetadata(FolderTranslation::class)) as $field) {
             $criteriaFields[$field] = '%'.strip_tags(\mb_strtolower($pattern)).'%';
         }
 

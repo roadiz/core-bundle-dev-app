@@ -17,7 +17,8 @@ use RZ\Roadiz\Documents\Exceptions\DocumentWithoutFileException;
 use RZ\Roadiz\Documents\Models\DocumentInterface;
 
 /**
- * Handle file management on document's lifecycle events.
+ * Handle file management on document's lifecycle events, for projects using roadiz/documents without
+ * Roadiz Core. Roadiz Core registers its own transactional document storage listener instead: never register both.
  */
 #[AsDoctrineListener(event: Events::postRemove)]
 #[AsDoctrineListener(event: Events::preUpdate)]
@@ -47,6 +48,14 @@ final readonly class DocumentLifeCycleSubscriber
             // Filename also changes when the document file is replaced: only a real rename
             // (old file still stored) may throw, when it changes the file extension.
             $this->renameDocumentFilename($document, $args);
+        }
+        if (
+            $args->hasChangedField('folder')
+            && is_string($oldFolder = $args->getOldValue('folder'))
+            && '' !== $oldFolder
+        ) {
+            // Replacing the file stores it in a new folder: delete the previous file.
+            $this->deletePreviousFile($document, $args, $oldFolder);
         }
         if ($args->hasChangedField('private')) {
             if (true === $document->isPrivate()) {
@@ -86,6 +95,26 @@ final readonly class DocumentLifeCycleSubscriber
          * Only perform IO rename if old file exists and new path is free.
          */
         $this->documentsStorage->move($oldPath, $newPath);
+    }
+
+    private function deletePreviousFile(DocumentInterface $document, PreUpdateEventArgs $args, string $oldFolder): void
+    {
+        $filename = $args->hasChangedField('filename') ? $args->getOldValue('filename') : $document->getFilename();
+        $private = $args->hasChangedField('private') ? $args->getOldValue('private') : $document->isPrivate();
+        if (!is_string($filename) || '' === $filename) {
+            return;
+        }
+        $folderPath = (true === $private ? 'private://' : 'public://').$oldFolder;
+        $path = $folderPath.DIRECTORY_SEPARATOR.$filename;
+
+        try {
+            if ($this->documentsStorage->fileExists($path)) {
+                $this->documentsStorage->delete($path);
+            }
+            $this->cleanFileDirectory($folderPath);
+        } catch (UnableToDeleteFile) {
+            // Do not prevent the update when the previous file cannot be deleted.
+        }
     }
 
     private function makePublic(DocumentInterface $document): void

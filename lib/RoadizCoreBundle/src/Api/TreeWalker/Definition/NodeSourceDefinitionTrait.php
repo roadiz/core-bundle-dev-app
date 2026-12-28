@@ -45,7 +45,9 @@ trait NodeSourceDefinitionTrait
         );
         $repository->joinNodeOnce($qb, $alias);
         // Same realm rules as every other node-source read: children_count follows
-        $repository->filterByDeniedRealms($qb);
+        if ($this->context->isRealmFiltered()) {
+            $repository->filterByDeniedRealms($qb);
+        }
         $qb->select([$alias, EntityRepository::NODE_ALIAS, 'ua'])
             // Fetch-join URL aliases: URL generation would load them once per walker item
             ->leftJoin($alias.'.urlAliases', 'ua')
@@ -61,10 +63,10 @@ trait NodeSourceDefinitionTrait
         }
         if (NodesSources::class === $entityName) {
             $qb->andWhere($qb->expr()->orX(
-                ...array_map(
+                ...array_values(array_map(
                     fn (NodeType $nodeType) => $qb->expr()->isInstanceOf($alias, $this->context->getNodeTypeClassLocator()->getSourceEntityFullQualifiedClassName($nodeType)),
                     $nodeTypes
-                )
+                ))
             ));
         }
 

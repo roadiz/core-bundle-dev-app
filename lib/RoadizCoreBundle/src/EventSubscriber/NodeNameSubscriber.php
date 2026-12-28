@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\EventSubscriber;
 
 use Psr\Log\LoggerInterface;
+use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Event\Node\NodePathChangedEvent;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
 use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesPreUpdatedEvent;
@@ -40,56 +41,61 @@ final readonly class NodeNameSubscriber implements EventSubscriberInterface
         EventDispatcherInterface $dispatcher,
     ): void {
         $nodeSource = $event->getNodeSource();
-        $title = $nodeSource->getTitle();
+        $node = $nodeSource->getNode();
+        $nodeName = $this->getNewNodeName($nodeSource);
+        if (null === $nodeName) {
+            $this->logger->debug('Node name has not be changed.');
+
+            return;
+        }
+
+        try {
+            if ($nodeSource->isReachable()) {
+                $oldPaths = $this->nodeMover->getNodeSourcesUrls($node);
+                $oldUpdateAt = $node->getUpdatedAt();
+            }
+        } catch (SameNodeUrlException) {
+            $oldPaths = [];
+        }
+        $node->setNodeName($nodeName);
 
         /*
-         * Update node name if dynamic option enabled and
-         * default translation
+         * Dispatch event
          */
-        if (
-            '' != $title
-            && true === $nodeSource->getNode()->isDynamicNodeName()
-            && $nodeSource->getTranslation()->isDefaultTranslation()
-        ) {
-            $testingNodeName = $this->nodeNamePolicy->getCanonicalNodeName($nodeSource);
-
-            /*
-             * Node name won't be updated if name already taken OR
-             * if it is ALREADY suffixed with a unique ID.
-             */
-            if (
-                $testingNodeName != $nodeSource->getNode()->getNodeName()
-                && $this->nodeNamePolicy->isNodeNameValid($testingNodeName)
-                && !$this->nodeNamePolicy->isNodeNameWithUniqId(
-                    $testingNodeName,
-                    $nodeSource->getNode()->getNodeName()
-                )
-            ) {
-                try {
-                    if ($nodeSource->isReachable()) {
-                        $oldPaths = $this->nodeMover->getNodeSourcesUrls($nodeSource->getNode());
-                        $oldUpdateAt = $nodeSource->getNode()->getUpdatedAt();
-                    }
-                } catch (SameNodeUrlException) {
-                    $oldPaths = [];
-                }
-                $alreadyUsed = $this->nodeNamePolicy->isNodeNameAlreadyUsed($testingNodeName);
-                if (!$alreadyUsed) {
-                    $nodeSource->getNode()->setNodeName($testingNodeName);
-                } else {
-                    $nodeSource->getNode()->setNodeName($this->nodeNamePolicy->getSafeNodeName($nodeSource));
-                }
-
-                /*
-                 * Dispatch event
-                 */
-                if (isset($oldPaths) && isset($oldUpdateAt) && count($oldPaths) > 0) {
-                    $dispatcher->dispatch(new NodePathChangedEvent($nodeSource->getNode(), $oldPaths, $oldUpdateAt));
-                }
-                $dispatcher->dispatch(new NodeUpdatedEvent($nodeSource->getNode()));
-            } else {
-                $this->logger->debug('Node name has not be changed.');
-            }
+        if (isset($oldPaths) && isset($oldUpdateAt) && count($oldPaths) > 0) {
+            $dispatcher->dispatch(new NodePathChangedEvent($node, $oldPaths, $oldUpdateAt));
         }
+        $dispatcher->dispatch(new NodeUpdatedEvent($node));
+    }
+
+    /**
+     * The node name an update of the node-source gives to its node, null when the node keeps its name: only the
+     * default translation renames a node, with the dynamic node name option enabled. A name already taken gets a unique
+     * suffix, different at each call.
+     */
+    public function getNewNodeName(NodesSources $nodeSource): ?string
+    {
+        $node = $nodeSource->getNode();
+        if (
+            '' == $nodeSource->getTitle()
+            || !$node->isDynamicNodeName()
+            || !$nodeSource->getTranslation()->isDefaultTranslation()
+        ) {
+            return null;
+        }
+
+        $nodeName = $this->nodeNamePolicy->getCanonicalNodeName($nodeSource);
+        // Nor is a node renamed when its name is this one with a unique suffix.
+        if (
+            $nodeName == $node->getNodeName()
+            || !$this->nodeNamePolicy->isNodeNameValid($nodeName)
+            || $this->nodeNamePolicy->isNodeNameWithUniqId($nodeName, $node->getNodeName())
+        ) {
+            return null;
+        }
+
+        return $this->nodeNamePolicy->isNodeNameAlreadyUsed($nodeName)
+            ? $this->nodeNamePolicy->getSafeNodeName($nodeSource)
+            : $nodeName;
     }
 }

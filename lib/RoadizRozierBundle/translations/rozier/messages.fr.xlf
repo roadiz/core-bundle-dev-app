@@ -54,10 +54,6 @@
         <source>document.%name%.uploaded</source>
         <target state="final">Le document %name% a été téléversé.</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="11" approved="yes">
-        <source>document.cannot_persist</source>
-        <target state="final">Impossible d’enregistrer le document.</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="document.type_not_allowed" approved="yes">
         <source>document.type_not_allowed</source>
         <target state="final">Le type de fichier ".%extension%" n’est pas autorisé.</target>
@@ -65,14 +61,6 @@
       <trans-unit xml:space="preserve" id="document.upload.invalid_csrf_token" approved="yes">
         <source>document.upload.invalid_csrf_token</source>
         <target state="final">Jeton CSRF invalide.</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="12" approved="yes">
-        <source>name</source>
-        <target state="final">Nom</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="13" approved="yes">
-        <source>description</source>
-        <target state="final">Description</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="14" approved="yes">
         <source>copyright</source>
@@ -210,10 +198,6 @@
         <source>password</source>
         <target state="final">Mot de passe</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="51" approved="yes">
-        <source>passwordVerify</source>
-        <target state="final">Confirmer le mot de passe</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="52" approved="yes">
         <source>firstName</source>
         <target state="final">Prénom</target>
@@ -310,10 +294,6 @@
         <source>locked</source>
         <target state="final">Verrouillé</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="78" approved="yes">
-        <source>visible</source>
-        <target state="final">Visible</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="invisible" approved="yes">
         <source>invisible</source>
         <target state="final">Invisible</target>
@@ -358,10 +338,6 @@
         <source>url_alias.no_translation.%translation%</source>
         <target state="final">L’alias d’URL n’a pas été créé car la traduction %translation% n’existe pas.</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="89" approved="yes">
-        <source>urlAlias</source>
-        <target state="final">Alias d’URL</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="90" approved="yes">
         <source>translation</source>
         <target state="final">Traduction</target>
@@ -398,10 +374,6 @@
         <source>label</source>
         <target state="final">Label</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="98" approved="yes">
-        <source>type</source>
-        <target state="final">Type</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="99" approved="yes">
         <source>indexed</source>
         <target state="final">Indexé</target>
@@ -409,10 +381,6 @@
       <trans-unit xml:space="preserve" id="excludeFromTranslation" approved="yes">
         <source>excludeFromTranslation</source>
         <target state="final">Exclu de la traduction automatique</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="100" approved="yes">
-        <source>defaultValues</source>
-        <target state="final">Valeur(s) par défaut</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="customFormField.defaultValues" approved="yes">
         <source>customFormField.defaultValues</source>
@@ -439,10 +407,6 @@
             ce qui cachera le champ depuis une opération API de type Collection.
             Les champs dont tous les groupes sont des groupes de sérialisation de realms ne sont pas indexés par le moteur de recherche : relancez solr:reindex après les avoir modifiés.
         </target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="101" approved="yes">
-        <source>enter_values_comma_separated</source>
-        <target state="final">Entrez les valeurs séparées par des virgules…</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="102" approved="yes">
         <source>node.%name%.translated</source>
@@ -564,14 +528,6 @@
         <source>setting.%name%.no_creation.already_exists</source>
         <target state="final">Le paramètre «%name%» n’a pas été créé car le nom utilisé existe déjà.</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="132" approved="yes">
-        <source>value</source>
-        <target state="final">Valeur</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="133" approved="yes">
-        <source>setting.group</source>
-        <target state="final">Groupe</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="134" approved="yes">
         <source>database.schema.updated</source>
         <target state="final">Le schéma de la base de données a été mis à jour.</target>
@@ -658,7 +614,7 @@
       </trans-unit>
       <trans-unit xml:space="preserve" id="157" approved="yes">
         <source>translation.%name%.cannot_delete_default_translation</source>
-        <target state="final">La traduction «%name%» ne être supprimée car il s’agit de la langue principale.</target>
+        <target state="final">La traduction «%name%» ne peut pas être supprimée car il s’agit de la langue principale.</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="158" approved="yes">
         <source>locale</source>
@@ -716,10 +672,6 @@
         <source>are_you_sure.unlink.tag</source>
         <target state="final">Êtes-vous sûr(e) de vouloir délier l’étiquette ?</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="172" approved="yes">
-        <source>cancel</source>
-        <target state="final">Annuler</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="173" approved="yes">
         <source>edit.nodeType.%name%</source>
         <target state="final">%name%</target>
@@ -763,10 +715,6 @@
       <trans-unit xml:space="preserve" id="183" approved="yes">
         <source>add.user</source>
         <target state="final">Ajouter l’utilisateur</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="184" approved="yes">
-        <source>back_to.users</source>
-        <target state="final">Retourner à la liste des utilisateurs</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="185" approved="yes">
         <source>edit.group.%name%</source>
@@ -1497,10 +1445,6 @@
         <source>back_office</source>
         <target state="final">Backstage</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="361" approved="yes">
-        <source>login</source>
-        <target state="final">Se connecter</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="362" approved="yes">
         <source>view.site</source>
         <target state="final">Voir le site web</target>
@@ -1693,10 +1637,6 @@
         <source>page</source>
         <target state="final">Page</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="408" approved="yes">
-        <source>choose.value</source>
-        <target state="final">Choisissez une valeur</target>
-      </trans-unit>
       <!-- Count translations -->
       <trans-unit xml:space="preserve" id="409" approved="yes">
         <source><![CDATA[{0} no.item|{1} 1.item|]1,Inf] %count%.items]]></source>
@@ -1795,74 +1735,6 @@
         <target state="final">%count% champs</target>
       </trans-unit>
       <!-- Node type fields datatypes -->
-      <trans-unit xml:space="preserve" id="433" approved="yes">
-        <source>string.type</source>
-        <target state="final">Chaîne de caractères</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="434" approved="yes">
-        <source>date-time.type</source>
-        <target state="final">Date et heure</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="date.type" approved="yes">
-        <source>date.type</source>
-        <target state="final">Date</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="435" approved="yes">
-        <source>text.type</source>
-        <target state="final">Texte</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="436" approved="yes">
-        <source>markdown.type</source>
-        <target state="final">Markdown</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="json.type" approved="yes">
-        <source>json.type</source>
-        <target state="final">Code JSON</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="css.type" approved="yes">
-        <source>css.type</source>
-        <target state="final">Code CSS</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="437" approved="yes">
-        <source>boolean.type</source>
-        <target state="final">Booléen</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="438" approved="yes">
-        <source>integer.type</source>
-        <target state="final">Nombre entier</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="439" approved="yes">
-        <source>decimal.type</source>
-        <target state="final">Nombre décimal</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="440" approved="yes">
-        <source>email.type</source>
-        <target state="final">Email</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="441" approved="yes">
-        <source>single-choice.type</source>
-        <target state="final">Choix simple</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="442" approved="yes">
-        <source>multiple-choice.type</source>
-        <target state="final">Choix multiple</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="443" approved="yes">
-        <source>documents.type</source>
-        <target state="final">Documents</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="444" approved="yes">
-        <source>children-nodes.type</source>
-        <target state="final">Nœuds enfants</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="country.type" approved="yes">
-        <source>country.type</source>
-        <target state="final">Pays (ISO 3166-1 alpha-2)</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="collection.type" approved="yes">
-        <source>collection.type</source>
-        <target state="final">Collection sur-mesure</target>
-      </trans-unit>
       <!-- Dynamic button in nodeTree add.a.%nodeType% -->
       <trans-unit xml:space="preserve" id="445" approved="yes">
         <source>add.a.%nodeType%</source>
@@ -1911,7 +1783,7 @@
       </trans-unit>
       <trans-unit xml:space="preserve" id="settingGroup.%name%.created" approved="yes">
         <source>settingGroup.%name%.created</source>
-        <target state="final">Le groupe de paramètres «%name%» a été crée.</target>
+        <target state="final">Le groupe de paramètres «%name%» a été créé.</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="settingGroup.%name%.deleted" approved="yes">
         <source>settingGroup.%name%.deleted</source>
@@ -2199,10 +2071,6 @@
         <source>embed.document</source>
         <target state="final">Intégrer</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="list.tags.to_link" approved="yes">
-        <source>list.tags.to_link</source>
-        <target state="final">Lister les étiquettes à lier au nœud…</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="node.%node%.linked.tags" approved="yes">
         <source>node.%node%.linked.tags</source>
         <target state="final">Le nœud «%node%» a été étiqueté.</target>
@@ -2210,10 +2078,6 @@
       <trans-unit xml:space="preserve" id="tagTree" approved="yes">
         <source>tagTree</source>
         <target state="final">Étiquettes</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="use.new_or_existing.tags_with_hierarchy" approved="yes">
-        <source>use.new_or_existing.tags_with_hierarchy</source>
-        <target state="final">Utiliser une étiquette nouvelle ou existante en tenant compte de l’arborescence…</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="%count%.customFormFields" approved="yes">
         <source>%count%.customFormFields</source>
@@ -2411,10 +2275,6 @@
         <source>cancel.upload</source>
         <target state="final">Annuler le téléversement</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="colour.type" approved="yes">
-        <source>colour.type</source>
-        <target state="final">Couleur</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="create.a.node" approved="yes">
         <source>create.a.node</source>
         <target state="final">Créer un nœud</target>
@@ -2599,10 +2459,6 @@
         <source>edit.folder.%name%</source>
         <target state="final">%name%</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="embed.document.already_exists" approved="yes">
-        <source>embed.document.already_exists</source>
-        <target state="final">Le document à intégrer existe déjà.</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="embed.preview" approved="yes">
         <source>embed.preview</source>
         <target state="final">Aperçu du média</target>
@@ -2757,10 +2613,6 @@
         <source>no.customFormField</source>
         <target state="final">Aucune question</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="no.embed.document.found" approved="yes">
-        <source>no.embed.document.found</source>
-        <target state="final">Aucun document à intégrer n’a été trouvé.</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="no_documents.linked_to.folders" approved="yes">
         <source>no_documents.linked_to.folders</source>
         <target state="final">Aucun document n’a été lié aux dossiers</target>
@@ -2844,10 +2696,6 @@
       <trans-unit xml:space="preserve" id="nodes.toggle-explorer" approved="yes">
         <source>nodes.toggle-explorer</source>
         <target state="final">Explorateur</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="nodes.type" approved="yes">
-        <source>nodes.type</source>
-        <target state="final">Références de nœuds</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="non_breaking.hyphen" approved="yes">
         <source>non_breaking.hyphen</source>
@@ -2948,10 +2796,6 @@
       <trans-unit xml:space="preserve" id="your.browser.does.not.support.dragndrop.file.uploads" approved="yes">
         <source>your.browser.does.not.support.dragndrop.file.uploads</source>
         <target state="final">Votre navigateur ne prend pas en charge le téléversement de fichier par glisser-déposer.</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="{0} no.customFormField|{1} 1.customFormField|]1,Inf] %count%.customFormFields" approved="yes">
-        <source>{0} no.customFormField|{1} 1.customFormField|]1,Inf] %count%.customFormFields</source>
-        <target state="final">{0} Aucune question|{1} 1 question|]1,Inf] %count% questions</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="{0} no.customFormAnswer|{1} 1.customFormAnswer|]1,Inf] %count%.customFormAnswers" approved="yes">
         <source>{0} no.customFormAnswer|{1} 1.customFormAnswer|]1,Inf] %count%.customFormAnswers</source>
@@ -3089,10 +2933,6 @@
         <source>User credentials have expired.</source>
         <target state="final">Vos identifiants de session ont expiré.</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="a.confirmation.email.has.already.be.sent" approved="yes">
-        <source>a.confirmation.email.has.already.be.sent</source>
-        <target state="final">Un email de confirmation vous a déjà été envoyé, veuillez vérifier dans vos courriers indésirables.</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="a.personal.password.reset.link.has.been.sent.to.your.account.email" approved="yes">
         <source>a.personal.password.reset.link.has.been.sent.to.your.account.email</source>
         <target state="final">Un lien personnel de réinitialisation de mot de passe vous a été envoyé par email. N’attendez pas trop longtemps, ce lien expirera automatiquement.</target>
@@ -3161,10 +3001,6 @@
         <source>current.password</source>
         <target state="final">Mot de passe actuel</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="choose.a.new.password" approved="yes">
-        <source>choose.a.new.password</source>
-        <target state="final">Choisissez un nouveau mot de passe</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="chroot" approved="yes">
         <source>chroot</source>
         <target state="final">Nœud racine</target>
@@ -3197,10 +3033,6 @@
         <source>custom-forms.toggle-explorer</source>
         <target state="final">Explorateur</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="custom-forms.type" approved="yes">
-        <source>custom-forms.type</source>
-        <target state="final">Formulaire personnalisé</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="customForm.%name%.already_exists" approved="yes">
         <source>customForm.%name%.already_exists</source>
         <target state="final">Le formulaire personnalisé « %name% » existe déjà.</target>
@@ -3220,10 +3052,6 @@
       <trans-unit xml:space="preserve" id="customForm.%name%.updated" approved="yes">
         <source>customForm.%name%.updated</source>
         <target state="final">Le formulaire personnalisé « %name% » a bien été mis à jour.</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="day" approved="yes">
-        <source>day</source>
-        <target state="final">Jour</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="delete.generated_images.cache" approved="yes">
         <source>delete.generated_images.cache</source>
@@ -3305,10 +3133,6 @@
         <source>false</source>
         <target state="final">Non</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="geographic.coordinates.type" approved="yes">
-        <source>geographic.coordinates.type</source>
-        <target state="final">Coordonnées géographiques</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="geotag.type_an_address.then_type_enter" approved="yes">
         <source>geotag.type_an_address.then_type_enter</source>
         <target state="final">Écrire une adresse puis taper «Entrer»…</target>
@@ -3325,17 +3149,9 @@
         <source>homeNode.limited.one</source>
         <target state="final">Vous ne pouvez choisir qu'un seul nœud d'accueil</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="hour" approved="yes">
-        <source>hour</source>
-        <target state="final">Heure</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="hydratationCache" approved="yes">
         <source>hydratationCache</source>
         <target state="final">Cache d’hydratation</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="ignore" approved="yes">
-        <source>ignore</source>
-        <target state="final">Indifférent</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="impossible.duplicate.newsletter.%name%" approved="yes">
         <source>impossible.duplicate.newsletter.%name%</source>
@@ -3365,14 +3181,6 @@
         <source>metadataCache</source>
         <target state="final">Cache des méta-données</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="minute" approved="yes">
-        <source>minute</source>
-        <target state="final">Min.</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="month" approved="yes">
-        <source>month</source>
-        <target state="final">Mois</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="more.custom_forms" approved="yes">
         <source>more.custom_forms</source>
         <target state="final">Plus de formulaires</target>
@@ -3400,10 +3208,6 @@
       <trans-unit xml:space="preserve" id="move.node.to.last.position" approved="yes">
         <source>move.node.to.last.position</source>
         <target state="final">Déplacer en fin de liste</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="multiple.geographic.coordinates.type" approved="yes">
-        <source>multiple.geographic.coordinates.type</source>
-        <target state="final">Coordonnées géographiques multiples</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="never.requested" approved="yes">
         <source>never.requested</source>
@@ -3515,7 +3319,7 @@
       </trans-unit>
       <trans-unit xml:space="preserve" id="node_source.%node_source%.deleted.%translation%" approved="yes">
         <source>node_source.%node_source%.deleted.%translation%</source>
-        <target state="final">La suppression de «%node_source%» en «%translation%» n'est pas possible</target>
+        <target state="final">La traduction «%translation%» de «%node_source%» a été supprimée</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="nodes.bulk.status.changed" approved="yes">
         <source>nodes.bulk.status.changed</source>
@@ -3536,10 +3340,6 @@
       <trans-unit xml:space="preserve" id="overwrite.document" approved="yes">
         <source>overwrite.document</source>
         <target state="final">Mettre à jour le fichier</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="password.must.match" approved="yes">
-        <source>password.must.match</source>
-        <target state="final">Les mots de passe doivent correspondre</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="passwords.must.match" approved="yes">
         <source>passwords.must.match</source>
@@ -3700,14 +3500,6 @@
       <trans-unit xml:space="preserve" id="user.status" approved="yes">
         <source>user.status</source>
         <target state="final">Statut</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="year" approved="yes">
-        <source>year</source>
-        <target state="final">Année</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="your.account.email" approved="yes">
-        <source>your.account.email</source>
-        <target state="final">Email lié à votre compte</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="your.new.password.has.been.saved" approved="yes">
         <source>your.new.password.has.been.saved</source>
@@ -4223,10 +4015,6 @@
         <source>stack_type.%type%.has_been_removed.%name%</source>
         <target state="final">Le type de pile «%type%» a été retiré du nœud «%name%»</target>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="form_has_errors.check_you_fields" approved="yes">
-        <source>form_has_errors.check_you_fields</source>
-        <target state="final">Votre formulaire contient des erreurs, vérifiez les champs correspondants.</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="no_more_translation_available" approved="yes">
         <source>no_more_translation_available</source>
         <target state="final">Aucune autre traduction n’est disponible.</target>
@@ -4362,10 +4150,6 @@
         <target state="final">Vous ne pouvez pas supprimer un type de nœud depuis un environnement en production.</target>
         <note>For node-types, a notice when env is prod to prevent editing node-type schema in production.</note>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="yaml.type" approved="yes">
-        <source>yaml.type</source>
-        <target state="final">Code YAML</target>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="manage.redirections" approved="yes">
         <source>manage.redirections</source>
         <target state="final">Redirections</target>
@@ -4411,16 +4195,6 @@
         <target state="final">Type de redirection</target>
         <note>Redirection field which stands for HTTP code: 301 or 302</note>
       </trans-unit>
-      <trans-unit xml:space="preserve" id="redirection.moved_permanently" approved="yes">
-        <source>redirection.moved_permanently</source>
-        <target state="final">Redirection permanente</target>
-        <note>Redirection type description for 301 Moved Permanently</note>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="redirection.moved_temporarily" approved="yes">
-        <source>redirection.moved_temporarily</source>
-        <target state="final">Redirection temporaire</target>
-        <note>Redirection type description for 302 Moved Temporarily</note>
-      </trans-unit>
       <trans-unit xml:space="preserve" id="redirection.use_count" approved="yes">
         <source>redirection.use_count</source>
         <target state="final">Nombre d'utilisations</target>
@@ -4440,6 +4214,16 @@
         <source>publishable</source>
         <target state="final">Publiable par date et heure</target>
         <note>Field label for node-type publishable status.</note>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="unpublishedAt" approved="yes">
+        <source>unpublishedAt</source>
+        <target state="final">Date et heure de dépublication</target>
+        <note>Field label for node-source scheduled expiration date and time.</note>
+      </trans-unit>
+      <trans-unit xml:space="preserve" id="unpublishable" approved="yes">
+        <source>unpublishable</source>
+        <target state="final">Dépubliable par date et heure</target>
+        <note>Field label for node-type unpublishable status.</note>
       </trans-unit>
       <!-- Node form help messages -->
       <trans-unit xml:space="preserve" id="this_node_type_will_be_available_for_creating_root_nodes" approved="yes">
@@ -4535,16 +4319,6 @@
         <source>join.toggle-explorer</source>
         <target state="final">Explorateur</target>
         <note>Button label for join type explorer</note>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="many-to-many.type" approved="yes">
-        <source>many-to-many.type</source>
-        <target state="final">Jointure multiple (many-to-many)</target>
-        <note>Node-type field type for Doctrine Many-to-many relationship</note>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="many-to-one.type" approved="yes">
-        <source>many-to-one.type</source>
-        <target state="final">Jointure simple (many-to-one)</target>
-        <note>Node-type field type for Doctrine Many-to-one relationship</note>
       </trans-unit>
       <trans-unit xml:space="preserve" id="default_values_do_not_match_field_type" approved="yes">
         <source>default_values_do_not_match_field_type</source>
@@ -4735,16 +4509,6 @@
         <source>health_check.failed.content</source>
         <target state="final">Roadiz ne répond plus, une mise à jour ou une maintenance sur le serveur est surement en cours. Merci de patienter quelques instants.</target>
         <note>Description for health check warning "modal".</note>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="single-provider.type" approved="yes">
-        <source>single-provider.type</source>
-        <target state="final">Relation simple via un provider</target>
-        <note>Node-type field type for Provider manual many-to-one relationship.</note>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="multiple-provider.type" approved="yes">
-        <source>multiple-provider.type</source>
-        <target state="final">Relation multiple via un provider</target>
-        <note>Node-type field type for Provider manual many-to-many relationship.</note>
       </trans-unit>
       <trans-unit xml:space="preserve" id="pictureUrl" approved="yes">
         <source>pictureUrl</source>
@@ -5148,6 +4912,10 @@
         <source>translate_assistant.estimate.exceeds_quota</source>
         <target state="final">Cette traduction dépasserait votre quota restant. Réduisez le périmètre ou augmentez votre offre chez le prestataire.</target>
       </trans-unit>
+      <trans-unit xml:space="preserve" id="translate_assistant.error.requires_local_user" approved="yes">
+        <source>translate_assistant.error.requires_local_user</source>
+        <target state="final">L’assistant de traduction nécessite un compte utilisateur du back-office. Traduisez sans l’assistant.</target>
+      </trans-unit>
       <trans-unit xml:space="preserve" id="translate_assistant.estimate.nothing_to_translate" approved="yes">
         <source>translate_assistant.estimate.nothing_to_translate</source>
         <target state="final">Rien à traduire : toutes les sources existent déjà dans la langue de destination.</target>
@@ -5171,10 +4939,6 @@
       <trans-unit xml:space="preserve" id="node.outside_of_chroot" approved="yes">
         <source>node.outside_of_chroot</source>
         <target state="final">Nœud hors de votre périmètre d’accès</target>
-      </trans-unit>
-      <trans-unit xml:space="preserve" id="node.%name%.stays.in.trash.as.it.holds.a.user.chroot" approved="yes">
-        <source>node.%name%.stays.in.trash.as.it.holds.a.user.chroot</source>
-        <target state="final">Le nœud supprimé « %name% » reste dans la corbeille : il contient le nœud racine d’un utilisateur.</target>
       </trans-unit>
       <trans-unit xml:space="preserve" id="drawer.loading_error" approved="yes">
         <source>drawer.loading_error</source>

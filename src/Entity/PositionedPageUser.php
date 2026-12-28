@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\GeneratedEntity\NSPage;
+use App\Repository\PositionedPageUserRepository;
 use Doctrine\ORM\Mapping as ORM;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\Core\AbstractEntities\PositionedInterface;
@@ -12,7 +13,7 @@ use RZ\Roadiz\Core\AbstractEntities\PositionedTrait;
 use RZ\Roadiz\Core\AbstractEntities\SequentialIdTrait;
 use RZ\Roadiz\CoreBundle\Entity\User;
 
-#[ORM\Entity(),
+#[ORM\Entity(repositoryClass: PositionedPageUserRepository::class),
     ORM\Table(name: 'positioned_page_user'),
     ORM\HasLifecycleCallbacks,
     ORM\Index(columns: ['position'], name: 'ppu_position'),

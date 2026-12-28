@@ -138,6 +138,386 @@
                 <note>Error message meaning that user can’t use that value for this object (eg. Object name is already used).</note>
             </trans-unit>
       <!-- History entry params -->
+            <trans-unit xml:space="preserve" id="a.confirmation.email.has.already.be.sent" approved="yes">
+                <source>a.confirmation.email.has.already.be.sent</source>
+                <target state="final">Email konfirmasi sudah dikirim kepada Anda, periksa email atau folder spam Anda.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attribute_group.form.attributeGroupTranslations" approved="yes">
+                <source>attribute_group.form.attributeGroupTranslations</source>
+                <target state="final">Terjemahan grup</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attribute_group.form.canonicalName" approved="yes">
+                <source>attribute_group.form.canonicalName</source>
+                <target state="final">Nama kanonikal</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attribute_values.form.attribute" approved="yes">
+                <source>attribute_values.form.attribute</source>
+                <target state="final">Tambah sebuah atribut baru</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.attributeTranslations" approved="yes">
+                <source>attributes.form.attributeTranslations</source>
+                <target state="final">Terjemahan</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.code" approved="yes">
+                <source>attributes.form.code</source>
+                <target state="final">Kode</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.color" approved="yes">
+                <source>attributes.form.color</source>
+                <target state="final">Warna</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.documents" approved="yes">
+                <source>attributes.form.documents</source>
+                <target state="final">Dokumen</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.group" approved="yes">
+                <source>attributes.form.group</source>
+                <target state="final">Grup</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.group.placeholder" approved="yes">
+                <source>attributes.form.group.placeholder</source>
+                <target state="final">-- Tidak ada grup --</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.options" approved="yes">
+                <source>attributes.form.options</source>
+                <target state="final">Opsi yang tersisa (untuk jenis pilihan)</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.searchable" approved="yes">
+                <source>attributes.form.searchable</source>
+                <target state="final">Diindeks dalam mesin-pencari?</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type" approved="yes">
+                <source>attributes.form.type</source>
+                <target state="final">Jenis atribut</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.boolean" approved="yes">
+                <source>attributes.form.type.boolean</source>
+                <target state="final">Boolean (benar atau salah)</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.colour" approved="yes">
+                <source>attributes.form.type.colour</source>
+                <target state="final">Warna heksadesimal</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.country" approved="yes">
+                <source>attributes.form.type.country</source>
+                <target state="final">Kode negara</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.date" approved="yes">
+                <source>attributes.form.type.date</source>
+                <target state="final">Tanggal</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.datetime" approved="yes">
+                <source>attributes.form.type.datetime</source>
+                <target state="final">Tanggal dan waktu</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.decimal" approved="yes">
+                <source>attributes.form.type.decimal</source>
+                <target state="final">Nomor desimal</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.email" approved="yes">
+                <source>attributes.form.type.email</source>
+                <target state="final">Alamat email tunggal</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.enum" approved="yes">
+                <source>attributes.form.type.enum</source>
+                <target state="final">Pilihan tunggal</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.integer" approved="yes">
+                <source>attributes.form.type.integer</source>
+                <target state="final">Nomor integer</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.percent" approved="yes">
+                <source>attributes.form.type.percent</source>
+                <target state="final">Persen</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form.type.string" approved="yes">
+                <source>attributes.form.type.string</source>
+                <target state="final">String teks dasar</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form_help.code" approved="yes">
+                <source>attributes.form_help.code</source>
+                <target state="final">Kode mengizinkan nama atribut untuk menjadi unik di seluruh terjemahan situs web Anda.</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form_help.color" approved="yes">
+                <source>attributes.form_help.color</source>
+                <target state="final">Warna atribut yang mungkin digunakan pada tampilan publik.</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form_help.documents" approved="yes">
+                <source>attributes.form_help.documents</source>
+                <target state="final">Dokumen yang mungkin menggambarkan atribut saat ini pada tampilan publik.</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form_help.group" approved="yes">
+                <source>attributes.form_help.group</source>
+                <target state="final">Grup mengizinkan pengembang untuk mengizinkan mengumpulkan atribut dalam tempat yang sama untuk tampilan publik.</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.form_help.searchable" approved="yes">
+                <source>attributes.form_help.searchable</source>
+                <target state="final">Indeks nilai atribut saat ini dalam mesin-pencari teks-penuh untuk setiap terjemahan. </target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.import_form.file.help" approved="yes">
+                <source>attributes.import_form.file.help</source>
+                <target state="final">Berkas atribut haruslah berupa sebuah bekas JSON yang valid dengan struktur atribut Roadiz.</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.import_form.file.label" approved="yes">
+                <source>attributes.import_form.file.label</source>
+                <target state="final">Impor berkas atribut</target>
+                <note/>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="attributes.no_value" approved="yes">
+                <source>attributes.no_value</source>
+                <target state="final">-- Tidak ada nilai --</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="184" approved="yes">
+                <source>back_to.users</source>
+                <target state="final">Kembali ke pengguna</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="437" approved="yes">
+                <source>boolean.type</source>
+                <target state="final">tipe boolean</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="172" approved="yes">
+                <source>cancel</source>
+                <target state="final">Batal</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="444" approved="yes">
+                <source>children-nodes.type</source>
+                <target state="final">tipe anak node</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="choose.a.new.password" approved="yes">
+                <source>choose.a.new.password</source>
+                <target state="final">Pilih Kata Sandi Baru</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="408" approved="yes">
+                <source>choose.value</source>
+                <target state="final">-- Pilih Nilai --</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="colour.type" approved="yes">
+                <source>colour.type</source>
+                <target state="final">Warna</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="country.type" approved="yes">
+                <source>country.type</source>
+                <target state="final">tipe negara</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="css.type" approved="yes">
+                <source>css.type</source>
+                <target state="final">tipe css</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="custom-forms.type" approved="yes">
+                <source>custom-forms.type</source>
+                <target state="final">Formulir Kustom</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="434" approved="yes">
+                <source>date-time.type</source>
+                <target state="final">tipe waktu tanggal</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="date.type" approved="yes">
+                <source>date.type</source>
+                <target state="final">tipe tanggal</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="439" approved="yes">
+                <source>decimal.type</source>
+                <target state="final">tipe desimal</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="100" approved="yes">
+                <source>defaultValues</source>
+                <target state="final">Nilai Standar</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="13" approved="yes">
+                <source>description</source>
+                <target state="final">deskripsi</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="11" approved="yes">
+                <source>document.cannot_persist</source>
+                <target state="final">dokumen tidak bisa bertahan</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="443" approved="yes">
+                <source>documents.type</source>
+                <target state="final">tipe dokumen</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="440" approved="yes">
+                <source>email.type</source>
+                <target state="final">tipe surel</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="embed.document.already_exists" approved="yes">
+                <source>embed.document.already_exists</source>
+                <target state="final">dokumen tertanam sudah ada</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="101" approved="yes">
+                <source>enter_values_comma_separated</source>
+                <target state="final">Masukkan setiap nilai yang dipisahkan dengan koma.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="form_has_errors.check_you_fields" approved="yes">
+                <source>form_has_errors.check_you_fields</source>
+                <target state="final">Formulir Anda memiliki kesalahan, periksa bidang yang disorot.</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="geographic.coordinates.type" approved="yes">
+                <source>geographic.coordinates.type</source>
+                <target state="final">Koordinat geografis tunggal</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="ignore" approved="yes">
+                <source>ignore</source>
+                <target state="final">Abaikan</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="438" approved="yes">
+                <source>integer.type</source>
+                <target state="final">tipe bilangan bulat</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="json.type" approved="yes">
+                <source>json.type</source>
+                <target state="final">tipe json</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="list.tags.to_link" approved="yes">
+                <source>list.tags.to_link</source>
+                <target state="final">daftar tanda untuk tautan</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="361" approved="yes">
+                <source>login</source>
+                <target state="final">masuk</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="many-to-many.type" approved="yes">
+                <source>many-to-many.type</source>
+                <target state="final">Beberapa bergabung (banyak ke banyak)</target>
+                <note>Node-type field type for Doctrine Many-to-many relationship</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="many-to-one.type" approved="yes">
+                <source>many-to-one.type</source>
+                <target state="final">Bergabung sederhana (many to one)</target>
+                <note>Node-type field type for Doctrine Many-to-one relationship</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="436" approved="yes">
+                <source>markdown.type</source>
+                <target state="final">menurunkan tipe</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="442" approved="yes">
+                <source>multiple-choice.type</source>
+                <target state="final">tipe pilihan ganda</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="multiple-provider.type" approved="yes">
+                <source>multiple-provider.type</source>
+                <target state="final">Beberapa hubungan menggunakan provider</target>
+                <note>Node-type field type for Provider manual many-to-many relationship.</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="multiple.geographic.coordinates.type" approved="yes">
+                <source>multiple.geographic.coordinates.type</source>
+                <target state="final">Beberapa koordinat geografis</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="12" approved="yes">
+                <source>name</source>
+                <target state="final">nama</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="no.embed.document.found" approved="yes">
+                <source>no.embed.document.found</source>
+                <target state="final">tidak ada dokumen tertanam yang ditemukan</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="nodes.type" approved="yes">
+                <source>nodes.type</source>
+                <target state="final">Referensi Node</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="password.must.match" approved="yes">
+                <source>password.must.match</source>
+                <target state="final">Kata Sandi Harus Cocok</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="51" approved="yes">
+                <source>passwordVerify</source>
+                <target state="final">memeriksa kata sandi</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="redirection.moved_permanently" approved="yes">
+                <source>redirection.moved_permanently</source>
+                <target state="final">Pindahkan secara permanen</target>
+                <note>Redirection type description for 301 Moved Permanently</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="redirection.moved_temporarily" approved="yes">
+                <source>redirection.moved_temporarily</source>
+                <target state="final">Pindahkan sementara</target>
+                <note>Redirection type description for 302 Moved Temporarily</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="133" approved="yes">
+                <source>setting.group</source>
+                <target state="final">pengaturan grup</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="441" approved="yes">
+                <source>single-choice.type</source>
+                <target state="final">tipe pilihan tunggal</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="single-provider.type" approved="yes">
+                <source>single-provider.type</source>
+                <target state="final">Hubungan tunggal menggunakan penyedia</target>
+                <note>Node-type field type for Provider manual many-to-one relationship.</note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="433" approved="yes">
+                <source>string.type</source>
+                <target state="final">tipe senar</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="435" approved="yes">
+                <source>text.type</source>
+                <target state="final">tipe teks</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="98" approved="yes">
+                <source>type</source>
+                <target state="final">Tipe</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="89" approved="yes">
+                <source>urlAlias</source>
+                <target state="final">Nama lain url</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="use.new_or_existing.tags_with_hierarchy" approved="yes">
+                <source>use.new_or_existing.tags_with_hierarchy</source>
+                <target state="final">gunakan tanda baru atau yang ada dengan hierarki</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="132" approved="yes">
+                <source>value</source>
+                <target state="final">nilai</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="78" approved="yes">
+                <source>visible</source>
+                <target state="final">Terlihat</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="yaml.type" approved="yes">
+                <source>yaml.type</source>
+                <target state="final">Kode YAML</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="your.account.email" approved="yes">
+                <source>your.account.email</source>
+                <target state="final">Akun email Anda</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="{0} no.customFormField|{1} 1.customFormField|]1,Inf] %count%.customFormFields" approved="yes">
+                <source>{0} no.customFormField|{1} 1.customFormField|]1,Inf] %count%.customFormFields</source>
+                <target state="final">{0} Tidak ada para pemain|{1} 1 para pemain|]1,Inf] %count% para pemain</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="day" approved="yes">
+                <source>day</source>
+                <target state="final">Hari</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="hour" approved="yes">
+                <source>hour</source>
+                <target state="final">Jam</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="minute" approved="yes">
+                <source>minute</source>
+                <target state="final">Menit</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="month" approved="yes">
+                <source>month</source>
+                <target state="final">Bulan</target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="year" approved="yes">
+                <source>year</source>
+                <target state="final">Tahun</target>
+            </trans-unit>
     </body>
   </file>
 </xliff>

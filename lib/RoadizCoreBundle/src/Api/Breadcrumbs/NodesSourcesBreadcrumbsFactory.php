@@ -16,8 +16,8 @@ final readonly class NodesSourcesBreadcrumbsFactory implements BreadcrumbsFactor
 
     /*
      * Loop over parents and create a Breadcrumbs object with only visible nodes.
-     * Parents realms deny to the current user are left out, with the same rules as
-     * the repository reads. Publication is not checked, as in previous versions.
+     * Parents the current user cannot read (publication, realms) are left out,
+     * with the same rules as the repository reads.
      */
     #[\Override]
     public function create(?PersistableInterface $entity, bool $onlyVisible = true): ?BreadcrumbsInterface
@@ -40,8 +40,9 @@ final readonly class NodesSourcesBreadcrumbsFactory implements BreadcrumbsFactor
             return new Breadcrumbs([]);
         }
 
-        $readableIds = $this->nodesSourcesRepository->findIdsNotDeniedByRealms(
-            array_filter(array_map(fn (NodesSources $parent) => $parent->getId(), $parents))
+        $readableIds = array_map(
+            fn (NodesSources $parent) => $parent->getId(),
+            $this->nodesSourcesRepository->findBy(['id' => array_map(fn (NodesSources $parent) => $parent->getId(), $parents)])
         );
 
         return new Breadcrumbs(array_values(array_reverse(array_filter(

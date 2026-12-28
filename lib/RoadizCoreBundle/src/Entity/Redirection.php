@@ -48,6 +48,7 @@ class Redirection implements DateTimedInterface, PersistableInterface
     private ?NodesSources $redirectNodeSource = null;
 
     #[ORM\Column(type: Types::SMALLINT)]
+    #[Assert\Choice(choices: [301, 302])]
     private int $type = 301;
 
     public function getQuery(): string

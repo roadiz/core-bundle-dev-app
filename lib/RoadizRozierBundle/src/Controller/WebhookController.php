@@ -6,25 +6,32 @@ namespace RZ\Roadiz\RozierBundle\Controller;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
 use RZ\Roadiz\CoreBundle\Entity\Webhook;
 use RZ\Roadiz\CoreBundle\Form\WebhookType;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\Security\LogTrail;
-use RZ\Roadiz\CoreBundle\Webhook\Exception\TooManyWebhookTriggeredException;
-use RZ\Roadiz\CoreBundle\Webhook\WebhookDispatcher;
+use RZ\Roadiz\CoreBundle\Webhook\WebhookInput;
+use RZ\Roadiz\CoreBundle\Webhook\WebhookManager;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
-use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
+/**
+ * Webhooks are created, changed, deleted and triggered by WebhookManager, which votes and validates them: forms are
+ * bound to a WebhookInput, never to the stored webhook, and never show its secret.
+ */
 final class WebhookController extends AbstractAdminWithBulkController
 {
+    use ManagedCrudTrait;
+
     public function __construct(
-        private readonly WebhookDispatcher $webhookDispatcher,
+        private readonly WebhookManager $webhookManager,
         FormFactoryInterface $formFactory,
         UrlGeneratorInterface $urlGenerator,
         EntityListManagerFactoryInterface $entityListManagerFactory,
@@ -36,54 +43,119 @@ final class WebhookController extends AbstractAdminWithBulkController
         parent::__construct($formFactory, $urlGenerator, $entityListManagerFactory, $managerRegistry, $translator, $logTrail, $eventDispatcher);
     }
 
+    #[\Override]
+    public function addAction(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted($this->getRequiredCreationRole());
+        $this->additionalAssignation($request);
+
+        $input = new WebhookInput();
+
+        return $this->handleCreation(
+            $request,
+            $this->createForm(WebhookType::class, $input),
+            $this->createEmptyItem($request),
+            fn () => $this->webhookManager->checkCreate($this->getActor(), $input),
+            fn () => $this->webhookManager->create($this->getActor(), $input),
+        );
+    }
+
+    #[\Override]
+    public function editAction(Request $request, int|string $id): Response
+    {
+        $webhook = $this->findItem(Webhook::class, $id);
+        $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $webhook);
+        $this->additionalAssignation($request);
+        $this->denyAccessUnlessItemGranted($webhook);
+
+        $input = WebhookInput::fromWebhook($webhook);
+
+        return $this->handleEdition(
+            $request,
+            $this->createForm(WebhookType::class, $input, ['allow_secret_removal' => null !== $webhook->getSecret()]),
+            $webhook,
+            fn () => $this->webhookManager->checkUpdate($this->getActor(), $webhook, $input),
+            fn () => $this->webhookManager->update($this->getActor(), $webhook, $input),
+        );
+    }
+
+    #[\Override]
+    public function deleteAction(Request $request, int|string $id): Response
+    {
+        $webhook = $this->findItem(Webhook::class, $id);
+        $this->denyAccessUnlessGranted($this->getRequiredDeletionRole(), $webhook);
+        $this->additionalAssignation($request);
+        $this->denyAccessUnlessItemGranted($webhook);
+
+        return $this->handleDeletion(
+            $request,
+            $webhook,
+            fn () => $this->webhookManager->delete($this->getActor(), $webhook),
+        );
+    }
+
     public function triggerAction(Request $request, string $id): Response
     {
         $this->denyAccessUnlessGranted($this->getRequiredRole());
-
-        /** @var Webhook|null $item */
-        $item = $this->em()->find($this->getEntityClass(), $id);
-
-        if (!$item instanceof PersistableInterface) {
-            throw $this->createNotFoundException();
-        }
-
-        $this->denyAccessUnlessItemGranted($item);
+        $webhook = $this->findItem(Webhook::class, $id);
+        $this->webhookManager->checkTrigger($this->getActor(), $webhook);
 
         $form = $this->createForm(FormType::class);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $this->webhookManager->checkTrigger($this->getActor(), $webhook))
+        ) {
             try {
-                $this->webhookDispatcher->dispatch($item);
-                $this->em()->flush();
-
-                $msg = $this->translator->trans(
+                $this->webhookManager->trigger($this->getActor(), $webhook);
+                $this->addFlash('confirm', $this->translator->trans(
                     'webhook.%item%.will_be_triggered_in.%seconds%',
                     [
-                        '%item%' => $this->getEntityName($item),
-                        '%seconds%' => $item->getThrottleSeconds(),
+                        '%item%' => $this->getEntityName($webhook),
+                        '%seconds%' => $webhook->getThrottleSeconds(),
                     ]
-                );
-                $this->logTrail->publishConfirmMessage($request, $msg, $item);
+                ));
 
                 return $this->redirect($this->urlGenerator->generate(
                     $this->getDefaultRouteName(),
                     $this->getDefaultRouteParameters()
                 ));
-            } catch (TooManyWebhookTriggeredException $e) {
-                $form->addError(new FormError('webhook.too_many_triggered_in_period', null, [
-                    '%time%' => $e->getDoNotTriggerBefore()->format('H:i:s'),
-                ], null, $e));
+            } catch (ValidationFailedException $exception) {
+                // The rate limiter refused the trigger.
+                $this->addViolations($form, new CheckResult($exception->getViolations()));
             }
         }
 
         $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $item;
+        $this->assignation['item'] = $webhook;
 
         return $this->render(
             $this->getTemplateFolder().'/trigger.html.twig',
             $this->assignation,
         );
+    }
+
+    /**
+     * Bulk deletion deletes each webhook with WebhookManager, inside the transaction of the bulk action.
+     */
+    #[\Override]
+    protected function removeItem(PersistableInterface $item): void
+    {
+        if (!$item instanceof Webhook) {
+            throw new \InvalidArgumentException('Item should be instance of '.Webhook::class);
+        }
+        $this->webhookManager->delete($this->getActor(), $item);
+    }
+
+    /**
+     * WebhookManager logs each removal: bulk actions only show the message.
+     */
+    #[\Override]
+    protected function publishBulkConfirmMessage(Request $request, string $message, PersistableInterface $item): void
+    {
+        $this->addFlash('confirm', $message);
     }
 
     #[\Override]
@@ -143,16 +215,32 @@ final class WebhookController extends AbstractAdminWithBulkController
     #[\Override]
     protected function getEntityName(PersistableInterface $item): string
     {
-        if ($item instanceof Webhook) {
-            return (string) $item;
-        }
-
-        return '';
+        // Its string value is its identifier, lost once the webhook is deleted.
+        return $item instanceof Webhook ? ($item->getDescription() ?: (string) $item) : '';
     }
 
     #[\Override]
     protected function getBulkDeleteRouteName(): string
     {
         return 'webhooksBulkDeletePage';
+    }
+
+    /**
+     * Edition, deletion and bulk deletion share this check: WebhookManager votes the requested action, before any
+     * form is shown or any item of a bulk action is deleted.
+     */
+    #[\Override]
+    protected function denyAccessUnlessItemGranted(PersistableInterface $item): void
+    {
+        if (!$item instanceof Webhook) {
+            throw new \InvalidArgumentException('Item should be instance of '.Webhook::class);
+        }
+        $route = $this->container->get('request_stack')->getCurrentRequest()?->attributes->get('_route');
+        if (\in_array($route, ['webhooksDeletePage', $this->getBulkDeleteRouteName()], true)) {
+            $this->webhookManager->checkDelete($this->getActor(), $item);
+
+            return;
+        }
+        $this->webhookManager->checkUpdate($this->getActor(), $item, WebhookInput::fromWebhook($item));
     }
 }

@@ -1,0 +1,42 @@
+info:
+  name: My tokens
+  type: http
+  seq: 9
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/me/tokens"
+  params:
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const tokens = (res.getBody() || {})["hydra:member"] || [];
+        if (tokens.length) {
+          const current = tokens.find((token) => token.current);
+          const other = tokens.find((token) => !token.current);
+          bru.setVar("tokenId", ((current && current.readOnly) ? current : (other || tokens[0])).id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Active personal tokens of the current user, never their secret. Saves in `tokenId` the first one that is not the current token; with a read-only token, which may only revoke itself, the current one.
+  Right: `ROLE_BACKEND_USER`.

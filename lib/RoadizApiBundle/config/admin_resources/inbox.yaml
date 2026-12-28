@@ -1,0 +1,112 @@
+# Inbox of the current user: entries raised by inbox producers (InboxProducerInterface). Marking
+# entries is a write: refused to read-only tokens (ReadOnlyTokenListener, InboxManager).
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminInboxEntry:
+        shortName: AdminInboxEntry
+        description: An inbox entry of the current user, described by its producer for the reader.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_me_inbox_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/me/inbox
+                description: |
+                    Entries of the current user, newest first. Archived entries are only listed with
+                    `archived=true`. Filters: `unread`, `resolved` (booleans), `type[]`, `priority[]`
+                    (`low`, `normal`, `high`), `sourceId` (with a single `type`). An entry whose source
+                    the user may no longer read is left out.
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\InboxEntryCollectionProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: 'inbox entries of the current user only'
+            admin_me_inbox_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/me/inbox/{id}
+                requirements:
+                    id: '\d+'
+                security: "is_granted('INBOX_VIEW_OWN', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\InboxEntryItemProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        logs_coverage: >-
+                            inbox entries of the current user: personal read state, raised and resolved by
+                            producers, never logged
+            admin_me_inbox_read:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/me/inbox/{id}/read
+                uriVariables: [id]
+                requirements:
+                    id: '\d+'
+                input: false
+                status: 200
+                throwOnNotFound: true
+                security: "is_granted('INBOX_EDIT_OWN', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\InboxEntryItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\InboxProcessor
+                extraProperties:
+                    # `count`, `updatedAt` and `resolvedAt` change with the producers, without any write: no ETag.
+                    roadiz_api.etag: false
+                    roadiz_api.audit:
+                        read_only: 'marks an inbox entry as read: tests/Api/Admin/MeInboxTest.php'
+                    roadiz_api.inbox_action: read
+            admin_me_inbox_unread:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/me/inbox/{id}/unread
+                uriVariables: [id]
+                requirements:
+                    id: '\d+'
+                input: false
+                status: 200
+                throwOnNotFound: true
+                security: "is_granted('INBOX_EDIT_OWN', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\InboxEntryItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\InboxProcessor
+                extraProperties:
+                    # `count`, `updatedAt` and `resolvedAt` change with the producers, without any write: no ETag.
+                    roadiz_api.etag: false
+                    roadiz_api.audit:
+                        read_only: 'marks an inbox entry as unread: tests/Api/Admin/MeInboxTest.php'
+                    roadiz_api.inbox_action: unread
+            admin_me_inbox_archive:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/me/inbox/{id}/archive
+                uriVariables: [id]
+                requirements:
+                    id: '\d+'
+                input: false
+                status: 200
+                throwOnNotFound: true
+                security: "is_granted('INBOX_EDIT_OWN', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\InboxEntryItemProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\InboxProcessor
+                extraProperties:
+                    # `count`, `updatedAt` and `resolvedAt` change with the producers, without any write: no ETag.
+                    roadiz_api.etag: false
+                    roadiz_api.audit:
+                        read_only: 'archives an inbox entry: tests/Api/Admin/MeInboxTest.php'
+                    roadiz_api.inbox_action: archive
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminInbox:
+        shortName: AdminInbox
+        description: Inbox of the current user as a whole.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_me_inbox_summary_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/me/inbox/summary
+                security: "is_granted('INBOX_VIEW_OWN', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\InboxProvider
+            admin_me_inbox_read_all:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/me/inbox/read-all
+                description: Marks every entry of the current user as read, archived ones included.
+                read: true
+                input: false
+                status: 200
+                securityPostDenormalize: "is_granted('INBOX_EDIT_OWN', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\InboxProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\InboxProcessor
+                extraProperties:
+                    roadiz_api.audit:
+                        read_only: 'marks every inbox entry as read: tests/Api/Admin/MeInboxTest.php'

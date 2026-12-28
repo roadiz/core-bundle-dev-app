@@ -1,0 +1,50 @@
+info:
+  name: Create attribute
+  type: http
+  seq: 11
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/attributes"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "code": "Bruno {{$timestamp}}",
+        "type": 0,
+        "color": "#336699",
+        "searchable": true,
+        "weight": 0,
+        "group": null,
+        "defaultRealm": null,
+        "documents": []
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("attributeId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Creates an attribute and saves its id in `attributeId`. `type`: 0 string, 1 date-time, 2 boolean, 3 integer, 4 decimal, 5 percent, 6 email, 7 colour, 8 enum, 9 date, 10 country.
+  `group` and `defaultRealm` are ids or `null`; labels are translations.
+  Right: `ROLE_ACCESS_ATTRIBUTES`.

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -21,6 +21,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class UserManagementAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const array MANAGER_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_USERS', 'ROLE_ACCESS_USERS_DELETE'];
 
     private KernelBrowser $client;
@@ -270,12 +272,12 @@ final class UserManagementAccessTest extends WebTestCase
 
     public function testManagersKeepChangingEmailsTheyAreAllowedTo(): void
     {
-        // A chrooted manager still changes its own email, with its current password.
+        // A chrooted manager still changes its own email, proving its current password.
         $manager = $this->createUser(self::MANAGER_ROLES, $this->createNode());
-        $manager->setPassword(password_hash('Current-password-42', \PASSWORD_BCRYPT, ['cost' => 4]));
+        $manager->setPlainPassword('Kv7#pQ2!mZx9Lw4$');
         $this->em()->flush();
         $this->client->loginUser($manager, 'main');
-        $this->assertEditFormChangesEmail($manager, ['user[currentPassword]' => 'Current-password-42']);
+        $this->assertEditFormChangesEmail($manager, ['user[currentPassword]' => 'Kv7#pQ2!mZx9Lw4$']);
 
         // An unchrooted manager changes another user's email.
         $this->client->loginUser($this->createUser(self::MANAGER_ROLES), 'main');
@@ -342,7 +344,7 @@ final class UserManagementAccessTest extends WebTestCase
         $crawler = $this->client->request('GET', '/rz-admin/users/edit/'.$user->getId());
         self::assertResponseIsSuccessful();
         $email = 'changed-'.uniqid().'@test.test';
-        $this->client->submit($crawler->filter('form#edit-user-form')->form([...$values, 'user[email]' => $email]));
+        $this->client->submit($crawler->filter('form#edit-user-form')->form(['user[email]' => $email, ...$values]));
         self::assertResponseRedirects();
         self::assertSame($email, $this->reload($user)?->getEmail());
     }
@@ -432,10 +434,5 @@ final class UserManagementAccessTest extends WebTestCase
         $this->created[] = [Node::class, (int) $node->getId()];
 
         return $node;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

@@ -7,6 +7,7 @@ namespace RZ\Roadiz\CoreBundle\Security\EventSubscriber;
 use Lexik\Bundle\JWTAuthenticationBundle\Security\Authenticator\Token\JWTPostAuthenticationToken;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\Security\Http\Authenticator\AccessTokenAuthenticator;
 use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -27,8 +28,8 @@ final readonly class LoginSuccessEventSubscriber implements EventSubscriberInter
     public function onLoginSuccess(LoginSuccessEvent $event): void
     {
         $token = $event->getAuthenticatedToken();
-        if ($token instanceof JWTPostAuthenticationToken) {
-            // Do not log every time a JWT is validated (each request)
+        if ($token instanceof JWTPostAuthenticationToken || $event->getAuthenticator() instanceof AccessTokenAuthenticator) {
+            // Do not log every time a stateless token (JWT, access token) is validated (each request)
             return;
         }
 

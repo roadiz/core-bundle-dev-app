@@ -1,0 +1,11 @@
+info:
+  name: Reports
+  type: folder
+  seq: 20
+
+request:
+  auth: inherit
+
+docs:
+  content: Editorial worklists. Node reports accept `under` and `nodeType[]`.
+  type: text/markdown

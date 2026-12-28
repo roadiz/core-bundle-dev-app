@@ -1,0 +1,121 @@
+info:
+  name: Documents
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/documents?mimeType=image&order[createdAt]=desc"
+  params:
+    - name: search
+      value: poster
+      type: query
+      description: File names, embed ids, translated names, descriptions and copyrights
+      disabled: true
+    - name: mimeType
+      value: image
+      type: query
+      description: Family (image, video) or exact type (image/png)
+    - name: private
+      value: "false"
+      type: query
+      description: Private or public documents
+      disabled: true
+    - name: embedPlatform
+      value: youtube
+      type: query
+      description: Embed platform
+      disabled: true
+    - name: folder
+      value: "{{folderId}}"
+      type: query
+      description: Folder id, sub-folders included
+      disabled: true
+    - name: exists[folder]
+      value: "false"
+      type: query
+      description: Filed in a folder or not
+      disabled: true
+    - name: exists[alt]
+      value: "false"
+      type: query
+      description: With a translated name, in locale when given
+      disabled: true
+    - name: exists[description]
+      value: "false"
+      type: query
+      description: With a description, in locale when given
+      disabled: true
+    - name: exists[copyright]
+      value: "false"
+      type: query
+      description: With a copyright, in locale when given
+      disabled: true
+    - name: locale
+      value: "{{locale}}"
+      type: query
+      description: Language of the exists filters
+      disabled: true
+    - name: orphan
+      value: "true"
+      type: query
+      description: Unused documents
+      disabled: true
+    - name: duplicate
+      value: "true"
+      type: query
+      description: Same file as another readable document
+      disabled: true
+    - name: createdAt[after]
+      value: 2026-01-01
+      type: query
+      description: Created from this date
+      disabled: true
+    - name: createdAt[before]
+      value: 2026-12-31
+      type: query
+      description: Created until this date
+      disabled: true
+    - name: order[createdAt]
+      value: desc
+      type: query
+      description: Sort by id, filename, filesize, createdAt or updatedAt
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const items = (res.getBody() || {})["hydra:member"] || [];
+        if (items.length) {
+          bru.setVar("documentId", items[0].id);
+        }
+        const image = items.find((item) => (item.thumbnailUrl || "").includes("/preview?"));
+        if (image) {
+          bru.setVar("previewDocumentId", image.id);
+          for (const pair of image.thumbnailUrl.split("?")[1].split("&")) {
+            const index = pair.indexOf("=");
+            bru.setVar("preview" + pair.slice(0, index), decodeURIComponent(pair.slice(index + 1)));
+          }
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Documents you may read, private ones included. Saves the first id in `documentId` and the signature of the first private image, read by `Preview private document`.
+  Right: `ROLE_ACCESS_DOCUMENTS`.

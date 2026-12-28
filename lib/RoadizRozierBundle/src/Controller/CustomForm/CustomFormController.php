@@ -5,16 +5,165 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\CustomForm;
 
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormInput;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormManager;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormTranslationInput;
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormWebhookInput;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
+use RZ\Roadiz\CoreBundle\Entity\Translation;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\CustomFormVoter;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminWithBulkController;
+use RZ\Roadiz\RozierBundle\Controller\ManagedCrudTrait;
+use RZ\Roadiz\RozierBundle\Form\CustomFormTranslationType;
 use RZ\Roadiz\RozierBundle\Form\CustomFormType;
 use RZ\Roadiz\RozierBundle\Form\CustomFormWebhookType;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+/**
+ * Custom forms are created, edited, deleted and given a webhook by CustomFormManager, which votes and validates: forms
+ * are bound to a CustomFormInput or a CustomFormWebhookInput, never to the stored custom form, and the event hooks of
+ * AbstractAdminController are not called by these pages. Values in other translations than the default one are edited
+ * on their own page, bound to a CustomFormTranslationInput.
+ */
 class CustomFormController extends AbstractAdminWithBulkController
 {
+    use ManagedCrudTrait;
+
+    #[\Override]
+    public static function getSubscribedServices(): array
+    {
+        return [
+            ...parent::getSubscribedServices(),
+            CustomFormManager::class => CustomFormManager::class,
+        ];
+    }
+
+    #[\Override]
+    public function addAction(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted($this->getRequiredCreationRole());
+        $this->additionalAssignation($request);
+
+        $input = new CustomFormInput();
+
+        return $this->handleCreation(
+            $request,
+            $this->createForm(CustomFormType::class, $input),
+            new CustomForm(),
+            fn () => $this->customFormManager()->checkCreate($this->getActor(), $input),
+            fn () => $this->customFormManager()->create($this->getActor(), $input),
+        );
+    }
+
+    #[\Override]
+    public function editAction(Request $request, int|string $id): Response
+    {
+        $customForm = $this->findItem(CustomForm::class, $id);
+        $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $customForm);
+        $this->additionalAssignation($request);
+        $this->denyAccessUnlessItemGranted($customForm);
+
+        $input = CustomFormInput::fromCustomForm($customForm);
+        $form = $this->createForm(CustomFormType::class, $input, ['custom_form' => $customForm]);
+        $form->handleRequest($request);
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $this->customFormManager()->checkUpdate($this->getActor(), $customForm, $input))
+        ) {
+            $this->customFormManager()->update($this->getActor(), $customForm, $input);
+            $this->addConfirmFlash('%namespace%.%item%.was_updated', $customForm);
+
+            return $this->getPostSubmitResponse($customForm, false, $request);
+        }
+
+        $this->assignation['form'] = $form->createView();
+        $this->assignation['item'] = $customForm;
+        $this->assignation['available_translations'] = $this->managerRegistry->getRepository(Translation::class)->findAll();
+
+        return $this->render($this->getTemplateFolder().'/edit.html.twig', $this->assignation);
+    }
+
+    /**
+     * The default translation values are the custom form own values: its page is the edition one.
+     */
+    public function editTranslationAction(Request $request, int|string $id, int|string $translationId): Response
+    {
+        $customForm = $this->findItem(CustomForm::class, $id);
+        $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $customForm);
+        $this->additionalAssignation($request);
+        $this->denyAccessUnlessGranted(CustomFormVoter::EDIT, $customForm);
+        $translationRepository = $this->managerRegistry->getRepository(Translation::class);
+        $translation = $translationRepository->find($translationId) ?? throw $this->createNotFoundException();
+        if ($translation->isDefaultTranslation()) {
+            return $this->redirect($this->urlGenerator->generate('customFormsEditPage', ['id' => $customForm->getId()]));
+        }
+
+        $input = CustomFormTranslationInput::fromTranslation($customForm->getTranslationFor($translation));
+        $form = $this->createForm(CustomFormTranslationType::class, $input, ['custom_form' => $customForm]);
+        $form->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            $check = $this->customFormManager()->checkTranslation($this->getActor(), $customForm, $translation, $input);
+            if ($this->addViolations($form, $check)) {
+                $this->customFormManager()->updateTranslation($this->getActor(), $customForm, $translation, $input);
+                $this->addConfirmFlash('%namespace%.%item%.was_updated', $customForm);
+                foreach ($check->warnings as $warning) {
+                    $this->addFlash('warning', $warning);
+                }
+
+                return $this->redirect($this->urlGenerator->generate('customFormsEditTranslationPage', [
+                    'id' => $customForm->getId(),
+                    'translationId' => $translation->getId(),
+                ]));
+            }
+        }
+
+        $this->assignation['form'] = $form->createView();
+        $this->assignation['item'] = $customForm;
+        $this->assignation['translation'] = $translation;
+        $this->assignation['available_translations'] = $translationRepository->findAll();
+
+        return $this->render($this->getTemplateFolder().'/edit_translation.html.twig', $this->assignation);
+    }
+
+    #[\Override]
+    public function deleteAction(Request $request, int|string $id): Response
+    {
+        $customForm = $this->findItem(CustomForm::class, $id);
+        $this->denyAccessUnlessGranted($this->getRequiredDeletionRole(), $customForm);
+        $this->additionalAssignation($request);
+        $this->assignation['warnings'] = $this->customFormManager()->checkDelete($this->getActor(), $customForm)->warnings;
+
+        return $this->handleDeletion(
+            $request,
+            $customForm,
+            fn () => $this->customFormManager()->delete($this->getActor(), $customForm),
+        );
+    }
+
+    /**
+     * Bulk deletion deletes each custom form with CustomFormManager, inside the transaction of the bulk action.
+     */
+    #[\Override]
+    protected function removeItem(PersistableInterface $item): void
+    {
+        if (!$item instanceof CustomForm) {
+            throw new \InvalidArgumentException('Item should be instance of '.CustomForm::class);
+        }
+        $this->customFormManager()->delete($this->getActor(), $item);
+    }
+
+    /**
+     * CustomFormManager logs each removal: bulk actions only show the message.
+     */
+    #[\Override]
+    protected function publishBulkConfirmMessage(Request $request, string $message, PersistableInterface $item): void
+    {
+        $this->addFlash('confirm', $message);
+    }
+
     #[\Override]
     protected function supports(PersistableInterface $item): bool
     {
@@ -91,6 +240,25 @@ class CustomFormController extends AbstractAdminWithBulkController
     }
 
     /**
+     * Edition, deletion and bulk deletion share this check: deleting votes as CustomFormManager does (a custom form
+     * that has answers also requires deleting them), before any item of a bulk action is deleted.
+     */
+    #[\Override]
+    protected function denyAccessUnlessItemGranted(PersistableInterface $item): void
+    {
+        if (!$item instanceof CustomForm) {
+            throw new \InvalidArgumentException('Item should be instance of '.CustomForm::class);
+        }
+        $route = $this->container->get('request_stack')->getCurrentRequest()?->attributes->get('_route');
+        if (\in_array($route, ['customFormsDeletePage', 'customFormsBulkDeletePage'], true)) {
+            $this->customFormManager()->checkDelete($this->getActor(), $item);
+
+            return;
+        }
+        $this->denyAccessUnlessGranted(CustomFormVoter::EDIT, $item);
+    }
+
+    /**
      * Configure webhook settings for a custom form.
      */
     #[Route(
@@ -101,39 +269,19 @@ class CustomFormController extends AbstractAdminWithBulkController
     )]
     public function webhookAction(Request $request, CustomForm $customForm): Response
     {
-        $this->denyAccessUnlessGranted('ROLE_ACCESS_CUSTOMFORMS_WEBHOOKS');
+        $this->denyAccessUnlessGranted(CustomFormVoter::EDIT_WEBHOOK, $customForm);
 
-        $form = $this->createForm(CustomFormWebhookType::class, $customForm);
+        $input = CustomFormWebhookInput::fromCustomForm($customForm);
+        $form = $this->createForm(CustomFormWebhookType::class, $input, ['custom_form' => $customForm]);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $entityManager = $this->managerRegistry->getManagerForClass(CustomForm::class);
-
-            if (null === $entityManager) {
-                throw new \RuntimeException(sprintf('No EntityManager found for class %s.', CustomForm::class));
-            }
-            /*
-             * Events are dispatched before entity manager is flushed
-             * to be able to throw exceptions before it is persisted.
-             */
-            $event = $this->createUpdateEvent($customForm);
-            $this->dispatchSingleOrMultipleEvent($event);
-            $entityManager->flush();
-
-            /*
-             * Event that requires that EM is flushed
-             */
-            $postEvent = $this->createPostUpdateEvent($customForm);
-            $this->dispatchSingleOrMultipleEvent($postEvent);
-
-            $msg = $this->translator->trans(
-                '%namespace%.%item%.was_updated',
-                [
-                    '%item%' => $this->getEntityName($customForm),
-                    '%namespace%' => $this->translator->trans($this->getNamespace()),
-                ]
-            );
-            $this->logTrail->publishConfirmMessage($request, $msg, $customForm);
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $this->customFormManager()->checkUpdateWebhook($this->getActor(), $customForm, $input))
+        ) {
+            $this->customFormManager()->updateWebhook($this->getActor(), $customForm, $input);
+            $this->addConfirmFlash('%namespace%.%item%.was_updated', $customForm);
 
             return $this->redirect($this->urlGenerator->generate(
                 'customFormsEditWebhookPage',
@@ -148,5 +296,10 @@ class CustomFormController extends AbstractAdminWithBulkController
                 'item' => $customForm,
             ],
         );
+    }
+
+    private function customFormManager(): CustomFormManager
+    {
+        return $this->container->get(CustomFormManager::class);
     }
 }

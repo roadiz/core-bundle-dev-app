@@ -12,6 +12,7 @@ use RZ\Roadiz\Core\AbstractEntities\DateTimedInterface;
 use RZ\Roadiz\Core\AbstractEntities\DateTimedTrait;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
 use RZ\Roadiz\Core\AbstractEntities\SequentialIdTrait;
+use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Api\Filter as RoadizFilter;
 use RZ\Roadiz\CoreBundle\Repository\CustomFormRepository;
 use RZ\Roadiz\Utils\StringHandler;
@@ -63,6 +64,21 @@ class CustomForm implements DateTimedInterface, PersistableInterface
         SymfonySerializer\Groups(['custom_form:export']),
         Assert\NotBlank(),]
     private ?string $email = null;
+
+    /**
+     * Shown to the respondent once an answer is submitted, instead of the generic message.
+     */
+    #[ORM\Column(name: 'success_message', type: 'text', nullable: true),
+        SymfonySerializer\Groups(['custom_form', 'nodes_sources']),]
+    private ?string $successMessage = null;
+
+    /**
+     * Subject of the confirmation email a project sends to the respondent.
+     */
+    #[ORM\Column(name: 'confirmation_email_subject', type: 'string', length: 250, nullable: true),
+        SymfonySerializer\Groups(['custom_form:export']),
+        Assert\Length(max: 250),]
+    private ?string $confirmationEmailSubject = null;
 
     #[ORM\Column(type: 'string', length: 15, nullable: true),
         SymfonySerializer\Groups(['custom_form:export']),
@@ -127,9 +143,22 @@ class CustomForm implements DateTimedInterface, PersistableInterface
         SymfonySerializer\Ignore]
     private Collection $nodes;
 
+    /**
+     * @var Collection<int, CustomFormTranslation>
+     */
+    #[ORM\OneToMany(
+        mappedBy: 'customForm',
+        targetEntity: CustomFormTranslation::class,
+        cascade: ['ALL'],
+        orphanRemoval: true
+    ),
+        SymfonySerializer\Ignore]
+    private Collection $translations;
+
     public function __construct()
     {
         $this->fields = new ArrayCollection();
+        $this->translations = new ArrayCollection();
         $this->customFormAnswers = new ArrayCollection();
         $this->nodes = new ArrayCollection();
         $this->initDateTimedTrait();
@@ -141,12 +170,17 @@ class CustomForm implements DateTimedInterface, PersistableInterface
     }
 
     /**
+     * The technical name follows the display name only until the custom form is saved: then it is fixed, as
+     * answers, exports and integrations refer to it. Rename it explicitly with setName().
+     *
      * @return $this
      */
     public function setDisplayName(?string $displayName): static
     {
         $this->displayName = $displayName ?? '';
-        $this->setName($displayName ?? '');
+        if (null === $this->id) {
+            $this->setName($displayName ?? '');
+        }
 
         return $this;
     }
@@ -177,6 +211,36 @@ class CustomForm implements DateTimedInterface, PersistableInterface
     public function setEmail(?string $email): static
     {
         $this->email = $email;
+
+        return $this;
+    }
+
+    public function getSuccessMessage(): ?string
+    {
+        return $this->successMessage;
+    }
+
+    /**
+     * @return $this
+     */
+    public function setSuccessMessage(?string $successMessage): static
+    {
+        $this->successMessage = $successMessage;
+
+        return $this;
+    }
+
+    public function getConfirmationEmailSubject(): ?string
+    {
+        return $this->confirmationEmailSubject;
+    }
+
+    /**
+     * @return $this
+     */
+    public function setConfirmationEmailSubject(?string $confirmationEmailSubject): static
+    {
+        $this->confirmationEmailSubject = $confirmationEmailSubject;
 
         return $this;
     }
@@ -413,13 +477,97 @@ class CustomForm implements DateTimedInterface, PersistableInterface
         return $this->nodes;
     }
 
+    /**
+     * Values in non-default translations. The custom form's own values hold the default translation.
+     *
+     * @return Collection<int, CustomFormTranslation>
+     */
+    public function getTranslations(): Collection
+    {
+        return $this->translations;
+    }
+
+    /**
+     * Never reads the translations collection for the default translation, nor without translation.
+     */
+    public function getTranslationFor(?TranslationInterface $translation): ?CustomFormTranslation
+    {
+        if (null === $translation || $translation->isDefaultTranslation()) {
+            return null;
+        }
+
+        return $this->translations->findFirst(
+            fn (int $key, CustomFormTranslation $customFormTranslation) => $customFormTranslation->getTranslation()->getLocale() === $translation->getLocale()
+        );
+    }
+
+    public function getDisplayNameFor(?TranslationInterface $translation): string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getDisplayName()) ?? $this->getDisplayName();
+    }
+
+    public function getDescriptionFor(?TranslationInterface $translation): ?string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getDescription()) ?? $this->getDescription();
+    }
+
+    /**
+     * Notification recipients for answers submitted in a translation.
+     */
+    public function getEmailFor(?TranslationInterface $translation): ?string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getEmail()) ?? $this->getEmail();
+    }
+
+    /**
+     * Null when neither the translation nor the custom form defines one: show the generic message then.
+     */
+    public function getSuccessMessageFor(?TranslationInterface $translation): ?string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getSuccessMessage()) ?? $this->getSuccessMessage();
+    }
+
+    /**
+     * Null when neither the translation nor the custom form defines one.
+     */
+    public function getConfirmationEmailSubjectFor(?TranslationInterface $translation): ?string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getConfirmationEmailSubject()) ?? $this->getConfirmationEmailSubject();
+    }
+
+    /**
+     * @param string $groupName group name in the default translation, as stored on fields
+     */
+    public function getGroupLabelFor(string $groupName, ?TranslationInterface $translation): string
+    {
+        return self::filled($this->getTranslationFor($translation)?->getGroupLabels()[$groupName] ?? null) ?? $groupName;
+    }
+
+    /**
+     * Whether the custom form or one of its fields holds at least one translation.
+     */
+    public function isTranslated(): bool
+    {
+        return !$this->translations->isEmpty()
+            || $this->fields->exists(fn (int $key, CustomFormField $field) => !$field->getTranslations()->isEmpty());
+    }
+
+    /**
+     * An empty translated value falls back to the default translation one.
+     */
+    private static function filled(?string $value): ?string
+    {
+        return null === $value || '' === $value ? null : $value;
+    }
+
     public function __clone()
     {
         if ($this->id) {
             $this->id = null;
             $suffix = '-'.uniqid();
-            $this->name .= $suffix;
-            $this->displayName .= $suffix;
+            // Both columns hold 250 characters.
+            $this->name = mb_substr($this->name, 0, 250 - mb_strlen($suffix)).$suffix;
+            $this->displayName = mb_substr($this->displayName, 0, 250 - mb_strlen($suffix)).$suffix;
             $this->customFormAnswers = new ArrayCollection();
             $fields = $this->getFields();
             $this->fields = new ArrayCollection();
@@ -428,6 +576,12 @@ class CustomForm implements DateTimedInterface, PersistableInterface
                 $cloneField = clone $field;
                 $this->fields->add($cloneField);
                 $cloneField->setCustomForm($this);
+            }
+            $translations = $this->translations;
+            $this->translations = new ArrayCollection();
+            foreach ($translations as $translation) {
+                // Only the default translation names have to differ from the original.
+                (clone $translation)->setCustomForm($this);
             }
             $this->nodes = new ArrayCollection();
             $this->setCreatedAt(new \DateTime());

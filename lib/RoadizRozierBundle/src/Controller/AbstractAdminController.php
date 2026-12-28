@@ -138,19 +138,7 @@ abstract class AbstractAdminController extends AbstractController implements Res
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $entityManager = $this->managerRegistry->getManagerForClass($this->getEntityClass());
-            /*
-             * Events are dispatched before entity manager is flushed
-             * to be able to throw exceptions before it is persisted.
-             */
-            $event = $this->createCreateEvent($item);
-            $this->dispatchSingleOrMultipleEvent($event);
-
-            $entityManager?->persist($item);
-            $entityManager?->flush();
-
-            $postEvent = $this->createPostCreateEvent($item);
-            $this->dispatchSingleOrMultipleEvent($postEvent);
+            $this->handleItemCreation($item);
 
             $msg = $this->translator->trans(
                 '%namespace%.%item%.was_created',
@@ -159,7 +147,7 @@ abstract class AbstractAdminController extends AbstractController implements Res
                     '%namespace%' => $this->translator->trans($this->getNamespace()),
                 ]
             );
-            $this->logTrail->publishConfirmMessage($request, $msg, $item);
+            $this->publishItemConfirmMessage($request, $msg, $item);
 
             return $this->getPostSubmitResponse($item, true, $request);
         }
@@ -191,20 +179,7 @@ abstract class AbstractAdminController extends AbstractController implements Res
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $entityManager = $this->managerRegistry->getManagerForClass($this->getEntityClass()) ?? throw new \RuntimeException('No entity manager found for class '.$this->getEntityClass());
-            /*
-             * Events are dispatched before entity manager is flushed
-             * to be able to throw exceptions before it is persisted.
-             */
-            $event = $this->createUpdateEvent($item);
-            $this->dispatchSingleOrMultipleEvent($event);
-            $entityManager->flush();
-
-            /*
-             * Event that requires that EM is flushed
-             */
-            $postEvent = $this->createPostUpdateEvent($item);
-            $this->dispatchSingleOrMultipleEvent($postEvent);
+            $this->handleItemUpdate($item);
 
             $msg = $this->translator->trans(
                 '%namespace%.%item%.was_updated',
@@ -213,7 +188,7 @@ abstract class AbstractAdminController extends AbstractController implements Res
                     '%namespace%' => $this->translator->trans($this->getNamespace()),
                 ]
             );
-            $this->logTrail->publishConfirmMessage($request, $msg, $item);
+            $this->publishItemConfirmMessage($request, $msg, $item);
 
             return $this->getPostSubmitResponse($item, false, $request);
         }
@@ -246,18 +221,7 @@ abstract class AbstractAdminController extends AbstractController implements Res
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $entityManager = $this->managerRegistry->getManagerForClass($this->getEntityClass());
-            /*
-             * Events are dispatched before entity manager is flushed
-             * to be able to throw exceptions before it is persisted.
-             */
-            $event = $this->createDeleteEvent($item);
-            $this->dispatchSingleOrMultipleEvent($event);
-            $entityManager?->remove($item);
-            $entityManager?->flush();
-
-            $postEvent = $this->createPostDeleteEvent($item);
-            $this->dispatchSingleOrMultipleEvent($postEvent);
+            $this->handleItemDeletion($item);
 
             $msg = $this->translator->trans(
                 '%namespace%.%item%.was_deleted',
@@ -266,7 +230,7 @@ abstract class AbstractAdminController extends AbstractController implements Res
                     '%namespace%' => $this->translator->trans($this->getNamespace()),
                 ]
             );
-            $this->logTrail->publishConfirmMessage($request, $msg, $item);
+            $this->publishItemConfirmMessage($request, $msg, $item);
 
             return $this->getPostDeleteResponse($item);
         }
@@ -278,6 +242,74 @@ abstract class AbstractAdminController extends AbstractController implements Res
             $this->getTemplateFolder().'/delete.html.twig',
             $this->assignation,
         );
+    }
+
+    /**
+     * Saves the submitted new item. Override it when an application service does it, with its own events: when the service
+     * also logs the change, override publishItemConfirmMessage() too.
+     *
+     * @param TEntity $item
+     */
+    protected function handleItemCreation(PersistableInterface $item): void
+    {
+        $entityManager = $this->managerRegistry->getManagerForClass($this->getEntityClass());
+        /*
+         * Events are dispatched before entity manager is flushed
+         * to be able to throw exceptions before it is persisted.
+         */
+        $this->dispatchSingleOrMultipleEvent($this->createCreateEvent($item));
+        $entityManager?->persist($item);
+        $entityManager?->flush();
+        $this->dispatchSingleOrMultipleEvent($this->createPostCreateEvent($item));
+    }
+
+    /**
+     * Saves the item, already changed by the form. See handleItemCreation().
+     *
+     * @param TEntity $item
+     */
+    protected function handleItemUpdate(PersistableInterface $item): void
+    {
+        $entityManager = $this->managerRegistry->getManagerForClass($this->getEntityClass()) ?? throw new \RuntimeException('No entity manager found for class '.$this->getEntityClass());
+        /*
+         * Events are dispatched before entity manager is flushed
+         * to be able to throw exceptions before it is persisted.
+         */
+        $this->dispatchSingleOrMultipleEvent($this->createUpdateEvent($item));
+        $entityManager->flush();
+        /*
+         * Event that requires that EM is flushed
+         */
+        $this->dispatchSingleOrMultipleEvent($this->createPostUpdateEvent($item));
+    }
+
+    /**
+     * Deletes the item. See handleItemCreation().
+     *
+     * @param TEntity $item
+     */
+    protected function handleItemDeletion(PersistableInterface $item): void
+    {
+        $entityManager = $this->managerRegistry->getManagerForClass($this->getEntityClass());
+        /*
+         * Events are dispatched before entity manager is flushed
+         * to be able to throw exceptions before it is persisted.
+         */
+        $this->dispatchSingleOrMultipleEvent($this->createDeleteEvent($item));
+        $entityManager?->remove($item);
+        $entityManager?->flush();
+        $this->dispatchSingleOrMultipleEvent($this->createPostDeleteEvent($item));
+    }
+
+    /**
+     * Shows and logs the confirmation of a creation, an update or a deletion. Override it to only show the message when a
+     * service already logged the change.
+     *
+     * @param TEntity $item
+     */
+    protected function publishItemConfirmMessage(Request $request, string $message, PersistableInterface $item): void
+    {
+        $this->logTrail->publishConfirmMessage($request, $message, $item);
     }
 
     abstract protected function supports(PersistableInterface $item): bool;

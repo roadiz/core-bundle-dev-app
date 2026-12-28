@@ -114,6 +114,8 @@ USER_VALIDATION_EXPIRES_IN=3600
 ```
 
 Replace the URLs with your actual front-end application URLs where users will complete password reset and email validation.
+Each setting is an absolute URL or a route name. When it is neither, no email is sent and an error names the setting: the
+default `loginResetPage` only exists with RoadizRozierBundle.
 
 ### Step 6: Configure CORS
 

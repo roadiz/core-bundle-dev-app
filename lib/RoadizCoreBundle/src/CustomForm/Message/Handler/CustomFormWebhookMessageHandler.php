@@ -32,27 +32,24 @@ final readonly class CustomFormWebhookMessageHandler
     {
         $answer = $this->customFormAnswerRepository->find($message->getCustomFormAnswerId());
 
+        // Deleted since, with its custom form or not: nothing to send.
         if (!$answer instanceof CustomFormAnswer) {
-            throw new UnrecoverableMessageHandlingException(sprintf('CustomFormAnswer #%d not found', $message->getCustomFormAnswerId()));
+            $this->messengerLogger->info('CustomForm webhook skipped: the answer no longer exists', [
+                'answer_id' => $message->getCustomFormAnswerId(),
+            ]);
+
+            return;
         }
 
-        $providerName = $message->getProviderName();
-        $fieldMapping = $message->getFieldMapping();
-        $extraConfig = $message->getExtraConfig();
-        // Messages queued before 2.7.71 hold their configuration. Otherwise, it is read now: it may have changed, or
-        // been disabled, since the answer was submitted.
-        if ([] === $fieldMapping && [] === $extraConfig) {
-            $customForm = $answer->getCustomForm();
-            if (!$customForm->isWebhookEnabled() || null === $customForm->getWebhookProvider()) {
-                $this->messengerLogger->info('CustomForm webhook skipped: it is disabled', [
-                    'answer_id' => $message->getCustomFormAnswerId(),
-                ]);
+        // The configuration is read now: it may have changed, or been disabled, since the answer was submitted.
+        $customForm = $answer->getCustomForm();
+        $providerName = $customForm->getWebhookProvider();
+        if (!$customForm->isWebhookEnabled() || null === $providerName) {
+            $this->messengerLogger->info('CustomForm webhook skipped: it is disabled', [
+                'answer_id' => $message->getCustomFormAnswerId(),
+            ]);
 
-                return;
-            }
-            $providerName = $customForm->getWebhookProvider();
-            $fieldMapping = $customForm->getWebhookFieldMapping() ?? [];
-            $extraConfig = $customForm->getWebhookExtraConfig() ?? [];
+            return;
         }
 
         $provider = $this->providerRegistry->getProvider($providerName);
@@ -66,7 +63,11 @@ final readonly class CustomFormWebhookMessageHandler
         }
 
         try {
-            $success = $provider->sendWebhook($answer, $fieldMapping, $extraConfig);
+            $success = $provider->sendWebhook(
+                $answer,
+                $customForm->getWebhookFieldMapping() ?? [],
+                $customForm->getWebhookExtraConfig() ?? []
+            );
         } catch (UnrecoverableMessageHandlingException $e) {
             throw $e;
         } catch (\Throwable $e) {

@@ -30,6 +30,10 @@ final readonly class OptimizedNodesSourcesGraphPathAggregator implements NodesSo
     #[\Override]
     public function aggregatePath(NodesSources $nodesSources, array $parameters = []): string
     {
+        if (null !== $tree = NodePathTree::fromParameters($parameters, $nodesSources)) {
+            return $tree->path((int) $nodesSources->getNode()->getId(), NodePathTree::translationId($nodesSources));
+        }
+
         if (
             isset($parameters[NodeRouter::NO_CACHE_PARAMETER])
             && true === $parameters[NodeRouter::NO_CACHE_PARAMETER]
@@ -82,12 +86,10 @@ final readonly class OptimizedNodesSourcesGraphPathAggregator implements NodesSo
                 ->andWhere($qb->expr()->eq('n.visible', ':visible'))
                 ->andWhere($qb->expr()->eq('n.home', ':home'))
                 ->andWhere($qb->expr()->eq('ns.translation', ':translation'))
-                ->setParameters([
-                    'parentIds' => $parentIds,
-                    'visible' => true,
-                    'home' => false,
-                    'translation' => $source->getTranslation(),
-                ])
+                ->setParameter('parentIds', $parentIds)
+                ->setParameter('visible', true)
+                ->setParameter('home', false)
+                ->setParameter('translation', $source->getTranslation())
                 ->getQuery()
                 ->setHint(Query::HINT_FORCE_PARTIAL_LOAD, true)
                 ->setCacheable(true)

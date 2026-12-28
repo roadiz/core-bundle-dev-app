@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\EventSubscriber;
 
-use Doctrine\Persistence\ManagerRegistry;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\CustomForm\Message\CustomFormWebhookMessage;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\CustomFormWebhookProviderRegistry;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Event\CustomFormAnswer\CustomFormAnswerSubmittedEvent;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -20,7 +20,7 @@ final readonly class CustomFormWebhookSubscriber implements EventSubscriberInter
     public function __construct(
         private CustomFormWebhookProviderRegistry $providerRegistry,
         private MessageBusInterface $messageBus,
-        private ManagerRegistry $managerRegistry,
+        private DeferredEffects $deferredEffects,
         private LoggerInterface $logger,
     ) {
     }
@@ -62,24 +62,20 @@ final readonly class CustomFormWebhookSubscriber implements EventSubscriberInter
             return;
         }
 
-        // Get answer ID and ensure it's persisted
+        // The answer is saved before the event is dispatched: this subscriber never flushes the shared entity manager.
         $answerId = $answer->getId();
-        if (!$answerId) {
-            // Flush to ensure we have an ID for idempotency
-            $this->managerRegistry->getManager()->flush();
-            $answerId = $answer->getId();
-        }
-
         if (!$answerId) {
             $this->logger->error('Cannot dispatch webhook: CustomFormAnswer has no ID');
 
             return;
         }
 
-        // Dispatch webhook message for async processing
-        $this->messageBus->dispatch(new CustomFormWebhookMessage($answerId, $provider));
+        // Sent once the answer is committed: never for an answer whose transaction is rolled back. The worker reads the
+        // webhook configuration from the custom form: the message never holds it.
+        $message = new CustomFormWebhookMessage($answerId);
+        $this->deferredEffects->defer(fn () => $this->messageBus->dispatch($message), CustomFormWebhookMessage::class.':'.$answerId);
 
-        $this->logger->info('CustomForm webhook message dispatched', [
+        $this->logger->info('CustomForm webhook message deferred', [
             'answer_id' => $answerId,
             'provider' => $provider,
         ]);

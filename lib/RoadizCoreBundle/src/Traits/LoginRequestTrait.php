@@ -24,16 +24,13 @@ trait LoginRequestTrait
 
     /**
      * @return bool TRUE if confirmation has been sent. FALSE if errors
-     *
-     * @throws \Doctrine\ORM\ORMException
-     * @throws \Doctrine\ORM\OptimisticLockException
      */
     public function sendConfirmationEmail(
         FormInterface $form,
         ObjectManager $entityManager,
         LoggerInterface $logger,
         UrlGeneratorInterface $urlGenerator,
-        string $resetRoute = 'loginResetPage',
+        ?string $resetRoute = null,
     ): bool {
         $email = $form->get('email')->getData();
         /** @var User $user */

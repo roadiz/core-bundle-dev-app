@@ -8,11 +8,15 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
+/**
+ * @deprecated since 2.8, will be removed in 3.0, unused
+ */
 final class ImageCropAlignmentType extends AbstractType
 {
     #[\Override]
     public function configureOptions(OptionsResolver $resolver): void
     {
+        trigger_deprecation('roadiz/rozier-bundle', '2.8.0', 'Class "%s" is deprecated and unused.', self::class);
         $resolver->setDefaults([
             'label' => 'image_crop_alignment',
             'required' => false,

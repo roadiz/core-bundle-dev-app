@@ -1,0 +1,38 @@
+info:
+  name: Import groups
+  type: http
+  seq: 29
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/groups/import?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "groups": [
+          {
+            "name": "Bruno import",
+            "roles": [
+              "ROLE_ACCESS_NODES"
+            ]
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which lists the changes. Creates groups matched by name, or gives existing ones the roles they lack; no role is taken away. All or nothing.
+  Right: `ROLE_ACCESS_GROUPS` and every imported role.

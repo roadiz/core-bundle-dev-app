@@ -1,0 +1,49 @@
+info:
+  name: Create setting
+  type: http
+  seq: 8
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/settings"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "name": "bruno_setting",
+        "description": "Created from Bruno",
+        "visible": true,
+        "secret": false,
+        "type": 0,
+        "settingGroup": null,
+        "defaultValues": null,
+        "value": "Hello"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("settingId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Creates a setting and saves its id in `settingId`. The name is stored lowercase, any character that is not a letter becoming `_`: a used one is a 422, so a second run is too. `type` 0 is a string; the value must match the type.
+  Right: `ROLE_ACCESS_SETTINGS`.

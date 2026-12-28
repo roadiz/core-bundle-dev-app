@@ -6,8 +6,8 @@ namespace RZ\Roadiz\RozierBundle\Form;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
+use RZ\Roadiz\CoreBundle\Explorer\Provider\FoldersProvider;
 use RZ\Roadiz\CoreBundle\Form\DataTransformer\FolderCollectionTransformer;
-use RZ\Roadiz\RozierBundle\Explorer\Provider\FoldersProvider;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;

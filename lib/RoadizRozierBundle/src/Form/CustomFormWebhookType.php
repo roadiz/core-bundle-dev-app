@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Form;
 
+use RZ\Roadiz\CoreBundle\CustomForm\CustomFormWebhookInput;
 use RZ\Roadiz\CoreBundle\CustomForm\Webhook\CustomFormWebhookProviderRegistry;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
+use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
@@ -16,7 +18,8 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
- * Form type for CustomForm webhook configuration.
+ * Binds a CustomFormWebhookInput, validated and saved by CustomFormManager. Field mappings follow the fields of the
+ * custom_form option; configuration fields follow the submitted provider.
  */
 final class CustomFormWebhookType extends AbstractType
 {
@@ -29,7 +32,7 @@ final class CustomFormWebhookType extends AbstractType
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         /** @var CustomForm|null $customForm */
-        $customForm = $options['custom_form'] ?? $builder->getData();
+        $customForm = $options['custom_form'];
 
         if (null === $customForm) {
             return;
@@ -40,6 +43,7 @@ final class CustomFormWebhookType extends AbstractType
                 'label' => 'customForm.webhook.enabled',
                 'help' => 'customForm.webhook.enabled.help',
                 'required' => false,
+                'property_path' => 'enabled',
             ])
             ->add('webhookProvider', ChoiceType::class, [
                 'label' => 'customForm.webhook.provider',
@@ -47,59 +51,87 @@ final class CustomFormWebhookType extends AbstractType
                 'required' => false,
                 'placeholder' => 'customForm.webhook.provider.placeholder',
                 'choices' => $this->providerRegistry->getProviderChoices(),
+                'property_path' => 'provider',
             ])
             ->add('webhookFieldMapping', CustomFormWebhookFieldMappingType::class, [
                 'custom_form' => $customForm,
                 'required' => false,
-            ])
-            ->add('webhookExtraConfig', CustomFormWebhookExtraConfigType::class, [
-                'custom_form' => $customForm,
-                'required' => false,
+                'property_path' => 'fieldMapping',
             ])
         ;
-
-        // Read now: the form writes into the custom form as soon as it is submitted.
-        $provider = $customForm->getWebhookProvider();
-        $stored = $customForm->getWebhookExtraConfig() ?? [];
-        $builder->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) use ($provider, $stored): void {
-            $customForm = $event->getData();
-            if ($customForm instanceof CustomForm && null !== $provider) {
-                $this->applySecrets($customForm, $event->getForm()->get('webhookExtraConfig'), $provider, $stored);
+        $addExtraConfig = function (FormBuilderInterface|FormInterface $form, ?string $provider) use ($customForm): void {
+            $form->add('webhookExtraConfig', CustomFormWebhookExtraConfigType::class, [
+                'custom_form' => $customForm,
+                'provider' => $provider,
+                'required' => false,
+                'property_path' => 'extraConfig',
+            ]);
+        };
+        $data = $builder->getData();
+        $shownProvider = $data instanceof CustomFormWebhookInput ? $data->provider : $customForm->getWebhookProvider();
+        $addExtraConfig($builder, $shownProvider);
+        // The provider whose configuration fields are on the page.
+        $builder->add('shownProvider', HiddenType::class, ['mapped' => false, 'data' => $shownProvider]);
+        // A provider chosen in the submitted form brings its own configuration fields.
+        $builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use ($addExtraConfig, $customForm, $shownProvider): void {
+            $data = $event->getData();
+            $provider = $data['webhookProvider'] ?? null;
+            $provider = \is_string($provider) && '' !== $provider ? $provider : null;
+            $addExtraConfig($event->getForm(), $provider);
+            // Another provider never gets the values typed for the one on the page, even in a field of the same name.
+            if (\is_array($data) && ($data['shownProvider'] ?? $shownProvider ?? '') !== ($provider ?? '')) {
+                $data['webhookExtraConfig'] = $this->storedOptions($customForm, $provider);
+                // Shown again with the fields of the chosen provider when the form is not valid.
+                $data['shownProvider'] = $provider;
+                $event->setData($data);
+            }
+        });
+        $builder->addEventListener(FormEvents::POST_SUBMIT, function (FormEvent $event) use ($customForm): void {
+            $input = $event->getData();
+            if ($input instanceof CustomFormWebhookInput) {
+                $this->applySecrets($input, $customForm, $event->getForm()->get('webhookExtraConfig'));
             }
         });
     }
 
     /**
-     * A credential left empty is unchanged. It is removed with its checkbox, and forgotten when the provider or a URL
-     * changes, unless it is given again: a credential is only ever sent where it was meant to go.
+     * Back to the stored provider, its options are unchanged. Credentials are left empty, see applySecrets().
      *
-     * @param string               $provider provider whose fields are submitted: the stored one
-     * @param array<string, mixed> $stored
+     * @return array<string, mixed>
      */
-    private function applySecrets(CustomForm $customForm, FormInterface $form, string $provider, #[\SensitiveParameter] array $stored): void
+    private function storedOptions(CustomForm $customForm, ?string $provider): array
     {
-        $schema = $this->providerRegistry->getProvider($provider)?->getConfigSchema() ?? [];
-        $extraConfig = $customForm->getWebhookExtraConfig() ?? [];
-        $isMoved = $customForm->getWebhookProvider() !== $provider;
-        $isKept = true;
-        foreach ($schema as $key => $field) {
-            if ('url' === ($field['type'] ?? null) && (string) ($extraConfig[$key] ?? '') !== (string) ($stored[$key] ?? '')) {
-                $isKept = false;
-            }
+        if (null === $provider || $provider !== $customForm->getWebhookProvider()) {
+            return [];
         }
-        foreach ($schema as $key => $field) {
+        $schema = $this->providerRegistry->getProvider($provider)?->getConfigSchema() ?? [];
+
+        return array_intersect_key(
+            $customForm->getWebhookExtraConfig() ?? [],
+            array_filter($schema, static fn (array $field): bool => !($field['secret'] ?? false)),
+        );
+    }
+
+    /**
+     * A credential left empty is unchanged, and removed with its checkbox.
+     */
+    private function applySecrets(CustomFormWebhookInput $input, CustomForm $customForm, FormInterface $form): void
+    {
+        $provider = null !== $input->provider ? $this->providerRegistry->getProvider($input->provider) : null;
+        $stored = $input->provider === $customForm->getWebhookProvider() ? $customForm->getWebhookExtraConfig() ?? [] : [];
+        foreach ($provider?->getConfigSchema() ?? [] as $key => $field) {
             if (!($field['secret'] ?? false) || !$form->has($key)) {
                 continue;
             }
             $remove = CustomFormWebhookExtraConfigType::REMOVE_PREFIX.$key;
-            $isRemoved = $form->has($remove) && true === $form->get($remove)->getData();
-            if ($isMoved || $isRemoved) {
-                unset($extraConfig[$key]);
-            } elseif (empty($extraConfig[$key])) {
-                $extraConfig[$key] = $isKept ? $stored[$key] ?? null : null;
+            if ($form->has($remove) && true === $form->get($remove)->getData()) {
+                unset($input->extraConfig[$key]);
+            } elseif (\in_array($form->get($key)->getData(), [null, ''], true)) {
+                $input->extraConfig[$key] = $stored[$key] ?? null;
+            } else {
+                $input->givenKeys[] = $key;
             }
         }
-        $customForm->setWebhookExtraConfig($extraConfig);
     }
 
     #[\Override]
@@ -113,7 +145,7 @@ final class CustomFormWebhookType extends AbstractType
     {
         $resolver->setDefaults([
             'label' => 'customForm.webhook.section',
-            'data_class' => CustomForm::class,
+            'data_class' => CustomFormWebhookInput::class,
             'custom_form' => null,
             'attr' => ['tag' => 'fieldset'],
         ]);

@@ -1,0 +1,12 @@
+info:
+  name: rz-admin
+  type: folder
+  seq: 27
+
+request:
+  auth: inherit
+  scripts:
+    - type: before-request
+      code: |-
+        // Cookies of former responses would hide those of `admin_cookie`.
+        await bru.cookies.jar().deleteCookies(bru.getEnvVar("baseUrl"));

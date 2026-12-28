@@ -1,0 +1,30 @@
+info:
+  name: Delete custom form
+  type: http
+  seq: 30
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/api/admin/custom_forms/{{customFormId}}?dryRun=1"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which counts the deleted answers and the nodes losing the form. Deletes the form, its fields, its answers and their attachments, for good.
+  Right: `ROLE_ACCESS_CUSTOMFORMS`, and `ROLE_ACCESS_CUSTOMFORMS_DELETE` when it has answers.

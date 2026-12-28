@@ -4,22 +4,19 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Controller\Node;
 
-use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Bag\DecoratedNodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Event\NodesSources\NodesSourcesUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Node\NodeTranstyper;
+use RZ\Roadiz\CoreBundle\Node\NodeTranstyperService;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
 use RZ\Roadiz\RozierBundle\Form\TranstypeType;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Error\RuntimeError;
 
@@ -27,12 +24,8 @@ use Twig\Error\RuntimeError;
 final class TranstypeController extends AbstractController
 {
     public function __construct(
-        private readonly NodeTranstyper $nodeTranstyper,
         private readonly DecoratedNodeTypes $nodeTypesBag,
-        private readonly ManagerRegistry $managerRegistry,
-        private readonly EventDispatcherInterface $eventDispatcher,
         private readonly TranslatorInterface $translator,
-        private readonly LogTrail $logTrail,
     ) {
     }
 
@@ -55,11 +48,13 @@ final class TranstypeController extends AbstractController
             message: 'Node does not exist',
         )]
         Node $node,
+        NodeTranstyperService $nodeTranstyperService,
+        Actor $actor,
     ): Response {
         /*
          * Transtype is only available for higher rank users
          */
-        $this->denyAccessUnlessGranted(NodeVoter::EDIT_SETTING, $node);
+        $this->denyAccessUnlessGranted(NodeVoter::TRANSTYPE, $node);
 
         $form = $this->createForm(TranstypeType::class, null, [
             'currentType' => $this->nodeTypesBag->get($node->getNodeTypeName()),
@@ -74,47 +69,25 @@ final class TranstypeController extends AbstractController
                 throw new \RuntimeException('Selected node type does not exist.');
             }
 
-            /*
-             * Trans-typing SHOULD be executed in one single transaction
-             * @see https://www.doctrine-project.org/projects/doctrine-orm/en/latest/reference/transactions-and-concurrency.html
-             */
-            $manager = $this->managerRegistry->getManagerForClass(Node::class);
-            if (null === $manager) {
-                throw new \RuntimeException('No entity manager found for Node class.');
+            $check = $nodeTranstyperService->check($actor, $node, $newNodeType);
+            foreach ($check->violations as $violation) {
+                $form->addError(new FormError((string) $violation->getMessage()));
             }
-            $manager->getConnection()->beginTransaction(); // suspend auto-commit
-            try {
-                $this->nodeTranstyper->transtype($node, $newNodeType);
-                $manager->flush();
-                $manager->getConnection()->commit();
-            } catch (\Throwable $e) {
-                // Errors too: a worker would keep the transaction open, and lose what the next requests write.
-                $manager->getConnection()->rollBack();
-                throw $e;
-            }
+            if ($check->isValid()) {
+                $nodeTranstyperService->transtype($actor, $node, $newNodeType);
+                $this->addFlash('confirm', $this->translator->trans('%node%.transtyped_to.%type%', [
+                    '%node%' => $node->getNodeName(),
+                    '%type%' => $newNodeType->getName(),
+                ]));
+                foreach ($check->warnings as $warning) {
+                    $this->addFlash('warning', $warning);
+                }
 
-            $manager->refresh($node);
-            $this->eventDispatcher->dispatch(new NodeUpdatedEvent($node));
-
-            foreach ($node->getNodeSources() as $nodeSource) {
-                $this->eventDispatcher->dispatch(new NodesSourcesUpdatedEvent($nodeSource));
-            }
-
-            $msg = $this->translator->trans('%node%.transtyped_to.%type%', [
-                '%node%' => $node->getNodeName(),
-                '%type%' => $newNodeType->getName(),
-            ]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $node->getNodeSources()->first() ?: $node);
-
-            return $this->redirectToRoute(
-                'nodesEditSourcePage',
-                [
+                return $this->redirectToRoute('nodesEditSourcePage', [
                     'nodeId' => $node->getId(),
-                    'translationId' => $node->getNodeSources()->first() ?
-                        $node->getNodeSources()->first()->getTranslation()->getId() :
-                        null,
-                ]
-            );
+                    'translationId' => ($node->getNodeSources()->first() ?: null)?->getTranslation()->getId(),
+                ]);
+            }
         }
 
         return $this->render('@RoadizRozier/nodes/transtype.html.twig', [

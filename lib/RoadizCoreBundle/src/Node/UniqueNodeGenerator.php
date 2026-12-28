@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Node;
 
-use Doctrine\ORM\OptimisticLockException;
-use Doctrine\ORM\ORMException;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Contracts\NodeType\NodeTypeClassLocatorInterface;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
@@ -60,6 +58,7 @@ final readonly class UniqueNodeGenerator
         $node = new Node();
         $node->setNodeTypeName($nodeType->getName());
         $node->setTtl($nodeType->getDefaultTtl());
+        $node->setVisible($nodeType->isNodesVisibleByDefault());
 
         if (null !== $tag) {
             $node->addTag($tag);
@@ -96,13 +95,12 @@ final readonly class UniqueNodeGenerator
     /**
      * Try to generate a unique node from request variables.
      *
-     * @throws ORMException
-     * @throws OptimisticLockException
-     *
-     * @deprecated Use generateFromDto() method instead
+     * @deprecated since 2.8, use NodeCreator::create(): it votes for an explicit actor
      */
     public function generateFromRequest(Request $request): NodesSources
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8.0', 'Method "%s()" is deprecated, use "%s::create()" instead.', __METHOD__, NodeCreator::class);
+
         $nodeCreationDto = new NodeCreationDto(
             csrfToken: $request->get('csrfToken', ''),
             nodeTypeName: (string) $request->get('nodeTypeName', ''),
@@ -115,8 +113,13 @@ final readonly class UniqueNodeGenerator
         return $this->generateFromDto($nodeCreationDto);
     }
 
+    /**
+     * @deprecated since 2.8, use NodeCreator::create(): it votes for an explicit actor and dispatches the creation events
+     */
     public function generateFromDto(NodeCreationDto $nodeCreationDto): NodesSources
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8.0', 'Method "%s()" is deprecated, use "%s::create()" instead.', __METHOD__, NodeCreator::class);
+
         if ($nodeCreationDto->tagId > 0) {
             if (!$this->security->isGranted('ROLE_ACCESS_TAGS')) {
                 throw new AccessDeniedException('You are not allowed to tag nodes.');

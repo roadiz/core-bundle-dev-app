@@ -9,13 +9,19 @@ use Doctrine\Persistence\ObjectManager;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslation;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
+use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use Symfony\Component\Form\DataTransformerInterface;
 use Symfony\Component\Form\Exception\TransformationFailedException;
 
+/**
+ * @deprecated since 2.8, will be removed in 3.0, bind a TagTranslationInput with DocumentCollectionType and save it with
+ *             TagManager::updateTranslation() instead
+ */
 final readonly class TagTranslationDocumentsTransformer implements DataTransformerInterface
 {
     public function __construct(private ObjectManager $manager, private TagTranslation $tagTranslation)
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Class "%s" is deprecated, use "%s::updateTranslation()" instead.', self::class, TagManager::class);
     }
 
     /**

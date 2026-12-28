@@ -1,0 +1,47 @@
+info:
+  name: Create tag
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/tags"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "tagName": "Bruno {{$timestamp}}",
+        "visible": true,
+        "locked": false,
+        "color": "#336699",
+        "childrenOrder": "position",
+        "childrenOrderDirection": "ASC"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("tagId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Creates a tag at the root and saves its id in `tagId`. The name is stored as a unique slug: a used one is a 422.
+  Right: `ROLE_ACCESS_TAGS`.

@@ -1,0 +1,27 @@
+info:
+  name: Admin API
+  type: folder
+  seq: 2
+
+request:
+  headers:
+    - name: Accept
+      value: application/ld+json
+  auth:
+    type: bearer
+    token: "{{apiToken}}"
+
+docs:
+  content: |-
+    RoadizApiBundle administration surface (`roadiz_api.admin.enabled: true`): `/api/cli/*` and `/api/admin/*`.
+
+    **Start** with `Session / CLI token`: it saves a personal token (`rzp_…`) in `apiToken`, sent by every request of this folder. That token is read-only; `CLI token (writes)` gives one that may write.
+
+    **Ids** come from variables (`nodeId`, `documentId`, `locale`…). A list saves its first result, a creation the new item: run one of them, then the requests on the item. These runtime values hide those of the environment until you clear them or close Bruno.
+
+    **Dry run**: `dryRun=1` checks a write and lists its changes. It is enabled by default on deletions and other writes hard to undo: disable the parameter to run them.
+
+    **Concurrency**: reading an item saves its `etag`. Enable the `If-Match` header of the next write to get a 412 when the item changed meanwhile. Only the last item read is kept.
+
+    Requests tagged `write` change data as soon as they are sent; leave them out of a run with `--exclude-tags write`.
+  type: text/markdown

@@ -4,39 +4,36 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\RozierBundle\Controller\User;
 
-use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\PersistableInterface;
+use RZ\Roadiz\CoreBundle\Effect\CheckResult;
+use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
-use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
-use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\UserVoter;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
+use RZ\Roadiz\CoreBundle\Traits\FormViolationsTrait;
+use RZ\Roadiz\CoreBundle\User\UserDetailsInput;
+use RZ\Roadiz\CoreBundle\User\UserInput;
+use RZ\Roadiz\CoreBundle\User\UserManager;
+use RZ\Roadiz\CoreBundle\User\UserSecurityInput;
 use RZ\Roadiz\RozierBundle\Controller\AbstractAdminWithBulkController;
 use RZ\Roadiz\RozierBundle\Form\UserDetailsType;
 use RZ\Roadiz\RozierBundle\Form\UserType;
-use Symfony\Component\Form\FormFactoryInterface;
+use Symfony\Component\Form\Extension\Core\Type\FormType;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
-use Symfony\Contracts\EventDispatcher\Event;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
+/**
+ * Users are created, edited, deleted, enabled and disabled by UserManager, which votes, validates and refuses to delete
+ * the account of the actor or to leave no active superadmin: forms are bound to a UserInput or a UserDetailsInput,
+ * never to the stored user.
+ */
 class UserController extends AbstractAdminWithBulkController
 {
-    public function __construct(
-        FormFactoryInterface $formFactory,
-        UrlGeneratorInterface $urlGenerator,
-        EntityListManagerFactoryInterface $entityListManagerFactory,
-        ManagerRegistry $managerRegistry,
-        TranslatorInterface $translator,
-        LogTrail $logTrail,
-        EventDispatcherInterface $eventDispatcher,
-        private readonly bool $useGravatar,
-    ) {
-        parent::__construct($formFactory, $urlGenerator, $entityListManagerFactory, $managerRegistry, $translator, $logTrail, $eventDispatcher);
-    }
+    use FormViolationsTrait;
 
     #[\Override]
     protected function supports(PersistableInterface $item): bool
@@ -50,17 +47,13 @@ class UserController extends AbstractAdminWithBulkController
         return 'user';
     }
 
+    /**
+     * Only shown by the creation page: UserManager::create() builds the user, with the chroot of a chrooted manager.
+     */
     #[\Override]
     protected function createEmptyItem(Request $request): User
     {
-        $user = new User();
-        $user->sendCreationConfirmationEmail(true);
-        // A chrooted user manager can only create users locked into its own chroot.
-        if (!$this->isGranted('ROLE_SUPERADMIN')) {
-            $user->setChroot($this->container->get(NodeChrootResolver::class)->getChroot($this->getUser()));
-        }
-
-        return $user;
+        return new User();
     }
 
     #[\Override]
@@ -68,8 +61,60 @@ class UserController extends AbstractAdminWithBulkController
     {
         return [
             ...parent::getSubscribedServices(),
-            NodeChrootResolver::class => NodeChrootResolver::class,
+            UserManager::class => UserManager::class,
         ];
+    }
+
+    #[\Override]
+    public function deleteAction(Request $request, int|string $id): ?Response
+    {
+        $user = $this->findUser($id);
+        $this->denyAccessUnlessGranted($this->getRequiredDeletionRole(), $user);
+        $this->additionalAssignation($request);
+        $this->denyAccessUnlessItemGranted($user);
+        $check = $this->userManager()->checkDelete($this->getActor(), $user);
+
+        $form = $this->createForm(FormType::class);
+        $form->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid() && $this->addViolations($form, $check)) {
+            $this->userManager()->delete($this->getActor(), $user);
+            $this->addConfirmFlash('%namespace%.%item%.was_deleted', $user);
+
+            return $this->getPostDeleteResponse($user);
+        }
+
+        $this->assignation['form'] = $form->createView();
+        $this->assignation['item'] = $user;
+
+        return $this->render($this->getTemplateFolder().'/delete.html.twig', $this->assignation);
+    }
+
+    #[\Override]
+    public function bulkDeleteAction(Request $request): Response
+    {
+        return $this->refusingViolations(fn () => parent::bulkDeleteAction($request));
+    }
+
+    /**
+     * Each user is deleted by UserManager inside the transaction of the bulk action: the last active superadmin or the
+     * account of the actor rolls the whole bulk action back.
+     */
+    #[\Override]
+    protected function removeItem(PersistableInterface $item): void
+    {
+        if (!$item instanceof User) {
+            throw new \InvalidArgumentException('Item should be instance of '.User::class);
+        }
+        $this->userManager()->delete($this->getActor(), $item);
+    }
+
+    /**
+     * UserManager logs each change: bulk actions only show the message.
+     */
+    #[\Override]
+    protected function publishBulkConfirmMessage(Request $request, string $message, PersistableInterface $item): void
+    {
+        $this->addFlash('confirm', $message);
     }
 
     #[\Override]
@@ -134,6 +179,16 @@ class UserController extends AbstractAdminWithBulkController
         parent::denyAccessUnlessItemGranted($item);
 
         $this->denyAccessUnlessGranted(UserVoter::EDIT, $item);
+
+        // Edition, deletion and bulk actions share this check: vote the right of the requested action.
+        $attribute = match ($this->container->get('request_stack')->getCurrentRequest()?->attributes->get('_route')) {
+            'usersDeletePage', $this->getBulkDeleteRouteName() => UserVoter::DELETE,
+            $this->getBulkEnableRouteName(), $this->getBulkDisableRouteName() => UserVoter::EDIT_SECURITY,
+            default => null,
+        };
+        if (null !== $attribute) {
+            $this->denyAccessUnlessGranted($attribute, $item);
+        }
     }
 
     #[\Override]
@@ -153,77 +208,93 @@ class UserController extends AbstractAdminWithBulkController
     }
 
     #[\Override]
-    protected function createUpdateEvent(PersistableInterface $item): array|Event|null
+    public function addAction(Request $request): ?Response
     {
-        if (!$item instanceof User) {
-            throw new \RuntimeException('Invalid item type.');
-        }
-        /*
-         * If pictureUrl is empty, use default Gravatar image.
-         */
-        if ('' == $item->getPictureUrl() && $this->useGravatar) {
-            $item->setPictureUrl($item->getGravatarUrl());
+        $this->denyAccessUnlessGranted($this->getRequiredCreationRole());
+        $this->additionalAssignation($request);
+
+        $input = new UserInput();
+        $form = $this->createForm($this->getFormTypeFromRequest($request), $input, ['user' => null]);
+        $form->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            /** @var list<Group> $groups */
+            $groups = $form->has('groups') ? array_values($form->get('groups')->getData() ?? []) : [];
+            if ($this->addViolations($form, $this->userManager()->checkCreate($this->getActor(), $input, $groups))) {
+                $user = $this->userManager()->create($this->getActor(), $input, $groups);
+                $this->addConfirmFlash('%namespace%.%item%.was_created', $user);
+
+                return $this->getPostSubmitResponse($user, true, $request);
+            }
         }
 
-        return parent::createUpdateEvent($item);
+        $this->assignation['form'] = $form->createView();
+        $this->assignation['item'] = $this->createEmptyItem($request);
+
+        return $this->render($this->getTemplateFolder().'/add.html.twig', $this->assignation);
+    }
+
+    #[\Override]
+    public function editAction(Request $request, int|string $id): ?Response
+    {
+        $user = $this->findUser($id);
+        $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $user);
+        $this->additionalAssignation($request);
+        $this->denyAccessUnlessItemGranted($user);
+
+        $input = UserInput::fromUser($user);
+        $form = $this->createForm($this->getFormTypeFromRequest($request), $input, ['user' => $user]);
+        $form->handleRequest($request);
+        $status = Response::HTTP_OK;
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $this->userManager()->checkUpdate($this->getActor(), $user, $input))
+        ) {
+            try {
+                $this->userManager()->update($this->getActor(), $user, $input);
+                $this->addConfirmFlash('%namespace%.%item%.was_updated', $user);
+
+                return $this->getPostSubmitResponse($user, false, $request);
+            } catch (ValidationFailedException $exception) {
+                // The current password is only verified by the write.
+                $this->addViolations($form, new CheckResult($exception->getViolations()));
+            } catch (TooManyRequestsHttpException $exception) {
+                $form->addError(new FormError($exception->getMessage()));
+                $status = Response::HTTP_TOO_MANY_REQUESTS;
+            }
+        }
+
+        $this->assignation['form'] = $form->createView();
+        $this->assignation['item'] = $user;
+
+        return $this->render($this->getTemplateFolder().'/edit.html.twig', $this->assignation, new Response(status: $status));
     }
 
     public function editDetailsAction(Request $request, int $id): Response
     {
         $this->additionalAssignation($request);
+        $user = $this->findUser($id);
+        $this->denyAccessUnlessGranted(UserVoter::EDIT_DETAIL, $user);
 
-        /** @var mixed|object|null $item */
-        $item = $this->em()->find($this->getEntityClass(), $id);
-        if (!$item instanceof PersistableInterface) {
-            throw $this->createNotFoundException();
-        }
-
-        $this->prepareWorkingItem($item);
-        $this->denyAccessUnlessGranted(UserVoter::EDIT_DETAIL, $item);
-
-        $form = $this->createForm(UserDetailsType::class, $item);
+        $input = UserDetailsInput::fromUser($user);
+        $form = $this->createForm(UserDetailsType::class, $input);
         $form->handleRequest($request);
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->addViolations($form, $this->userManager()->checkUpdateDetails($this->getActor(), $user, $input))
+        ) {
+            $this->userManager()->updateDetails($this->getActor(), $user, $input);
+            $this->addConfirmFlash('%namespace%.%item%.was_updated', $user);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            /*
-             * Events are dispatched before entity manager is flushed
-             * to be able to throw exceptions before it is persisted.
-             */
-            $event = $this->createUpdateEvent($item);
-            $this->dispatchSingleOrMultipleEvent($event);
-            $this->em()->flush();
-
-            /*
-             * Event that requires that EM is flushed
-             */
-            $postEvent = $this->createPostUpdateEvent($item);
-            $this->dispatchSingleOrMultipleEvent($postEvent);
-
-            $msg = $this->translator->trans(
-                '%namespace%.%item%.was_updated',
-                [
-                    '%item%' => $this->getEntityName($item),
-                    '%namespace%' => $this->translator->trans($this->getNamespace()),
-                ]
-            );
-            $this->logTrail->publishConfirmMessage($request, $msg, $item);
-
-            /*
-             * Force redirect to avoid resending form when refreshing page
-             */
-            return $this->redirectToRoute(
-                'usersEditDetailsPage',
-                ['id' => $item->getId()]
-            );
+            // Force redirect to avoid resending form when refreshing page
+            return $this->redirectToRoute('usersEditDetailsPage', ['id' => $user->getId()]);
         }
 
         $this->assignation['form'] = $form->createView();
-        $this->assignation['item'] = $item;
+        $this->assignation['item'] = $user;
 
-        return $this->render(
-            $this->getTemplateFolder().'/editDetails.html.twig',
-            $this->assignation,
-        );
+        return $this->render($this->getTemplateFolder().'/editDetails.html.twig', $this->assignation);
     }
 
     #[\Override]
@@ -285,19 +356,14 @@ class UserController extends AbstractAdminWithBulkController
             ]),
             $this->getTemplateFolder().'/bulk_enable.html.twig',
             '%namespace%.%item%.was_enabled',
-            function (PersistableInterface $item) {
-                if (!$item instanceof User) {
-                    throw new \RuntimeException('Invalid item type.');
-                }
-                $item->setEnabled(true);
-            },
-            'bulkEnableForm'
+            fn (PersistableInterface $item) => $this->setEnabled($item, true),
+            'bulkEnableForm',
         );
     }
 
     public function bulkDisableAction(Request $request): Response
     {
-        return $this->bulkAction(
+        return $this->refusingViolations(fn () => $this->bulkAction(
             $request,
             $this->getRequiredRole(),
             $this->createDisableBulkForm(true),
@@ -307,13 +373,68 @@ class UserController extends AbstractAdminWithBulkController
             ]),
             $this->getTemplateFolder().'/bulk_disable.html.twig',
             '%namespace%.%item%.was_disabled',
-            function (PersistableInterface $item) {
-                if (!$item instanceof User) {
-                    throw new \RuntimeException('Invalid item type.');
-                }
-                $item->setEnabled(false);
-            },
-            'bulkDisableForm'
-        );
+            fn (PersistableInterface $item) => $this->setEnabled($item, false),
+            'bulkDisableForm',
+        ));
+    }
+
+    private function setEnabled(PersistableInterface $item, bool $enabled): void
+    {
+        if (!$item instanceof User) {
+            throw new \InvalidArgumentException('Item should be instance of '.User::class);
+        }
+        $input = UserSecurityInput::fromUser($item);
+        $input->enabled = $enabled;
+        $this->userManager()->updateSecurity($this->getActor(), $item, $input);
+    }
+
+    /**
+     * A refused bulk action changed nothing: its violations are shown on the user list.
+     *
+     * @param \Closure(): Response $bulkAction
+     */
+    private function refusingViolations(\Closure $bulkAction): Response
+    {
+        try {
+            return $bulkAction();
+        } catch (ValidationFailedException $exception) {
+            foreach ($exception->getViolations() as $violation) {
+                $this->addFlash('error', (string) $violation->getMessage());
+            }
+
+            return $this->redirectToRoute($this->getDefaultRouteName(), $this->getDefaultRouteParameters());
+        }
+    }
+
+    private function findUser(int|string $id): User
+    {
+        $user = $this->getRepository()->find($id);
+        if (!$user instanceof User) {
+            throw $this->createNotFoundException();
+        }
+
+        return $user;
+    }
+
+    private function addConfirmFlash(string $message, User $user): void
+    {
+        // UserManager logs the change: the message is only shown.
+        $this->addFlash('confirm', $this->translator->trans($message, [
+            '%item%' => $user->getUsername(),
+            '%namespace%' => $this->translator->trans($this->getNamespace()),
+        ]));
+    }
+
+    private function userManager(): UserManager
+    {
+        return $this->container->get(UserManager::class);
+    }
+
+    private function getActor(): Actor
+    {
+        $token = $this->container->get('security.token_storage')->getToken()
+            ?? throw $this->createAccessDeniedException('An authenticated user is required.');
+
+        return Actor::fromToken($token);
     }
 }

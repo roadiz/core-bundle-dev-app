@@ -4,6 +4,9 @@ title: Tag system
 
 # Tag system
 
+To create, edit, translate, move or delete tags from your own code, use the
+[tag services](./application-services.md).
+
 Nodes are essentially hierarchical entities. So we created an entity to link nodes between them no matter where/what they are.
 Tags are meant as *tag* nodes, we couldn't be more explicit.
 But if you didn't understand here is a schema :

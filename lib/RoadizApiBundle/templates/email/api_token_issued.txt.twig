@@ -1,0 +1,14 @@
+{% extends '@RoadizCore/email/base_email.txt.twig' %}
+
+{% block title %}{% trans %}api_token.issued.title{% endtrans %}{% endblock %}
+
+{% block content_table %}
+{{ 'api_token.issued.intro.%name%.%username%.%site%'|trans({'%name%': token_name, '%username%': username, '%site%': meta.siteName}) }}
+
+{% trans %}api_token.created_from{% endtrans %}: {{ ('api_token.origin.' ~ token_origin)|trans }}
+{% trans %}api_token.access{% endtrans %}: {{ (token_read_only ? 'api_token.read_only' : 'api_token.read_write')|trans }}{% if not token_administration %}, {{ 'api_token.no_administration'|trans|lower }}{% endif %}
+{% trans %}api_token.created_at{% endtrans %}: {{ token_created_at|date('Y-m-d H:i T') }}
+{% trans %}api_token.expires_at{% endtrans %}: {{ token_expires_at|date('Y-m-d H:i T') }}
+
+{% trans %}api_token.issued.warning{% endtrans %}
+{% endblock %}

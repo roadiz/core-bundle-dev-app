@@ -1,0 +1,70 @@
+info:
+  name: Inbox
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/me/inbox"
+  params:
+    - name: archived
+      value: "true"
+      type: query
+      description: Archived entries
+      disabled: true
+    - name: unread
+      value: "true"
+      type: query
+      description: Unread or read
+      disabled: true
+    - name: resolved
+      value: "false"
+      type: query
+      description: Resolved or still open
+      disabled: true
+    - name: type[]
+      value: signal
+      type: query
+      description: Entry types, repeatable
+      disabled: true
+    - name: priority[]
+      value: high
+      type: query
+      description: low, normal or high
+      disabled: true
+    - name: sourceId
+      value: "{{viewId}}"
+      type: query
+      description: Source id, with a single type
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const items = (res.getBody() || {})["hydra:member"] || [];
+        if (items.length) {
+          bru.setVar("inboxEntryId", items[0].id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Your entries, newest first, archived ones left out. Saves the first id in `inboxEntryId`.
+  Right: `ROLE_BACKEND_USER`.

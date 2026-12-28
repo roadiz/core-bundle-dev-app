@@ -1,0 +1,31 @@
+info:
+  name: Delete translation
+  type: http
+  seq: 7
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/api/admin/translations/{{translationId}}?dryRun=1"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Deletes the language with every node-source and every document, folder and tag translation in it, for good. The dry run counts them.
+  The default language and the last one are a 422.
+  Right: `ROLE_ACCESS_TRANSLATIONS`.

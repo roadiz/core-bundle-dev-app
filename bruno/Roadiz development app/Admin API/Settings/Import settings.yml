@@ -1,0 +1,42 @@
+info:
+  name: Import settings
+  type: http
+  seq: 13
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/settings/import?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "settings": [
+          {
+            "name": "bruno_import",
+            "type": 0,
+            "secret": false,
+            "settingGroup": {
+              "name": "Bruno import",
+              "inMenu": false
+            },
+            "value": "Imported"
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default, which lists the changes. Creates or updates settings matched by name, and groups by name; a stored value is never overwritten. All or nothing: an invalid entry is a 422 located by its index.
+  Right: `ROLE_ACCESS_SETTINGS`.

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
+use RZ\Roadiz\ApiBundle\Entity\ApiAuthorizationCode;
+use RZ\Roadiz\ApiBundle\Entity\ApiToken;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -21,6 +23,8 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class EntityListSecretFieldsTest extends KernelTestCase
 {
+    use DoctrineTrait;
+
     private string $token;
 
     /** @var list<Webhook> */
@@ -70,6 +74,8 @@ final class EntityListSecretFieldsTest extends KernelTestCase
             User::class => ['password', 'confirmationToken'],
             Realm::class => ['plainPassword'],
             UserValidationToken::class => ['token'],
+            ApiToken::class => ['secretHash', 'refreshHash', 'sealedSuccessor'],
+            ApiAuthorizationCode::class => ['codeHash'],
             Webhook::class => ['secret'],
         ] as $class => $fields) {
             foreach ($fields as $field) {
@@ -109,10 +115,5 @@ final class EntityListSecretFieldsTest extends KernelTestCase
         $this->em()->flush();
 
         return $webhook;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return self::getContainer()->get(EntityManagerInterface::class);
     }
 }

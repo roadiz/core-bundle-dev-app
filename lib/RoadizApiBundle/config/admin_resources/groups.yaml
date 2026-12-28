@@ -1,0 +1,226 @@
+# User groups: GroupVoter (READ and CREATE with ROLE_ACCESS_GROUPS; EDIT, EDIT_ROLES, EDIT_USERS and DELETE also
+# require every role the group reaches). Written by UserGroupManager, as in the back-office: only roles the user holds
+# are given or taken away, and the last active superadmin keeps its role.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminGroup:
+        shortName: AdminGroup
+        description: A user group with its roles and its member count.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_groups_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/groups
+                description: |
+                    Groups, sorted by id, with their roles and member count. Filters: `search` (names);
+                    `order[id|name]=asc|desc`. List the members of a group with `/api/admin/groups/{id}/users`.
+                security: "is_granted('ROLE_ACCESS_GROUPS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\GroupProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Group
+            admin_groups_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/groups/{id}
+                # Digits only: `/admin/groups/export` exports them.
+                requirements: { id: '\d+' }
+                description: A group, its roles as stored and its member count. 404 unless GroupVoter::READ (ROLE_ACCESS_GROUPS).
+                security: "is_granted('GROUP_READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\GroupProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        # Group changes, logged by UserGroupManager. Membership changes are logged on each user.
+                        logs:
+                            security: "is_granted('GROUP_READ', object)"
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_GROUPS')"
+            admin_groups_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/groups
+                openapi:
+                    summary: Creates a group.
+                description: |
+                    Creates a group without roles (GroupVoter::CREATE: ROLE_ACCESS_GROUPS): `name` (unique, at most 250
+                    characters). A blank or already used name is a 422. 201 with the group; `dryRun=1` checks only.
+                securityPostDenormalize: "is_granted('GROUP_CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminGroupInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\GroupProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_groups_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/groups/{id}
+                requirements: { id: '\d+' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Renames a group.
+                description: |
+                    Renames the group (GroupVoter::READ, else 404, then EDIT: a superadmin, a member, or a user holding
+                    every role the group reaches) in `application/merge-patch+json`: `name`; an unknown property is
+                    ignored. `null`, a blank or already used name is a 422. 200 with the group; `dryRun=1` checks only.
+                security: "is_granted('GROUP_EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\GroupProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\GroupProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_groups_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/groups/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes a group.
+                description: |
+                    Deletes the group (GroupVoter::READ, else 404, then DELETE: every role the group reaches and the right
+                    to change the groups of each of its members); its members lose its roles. Leaving no active
+                    superadmin is a 422. 204; `dryRun=1` checks only and warns about the members.
+                security: "is_granted('GROUP_DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\GroupProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\GroupProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_group_roles_put:
+                class: ApiPlatform\Metadata\Put
+                uriTemplate: /admin/groups/{id}/roles
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Replaces the roles of a group.
+                description: |
+                    Replaces the roles of the group (GroupVoter::READ, else 404, then EDIT_ROLES: every role the group
+                    reaches and the right to change the groups of each of its members) with `roles`, a list of role
+                    names (`[]` removes them all; the same list again changes nothing). Each role given or taken away
+                    must be held by the user (superadmins hold them all), a new role must be in the role hierarchy, and
+                    no active superadmin may be left without ROLE_SUPERADMIN: else a 422 on `roles`. 200 with the
+                    group; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('GROUP_EDIT_ROLES', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminGroupRolesInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\GroupProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\GroupProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Members (UserGroupManager::addMember/removeMember): GroupVoter::EDIT_USERS on the group, then
+            # UserVoter::EDIT_GROUPS on the user, as the back-office group pages.
+            admin_group_user_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/groups/{id}/users/{userId}
+                uriVariables: [id]
+                requirements: { id: '\d+', userId: '\d+' }
+                input: false
+                status: 200
+                openapi:
+                    summary: Adds a member to a group.
+                description: |
+                    Adds the user to the group (GroupVoter::READ, else 404, then EDIT_USERS: every role the group
+                    reaches). An unknown user is a 404; a user the user may not change the groups of (its own account,
+                    a user holding a role it lacks, or out of its chroot) a 403 when it may be viewed, else a 404. A
+                    member already in the group changes
+                    nothing. 200 with the group; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('GROUP_EDIT_USERS', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\GroupProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\GroupProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_group_user_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/groups/{id}/users/{userId}
+                uriVariables: [id]
+                requirements: { id: '\d+', userId: '\d+' }
+                openapi:
+                    summary: Removes a member from a group.
+                description: |
+                    Removes the user from the group (GroupVoter::READ, else 404, then EDIT_USERS); rights as for adding
+                    one. A user out of the group changes nothing; leaving no active superadmin is a 422. 204; `dryRun=1`
+                    checks only.
+                security: "is_granted('GROUP_EDIT_USERS', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\GroupProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\GroupProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_groups_import:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/groups/import
+                status: 200
+                openapi:
+                    summary: Imports groups.
+                description: |
+                    Imports `groups`, the entries of `/api/admin/groups/export` (the back-office format, `[{"name": …,
+                    "roles": […]}]`): a group is matched by `name`, created with its roles when new (GroupVoter::CREATE),
+                    else given the roles it lacks (EDIT_ROLES, else 403); no role is taken away. Every imported role
+                    must be held by the user. All or nothing: an invalid entry or a role not held is a 422 whose
+                    violation paths start with the entry index (`[2][name]`), nothing saved. 200 with the imported
+                    `groups`, in the order of the entries; `dryRun=1` checks only and lists the changes.
+                securityPostDenormalize: "is_granted('GROUP_CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminGroupImport
+                output: RZ\Roadiz\ApiBundle\Admin\Resource\AdminGroupImport
+                processor: RZ\Roadiz\ApiBundle\Admin\State\GroupTransferProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_groups_export:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/groups/export
+                openapi:
+                    summary: Exports every group.
+                description: |
+                    Every group with its name and roles, as a JSON attachment in the back-office format, read by
+                    `POST /api/admin/groups/import` (`{"groups": …}`). 403 without ROLE_ACCESS_GROUPS.
+                security: "is_granted('ROLE_ACCESS_GROUPS')"
+                # No item: the processor answers the export.
+                read: false
+                write: true
+                processor: RZ\Roadiz\ApiBundle\Admin\State\GroupTransferProcessor
+                extraProperties:
+                    roadiz_api.costly: true
+                    roadiz_api.audit:
+                        subjectless: >-
+                            export of every group, not an item: ROLE_ACCESS_GROUPS, as GroupVoter::READ and the
+                            back-office export (tests/Api/Admin/GroupsTest.php)
+            admin_group_export:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/groups/{id}/export
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Exports a group.
+                description: |
+                    The group with its name and roles, as a JSON attachment in the back-office format (a list of one
+                    group, as `/api/admin/groups/export`), read by `POST /api/admin/groups/import`. 404 unless
+                    GroupVoter::READ (ROLE_ACCESS_GROUPS).
+                security: "is_granted('GROUP_READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\GroupProvider
+                # The processor answers the export.
+                write: true
+                processor: RZ\Roadiz\ApiBundle\Admin\State\GroupTransferProcessor
+                extraProperties:
+                    roadiz_api.costly: true
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminGroupMember:
+        shortName: AdminGroupMember
+        description: A member of a user group, by username.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_group_users_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/groups/{id}/users
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                description: |
+                    Members of the group, sorted by username: `id`, `username` and `user`, the IRI of the account
+                    (`/api/admin/users/{id}`, voted again when read). 404 unless the group is readable, 403 unless
+                    GroupVoter::EDIT_USERS (every role the group reaches), as the back-office members page. Filters:
+                    `search` (usernames); `order[id|username]=asc|desc`.
+                security: "is_granted('ROLE_ACCESS_GROUPS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\GroupProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\User
+                        operation: group_members
+            # Members are no resources of their own: read the accounts with /api/admin/users/{id}.
+            admin_group_members_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/group_members/{id}
+                uriVariables: [id]

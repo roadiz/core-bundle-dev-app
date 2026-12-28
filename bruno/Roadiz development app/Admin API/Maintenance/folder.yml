@@ -1,0 +1,11 @@
+info:
+  name: Maintenance
+  type: folder
+  seq: 23
+
+request:
+  auth: inherit
+
+docs:
+  content: Caches and search index of the whole website. Every request is a dry run by default.
+  type: text/markdown

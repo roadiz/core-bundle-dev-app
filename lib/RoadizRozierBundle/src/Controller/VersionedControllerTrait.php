@@ -13,8 +13,14 @@ use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
+/**
+ * @deprecated since 2.8, will be removed in 3.0, preview and restore versions with a service such as
+ *             TagTranslationVersionReverter or DocumentTranslationVersionReverter instead: this trait reverts the
+ *             managed entity to preview a version, and keeps a read-only flag in the controller
+ *
+ * @phpstan-ignore trait.unused (kept for projects until its removal)
+ */
 trait VersionedControllerTrait
 {
     protected bool $isReadOnly = false;
@@ -77,7 +83,7 @@ trait VersionedControllerTrait
                 }
                 $assignation['revertForm'] = $revertForm->createView();
             } catch (UnexpectedValueException) {
-                throw new NotFoundHttpException();
+                throw $this->createNotFoundException();
             }
         }
 

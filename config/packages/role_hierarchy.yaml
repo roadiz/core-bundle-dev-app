@@ -28,6 +28,7 @@ security:
             - ROLE_ACCESS_LIVE_PREVIEW
             - ROLE_ACCESS_NODES
             - ROLE_ACCESS_NODES_DELETE
+            - ROLE_ACCESS_NODES_MOVE
             - ROLE_ACCESS_NODES_SETTING
             - ROLE_ACCESS_NODES_STATUS
             - ROLE_ACCESS_NODETYPES
@@ -37,6 +38,7 @@ security:
             - ROLE_ACCESS_REALM_NODES
             - ROLE_ACCESS_REDIRECTIONS
             - ROLE_ACCESS_SETTINGS
+            - ROLE_ACCESS_SHARED_VIEWS
             - ROLE_ACCESS_TAGS
             - ROLE_ACCESS_TAGS_DELETE
             - ROLE_ACCESS_TRANSLATIONS

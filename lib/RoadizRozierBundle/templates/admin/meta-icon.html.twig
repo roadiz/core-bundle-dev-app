@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" sizes="96x96" href="{{ asset('/bundles/roadizrozier/favicon-96x96.png') }}">
     <link rel="shortcut icon" href="{{ asset('/bundles/roadizrozier/favicon.ico') }}" />
 {% endif %}
-{% if project_logo_url matches '/\.svg$/' and main_color %}
+{% if project_logo_url matches '/\\.svg$/' and main_color %}
     <link rel="mask-icon" href="{{ project_logo_url }}" color="{{ main_color }}">
 {% endif %}
 {% if main_color %}

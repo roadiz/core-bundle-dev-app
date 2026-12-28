@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\EntityHandler;
 
 use Doctrine\Common\Collections\Criteria;
+use Doctrine\Common\Collections\Order;
 use RZ\Roadiz\Core\Handlers\AbstractHandler;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
+use RZ\Roadiz\CoreBundle\Folder\FolderManager;
+use RZ\Roadiz\CoreBundle\Repository\FolderRepository;
 
 /**
  * Handle operations with folders entities.
@@ -55,10 +58,13 @@ final class FolderHandler extends AbstractHandler
      * Remove current folder with its children recursively and
      * its associations.
      *
+     * @deprecated since 2.8, will be removed in 3.0, use FolderManager::delete() instead
+     *
      * @return $this
      */
     public function removeWithChildrenAndAssociations(): static
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Method "%s()" is deprecated, use "%s::delete()" instead.', __METHOD__, FolderManager::class);
         $this->removeChildren();
         $this->objectManager->remove($this->getFolder());
 
@@ -102,7 +108,7 @@ final class FolderHandler extends AbstractHandler
          */
         $sort = Criteria::create();
         $sort->orderBy([
-            'position' => Criteria::ASC,
+            'position' => Order::Ascending,
         ]);
 
         $children = $this->getFolder()->getChildren()->matching($sort);
@@ -127,10 +133,10 @@ final class FolderHandler extends AbstractHandler
      */
     public function cleanRootFoldersPositions(bool $setPositions = true): float
     {
-        /** @var Folder[] $folders */
-        $folders = $this->objectManager
-            ->getRepository(Folder::class)
-            ->findBy(['parent' => null], ['position' => 'ASC']);
+        $repository = $this->objectManager->getRepository(Folder::class);
+        $folders = $repository instanceof FolderRepository
+            ? $repository->findRootFoldersOrderedByPosition()
+            : $repository->findBy(['parent' => null], ['position' => 'ASC']);
 
         $i = 1;
         foreach ($folders as $child) {

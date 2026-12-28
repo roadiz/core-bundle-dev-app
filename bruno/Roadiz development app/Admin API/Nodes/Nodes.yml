@@ -1,0 +1,191 @@
+info:
+  name: Nodes
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/nodes?nodeType=Page&status=published"
+  params:
+    - name: search
+      value: welcome
+      type: query
+      description: Titles and node names
+      disabled: true
+    - name: nodeType
+      value: Page
+      type: query
+      description: Node-type name, repeatable as nodeType[]
+    - name: status
+      value: published
+      type: query
+      description: draft, pending, published, archived or deleted, repeatable as status[]
+    - name: parent
+      value: "{{nodeId}}"
+      type: query
+      description: Children of this node
+      disabled: true
+    - name: under
+      value: "{{nodeId}}"
+      type: query
+      description: This node and its descendants
+      disabled: true
+    - name: tags[]
+      value: "{{tagId}}"
+      type: query
+      description: Any of these tags
+      disabled: true
+    - name: exists[tags]
+      value: "false"
+      type: query
+      description: Tagged or not
+      disabled: true
+    - name: exists[source]
+      value: "false"
+      type: query
+      description: With a node-source in locale or not
+      disabled: true
+    - name: exists[metaDescription]
+      value: "false"
+      type: query
+      description: Pages open to search engines with a meta-description or not, in locale when given
+      disabled: true
+    - name: locale
+      value: "{{locale}}"
+      type: query
+      description: Language of the source, publication and field filters
+      disabled: true
+    - name: missingLocale
+      value: "{{translationLocale}}"
+      type: query
+      description: Without a node-source in this language
+      disabled: true
+    - name: translationState[fr]
+      value: missing,partial
+      type: query
+      description: "In the language of the key: complete, partial (blocks to translate) or missing"
+      disabled: true
+    - name: nodeName
+      value: home
+      type: query
+      description: Exact node name
+      disabled: true
+    - name: path
+      value: /
+      type: query
+      description: Path as in public URLs, drafts included
+      disabled: true
+    - name: visible
+      value: "true"
+      type: query
+      description: Visible or hidden
+      disabled: true
+    - name: locked
+      value: "false"
+      type: query
+      description: Locked or not
+      disabled: true
+    - name: shadow
+      value: "false"
+      type: query
+      description: Shadow or not
+      disabled: true
+    - name: container
+      value: "true"
+      type: query
+      description: "Containers: their children are hidden from the tree"
+      disabled: true
+    - name: sharedBlock
+      value: "true"
+      type: query
+      description: Shared blocks
+      disabled: true
+    - name: createdAt[after]
+      value: 2026-01-01
+      type: query
+      description: Also createdAt[before]
+      disabled: true
+    - name: updatedAt[after]
+      value: 2026-01-01
+      type: query
+      description: Also updatedAt[before]
+      disabled: true
+    - name: publishedAt[after]
+      value: 2026-01-01
+      type: query
+      description: Also publishedAt[before]
+      disabled: true
+    - name: unpublishedAt[before]
+      value: 2026-12-31
+      type: query
+      description: Also unpublishedAt[after]
+      disabled: true
+    - name: publication[]
+      value: scheduled
+      type: query
+      description: published, scheduled or unpublished
+      disabled: true
+    - name: website[]
+      value: yes
+      type: query
+      description: yes, scheduled, no or none
+      disabled: true
+    - name: fields.sub_title[contains]
+      value: welcome
+      type: query
+      description: "Field of the single nodeType: eq, in, contains, lt, gt, between"
+      disabled: true
+    - name: with[]
+      value: tags
+      type: query
+      description: Fill the tags of the listed nodes
+      disabled: true
+    - name: order[updatedAt]
+      value: desc
+      type: query
+      description: Sort by id, nodeName, position, createdAt or updatedAt
+      disabled: true
+    - name: order[title]
+      value: asc
+      type: query
+      description: Sort by title in locale, else in the default language
+      disabled: true
+    - name: order[publishedAt]
+      value: desc
+      type: query
+      description: Sort by publication date in locale, else in the default language
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const nodes = (res.getBody() || {})["hydra:member"] || [];
+        if (nodes.length) {
+          bru.setVar("nodeId", nodes[0].id);
+          if (nodes[0].sources && nodes[0].sources.length) {
+            bru.setVar("nodeSourceId", nodes[0].sources[0].id);
+          }
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Nodes you may read, sorted by id. Saves the first result in `nodeId` and its first node-source id in `nodeSourceId`: filter the list to choose the node of the next requests.
+  Right: `ROLE_ACCESS_NODES`, limited to your chroot.

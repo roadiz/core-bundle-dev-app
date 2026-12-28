@@ -1,0 +1,50 @@
+info:
+  name: Create webhook
+  type: http
+  seq: 2
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/webhooks"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "messageType": "RZ\\Roadiz\\CoreBundle\\Webhook\\Message\\GenericJsonPostMessageInterface",
+        "description": "Created from Bruno",
+        "uri": "https://webhook.example.com/hook",
+        "payload": {
+          "source": "bruno"
+        },
+        "throttleSeconds": 60,
+        "automatic": false,
+        "rootNode": null
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          bru.setVar("webhookId", res.getBody().id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Creates a webhook and saves its id in `webhookId`. `messageType` is the class of a message type of the back-office form (generic JSON, GitLab pipeline or Netlify hook). `automatic` triggers it when content changes.
+  Right: `ROLE_ACCESS_WEBHOOKS`.

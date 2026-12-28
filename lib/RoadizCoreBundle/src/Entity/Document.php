@@ -40,23 +40,23 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Entity(repositoryClass: DocumentRepository::class),
     ORM\Table(name: 'documents'),
     ORM\HasLifecycleCallbacks,
-    ORM\Index(columns: ['created_at'], name: 'document_created_at'),
-    ORM\Index(columns: ['updated_at'], name: 'document_updated_at'),
+    ORM\Index(name: 'document_created_at', columns: ['created_at']),
+    ORM\Index(name: 'document_updated_at', columns: ['updated_at']),
     ORM\Index(columns: ['raw']),
-    ORM\Index(columns: ['raw', 'created_at'], name: 'document_raw_created_at'),
+    ORM\Index(name: 'document_raw_created_at', columns: ['raw', 'created_at']),
     ORM\Index(columns: ['private']),
-    ORM\Index(columns: ['filename'], name: 'document_filename'),
-    ORM\Index(columns: ['file_hash'], name: 'document_file_hash'),
-    ORM\Index(columns: ['file_hash_algorithm'], name: 'document_hash_algorithm'),
-    ORM\Index(columns: ['file_hash', 'file_hash_algorithm'], name: 'document_file_hash_algorithm'),
-    ORM\Index(columns: ['embedId'], name: 'document_embed_id'),
-    ORM\Index(columns: ['embedId', 'embedPlatform'], name: 'document_embed_platform_id'),
-    ORM\Index(columns: ['embedPlatform'], name: 'document_embed_platform'),
+    ORM\Index(name: 'document_filename', columns: ['filename']),
+    ORM\Index(name: 'document_file_hash', columns: ['file_hash']),
+    ORM\Index(name: 'document_hash_algorithm', columns: ['file_hash_algorithm']),
+    ORM\Index(name: 'document_file_hash_algorithm', columns: ['file_hash', 'file_hash_algorithm']),
+    ORM\Index(name: 'document_embed_id', columns: ['embedId']),
+    ORM\Index(name: 'document_embed_platform_id', columns: ['embedId', 'embedPlatform']),
+    ORM\Index(name: 'document_embed_platform', columns: ['embedPlatform']),
     ORM\Index(columns: ['raw', 'private']),
-    ORM\Index(columns: ['duration'], name: 'document_duration'),
-    ORM\Index(columns: ['filesize'], name: 'document_filesize'),
-    ORM\Index(columns: ['imageWidth'], name: 'document_image_width'),
-    ORM\Index(columns: ['imageHeight'], name: 'document_image_height'),
+    ORM\Index(name: 'document_duration', columns: ['duration']),
+    ORM\Index(name: 'document_filesize', columns: ['filesize']),
+    ORM\Index(name: 'document_image_width', columns: ['imageWidth']),
+    ORM\Index(name: 'document_image_height', columns: ['imageHeight']),
     ORM\Index(columns: ['mime_type']),
     ApiFilter(PropertyFilter::class),
     ApiFilter(BaseFilter\OrderFilter::class, properties: [
@@ -138,7 +138,7 @@ class Document implements \Stringable, AdvancedDocumentInterface, HasThumbnailIn
 
     #[ORM\ManyToOne(
         targetEntity: Document::class,
-        cascade: ['all'],
+        cascade: ['persist'],
         fetch: 'EXTRA_LAZY',
         inversedBy: 'downscaledDocuments'
     )]
@@ -182,19 +182,19 @@ class Document implements \Stringable, AdvancedDocumentInterface, HasThumbnailIn
     /**
      * @var Collection<int, NodesSourcesDocuments>
      */
-    #[ORM\OneToMany(mappedBy: 'document', targetEntity: NodesSourcesDocuments::class)]
+    #[ORM\OneToMany(mappedBy: 'document', targetEntity: NodesSourcesDocuments::class, cascade: ['remove'])]
     #[SymfonySerializer\Ignore]
     protected Collection $nodesSourcesByFields;
     /**
      * @var Collection<int, TagTranslationDocuments>
      */
-    #[ORM\OneToMany(mappedBy: 'document', targetEntity: TagTranslationDocuments::class)]
+    #[ORM\OneToMany(mappedBy: 'document', targetEntity: TagTranslationDocuments::class, cascade: ['remove'])]
     #[SymfonySerializer\Ignore]
     protected Collection $tagTranslations;
     /**
      * @var Collection<int, AttributeDocuments>
      */
-    #[ORM\OneToMany(mappedBy: 'document', targetEntity: AttributeDocuments::class)]
+    #[ORM\OneToMany(mappedBy: 'document', targetEntity: AttributeDocuments::class, cascade: ['remove'])]
     #[SymfonySerializer\Ignore]
     protected Collection $attributeDocuments;
     /**
@@ -206,7 +206,6 @@ class Document implements \Stringable, AdvancedDocumentInterface, HasThumbnailIn
     /**
      * @var Collection<int, FolderInterface>
      */
-    #[ORM\JoinTable(name: 'documents_folders')]
     #[ORM\ManyToMany(targetEntity: Folder::class, mappedBy: 'documents')]
     #[SymfonySerializer\Ignore]
     protected Collection $folders;
@@ -214,8 +213,8 @@ class Document implements \Stringable, AdvancedDocumentInterface, HasThumbnailIn
      * @var Collection<int, DocumentTranslation>
      */
     #[ORM\OneToMany(
-        mappedBy: 'document',
         targetEntity: DocumentTranslation::class,
+        mappedBy: 'document',
         orphanRemoval: true
     )]
     #[SymfonySerializer\Ignore]
@@ -238,7 +237,7 @@ class Document implements \Stringable, AdvancedDocumentInterface, HasThumbnailIn
     /**
      * @var Collection<int, DocumentInterface>
      */
-    #[ORM\OneToMany(mappedBy: 'rawDocument', targetEntity: Document::class, fetch: 'EXTRA_LAZY')]
+    #[ORM\OneToMany(targetEntity: Document::class, mappedBy: 'rawDocument', fetch: 'EXTRA_LAZY')]
     #[SymfonySerializer\Ignore]
     private Collection $downscaledDocuments;
     #[ORM\Column(type: 'string', length: 12, nullable: true)]
@@ -414,17 +413,27 @@ class Document implements \Stringable, AdvancedDocumentInterface, HasThumbnailIn
     #[SymfonySerializer\Ignore]
     public function isCustomFormAttachment(): bool
     {
+        return [] !== $this->getCustomFormAttachmentAnswers();
+    }
+
+    /**
+     * Custom form answers this document is an attachment of (see isCustomFormAttachment()).
+     *
+     * @return list<CustomFormAnswer>
+     */
+    #[SymfonySerializer\Ignore]
+    public function getCustomFormAttachmentAnswers(): array
+    {
+        $answers = [];
         foreach ([$this, $this->original, $this->isRaw() ? $this->getDownscaledDocument() : null] as $source) {
-            if (
-                $source instanceof self
-                && $source->isPrivate()
-                && !$source->getCustomFormFieldAttributes()->isEmpty()
-            ) {
-                return true;
+            if ($source instanceof self && $source->isPrivate()) {
+                foreach ($source->getCustomFormFieldAttributes() as $attribute) {
+                    $answers[] = $attribute->getCustomFormAnswer();
+                }
             }
         }
 
-        return false;
+        return $answers;
     }
 
     #[\Override]
@@ -675,14 +684,21 @@ class Document implements \Stringable, AdvancedDocumentInterface, HasThumbnailIn
     #[\Override]
     public function setThumbnails(Collection $thumbnails): static
     {
-        if ($this->thumbnails->count()) {
-            foreach ($this->thumbnails as $thumbnail) {
-                if ($thumbnail instanceof HasThumbnailInterface) {
-                    $thumbnail->setOriginal(null);
-                }
+        // Private thumbnails are hidden by getThumbnails(), so callers do not pass them back: they are kept.
+        $all = [];
+        foreach ($this->thumbnails as $thumbnail) {
+            if ($thumbnail->isPrivate()) {
+                $all[spl_object_id($thumbnail)] = $thumbnail;
+            } elseif ($thumbnail instanceof HasThumbnailInterface) {
+                $thumbnail->setOriginal(null);
             }
         }
-        $this->thumbnails = $thumbnails->filter(fn (DocumentInterface $thumbnail) => $thumbnail !== $this);
+        foreach ($thumbnails as $thumbnail) {
+            if ($thumbnail !== $this) {
+                $all[spl_object_id($thumbnail)] = $thumbnail;
+            }
+        }
+        $this->thumbnails = new ArrayCollection(array_values($all));
         foreach ($this->thumbnails as $thumbnail) {
             if ($thumbnail instanceof HasThumbnailInterface) {
                 $thumbnail->setOriginal($this);

@@ -1,0 +1,53 @@
+# Catalogue of the administration listings (AdminListingInterface services) the current user may
+# read (isGranted()), with the filters they accept.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminListing:
+        shortName: AdminListing
+        description: An administration listing the current user may read, identified by its resource class and operation, with the filters it accepts.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_listings_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/listings
+                description: |
+                    Listings the user may read (`resourceClass`, `operation`, `label`, `description`,
+                    `filters`, `facets`), sorted by resource class then operation. `operation` is null for the main
+                    collection of the class. `collectionPath` and `bulkPath` are the URI templates of the
+                    collection and of the bulk actions declaring the listing (null without one), `bulkActions`
+                    the action names `bulkPath` accepts.
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminListingProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: 'catalogue of the listings, not entities'
+            # Listing definitions are no resources of their own: read them with /admin/listings.
+            admin_listings_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/listing_definitions/{key}
+                uriVariables: [key]
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminListingFacets:
+        shortName: AdminListingFacets
+        description: Items of a listing the current user may read, counted by value of some facets.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_listing_facets_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/listings/{key}/facets
+                uriVariables: [key]
+                description: |
+                    Readable items of the listing (`key` as in `/api/admin/listings`, URL-encoded) counted
+                    by value of each `facets[]` (see the listing `facets`), with the listing filters, the
+                    most frequent first, at most 50 values per facet (`capped` lists the facets holding
+                    more). 404 for an unknown or unfaceted listing, 403 for a listing the user may not
+                    read, 400 for an unknown facet or an invalid filter.
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminListingFacetsProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        subjectless: >-
+                            counts of a listing, not an entity: ROLE_BACKEND_USER; the provider answers 404 for an
+                            unknown listing and 403 unless the listing isGranted() the actor, as its collection, and
+                            counts only the items the listing lets the actor read
+                            (tests/Api/Admin/ListingFacetsTest.php, AdminReadAccessTest.php)

@@ -6,8 +6,12 @@ namespace RZ\Roadiz\CoreBundle\Serializer\Normalizer;
 
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\CoreBundle\Entity\Group;
+use RZ\Roadiz\CoreBundle\User\UserGroupManager;
 use Symfony\Component\Serializer\Normalizer\DenormalizerInterface;
 
+/**
+ * @deprecated since 2.8, import groups with UserGroupManager::import() instead; will be removed in 3.0
+ */
 final readonly class GroupNormalizer implements DenormalizerInterface
 {
     public const string PERSIST_NEW_ENTITIES = 'persist_new_entities';
@@ -27,6 +31,7 @@ final readonly class GroupNormalizer implements DenormalizerInterface
     #[\Override]
     public function denormalize(mixed $data, string $type, ?string $format = null, array $context = []): Group
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8', 'Class "%s" is deprecated, import groups with "%s::import()" instead.', self::class, UserGroupManager::class);
         $name = $data['name'];
 
         if (!is_string($name)) {

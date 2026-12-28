@@ -16,7 +16,7 @@ final class ResetPasswordNotification extends Notification implements EmailNotif
 {
     public function __construct(
         private readonly User $user,
-        private readonly string $resetLink,
+        private readonly ?string $resetLink,
         string $subject = '',
         array $channels = [],
         private readonly string $htmlTemplate = '@RoadizCore/email/users/reset_password_email.html.twig',
@@ -39,7 +39,6 @@ final class ResetPasswordNotification extends Notification implements EmailNotif
             ->htmlTemplate($this->htmlTemplate)
             ->textTemplate($this->textTemplate)
             ->subject($this->getSubject())
-            ->action('reset_your_password', $this->resetLink)
             ->context([
                 'resetLink' => $this->resetLink,
                 'user' => $this->user,
@@ -47,6 +46,9 @@ final class ResetPasswordNotification extends Notification implements EmailNotif
             ->markAsPublic()
         ;
 
+        if (null !== $this->resetLink) {
+            $email->action('reset_your_password', $this->resetLink);
+        }
         if (null !== $this->user->getLocale()) {
             $email->locale($this->user->getLocale());
         }

@@ -286,8 +286,8 @@ roadiz_core:
 ```
 
 A larger image, or one whose dimensions are unknown, is stored but not decoded: a warning is logged and the message is
-not retried. A JPEG keeps the size read from its header, when certain. With the GD driver, HEIC images are among them
-before PHP 8.5.
+not retried. It keeps the size read from its header, when certain, and is not downscaled. With the GD driver, HEIC images are among them before PHP 8.5. The size of a GIF, or of a
+WebP without EXIF data, is always read from its header, whatever its number of frames.
 
 Give your Messenger workers a `memory_limit` rather than `-1`, lower than the memory of their container: an image takes
 4 to 8 bytes per pixel, and twice as much while it is rotated or resized. `768M` suits the default maximum:
@@ -297,8 +297,8 @@ php -d memory_limit=768M bin/console messenger:consume async --time-limit=600
 ```
 
 A progressive JPEG also takes up to 6 more bytes per pixel, that PHP does not count in `memory_limit`. They are counted in
-`max_decoded_pixels`: a progressive JPEG reaches the default limit from 25 megapixels (36 with subsampled colors, the usual
-case). Leave the container at least 512 MB above `memory_limit`, or lower `max_decoded_pixels`.
+`max_decoded_pixels`: a progressive JPEG reaches the limit from 25 megapixels (36 with subsampled colors, the usual
+case). Leave the container at least 512 MB above `memory_limit`.
 
 When a document still ends its worker twice (memory exhausted, killed container), its message is given up with an error
 in the logs and sent to the failure transport, so that it does not block the queue. Without a `failure_transport`, the
@@ -352,6 +352,13 @@ roadiz_rozier:
             - ROLE_USER
             - ROLE_BACKEND_USER
 ```
+
+With `requires_local_user: false`, an OpenID user without local account gets a virtual account, whose roles are
+`granted_roles` and those of the `openid_default_roles` setting, a comma separated list
+(`ROLE_BACKEND_USER, ROLE_ACCESS_NODES`; names not starting with `ROLE_` are ignored). As its value grants roles, only a
+superadmin creates, edits, renames, imports or deletes this setting (`SettingVoter`), in the back-office and in the
+administration API: `ROLE_ACCESS_SETTINGS` only reads it. Importing a settings file holding it needs a superadmin too;
+the installation commands are not concerned.
 
 ### Authentik SSO
 

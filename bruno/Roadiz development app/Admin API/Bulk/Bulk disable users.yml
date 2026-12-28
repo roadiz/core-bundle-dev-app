@@ -1,0 +1,31 @@
+info:
+  name: Bulk disable users
+  type: http
+  seq: 13
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/users/bulk/disable?dryRun=1"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+  body:
+    type: json
+    data: |-
+      {
+        "ids": [{{userId}}]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Dry run by default. Disables the accounts and revokes their tokens; `enable` is the opposite. `delete` deletes them for good and needs `ROLE_ACCESS_USERS_DELETE`. A selection of every active superadmin is a 422.
+  Right: `ROLE_ACCESS_USERS`.

@@ -1,6 +1,9 @@
 {% extends '@RoadizRozier/custom-form-fields/editBase.html.twig' %}
 {% block subcontent %}
     <article class="content content-node-type-field-edit">
+        {% if translation is defined %}
+            <p class="uk-alert"><i class="uk-icon-info-circle"></i> {% trans %}customForm.translation.fallback{% endtrans %}</p>
+        {% endif %}
         {% form_theme form '@RoadizRozier/forms.html.twig' %}
         {{- form_start(form, { 'attr': {'id': "edit-custom-form-field-form"}}) -}}
             {{ form_widget(form) }}

@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+    <file original="" source-language="en" datatype="plaintext">
+        <body>
+            <trans-unit xml:space="preserve" id="api_token.issued.subject">
+                <source>api_token.issued.subject</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.issued.title">
+                <source>api_token.issued.title</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.issued.intro.%name%.%username%.%site%">
+                <source>api_token.issued.intro.%name%.%username%.%site%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.created_from">
+                <source>api_token.created_from</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.password">
+                <source>api_token.origin.password</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.browser">
+                <source>api_token.origin.browser</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.web">
+                <source>api_token.origin.web</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.backoffice">
+                <source>api_token.origin.backoffice</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.origin.console">
+                <source>api_token.origin.console</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.access">
+                <source>api_token.access</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.read_only">
+                <source>api_token.read_only</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.read_write">
+                <source>api_token.read_write</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.no_administration">
+                <source>api_token.no_administration</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.no_administration.help">
+                <source>api_token.no_administration.help</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.created_at">
+                <source>api_token.created_at</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.expires_at">
+                <source>api_token.expires_at</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.issued.warning">
+                <source>api_token.issued.warning</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.title">
+                <source>api_token.cli.authorize.title</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.title_web">
+                <source>api_token.cli.authorize.title_web</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.intro.%client%.%host%">
+                <source>api_token.cli.authorize.intro.%client%.%host%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.warning.%port%">
+                <source>api_token.cli.authorize.warning.%port%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.warning_web.%origin%">
+                <source>api_token.cli.authorize.warning_web.%origin%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.allow">
+                <source>api_token.cli.authorize.allow</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.deny">
+                <source>api_token.cli.authorize.deny</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.authorize.error">
+                <source>api_token.cli.authorize.error</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime">
+                <source>api_token.cli.lifetime</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%days%">
+                <source>api_token.cli.lifetime.%days%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%minutes%">
+                <source>api_token.cli.lifetime.%minutes%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%minutes%.renewed.%max%">
+                <source>api_token.cli.lifetime.%minutes%.renewed.%max%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.title">
+                <source>api_token.cli.reauthenticate.title</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.intro.%minutes%">
+                <source>api_token.cli.reauthenticate.intro.%minutes%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.submit">
+                <source>api_token.cli.reauthenticate.submit</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.title">
+                <source>api_token.cli.tokens.title</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.intro">
+                <source>api_token.cli.tokens.intro</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.name">
+                <source>api_token.cli.tokens.name</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.expires_in.%max%">
+                <source>api_token.cli.tokens.expires_in.%max%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.password">
+                <source>api_token.cli.tokens.password</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.no_password">
+                <source>api_token.cli.tokens.no_password</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.submit">
+                <source>api_token.cli.tokens.submit</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.created">
+                <source>api_token.cli.tokens.created</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.tokens.another">
+                <source>api_token.cli.tokens.another</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.form_token">
+                <source>api_token.cli.error.form_token</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.password">
+                <source>api_token.cli.error.password</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.too_many_attempts">
+                <source>api_token.cli.error.too_many_attempts</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.recent_login">
+                <source>api_token.cli.error.recent_login</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.cli.error.lifetime">
+                <source>api_token.cli.error.lifetime</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.last_used_at">
+                <source>api_token.last_used_at</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.never_used">
+                <source>api_token.never_used</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.actions">
+                <source>api_token.actions</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.title">
+                <source>api_token.list.title</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.title.%user%">
+                <source>api_token.list.title.%user%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.caption">
+                <source>api_token.list.caption</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.empty">
+                <source>api_token.list.empty</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.list.back">
+                <source>api_token.list.back</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke">
+                <source>api_token.revoke</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke.%name%">
+                <source>api_token.revoke.%name%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.revoke.confirm.%name%.%user%">
+                <source>api_token.revoke.confirm.%name%.%user%</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.%name%.revoked">
+                <source>api_token.%name%.revoked</source>
+                <target />
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.%name%.of.%user%.revoked">
+                <source>api_token.%name%.of.%user%.revoked</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_token.%name%.replayed">
+                <source>api_token.%name%.replayed</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.title">
+                <source>api_login.title</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.username">
+                <source>api_login.username</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.password">
+                <source>api_login.password</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.submit">
+                <source>api_login.submit</source>
+                <target></target>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="api_login.logout">
+                <source>api_login.logout</source>
+                <target></target>
+            </trans-unit>
+        </body>
+    </file>
+</xliff>

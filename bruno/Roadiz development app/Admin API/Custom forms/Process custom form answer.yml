@@ -1,0 +1,33 @@
+info:
+  name: Process custom form answer
+  type: http
+  seq: 23
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/custom_form_answers/{{customFormAnswerId}}/process"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Marks the answer as processed now by you. An answer already processed keeps its date and user.
+  Right: `ROLE_ACCESS_CUSTOMFORMS`.

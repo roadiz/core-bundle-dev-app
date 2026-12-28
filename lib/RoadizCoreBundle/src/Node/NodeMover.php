@@ -14,6 +14,7 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\Redirection;
 use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
 use RZ\Roadiz\CoreBundle\Event\Redirection\PostUpdatedRedirectionEvent;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Node\Exception\SameNodeUrlException;
 use RZ\Roadiz\CoreBundle\Repository\EntityRepository;
 use RZ\Roadiz\CoreBundle\Routing\NodeRouter;
@@ -61,13 +62,8 @@ final readonly class NodeMover
             throw new BadRequestHttpException('Locked node cannot be moved.');
         }
 
-        // Remember visited ancestors: a cycle already stored in database must not loop forever.
-        $visited = [];
-        for ($ancestor = $parentNode; null !== $ancestor; $ancestor = $ancestor->getParent()) {
-            if ($ancestor === $node || isset($visited[spl_object_id($ancestor)])) {
-                throw new UnprocessableEntityHttpException('A node cannot be moved under itself or one of its descendants.');
-            }
-            $visited[spl_object_id($ancestor)] = true;
+        if ((new LeafMoveInput($parentNode))->createsCycle($node)) {
+            throw new UnprocessableEntityHttpException('A node cannot be moved under itself or one of its descendants.');
         }
 
         if ($node->getParent() !== $parentNode) {

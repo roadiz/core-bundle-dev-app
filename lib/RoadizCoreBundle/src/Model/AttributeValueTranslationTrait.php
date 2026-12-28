@@ -53,6 +53,8 @@ trait AttributeValueTranslationTrait
     {
         if (null === $value) {
             $this->value = null;
+
+            return $this;
         }
         switch ($this->getAttributeValue()->getType()) {
             case AttributeInterface::EMAIL_T:

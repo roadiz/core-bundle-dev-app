@@ -1,0 +1,259 @@
+# Documents: private documents included, read with
+# DocumentVoter::READ (and READ_PRIVATE when private); custom form answer attachments also need
+# CustomFormAnswerVoter::READ. Raw copies (originals of downscaled images) are never listed.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocument:
+        shortName: AdminDocument
+        description: A document, private or not, with its translated metadata and folders.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_documents_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/documents
+                description: |
+                    Documents the current user may read, sorted by id. Filters: `search` (file names,
+                    embed ids, translated names, descriptions and copyrights), `private`, `mimeType`
+                    (`image` or `image/png`), `embedPlatform`, `folder` (id, sub-folders included),
+                    `exists[folder]` (filed in a folder or not), `exists[alt|description|copyright]` (non-blank
+                    translated name, description or copyright, in `locale` when given), `orphan` (unused), `duplicate` (same file as another readable document),
+                    `createdAt[after|before]`;
+                    `order[id|filename|filesize|createdAt|updatedAt]=asc|desc`.
+                security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Document
+            # Creations (DocumentCreateProcessor): DocumentVoter::CREATE on the unsaved document of the input; the services
+            # vote ROLE_ACCESS_DOCUMENTS and FolderVoter::ATTACH. Answered without ETag (no item URI variables). Out of
+            # batches: a multipart body cannot be batched, downloads would hold the batch transaction.
+            admin_documents_upload:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/documents
+                description: |
+                    Uploads a file, as a `multipart/form-data` body: `file`, `folder` (id, optional), `allowDuplicates`
+                    (`1` to store a file again, default `0`: a readable public document storing the same file is
+                    reused, and filed in `folder`). The type is detected from the content; a forbidden file type is a
+                    422 on `file`, as is a file larger than the PHP upload limits. The client file name only names
+                    the document. An unreadable folder is a 404. 201 with the new or reused document. `dryRun=1`
+                    checks only. Not available in `/api/admin/batch` (422).
+                inputFormats:
+                    multipart: ['multipart/form-data']
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocumentUploadInput
+                read: true
+                deserialize: false
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentUploadProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentCreateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.batch: false
+            admin_documents_import:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/documents/import
+                description: |
+                    Downloads `url` (http or https, public addresses only, at most 3 redirects, no larger than the PHP
+                    upload limit, within 60 seconds) and stores it as an upload: `folder` and `allowDuplicates` as
+                    `POST /api/admin/documents`. A URL that cannot be downloaded, or a file an upload would refuse, is a
+                    422 on `url`. 201 with the new or reused document. `dryRun=1` only checks the URL scheme and the
+                    rights, without any request. Not available in `/api/admin/batch` (422).
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocumentUrlInput
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentCreateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.batch: false
+            admin_documents_embed:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/documents/embed
+                description: |
+                    Creates documents from a media platform page `url` (YouTube, Vimeo, SoundCloud, podcast feed…),
+                    filed in `folder` (id, optional), downloading its thumbnail. A media already imported is reused
+                    when it is readable and editable (its metadata is refreshed). An unsupported URL, or a media the
+                    platform does not serve, is a 422 on `url`. 201 with `documents` (one per episode for a podcast).
+                    `dryRun=1` resolves the platform without any request. Not available in `/api/admin/batch` (422).
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocumentUrlInput
+                output: RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocumentEmbedResult
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentCreateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.batch: false
+            admin_documents_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/documents/{id}
+                # Digits only: `/admin/documents/usage_counts` counts usages.
+                requirements: { id: '\d+' }
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                extraProperties:
+                    # The signed preview URL of a private image changes at each read: left out of the ETag.
+                    roadiz_api.etag: { ignore: [thumbnailUrl] }
+                    # /usage, /logs of the document, /versions and /translations of its translations
+                    # (AdminBehaviorResourceExtractor).
+                    roadiz_api.behaviors:
+                        usage:
+                            # As AdminDocumentNormalizer::canRead(); raw copies are never exposed.
+                            security: &document_security "is_granted('READ', object) and (not object.isPrivate() or is_granted('READ_PRIVATE', object)) and not object.isRaw()"
+                            operations:
+                                get:
+                                    description: |
+                                        Groups `nodes` (node-source fields of readable nodes, chroot), `tags` (readable tags),
+                                        `attributes` (with ROLE_ACCESS_ATTRIBUTES) and `custom_form_answers` (with
+                                        CustomFormAnswerVoter::READ) holding the document, at most `itemsPerPage` (default 50,
+                                        1 to 100) items per group; `?group={key}&page=` pages one group. 404 unless the
+                                        document is readable.
+                        logs:
+                            security: *document_security
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                                    description: |
+                                        Logs of the document, newest first. 404 unless the document is readable (as its
+                                        item), 403 without ROLE_ACCESS_LOGS.
+                        # Document translation ids are those of the document item `translations`.
+                        versions:
+                            uri: /admin/document_translations/{id}
+                            class: RZ\Roadiz\CoreBundle\Entity\DocumentTranslation
+                            # As AdminDocumentNormalizer::canRead(); raw copies are never exposed.
+                            security: "is_granted('READ', object.getDocument()) and (not object.getDocument().isPrivate() or is_granted('READ_PRIVATE', object.getDocument())) and not object.getDocument().isRaw()"
+                            operations:
+                                get_collection:
+                                    description: |
+                                        Versions of the translated metadata of a document, newest first. 404 unless the
+                                        document is readable (as its item), 403 without ROLE_ACCESS_VERSIONS.
+                                get:
+                                    description: A version with the versioned `name`, `description`, `copyright` and `externalUrl` in `data`. 404 for an unknown version.
+                                revert:
+                                    security: "is_granted('EDIT', object.getEntity().getDocument())"
+                        # DocumentTranslationsHandler (DocumentUpdater); never deleted, as in the back-office.
+                        translations:
+                            security: *document_security
+                            delete: false
+            # Metadata (DocumentUpdater): EDIT, then the service votes each changed value.
+            admin_documents_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/documents/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Updates the metadata of a document.
+                description: |
+                    Updates the document (readable, else 404, then DocumentVoter::EDIT) in
+                    `application/merge-patch+json`: `filename` (RENAME; the extension cannot change), `private`
+                    (TOGGLE_PRIVATE), `createdAt` (EDIT_CREATION_DATE; `null` keeps it), `copyrightValidSince` and
+                    `copyrightValidUntil` (EDIT_LIMITATIONS), `embedId`, `embedPlatform`, `imageWidth`, `imageHeight`,
+                    `mediaDuration`, `imageAverageColor`, `imageCropAlignment` and `hotspot`. An absent property is
+                    unchanged, other properties (`mimeType`, `url`, `folders`…) are ignored; `null` clears a
+                    nullable property, else 422. A changed value the user may not set is a 403; an invalid value, a
+                    file name already used or a new extension a 422. 200 with the document; `dryRun=1` checks only
+                    and warns when the file URL changes (rename, privacy).
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentPatchProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # File replacement (DocumentFileReplacer): EDIT, upload validated by Core (DocumentFileRules).
+            admin_document_file_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/documents/{id}/file
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                status: 200
+                inputFormats:
+                    multipart: ['multipart/form-data']
+                openapi:
+                    summary: Replaces the file of a document.
+                description: |
+                    Replaces the file of the document (readable, else 404, then DocumentVoter::EDIT) with `file`,
+                    sent as `multipart/form-data`; `keepPrevious=1` keeps the previous file as a new document named
+                    `original_…`. The file name and MIME type (detected from the content) follow the new file, which
+                    is stored in a new folder: the file URL changes. A missing or failed upload, or a file type that
+                    is never stored, is a 422 on `file`; `keepPrevious` for a custom form attachment is a 422 on
+                    `keepPrevious`. 200 with the document; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentFileProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    roadiz_api.batch: false
+            # Downloads (DocumentDownloadProcessor): files read from the documents storage, never cached; each private
+            # document downloaded is logged. Costly reads (roadiz_api_admin_costly limiter).
+            admin_documents_download:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/documents/{id}/download
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Downloads the file of a document.
+                description: |
+                    The original file of the document as an attachment, with its MIME type: its raw copy when the
+                    image was downscaled, else its file. 404 unless the
+                    document is readable (as its item: READ, and READ_PRIVATE when private) and has a stored file,
+                    403 without DocumentVoter::DOWNLOAD. A private document download is logged.
+                security: "is_granted('DOWNLOAD', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                # The processor answers the file.
+                write: true
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentDownloadProcessor
+                extraProperties:
+                    roadiz_api.costly: true
+            admin_documents_download_archive:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/documents/download
+                openapi:
+                    summary: Downloads the files of documents as a zip archive.
+                description: |
+                    A zip archive of the original files of the documents `ids` (raw copies of downscaled images),
+                    named after their file names (a duplicate name is prefixed with the document id). All or nothing: a document that is not
+                    readable (as its item) is a 404, one not granted DocumentVoter::DOWNLOAD a 403, one without stored
+                    file a 422. More than `roadiz_api.admin.download_max_documents` documents or
+                    `roadiz_api.admin.download_max_size` bytes is a 422. Private document downloads are logged. Allowed
+                    to read-only tokens; not available in `/api/admin/batch` (422).
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocumentDownloadInput
+                status: 200
+                securityPostDenormalize: "is_granted('DOWNLOAD', object.getEntity())"
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentDownloadProcessor
+                extraProperties:
+                    # Writes nothing.
+                    roadiz_api.safe: true
+                    roadiz_api.costly: true
+                    # Builds a file outside of any transaction.
+                    roadiz_api.batch: false
+            admin_documents_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/documents/{id}
+                requirements: { id: '\d+' }
+                description: |
+                    Deletes the document and its raw copy (READ as the item, else 404, then DocumentVoter::DELETE,
+                    ROLE_ACCESS_DOCUMENTS_DELETE), as the back-office: its thumbnails are kept without original and
+                    its files are deleted once committed. 204; `dryRun=1` checks only, with a warning when the
+                    document is still used (`/usage`, settings and references of other bundles).
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentDeleteProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Folders (DocumentFolderLinker): EDIT on the document, then ATTACH on each added or removed folder.
+            admin_document_folders_put:
+                class: ApiPlatform\Metadata\Put
+                uriTemplate: /admin/documents/{id}/folders
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Replaces the folders of a document.
+                description: |
+                    Replaces the folders of the document (readable as its item, else 404, then DocumentVoter::EDIT)
+                    with `folders`, a list of folder ids (`[]` removes them all); folders the user may not read are
+                    kept. An unknown or unreadable folder is a 404, an added or removed folder the user may not
+                    attach to a 403. 200 with the document; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('EDIT', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminDocumentFoldersInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\DocumentProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\DocumentFoldersProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true

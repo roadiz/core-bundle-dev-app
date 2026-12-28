@@ -39,11 +39,13 @@ final class EnumerationType extends AbstractType
         });
 
         $resolver->setNormalizer('placeholder', function (Options $options, $placeholder) {
-            if ('' !== $options['nodeTypeField']->getPlaceholder()) {
-                $placeholder = $options['nodeTypeField']->getPlaceholder();
+            $field = $options['nodeTypeField'];
+            if (null !== $field->getPlaceholder() && '' !== $field->getPlaceholder()) {
+                return $field->getPlaceholder();
             }
 
-            return $placeholder;
+            // Radio buttons can all be unchecked. A list without an empty choice would save its first value.
+            return $field->isExpanded() && null === $field->getPlaceholder() ? null : $placeholder;
         });
 
         $resolver->setNormalizer('expanded', fn (Options $options, $expanded) => $options['nodeTypeField']->isExpanded());

@@ -1,0 +1,30 @@
+# Search: every group only returns and counts what the user may read (same SQL filtering as the
+# collections), and only searches the fields the user may view. Each group is an
+# AdminSearchContributorInterface; a group is empty without its role.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminSearch:
+        shortName: AdminSearch
+        description: Text search across node-sources, documents, folders, tags, custom forms, node-types, settings, setting groups, translations, user groups and users, limited to what the current user may read.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_search_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/search
+                description: |
+                    `search` (required, at least 2 characters) in groups `nodes_sources` (titles and
+                    text fields the user may view of readable nodes, chroot, deleted excluded unless
+                    `status[]`; filters `nodeType[]`, `locale`, `status[]`, `under` (node id, 404 unless
+                    readable); with ROLE_ACCESS_NODES), `documents` (as `/api/admin/documents?search=`,
+                    with ROLE_ACCESS_DOCUMENTS), `tags` (as `/api/admin/tags?search=`, with
+                    ROLE_ACCESS_TAGS), `folders` (as `/api/admin/folders?search=`, with
+                    ROLE_ACCESS_DOCUMENTS), `custom_forms` (names, with ROLE_ACCESS_CUSTOMFORMS),
+                    `node_types` (names, with ROLE_ACCESS_NODES), `settings` (names and descriptions,
+                    never values, with ROLE_ACCESS_SETTINGS), `setting_groups` (names, with
+                    ROLE_ACCESS_SETTINGS), `translations` (site languages: names and locales, for every
+                    back-office user), `groups` (user group names, with ROLE_ACCESS_GROUPS) and `users` (usernames, emails and names,
+                    with ROLE_ACCESS_USERS, as UserVoter::VIEW: super admins to super admins only,
+                    chroot scope), at most `itemsPerPage` (default 50, 1 to 100) items per group;
+                    `?group={key}&page=` pages one group.
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\AdminSearchProvider

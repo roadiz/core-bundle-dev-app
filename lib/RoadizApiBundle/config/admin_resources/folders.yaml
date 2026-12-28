@@ -1,0 +1,166 @@
+# Document folders: FolderVoter::READ.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminFolder:
+        shortName: AdminFolder
+        description: A document folder with its translated names.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_folders_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/folders
+                description: |
+                    Folders, sorted by id. Filters: `search` (folder names and translated names),
+                    `parent` (id), `missingLocale` (no name in this language), `visible`, `locked`; `order[id|folderName|position|createdAt|updatedAt]=asc|desc`. List
+                    the documents of a folder with `/api/admin/documents?folder={id}`.
+                security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\FolderProvider
+                extraProperties:
+                    roadiz_api.listing:
+                        class: RZ\Roadiz\CoreBundle\Entity\Folder
+            admin_folders_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/folders/{id}
+                # Digits only: `/admin/folders/tree` is the folder tree, `/admin/folders/document_counts` counts documents.
+                requirements: { id: '\d+' }
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\FolderProvider
+                extraProperties:
+                    roadiz_api.behaviors:
+                        logs:
+                            operations:
+                                get_collection:
+                                    security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                        # Written by FolderManager (FolderTranslationsHandler); removed with their folder only.
+                        translations:
+                            delete: false
+            # Creations (FolderManager::create): FolderVoter::CREATE on the parent, on a new folder at the root.
+            admin_folders_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/folders
+                openapi:
+                    summary: Creates a folder at the root.
+                description: |
+                    Creates a folder at the root (FolderVoter::CREATE), see `/api/admin/folders/{id}/children`
+                    for the body. `dryRun=1` checks only.
+                securityPostDenormalize: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminFolderInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\FolderCreateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_folder_children_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/folders/{id}/children
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Creates a folder under a parent folder.
+                description: |
+                    Creates a folder under the folder (FolderVoter::READ, else 404, then CREATE): `folderName`
+                    (stored as a unique slug, and as its name in the default translation), `visible` (default
+                    `true`), `locked` (default `false`), `color` (default `#000000`). A blank or already used
+                    folder name is a 422. 201 with the folder; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('CREATE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminFolderInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\FolderProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\FolderCreateProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_folders_patch:
+                class: ApiPlatform\Metadata\Patch
+                uriTemplate: /admin/folders/{id}
+                requirements: { id: '\d+' }
+                inputFormats:
+                    json: ['application/merge-patch+json']
+                openapi:
+                    summary: Updates a folder.
+                description: |
+                    Updates the folder (FolderVoter::READ, else 404, then EDIT) in `application/merge-patch+json`:
+                    `folderName`, `visible`, `locked` and `color` (`null` for the default color); an absent property
+                    is unchanged, an unknown one ignored. `null` for another property, a value of the wrong type, a
+                    blank or already used folder name is a 422. 200 with the folder; `dryRun=1` checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\FolderProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\FolderPatchProcessor
+                deserialize: false
+                validate: false
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_folders_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/folders/{id}
+                requirements: { id: '\d+' }
+                openapi:
+                    summary: Deletes a folder and its sub-folders.
+                description: |
+                    Deletes the folder and its descendants (FolderVoter::READ, else 404, then DELETE: the document
+                    delete role, refused for a locked folder); their documents are kept. A locked descendant is a
+                    422. 204; `dryRun=1` checks only and lists the deleted folders.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\FolderProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\FolderDeleteProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            # Move (FolderManager::move): MOVE on the folder, then CREATE on the parent.
+            admin_folder_move:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/folders/{id}/move
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                status: 200
+                openapi:
+                    summary: Moves a folder.
+                description: |
+                    Moves the folder (FolderVoter::READ, else 404, then MOVE) under `parent` (absent: the current
+                    parent, `null`: the root; CREATE on it), just `before` or `after` a sibling (a child of the
+                    parent), else at `position`, else at its current position. An unknown or unreadable parent or
+                    sibling is a 404; a move under the folder itself or a descendant, or an invalid sibling is a
+                    422. 200 with the folder; `dryRun=1` checks only.
+                throwOnNotFound: true
+                security: "is_granted('MOVE', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\Admin\Resource\AdminFolderMoveInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\FolderProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\FolderMoveProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminFolderDocumentCounts:
+        shortName: AdminFolderDocumentCounts
+        description: Number of documents of many folders, limited to what the current user may read.
+        extraProperties:
+            roadiz_api.admin: true
+        normalizationContext:
+            preserve_empty_objects: true
+        operations:
+            admin_folder_document_counts_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/folders/document_counts
+                description: |
+                    Number of documents of the folders `id[]` (required, at most 100), by folder id: `direct`,
+                    filed in the folder itself, and `subtree`, in the folder or its descendants, each document
+                    counted once: the total of `/api/admin/documents?folder={id}`, with the same visibility.
+                    Unknown and unreadable folders are left out.
+                security: "is_granted('ROLE_ACCESS_DOCUMENTS')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\FolderDocumentCountsProvider
+    # Subtree export: folders are not chrooted, descendants are not filtered (FolderVoter::READ
+    # only needs the role of the collection); documents are read as /admin/documents/{id}.
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminFolderExport:
+        shortName: AdminFolderExport
+        description: A document folder as its item with its documents and its children, down to the requested depth.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_folder_export_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/folders/{id}/export
+                description: |
+                    A folder and its descendants down to `depth` (default 1, 0 for the folder only), each
+                    as `/api/admin/folders/{id}` with its readable `documents` as `/api/admin/documents/{id}`
+                    (sorted by id, metadata only), nested in `children` (sorted by position then id).
+                    `locale[]` restricts the translations of folders and documents to these locales
+                    (default: all; an unknown locale is a 400). An export of more than
+                    `roadiz_api.admin.tree_max_nodes` items, folders and documents, is a 422.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\LeafExportProvider
+                extraProperties:
+                    roadiz_api.costly: true

@@ -1,0 +1,19 @@
+{% extends ['@RoadizRozier/admin/base.html.twig', '@RoadizApi/cli/base.html.twig'] %}
+
+{%- block content_title -%}{{ 'api_token.revoke.%name%'|trans({'%name%': token.name}) }}{%- endblock -%}
+
+{%- block content_body -%}
+    <article class="content content-delete content-no-action-menu content-api-token-revoke">
+        {% if error %}
+            <p class="uk-alert uk-alert-danger" role="alert">{{ error|trans }}</p>
+        {% endif %}
+        <form method="post" class="uk-form uk-form-stacked">
+            <input type="hidden" name="_token" value="{{ csrf_token(csrf_token_id) }}">
+            <fieldset data-uk-margin>
+                <legend class="uk-alert uk-alert-danger"><i class="uk-icon uk-icon-warning"></i> {{ 'api_token.revoke.confirm.%name%.%user%'|trans({'%name%': token.name, '%user%': token.user.username}) }}</legend>
+                <a class="uk-button" href="{{ list_url }}"><i class="uk-icon-rz-back-parent"></i> {% trans %}api_token.list.back{% endtrans %}</a>
+                <button class="uk-button uk-button-danger" type="submit"><i class="uk-icon-trash-o"></i> {{ 'api_token.revoke.%name%'|trans({'%name%': token.name}) }}</button>
+            </fieldset>
+        </form>
+    </article>
+{%- endblock -%}

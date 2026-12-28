@@ -1,0 +1,43 @@
+info:
+  name: Update user
+  type: http
+  seq: 4
+  tags:
+    - write
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/admin/users/{{userId}}"
+  headers:
+    - name: Content-Type
+      value: application/merge-patch+json
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "firstName": "Ada",
+        "lastName": "Lovelace",
+        "company": "Example"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Merge-patch of the identity and details. A new password or email revokes the tokens of the user; on your own account it needs `currentPassword`.
+  Right: `ROLE_ACCESS_USERS` for the identity, `ROLE_ACCESS_USERS_DETAIL` for the details, or your own account.

@@ -1,0 +1,10 @@
+name: Local Dev - Varnish
+variables:
+  - name: baseUrl
+    value: http://varnish.roadiz-core-app.test
+  - secret: true
+    name: token
+  - secret: true
+    name: username
+  - secret: true
+    name: password

@@ -56,6 +56,22 @@ final class ApiTokenTwoFactorTest extends ApiTestCase
         self::assertArrayHasKey('token', $response->toArray());
     }
 
+    public function testDisabledTwoFactorAccountIsNotAskedForACode(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $user = $this->createUser($em);
+        $user->setEnabled(false);
+        $em->flush();
+        $this->enableTwoFactor($em, $user);
+
+        $response = self::createClient()->request('POST', self::ENDPOINT, [
+            'json' => ['username' => $user->getUsername(), 'password' => self::PASSWORD],
+        ]);
+
+        self::assertSame(401, $response->getStatusCode());
+        self::assertStringNotContainsString('Two-factor', $response->getContent(false));
+    }
+
     public function testAccountWithoutTwoFactorIsUnaffected(): void
     {
         $em = self::getContainer()->get(EntityManagerInterface::class);

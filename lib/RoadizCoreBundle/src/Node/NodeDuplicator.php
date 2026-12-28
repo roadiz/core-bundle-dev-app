@@ -12,16 +12,17 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
-use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
  * Handles node duplication.
+ *
+ * Use it as a service and pass the node to duplicate()
+ * instead of constructing it with a node.
  */
-#[Exclude]
 final readonly class NodeDuplicator
 {
     public function __construct(
-        private Node $originalNode,
+        private ?Node $originalNode,
         private ObjectManager $objectManager,
         private NodeNamePolicyInterface $nodeNamePolicy,
     ) {
@@ -29,18 +30,21 @@ final readonly class NodeDuplicator
 
     /**
      * Warning this method flush entityManager at its end.
+     *
+     * @param Node|null $node node to duplicate, defaults to the node given to the constructor
      */
-    public function duplicate(): Node
+    public function duplicate(?Node $node = null): Node
     {
-        $this->objectManager->refresh($this->originalNode);
+        $originalNode = $node ?? $this->originalNode ?? throw new \LogicException('No node to duplicate.');
+        $this->objectManager->refresh($originalNode);
 
-        if ($this->originalNode->isLocked()) {
+        if ($originalNode->isLocked()) {
             throw new \RuntimeException('Locked node cannot be duplicated.');
         }
 
-        $parent = $this->originalNode->getParent();
-        $node = clone $this->originalNode;
-        $clones = $this->mapClonesByOriginalId($this->originalNode, $node);
+        $parent = $originalNode->getParent();
+        $node = clone $originalNode;
+        $clones = $this->mapClonesByOriginalId($originalNode, $node);
 
         if ($this->objectManager->contains($node)) {
             $this->objectManager->clear();

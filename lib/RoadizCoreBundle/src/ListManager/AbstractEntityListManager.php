@@ -230,6 +230,7 @@ abstract class AbstractEntityListManager implements EntityListManagerInterface
             && \is_string($ordering)
             && \in_array(strtolower($ordering), ['asc', 'desc'])
             && !EntityRepository::isSecretField($field)
+            && $this->isSortableField($field)
         ) {
             $this->handleOrderingParam($field, $ordering);
             $this->queryArray['field'] = $field;
@@ -270,6 +271,15 @@ abstract class AbstractEntityListManager implements EntityListManagerInterface
     protected function handleOrderingParam(string $field, string $ordering): void
     {
         // Do nothing on abstract
+    }
+
+    /**
+     * Whether a sort field from the request query can be ordered on. Unknown fields are ignored and keep
+     * the default ordering instead of reaching the query.
+     */
+    protected function isSortableField(string $field): bool
+    {
+        return true;
     }
 
     protected function validateOrderingFieldName(string $field): void

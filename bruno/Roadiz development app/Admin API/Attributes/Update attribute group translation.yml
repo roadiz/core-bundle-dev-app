@@ -1,0 +1,41 @@
+info:
+  name: Update attribute group translation
+  type: http
+  seq: 6
+  tags:
+    - write
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/admin/attribute_groups/{{attributeGroupId}}/translations/{{translationLocale}}"
+  headers:
+    - name: Content-Type
+      value: application/merge-patch+json
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Dimensions {{$timestamp}}"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Creates (201) or updates (200) the translation in `translationLocale`: `name`, unique in its language. A disabled language is a 422, an unknown one a 404. Answers the whole item.
+  Right: `ROLE_ACCESS_ATTRIBUTES`.

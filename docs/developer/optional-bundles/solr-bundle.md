@@ -116,6 +116,8 @@ It:
 2. adds `asciiFolding`, configures the French stemmer and its overrides, adds the `rdate` field type and the `*_dtr` dynamic field;
 3. reloads the core or collection, so the stemmer overrides are applied.
 
+Apart from `*_dtr`, the fields Roadiz indexes rely on the dynamic fields of Solr's `_default` configset (`*_i`, `*_is`, `*_s`, `*_ss`, `*_txt`, `*_txt_fr`, …), which `solr:init` does not add. Node-source realm filtering, for instance, indexes and filters on `node_realm_ids_is` (`*_is`, multi-valued integers). A core built from a custom or trimmed configset must declare these dynamic fields too, or Solr rejects the documents and filter queries that use them.
+
 `solr:init` is never run automatically, by Roadiz or at deploy time. It is safe to run several times: what already exists is skipped. It exits with a failure code when a schema update fails or the core or collection cannot be reloaded.
 
 ::: warning Run `solr:init` then `solr:reindex`…
@@ -264,9 +266,9 @@ matched entity is nested under the `item` property, next to `highlighting`.
 #### Content visibility
 
 The search endpoint only returns **published** content by default. The handler
-automatically applies `node_status_i:PUBLISHED` and
-`published_at_dt:[* TO NOW/MINUTE]`, so drafts, pending and not-yet-published
-(embargoed) content stay hidden. When a valid **preview** token is present
+automatically applies `node_status_i:PUBLISHED`,
+`published_at_dt:[* TO NOW/MINUTE]` and `(*:* -unpublished_at_dt:[* TO NOW/MINUTE])`,
+so drafts, pending, not-yet-published (embargoed) and expired content stay hidden. When a valid **preview** token is present
 (see [`PreviewResolverInterface`](../../developer/security/security.md)),
 `NodesSourcesSearchController::getCriteria()` widens the query to
 `status <= PUBLISHED`, letting previewers see **draft, pending and published**
@@ -276,6 +278,71 @@ content, including embargoed items.
 The temporal filter is rounded with `NOW/MINUTE` (instead of an exact
 per-request timestamp) so that consecutive requests share the same filter query
 string and benefit from Solr's filter cache.
+:::
+
+#### Aggregated text {#aggregated-text}
+
+The document of a reachable node-source (a page) also holds, in `collection_txt`, the shown titles and the texts of its blocks,
+nested ones included, and of its reachable children. It stops there: the blocks of a child page are only aggregated in
+the document of that child page. Creating, editing, moving or deleting a block or a child page reindexes the page
+aggregating it (the former one too after a move), once the change is committed.
+
+The visibility filters read the dates of the page, not those of the blocks and children it aggregates. So:
+
+- a block or child page **with an end date** (`unpublishedAt`, past or future) is never aggregated, nor its own children:
+  its text could still be found and highlighted in the page after its expiration. Remove the end date to make the page
+  searchable by this text. The block keeps its own document, filtered on its dates;
+- a block or child page **to be published later** (`publishedAt` in the future) is not aggregated either. Nothing is
+  indexed when the date is reached: its text is found from the next indexing of the page, when the page or the block is
+  saved, or by the next full reindex ([nightly](#automated-indexing) by default). Run `solr:reindex` more often if
+  scheduled blocks must be found earlier.
+
+#### Realms
+
+Every node-source document holds the ids of its node's realms (inherited ones included) in
+`node_realm_ids_is`. For users who are not back-office users, searches add filter queries on this field: node-sources
+gated by a DENY realm the user is not granted are left out, and so are blocks (non-reachable node-types) gated by such
+a HIDE_BLOCKS realm.
+
+Reachable node-sources in a DENY or HIDE_BLOCKS realm are indexed with their full text. A node-source in a DENY realm
+only aggregates the children whose content-hiding realms are all among its DENY realms; one in a HIDE_BLOCKS realm
+aggregates no children. Blocks in such realms stay indexed by their title. Indexing does not depend on the realms of
+the user running it.
+
+::: danger Query Solr through `NodeSourceSearchHandler`
+Only `NodeSourceSearchHandler` (used by `GET /api/search`) adds the realm filter queries, through
+`NodeSourceSearchQueryEvent`. Project code querying Solr directly (Solarium client, custom handler, autocomplete) returns
+the text of realm-gated node-sources to anyone unless it adds the same filter queries, with the ids of the DENY and
+HIDE_BLOCKS realms the user is not granted:
+
+```text
+*:* -node_realm_ids_is:(<denied DENY realm ids, OR-separated>)
+*:* -(node_realm_ids_is:(<denied HIDE_BLOCKS realm ids, OR-separated>) AND node_reachable_b:false)
+```
+:::
+
+::: warning Schema prerequisite: the `*_is` dynamic field
+`node_realm_ids_is` resolves through the `*_is` dynamic field (multi-valued integers). Solr's `_default` configset
+declares it, but `solr:init` does not add it: a project with its own schema must declare it. Without it:
+
+- Solr rejects every update request holding a node-source whose node is in a realm (`unknown field
+  'node_realm_ids_is'`): these node-sources, and the documents sent in the same request, are not indexed. Node-sources
+  without any realm send no value and are indexed as before;
+- as soon as a DENY or HIDE_BLOCKS realm is denied to the current user, every search fails (`undefined field
+  node_realm_ids_is`).
+
+Check the schema, add the dynamic field if missing, then run `bin/console solr:reindex` (replace `roadiz` with your core
+or collection name):
+
+```shell
+docker compose exec app curl -s 'http://solr:8983/solr/roadiz/schema/dynamicfields/*_is'
+docker compose exec app curl -s -X POST -H 'Content-Type: application/json' \
+    --data '{"add-dynamic-field": {"name": "*_is", "type": "pints", "indexed": true, "stored": true, "multiValued": true}}' \
+    http://solr:8983/solr/roadiz/schema
+```
+
+The `pints` field type must exist too (it does in the `_default` configset). Roadiz also relies on the `*_i`, `*_b`,
+`*_s`, `*_ss`, `*_dt` and `*_txt` dynamic fields.
 :::
 
 ### Faceted search
@@ -504,6 +571,34 @@ Index all NodesSources and Documents:
 ```bash
 bin/console solr:reindex
 ```
+
+With RoadizApiBundle and its administration surface enabled, a superadmin may also queue a full reindex from the API
+(`POST /api/admin/solr/reindex`), run by a Messenger worker: see
+[Solr reindex](./api-bundle.md#solr-reindex).
+
+Two full reindexes never run at once: `solr:reindex` (without `--nodes` nor `--documents`) and the API reindex take the
+`solr-full-reindex` lock. One finding it taken leaves the index untouched: the command prints a warning and exits with
+`1`, the worker logs a warning. The lock lives in the store of `LOCK_DSN`: the default `flock` store only covers
+processes of the same host, so set a shared store (`LOCK_DSN=redis://redis:6379`, for instance) when your workers and
+cron run on several hosts or containers. The lock expires after 3 hours if a reindex crashes.
+
+A full reindex empties the whole index, then rebuilds documents and node-sources. If your bundle or project indexes other
+entities, declare them, otherwise they disappear from the search results until they are saved again:
+
+```php
+use RZ\Roadiz\SolrBundle\Indexer\ReindexedEntitiesProviderInterface;
+
+final readonly class EventReindexedEntitiesProvider implements ReindexedEntitiesProviderInterface
+{
+    public function getReindexedEntities(): iterable
+    {
+        yield Event::class;
+    }
+}
+```
+
+The service is tagged by autoconfiguration. Your `IndexerFactoryInterface` must return an indexer for each class: all of
+them are resolved before the index is emptied, so a missing one fails without losing any document.
 
 ### Drop Collection
 

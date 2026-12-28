@@ -17,6 +17,7 @@ use RZ\Roadiz\CoreBundle\CustomForm\Message\CustomFormAnswerNotifyMessage;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Exception\EntityAlreadyExistsException;
 use RZ\Roadiz\CoreBundle\Form\Error\FormErrorSerializerInterface;
+use RZ\Roadiz\CoreBundle\Repository\CustomFormRepository;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
@@ -50,6 +51,16 @@ final class CustomFormController extends AbstractController
     ) {
     }
 
+    private function customFormRepository(): CustomFormRepository
+    {
+        $repository = $this->registry->getRepository(CustomForm::class);
+        if (!$repository instanceof CustomFormRepository) {
+            throw new \LogicException('Custom forms need their repository.');
+        }
+
+        return $repository;
+    }
+
     /**
      * @phpstan-assert CustomForm $customForm
      * @phpstan-assert true $customForm->isFormStillOpen()
@@ -66,8 +77,7 @@ final class CustomFormController extends AbstractController
 
     public function definitionAction(Request $request, int $id): JsonResponse
     {
-        /** @var CustomForm|null $customForm */
-        $customForm = $this->registry->getRepository(CustomForm::class)->find($id);
+        $customForm = $this->customFormRepository()->findOneForRendering($id);
         $this->validateCustomForm($customForm);
 
         $helper = $this->customFormHelperFactory->createHelper($customForm);
@@ -99,8 +109,7 @@ final class CustomFormController extends AbstractController
             throw new TooManyRequestsHttpException($limit->getRetryAfter()->getTimestamp() - time());
         }
 
-        /** @var CustomForm|null $customForm */
-        $customForm = $this->registry->getRepository(CustomForm::class)->find($id);
+        $customForm = $this->customFormRepository()->findOneForRendering($id);
         $this->validateCustomForm($customForm);
 
         $mixed = $this->prepareAndHandleCustomFormAssignation(
@@ -162,8 +171,7 @@ final class CustomFormController extends AbstractController
      */
     public function addAction(Request $request, int $customFormId): Response
     {
-        /** @var CustomForm|null $customForm */
-        $customForm = $this->registry->getRepository(CustomForm::class)->find($customFormId);
+        $customForm = $this->customFormRepository()->findOneForRendering($customFormId);
         $this->validateCustomForm($customForm);
 
         $mixed = $this->prepareAndHandleCustomFormAssignation(
@@ -172,7 +180,8 @@ final class CustomFormController extends AbstractController
             new RedirectResponse(
                 $this->generateUrl(
                     'customFormSentAction',
-                    ['customFormId' => $customFormId]
+                    // The sent page path has no locale: keep the request one in the query.
+                    ['customFormId' => $customFormId, '_locale' => $request->getLocale()]
                 )
             )
         );
@@ -187,8 +196,7 @@ final class CustomFormController extends AbstractController
     public function sentAction(Request $request, int $customFormId): Response
     {
         $assignation = [];
-        /** @var CustomForm|null $customForm */
-        $customForm = $this->registry->getRepository(CustomForm::class)->find($customFormId);
+        $customForm = $this->customFormRepository()->findOneForRendering($customFormId);
         $this->validateCustomForm($customForm);
 
         $assignation['customForm'] = $customForm;

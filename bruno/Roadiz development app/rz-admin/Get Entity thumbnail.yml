@@ -1,0 +1,47 @@
+info:
+  name: Get Entity thumbnail
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/rz-admin/ajax/entity-thumbnail?class=RZ\\Roadiz\\CoreBundle\\Entity\\User&id={{username}}"
+  headers:
+    - name: Accept
+      value: application/json
+    - name: Cookie
+      value: "{{admin_cookie}}"
+    - name: If-None-Match
+      value: '"a96181cbf91acd018d54cc58098618f8"'
+      disabled: true
+  params:
+    - name: class
+      value: RZ\Roadiz\CoreBundle\Entity\User
+      type: query
+    - name: id
+      value: "{{username}}"
+      type: query
+    - name: class
+      value: RZ\Roadiz\CoreBundle\Entity\Node
+      type: query
+      disabled: true
+    - name: id
+      value: "1"
+      type: query
+      disabled: true
+    - name: class
+      value: RZ\Roadiz\CoreBundle\Entity\NodesSources
+      type: query
+      disabled: true
+    - name: id
+      value: "535"
+      type: query
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

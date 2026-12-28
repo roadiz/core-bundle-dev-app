@@ -4,25 +4,23 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use League\Flysystem\FilesystemOperator;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\Documents\DocumentFolderGenerator;
-use RZ\Roadiz\Documents\UrlGenerators\DocumentUrlGeneratorInterface;
-use RZ\Roadiz\RozierBundle\Form\DocumentEditType;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Bundle\SecurityBundle\Security;
 
 /**
- * Changing whether a document is private requires ROLE_ACCESS_DOCUMENTS_PRIVACY
- * once the application declares this role, and every change is logged.
+ * Changing whether a document is private requires ROLE_ACCESS_DOCUMENTS_PRIVACY, and every change is logged.
  */
 final class DocumentPrivacyToggleTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
     private TestHandler $logs;
 
@@ -115,25 +113,6 @@ final class DocumentPrivacyToggleTest extends WebTestCase
         $this->assertPrivacyChangeLogged($document, 'is now private');
     }
 
-    public function testDocumentsRoleStillChangesPrivacyWhenPrivacyRoleIsNotDeclared(): void
-    {
-        // An application whose role hierarchy does not declare the privacy role keeps the previous behaviour.
-        $container = static::getContainer();
-        $container->set(DocumentEditType::class, new DocumentEditType(
-            $container->get(Security::class),
-            $container->get(DocumentUrlGeneratorInterface::class),
-            ['ROLE_SUPERADMIN' => ['ROLE_ACCESS_DOCUMENTS']],
-        ));
-        $document = $this->createDocument(true);
-        $this->client->loginUser($this->createUser(['ROLE_ACCESS_DOCUMENTS']), 'main');
-
-        $this->submitEditForm($document, false);
-
-        self::assertResponseRedirects();
-        self::assertFalse($this->reload($document)->isPrivate());
-        $this->assertPrivacyChangeLogged($document, 'is now public');
-    }
-
     private function assertPrivacyChangeLogged(Document $document, string $message): void
     {
         foreach ($this->logs->getRecords() as $record) {
@@ -209,11 +188,6 @@ final class DocumentPrivacyToggleTest extends WebTestCase
         self::assertInstanceOf(Document::class, $reloaded);
 
         return $reloaded;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 
     private function storage(): FilesystemOperator

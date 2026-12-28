@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Attribute;
 use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
@@ -27,12 +27,14 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
- * A document newly attached to a node-source, a tag or an attribute must be readable by the user from the
- * back-office: private documents need the documents role, custom form answer attachments also need the custom
- * forms role. Documents already attached are kept as is, and public documents stay attachable.
+ * A document newly attached to a node-source, a tag or an attribute must be attachable by the user
+ * (DocumentVoter::ATTACH): any document needs the documents role, custom form answer attachments also need
+ * the custom forms role. Documents already attached are kept as is.
  */
 final class DocumentAttachAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const array NODES_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_DOCUMENTS'];
     private const array TAGS_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_TAGS', 'ROLE_ACCESS_DOCUMENTS'];
     private const array ATTRIBUTES_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_ATTRIBUTES', 'ROLE_ACCESS_DOCUMENTS'];
@@ -75,7 +77,10 @@ final class DocumentAttachAccessTest extends WebTestCase
 
         $this->submitNodeSourceDocuments($source, [$attachment->getId()]);
 
-        self::assertResponseStatusCodeSame(403);
+        // A refused reference is reported on its field, as an unknown one.
+        self::assertResponseStatusCodeSame(422);
+        $response = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertArrayHasKey('image', $response['errors']);
         self::assertSame([], $this->nodeSourceDocumentIds($source));
     }
 
@@ -123,7 +128,10 @@ final class DocumentAttachAccessTest extends WebTestCase
         self::assertSame([$document->getId()], $this->nodeSourceDocumentIds($source));
     }
 
-    public function testAttributeRefusesNewPrivateDocumentWithoutDocumentsRole(): void
+    /**
+     * Unlike 2.7, where public documents stay attachable, ATTACH requires the documents role for any document.
+     */
+    public function testAttributeRefusesNewDocumentWithoutDocumentsRole(): void
     {
         $attribute = $this->createAttribute();
         $private = $this->createDocument(private: true);
@@ -135,8 +143,8 @@ final class DocumentAttachAccessTest extends WebTestCase
         self::assertResponseStatusCodeSame(403);
 
         $this->submitDocuments($uri, 'form#edit-attribute-form', 'attributeDocuments', [$public->getId()]);
-        self::assertResponseRedirects();
-        self::assertSame(1, $this->em()->getRepository(AttributeDocuments::class)->count(['attribute' => $attribute->getId()]));
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(0, $this->em()->getRepository(AttributeDocuments::class)->count(['attribute' => $attribute->getId()]));
     }
 
     public function testTagRefusesNewAttachmentWithoutCustomFormsRole(): void
@@ -351,10 +359,5 @@ final class DocumentAttachAccessTest extends WebTestCase
         self::assertTrue($reloaded->isCustomFormAttachment());
 
         return $reloaded;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

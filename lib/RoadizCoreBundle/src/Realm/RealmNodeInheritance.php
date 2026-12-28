@@ -51,13 +51,14 @@ final readonly class RealmNodeInheritance
      * In onFlush, writes the realm nodes nodes inherit:
      * - inserted nodes (and pasted copies) get theirs as entities of the same flush;
      * - saved descendants of moved nodes and of saved nodes joining a realm get theirs in bulk SQL, in the transaction
-     *   when the flush runs in one, right before it otherwise;
+     *   when the flush runs in one (TransactionRunner::run()), right before it otherwise;
      * - blocks of the nodes holding a realm as NONE get theirs in bulk SQL too when the realm behaviour changes from
      *   NONE, and lose them when it changes to NONE.
      *
      * The bulk SQL does not open a transaction of its own: the unit of work gives no hook when its flush fails, so a
-     * transaction opened here would stay open on the connection, in long-running workers too. If the flush fails, the
-     * realm nodes written stay: they over-protect, and `realms:inheritance:rebuild --prune` removes them.
+     * transaction opened here would stay open on the connection, in long-running workers too. If a flush outside
+     * TransactionRunner::run() fails, the realm nodes written stay: they over-protect, and
+     * `realms:inheritance:rebuild --prune` removes them.
      */
     public function onFlush(EntityManagerInterface $manager): void
     {
@@ -301,6 +302,90 @@ final readonly class RealmNodeInheritance
         if ($written > 0) {
             $this->invalidateCache($inserted);
         }
+    }
+
+    /**
+     * The realms a saved node inherits from its current ancestors, read from the entities. AUTO realm nodes no longer
+     * inherited, not cleaned by the async messages yet, do not count.
+     *
+     * @return array<int, true> by realm id
+     */
+    public function inheritedRealmIds(Node $node): array
+    {
+        return $this->nodeState($this->currentState(self::ancestors($node)), $node->getNodeTypeName(), [], $this->blockNodeTypeNames(), true)[1];
+    }
+
+    /**
+     * Whether a saved node or one of its descendants would leave a realm it inherits today under another parent,
+     * writing nothing.
+     *
+     * @param Node|null $joinedLike node whose realms, inherited ones excepted, the node would also join there
+     */
+    public function losesRealm(Node $node, ?Node $newParent, ?Node $joinedLike = null): bool
+    {
+        $nodeId = (int) $node->getId();
+        $joined = array_values(array_filter(
+            null !== $joinedLike ? $this->realmNodeRepository->findInheritanceRowsByNodeIds([$joinedLike->getId()]) : [],
+            fn (array $row) => RealmInterface::INHERITANCE_AUTO !== $row['inheritanceType'],
+        ));
+        $kept = [];
+        foreach ($joined as $row) {
+            $kept[$nodeId.':'.$row['realmId']] = true;
+        }
+        $lost = $this->notInherited($node, null !== $newParent ? [$newParent, ...self::ancestors($newParent)] : [], $joined);
+        if ([] === $lost) {
+            return false;
+        }
+        // Already lost where the node is, not cleaned yet.
+        foreach ($this->notInherited($node, self::ancestors($node)) as $item) {
+            $kept[$item['nodeId'].':'.$item['realmId']] = true;
+        }
+
+        return array_any($lost, fn (array $item) => !isset($kept[$item['nodeId'].':'.$item['realmId']]));
+    }
+
+    /**
+     * The AUTO realm nodes of a node and its descendants they would not inherit under this lineage.
+     *
+     * @param list<Node> $lineage the parent, then its ancestors
+     * @param list<Row>  $joined  realm nodes the node would also have
+     *
+     * @return list<Missing>
+     */
+    private function notInherited(Node $node, array $lineage, array $joined = []): array
+    {
+        return $this->walk(
+            [self::levelItem($node)],
+            [0 => $this->currentState($lineage)],
+            null,
+            prune: true,
+            descendAll: true,
+            leaving: [],
+            dryRun: true,
+            pendingRows: [(int) $node->getId() => $joined],
+        )['removed'];
+    }
+
+    /**
+     * What the first of these saved nodes passes down to its children, AUTO realm nodes no longer inherited excepted.
+     *
+     * @param list<Node> $lineage a node, then its ancestors, its parent first
+     *
+     * @return State
+     */
+    private function currentState(array $lineage): array
+    {
+        $rowsByNode = [];
+        foreach ($this->realmNodeRepository->findInheritanceRowsByNodeIds(array_map(fn (Node $node) => $node->getId(), $lineage)) as $row) {
+            $rowsByNode[$row['nodeId']][] = $row;
+        }
+        $blockTypes = $this->blockNodeTypeNames();
+        $state = ['root' => [], 'block' => []];
+        foreach (array_reverse($lineage) as $node) {
+            [$state] = $this->nodeState($state, $node->getNodeTypeName(), $rowsByNode[(int) $node->getId()] ?? [], $blockTypes, true);
+        }
+
+        return $state;
     }
 
     /**

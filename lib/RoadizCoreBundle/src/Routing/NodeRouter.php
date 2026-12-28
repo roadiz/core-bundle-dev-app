@@ -143,6 +143,7 @@ class NodeRouter extends Router implements VersatileGeneratorInterface
         if (array_key_exists(static::NO_CACHE_PARAMETER, $parameters)) {
             unset($parameters[static::NO_CACHE_PARAMETER]);
         }
+        unset($parameters[NodePathTree::PARAMETER]);
         if (count($parameters) > 0) {
             $queryString = '?'.http_build_query($parameters);
         }

@@ -1,0 +1,7 @@
+info:
+  name: Search
+  type: folder
+  seq: 25
+
+request:
+  auth: inherit

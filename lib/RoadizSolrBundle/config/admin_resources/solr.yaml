@@ -1,0 +1,36 @@
+# Mapped by RoadizSolrExtension::prepend() only when RoadizApiBundle enables its administration surface.
+resources:
+    RZ\Roadiz\SolrBundle\Admin\AdminSolrReindex:
+        shortName: AdminSolrReindex
+        description: Full reindex of the Solr search engine, queued as a background message.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_solr_reindex:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/solr/reindex
+                input: false
+                read: false
+                status: 202
+                openapi:
+                    summary: Queues a full Solr reindex.
+                description: |
+                    Queues a full reindex of the Solr index (documents and node-sources, as `solr:reindex`): a
+                    background worker empties the index then rebuilds it. 202 with `{status: queued}`; the outcome
+                    is logged. Solr is only contacted by the worker: a message failing every retry is kept in the
+                    Messenger failure transport. `dryRun=1` checks the right only, queues nothing and answers 200
+                    with `{status: checked}`.
+                security: "is_granted('ROLE_SUPERADMIN')"
+                processor: RZ\Roadiz\SolrBundle\Admin\AdminSolrReindexProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+                    # A queued message cannot be rolled back with a batch.
+                    roadiz_api.batch: false
+                    roadiz_api.audit:
+                        subjectless: >-
+                            maintenance of the whole site, no subject: ROLE_SUPERADMIN, voted again by the processor
+                            (tests/Api/Admin/SolrReindexTest.php)
+            # A reindex request is no resource of its own.
+            admin_solr_reindex_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/solr/reindex_requests

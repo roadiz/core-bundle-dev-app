@@ -17,6 +17,7 @@ use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Serializer\Attribute as SymfonySerializer;
 use Symfony\Component\String\Slugger\AsciiSlugger;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * A Realm is an entity to describe authentication inside an area for API WebResponse.
@@ -29,6 +30,7 @@ use Symfony\Component\Validator\Constraints as Assert;
     ORM\Index(columns: ['type'], name: 'realms_type'),
     ORM\Index(columns: ['behaviour'], name: 'realms_behaviour'),
     UniqueEntity(fields: ['name']),
+    UniqueEntity(fields: ['serializationGroup']),
     ApiFilter(PropertyFilter::class),
     ApiFilter(BaseFilter\SearchFilter::class, properties: [
         'type' => 'exact',
@@ -188,6 +190,16 @@ class Realm implements RealmInterface
         return $this;
     }
 
+    /**
+     * Keeps the hashed password of $realm, without reading it.
+     */
+    public function copyPasswordFrom(Realm $realm): Realm
+    {
+        $this->plainPassword = $realm->plainPassword;
+
+        return $this;
+    }
+
     #[\Override]
     public function getBehaviour(): string
     {
@@ -215,6 +227,28 @@ class Realm implements RealmInterface
             RealmInterface::TYPE_PLAIN_PASSWORD => 'PasswordQuery',
             default => 'Bearer',
         };
+    }
+
+    /**
+     * A realm without the credential its type checks denies everyone.
+     */
+    #[Assert\Callback]
+    public function validateCredential(ExecutionContextInterface $context): void
+    {
+        $violation = match ($this->type) {
+            RealmInterface::TYPE_ROLE => \in_array($this->role, [null, ''], true)
+                ? ['role', 'A role-based realm requires a role.'] : null,
+            RealmInterface::TYPE_USER => $this->users->isEmpty()
+                ? ['users', 'A user-based realm requires at least one user.'] : null,
+            RealmInterface::TYPE_PLAIN_PASSWORD => \in_array($this->plainPassword, [null, ''], true)
+                ? ['plainPassword', 'A password realm requires a password.'] : null,
+            default => null,
+        };
+        if (null === $violation) {
+            return;
+        }
+
+        $context->buildViolation($violation[1])->atPath($violation[0])->addViolation();
     }
 
     #[\Override]

@@ -37,16 +37,6 @@
                 <target state="final">Retour aux domaines</target>
                 <note/>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="realm.type" approved="yes">
-                <source>realm.type</source>
-                <target state="final">Type d'authentification</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm.type.help" approved="yes">
-                <source>realm.type.help</source>
-                <target state="final">Permet de choisir entre plusieurs types d'authentification : du simple mot de passe envoyé en clair à une authentification complète sécurisée par Rôle ou par compte Utilisateur.</target>
-                <note/>
-            </trans-unit>
       <trans-unit xml:space="preserve" id="realm.plain_password" approved="yes">
                 <source>realm.plain_password</source>
                 <target state="final">Mot de passe en clair</target>
@@ -60,51 +50,6 @@
       <trans-unit xml:space="preserve" id="realm.bearer_user" approved="yes">
                 <source>realm.bearer_user</source>
                 <target state="final">Utilisateur spécifique authentifié</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm.plainPassword" approved="yes">
-                <source>realm.plainPassword</source>
-                <target state="final">Mot de passe</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm.plainPassword.help" approved="yes">
-                <source>realm.plainPassword.help</source>
-                <target state="final">Le mot de passe en clair ne sera utilisé qu'avec le type d'authentification « Mot de passe en clair ». Il est unique à tout le domaine.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm.serializationGroup" approved="yes">
-                <source>realm.serializationGroup</source>
-                <target state="final">Groupe de sérialisation</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm.serializationGroup.help" approved="yes">
-                <source>realm.serializationGroup.help</source>
-                <target state="final">Chaque domaine possède un groupe de sérialisation permettant de conditionner l'affichage des champs dans l'API. Utilisez ce groupe lors de la création des types de nœuds.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm.role" approved="yes">
-                <source>realm.role</source>
-                <target state="final">Rôle</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm.role.help" approved="yes">
-                <source>realm.role.help</source>
-                <target state="final">Le rôle sera vérifié seulement avec le type d'authentification « Utilisateur authentifié avec rôle ». Vous pouvez créer un rôle sur mesure pour votre domaine.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm.role.placeholder" approved="yes">
-                <source>realm.role.placeholder</source>
-                <target state="final">-- Aucun rôle --</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm.users" approved="yes">
-                <source>realm.users</source>
-                <target state="final">Utilisateurs spécifiques</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm.users.help" approved="yes">
-                <source>realm.users.help</source>
-                <target state="final">Permet de donner accès au domaine pour certains utilisateurs seulement. À utiliser avec le type d'authentification « Utilisateur spécifique authentifié ».</target>
                 <note/>
             </trans-unit>
       <trans-unit xml:space="preserve" id="manage.realms" approved="yes">
@@ -125,31 +70,6 @@
       <trans-unit xml:space="preserve" id="join.a.realm" approved="yes">
                 <source>join.a.realm</source>
                 <target state="final">Rejoindre un domaine</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm_node.realm" approved="yes">
-                <source>realm_node.realm</source>
-                <target state="final">Domaine sécurisé</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm_node.realm.help" approved="yes">
-                <source>realm_node.realm.help</source>
-                <target state="final">Choisissez un domaine sécurisé au préalablement créé pour l'appliquer à ce nœud et à son arborescence.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm_node.realm.placeholder" approved="yes">
-                <source>realm_node.realm.placeholder</source>
-                <target state="final">-- Aucun domaine sécurisé --</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm_node.inheritanceType" approved="yes">
-                <source>realm_node.inheritanceType</source>
-                <target state="final">Type de propagation</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm_node.inheritanceType.help" approved="yes">
-                <source>realm_node.inheritanceType.help</source>
-                <target state="final">Définit la manière dont le domaine sécurise sera propagé aux nœuds enfants. Utilisez le mode « Racine » pour débuter une zone, ou « Aucune propagation » pour annuler le domaine d'un nœud parent.</target>
                 <note/>
             </trans-unit>
       <trans-unit xml:space="preserve" id="realm_node.root" approved="yes">
@@ -192,14 +112,6 @@
       <trans-unit xml:space="preserve" id="node.%node%.left.%realm%" approved="yes">
                 <source>node.%node%.left.%realm%</source>
                 <target state="final">Le nœud “%node%” a quitté le domaine “%realm%”</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm.behaviour" approved="yes">
-                <source>realm.behaviour</source>
-                <target state="final">Comportement sur la WebResponse</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="realm.behaviour.help" approved="yes">
-                <source>realm.behaviour.help</source>
-                <target state="final">Définit le comportement du domaine sécurisé sur la WebResponse : la sérialisation conditionnelle des champs s'applique quel que soit le comportement choisi.</target>
             </trans-unit>
       <trans-unit xml:space="preserve" id="realm.behaviour_none" approved="yes">
                 <source>realm.behaviour_none</source>

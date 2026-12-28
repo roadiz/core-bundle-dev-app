@@ -1,0 +1,50 @@
+info:
+  name: Create URL alias
+  type: http
+  seq: 3
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/admin/nodes/{{nodeId}}/sources/{{locale}}/url_aliases"
+  headers:
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "alias": "bruno-{{$timestamp}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.status === 201) {
+          const aliases = res.getBody().urlAliases || [];
+          if (aliases.length) {
+            bru.setVar("urlAliasId", aliases[aliases.length - 1].id);
+          }
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Adds an alias to the node-source and saves its id in `urlAliasId`. It is stored as a slug; one used by another alias or a node name is a 422.
+  Right: `ROLE_ACCESS_NODES`.

@@ -1,0 +1,11 @@
+info:
+  name: Redirections
+  type: folder
+  seq: 14
+
+request:
+  auth: inherit
+
+docs:
+  content: Redirections of former paths.
+  type: text/markdown

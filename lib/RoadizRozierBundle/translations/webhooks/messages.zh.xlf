@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
-  <file original="" source-language="en" datatype="plaintext" target-language="zh-CN">
+  <file original="" source-language="en" datatype="plaintext" target-language="zh">
     <body>
       <trans-unit xml:space="preserve" id="webhooks" approved="yes">
                 <source>webhooks</source>
@@ -30,37 +30,13 @@
                 <source>are_you_sure.delete.webhook</source>
                 <target state="final">您确定要删除此 webhook 吗？</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="webhooks.messageType" approved="yes">
-                <source>webhooks.messageType</source>
-                <target state="final">Webhook 类型</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="webhooks.uri" approved="yes">
-                <source>webhooks.uri</source>
-                <target state="final">URI</target>
-            </trans-unit>
       <trans-unit xml:space="preserve" id="webhooks.lastTriggeredAt" approved="yes">
                 <source>webhooks.lastTriggeredAt</source>
                 <target state="final">最后触发于</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="webhooks.payload" approved="yes">
-                <source>webhooks.payload</source>
-                <target state="final">Payload</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="webhooks.throttleSeconds" approved="yes">
-                <source>webhooks.throttleSeconds</source>
-                <target state="final">节流 (Throttle)（以秒为单位）</target>
-            </trans-unit>
       <trans-unit xml:space="preserve" id="never" approved="yes">
                 <source>never</source>
                 <target state="final">从不</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="webhook.type.gitlab_pipeline" approved="yes">
-                <source>webhook.type.gitlab_pipeline</source>
-                <target state="final">Gitlab CI Pipeline</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="webhook.type.netlify_build_hook" approved="yes">
-                <source>webhook.type.netlify_build_hook</source>
-                <target state="final">Netlify Build hook</target>
             </trans-unit>
       <trans-unit xml:space="preserve" id="webhook.trigger" approved="yes">
                 <source>webhook.trigger</source>
@@ -73,10 +49,6 @@
       <trans-unit xml:space="preserve" id="trigger.webhook.%name%" approved="yes">
                 <source>trigger.webhook.%name%</source>
                 <target state="final">手动触发 webhook</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="webhooks.automatic" approved="yes">
-                <source>webhooks.automatic</source>
-                <target state="final">自动触发器</target>
             </trans-unit>
       <trans-unit xml:space="preserve" id="webhook.too_many_triggered_in_period" approved="yes">
                 <source>webhook.too_many_triggered_in_period</source>

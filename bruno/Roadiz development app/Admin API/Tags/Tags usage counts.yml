@@ -1,0 +1,25 @@
+info:
+  name: Tags usage counts
+  type: http
+  seq: 13
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/tags/usage_counts?id[]={{tagId}}"
+  params:
+    - name: id[]
+      value: "{{tagId}}"
+      type: query
+      description: Tag id, repeatable
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Number of nodes using each tag, for up to 100 tags. 400 without `id[]`.
+  Right: `ROLE_BACKEND_USER`. Costly read, with its own rate limit.

@@ -1,0 +1,20 @@
+info:
+  name: View signal
+  type: http
+  seq: 9
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/views/{{viewId}}/signal"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Signal of the view and your state (`recipient`, `muted`). 404 without signal.
+  Right: as `View`.

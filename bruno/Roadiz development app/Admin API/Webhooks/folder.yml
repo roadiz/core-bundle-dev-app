@@ -1,0 +1,11 @@
+info:
+  name: Webhooks
+  type: folder
+  seq: 16
+
+request:
+  auth: inherit
+
+docs:
+  content: "Outgoing webhooks. Their secret is write-only: never save a real one in these files."
+  type: text/markdown

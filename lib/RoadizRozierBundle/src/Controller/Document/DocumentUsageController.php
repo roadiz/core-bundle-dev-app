@@ -9,6 +9,7 @@ use RZ\Roadiz\CoreBundle\Entity\AttributeDocuments;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\NodesSourcesDocuments;
 use RZ\Roadiz\CoreBundle\Entity\TagTranslationDocuments;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\DocumentVoter;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -35,6 +36,7 @@ final class DocumentUsageController extends AbstractController
         if (!$document instanceof Document) {
             throw $this->createNotFoundException();
         }
+        $this->denyAccessUnlessGranted(DocumentVoter::READ, $document);
 
         return $this->render('@RoadizRozier/documents/usage.html.twig', [
             'document' => $document,

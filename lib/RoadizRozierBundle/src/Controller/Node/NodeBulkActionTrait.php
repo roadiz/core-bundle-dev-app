@@ -6,9 +6,12 @@ namespace RZ\Roadiz\RozierBundle\Controller\Node;
 
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Tag;
-use RZ\Roadiz\CoreBundle\EntityHandler\NodeHandler;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
+use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
+use RZ\Roadiz\CoreBundle\Node\NodeTagger;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\NodeVoter;
+use RZ\Roadiz\CoreBundle\Tag\TagManager;
 use RZ\Roadiz\RozierBundle\Security\LocalPath;
 use Symfony\Component\Form\ClickableInterface;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -21,11 +24,12 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Twig\Error\RuntimeError;
 
 trait NodeBulkActionTrait
 {
-    private function handleTagNodesForm(Request $request, FormInterface $tagNodesForm): ?Response
+    private function handleTagNodesForm(Request $request, FormInterface $tagNodesForm, NodeTagger $nodeTagger, TagManager $tagManager, Actor $actor): ?Response
     {
         $tagNodesForm->handleRequest($request);
         if ($tagNodesForm->isSubmitted() && $tagNodesForm->isValid()) {
@@ -34,14 +38,15 @@ trait NodeBulkActionTrait
             $submitTag = $tagNodesForm->get('submitTag');
             $submitUntag = $tagNodesForm->get('submitUntag');
             if ($submitTag instanceof ClickableInterface && $submitTag->isClicked()) {
-                $msg = $this->tagNodes($data);
+                $msg = $this->tagNodes($data, $nodeTagger, $tagManager, $actor);
             } elseif ($submitUntag instanceof ClickableInterface && $submitUntag->isClicked()) {
-                $msg = $this->untagNodes($data);
+                $msg = $this->untagNodes($data, $nodeTagger, $actor);
             } else {
                 $msg = $this->translator->trans('wrong.request');
             }
 
-            $this->logTrail->publishConfirmMessage($request, $msg);
+            // NodeTagger writes the history of each node.
+            $this->addFlash('confirm', $msg);
 
             return $this->redirectToRoute(
                 $request->attributes->get('_route'),
@@ -55,7 +60,7 @@ trait NodeBulkActionTrait
     /**
      * @throws RuntimeError
      */
-    public function bulkDeleteAction(Request $request): Response
+    public function bulkDeleteAction(Request $request, NodeStatusTransitioner $nodeStatusTransitioner, Actor $actor): Response
     {
         if (empty($request->get('deleteForm')['nodesIds'])) {
             throw $this->createNotFoundException();
@@ -86,8 +91,8 @@ trait NodeBulkActionTrait
         );
         $form->handleRequest($request);
         if ($request->get('confirm') && $form->isSubmitted() && $form->isValid()) {
-            $msg = $this->bulkDeleteNodes($form->getData());
-            $this->logTrail->publishConfirmMessage($request, $msg);
+            $msg = $this->bulkDeleteNodes($form->getData(), $nodeStatusTransitioner, $actor);
+            $this->addFlash('confirm', $msg);
 
             if (!empty($form->getData()['referer'])) {
                 return $this->redirect($form->getData()['referer']);
@@ -109,7 +114,7 @@ trait NodeBulkActionTrait
     /**
      * @throws RuntimeError
      */
-    public function bulkStatusAction(Request $request): Response
+    public function bulkStatusAction(Request $request, NodeStatusTransitioner $nodeStatusTransitioner, Actor $actor): Response
     {
         if (empty($request->get('statusForm')['nodesIds'])) {
             throw $this->createNotFoundException();
@@ -143,8 +148,8 @@ trait NodeBulkActionTrait
         $form->handleRequest($request);
 
         if ($form->isSubmitted() && $form->isValid()) {
-            $msg = $this->bulkStatusNodes($form->getData());
-            $this->logTrail->publishConfirmMessage($request, $msg);
+            $msg = $this->bulkStatusNodes($form->getData(), $nodeStatusTransitioner, $actor);
+            $this->addFlash('confirm', $msg);
 
             if (!empty($form->getData()['referer'])) {
                 return $this->redirect($form->getData()['referer']);
@@ -188,26 +193,20 @@ trait NodeBulkActionTrait
         return $builder->getForm();
     }
 
-    private function bulkDeleteNodes(array $data): string
+    private function bulkDeleteNodes(array $data, NodeStatusTransitioner $nodeStatusTransitioner, Actor $actor): string
     {
         if (!empty($data['nodesIds'])) {
             $nodesIds = trim((string) $data['nodesIds']);
             $nodesIds = \json_decode($nodesIds, true, flags: JSON_THROW_ON_ERROR);
             $nodesIds = array_filter($nodesIds);
 
+            /** @var Node[] $nodes */
             $nodes = $this->allStatusesNodeRepository
                 ->findBy([
                     'id' => $nodesIds,
                 ]);
 
-            /** @var Node $node */
-            foreach ($nodes as $node) {
-                /** @var NodeHandler $handler */
-                $handler = $this->handlerFactory->getHandler($node);
-                $handler->softRemoveWithChildren();
-            }
-
-            $this->managerRegistry->getManager()->flush();
+            $nodeStatusTransitioner->applyMany($actor, $nodes, 'delete', true);
 
             return $this->translator->trans('nodes.bulk.deleted');
         }
@@ -215,7 +214,7 @@ trait NodeBulkActionTrait
         return $this->translator->trans('wrong.request');
     }
 
-    private function bulkStatusNodes(array $data): string
+    private function bulkStatusNodes(array $data, NodeStatusTransitioner $nodeStatusTransitioner, Actor $actor): string
     {
         if (!empty($data['nodesIds'])) {
             $nodesIds = \json_decode((string) $data['nodesIds'], true, flags: JSON_THROW_ON_ERROR);
@@ -228,13 +227,11 @@ trait NodeBulkActionTrait
                 ])
             ;
 
-            foreach ($nodes as $node) {
-                $workflow = $this->workflowRegistry->get($node);
-                if ($workflow->can($node, $data['status'])) {
-                    $workflow->apply($node, $data['status']);
-                }
+            $warnings = $nodeStatusTransitioner->checkMany($actor, $nodes, (string) $data['status'])->warnings;
+            $nodeStatusTransitioner->applyMany($actor, $nodes, (string) $data['status']);
+            foreach ($warnings as $warning) {
+                $this->addFlash('warning', $warning);
             }
-            $this->managerRegistry->getManager()->flush();
 
             return $this->translator->trans('nodes.bulk.status.changed');
         }
@@ -286,91 +283,76 @@ trait NodeBulkActionTrait
         return $builder->getForm();
     }
 
-    private function tagNodes(array $data): string
+    private function tagNodes(array $data, NodeTagger $nodeTagger, TagManager $tagManager, Actor $actor): string
     {
-        $msg = $this->translator->trans('nodes.bulk.not_tagged');
-
-        if (
-            !empty($data['tagsPaths'])
-            && !empty($data['nodesIds'])
-        ) {
-            $nodesIds = json_decode((string) $data['nodesIds'], true, flags: JSON_THROW_ON_ERROR);
-            $nodesIds = array_filter($nodesIds);
-
-            /** @var Node[] $nodes */
-            $nodes = $this->allStatusesNodeRepository
-                ->findBy([
-                    'id' => $nodesIds,
-                ]);
-
-            foreach ($nodes as $node) {
-                $this->denyAccessUnlessGranted(NodeVoter::EDIT_TAGS, $node);
-            }
-
-            $paths = explode(',', (string) $data['tagsPaths']);
-            $paths = array_filter($paths);
-            // Only tag managers can create missing tags, others can link existing ones.
-            $canCreateTags = $this->isGranted('ROLE_ACCESS_TAGS');
-            $tagRepository = $this->managerRegistry->getRepository(Tag::class);
-
-            foreach ($paths as $path) {
-                $tag = $canCreateTags ? $tagRepository->findOrCreateByPath($path) : $tagRepository->findByPath($path);
-                if (null === $tag) {
-                    continue;
-                }
-                foreach ($nodes as $node) {
-                    $node->addTag($tag);
-                }
-            }
-            $msg = $this->translator->trans('nodes.bulk.tagged');
+        if (empty($data['tagsPaths']) || empty($data['nodesIds'])) {
+            return $this->translator->trans('nodes.bulk.not_tagged');
         }
+        $nodes = $this->bulkTagNodes($data);
+        // Nodes are voted before any missing tag is created.
+        $nodeTagger->checkMany($actor, $nodes, []);
+        // Only tag managers can create missing tags, others can link existing ones.
+        $canCreateTags = $this->isGranted('ROLE_ACCESS_TAGS');
+        $tagRepository = $this->managerRegistry->getRepository(Tag::class);
+        if ($canCreateTags) {
+            // Every path is checked before any tag is created: each creation commits on its own.
+            foreach ($this->bulkTagPaths($data) as $path) {
+                if (!$tagManager->checkFindOrCreateByPath($actor, $path)->isValid()) {
+                    return $this->translator->trans('nodes.bulk.not_tagged');
+                }
+            }
+        }
+        $tags = [];
+        try {
+            foreach ($this->bulkTagPaths($data) as $path) {
+                $tag = $canCreateTags ? $tagManager->findOrCreateByPath($actor, $path) : $tagRepository->findByPath($path);
+                if (null !== $tag) {
+                    $tags[] = $tag;
+                }
+            }
+        } catch (ValidationFailedException) {
+            return $this->translator->trans('nodes.bulk.not_tagged');
+        }
+        $nodeTagger->applyMany($actor, $nodes, $tags);
 
-        $this->managerRegistry->getManager()->flush();
-
-        return $msg;
+        return $this->translator->trans('nodes.bulk.tagged');
     }
 
-    private function untagNodes(array $data): string
+    private function untagNodes(array $data, NodeTagger $nodeTagger, Actor $actor): string
     {
-        $msg = $this->translator->trans('nodes.bulk.not_untagged');
-
-        if (
-            !empty($data['tagsPaths'])
-            && !empty($data['nodesIds'])
-        ) {
-            $nodesIds = \json_decode((string) $data['nodesIds'], true, flags: JSON_THROW_ON_ERROR);
-            $nodesIds = array_filter($nodesIds);
-
-            /** @var Node[] $nodes */
-            $nodes = $this->allStatusesNodeRepository
-                ->findBy([
-                    'id' => $nodesIds,
-                ]);
-
-            foreach ($nodes as $node) {
-                $this->denyAccessUnlessGranted(NodeVoter::EDIT_TAGS, $node);
-            }
-
-            $paths = explode(',', (string) $data['tagsPaths']);
-            $paths = array_filter($paths);
-
-            foreach ($paths as $path) {
-                $tag = $this->managerRegistry
-                    ->getRepository(Tag::class)
-                    ->findByPath($path);
-
-                if (null !== $tag) {
-                    foreach ($nodes as $node) {
-                        $node->removeTag($tag);
-                    }
-                }
-            }
-            $msg = $this->translator->trans('nodes.bulk.untagged');
+        if (empty($data['tagsPaths']) || empty($data['nodesIds'])) {
+            return $this->translator->trans('nodes.bulk.not_untagged');
         }
+        $nodes = $this->bulkTagNodes($data);
+        $tagRepository = $this->managerRegistry->getRepository(Tag::class);
+        $tags = [];
+        foreach ($this->bulkTagPaths($data) as $path) {
+            $tag = $tagRepository->findByPath($path);
+            if (null !== $tag) {
+                $tags[] = $tag;
+            }
+        }
+        $nodeTagger->applyMany($actor, $nodes, [], $tags);
 
-        $this->managerRegistry->getManager()->flush();
+        return $this->translator->trans('nodes.bulk.untagged');
+    }
 
-        return $msg;
+    /**
+     * @return list<Node>
+     */
+    private function bulkTagNodes(array $data): array
+    {
+        $nodesIds = \json_decode((string) $data['nodesIds'], true, flags: JSON_THROW_ON_ERROR);
+
+        return $this->allStatusesNodeRepository->findByIds(array_filter(\is_array($nodesIds) ? $nodesIds : []));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function bulkTagPaths(array $data): array
+    {
+        return array_values(array_filter(explode(',', (string) $data['tagsPaths'])));
     }
 
     private function buildBulkStatusForm(

@@ -13,6 +13,7 @@ use Doctrine\ORM\Events;
 use Doctrine\ORM\PersistentCollection;
 use Psr\Log\LoggerInterface;
 use RZ\Roadiz\CoreBundle\Cache\ReverseProxyCacheLocator;
+use RZ\Roadiz\CoreBundle\Effect\DeferredEffects;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
@@ -30,7 +31,8 @@ use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Realm decisions cached by RealmResolver are invalidated once a realm, its users
- * or its nodes have been flushed (or a user deleted), so the next request applies them.
+ * or its nodes have been flushed (or a user deleted), or committed inside
+ * TransactionRunner::run(), so the next request applies them.
  *
  * Public HTTP responses of the nodes whose protection changed (realm joined or left,
  * realm behaviour, type, role or password changed) are purged too: API responses by
@@ -60,6 +62,7 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
         private readonly RealmNodeRepository $realmNodeRepository,
         #[Autowire(service: 'api_platform.http_cache.purger')]
         private readonly ?PurgerInterface $purger = null,
+        private readonly ?DeferredEffects $deferredEffects = null,
         private readonly int $batchSize = 1000,
         private readonly ?EventDispatcherInterface $eventDispatcher = null,
     ) {
@@ -79,6 +82,13 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
         foreach ($unitOfWork->getScheduledEntityDeletions() as $entity) {
             if ($entity instanceof User) {
                 $this->realmsChanged = true;
+            } elseif ($entity instanceof Realm && null !== $entity->getId()) {
+                // Its realm nodes are deleted by the database (ON DELETE CASCADE), unseen by Doctrine: read their
+                // nodes before the SQL runs, they leave the realm.
+                foreach ($this->realmNodeRepository->findNodeIdsByRealm($entity->getId()) as $nodeId) {
+                    $this->nodeIdsToPurge[$nodeId] = $nodeId;
+                    $this->bulkNodeIds[$nodeId] = $nodeId;
+                }
             }
         }
         foreach ($unitOfWork->getScheduledEntityUpdates() as $entity) {
@@ -103,7 +113,8 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
     }
 
     /**
-     * After the flush, so that no request caches the decisions computed before it.
+     * After the flush (the commit inside TransactionRunner::run()), so that no request caches the decisions
+     * computed before it.
      */
     public function postFlush(PostFlushEventArgs $args): void
     {
@@ -114,7 +125,7 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
         $this->reset();
 
         if ($realmsChanged) {
-            $this->cache->invalidateTags([RealmResolver::CACHE_TAG]);
+            $this->invalidateAfterCommit();
         }
         // Cache purges must not fail the flush: its changes are committed already.
         try {
@@ -125,13 +136,14 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
         } catch (\Throwable $exception) {
             $this->logger->error($exception->getMessage());
         }
-        $this->dispatchBulkWritten(array_values($bulkNodeIds));
+        $this->dispatchBulkWritten(array_values($bulkNodeIds), true);
     }
 
     /**
      * Realm nodes written or removed in bulk SQL, without entities, raise no Doctrine event: their writer
      * reports their nodes here. During a flush, realm decisions are invalidated, these nodes purged and
-     * RealmNodesBulkWrittenEvent dispatched after it, with the flushed ones; otherwise at once.
+     * RealmNodesBulkWrittenEvent dispatched after it, with the flushed ones; otherwise at once (after the
+     * commit inside TransactionRunner::run()).
      *
      * @param array<int> $nodeIds
      */
@@ -146,7 +158,7 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
 
             return;
         }
-        $this->cache->invalidateTags([RealmResolver::CACHE_TAG]);
+        $this->invalidateAfterCommit();
         // The realm nodes are written already: a failed purge must not fail their writer.
         try {
             foreach (array_chunk(array_values($nodeIds), max(1, $this->batchSize)) as $chunk) {
@@ -159,19 +171,42 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
     }
 
     /**
-     * Its listeners (search index) must not fail the writer either: the realm nodes are written already.
+     * After a flush, deferred until its changes are committed (DeferredEffects::defer()); at once otherwise. Its listeners (search index) must not
+     * fail the writer: the realm nodes are written already.
      *
      * @param list<int> $nodeIds
+     * @param bool      $flushed whether the nodes were written by a flush
      */
-    private function dispatchBulkWritten(array $nodeIds): void
+    private function dispatchBulkWritten(array $nodeIds, bool $flushed = false): void
     {
         if ([] === $nodeIds || null === $this->eventDispatcher) {
             return;
         }
-        try {
-            $this->eventDispatcher->dispatch(new RealmNodesBulkWrittenEvent($nodeIds));
-        } catch (\Throwable $exception) {
-            $this->logger->error($exception->getMessage());
+        $dispatch = function () use ($nodeIds): void {
+            try {
+                $this->eventDispatcher?->dispatch(new RealmNodesBulkWrittenEvent($nodeIds));
+            } catch (\Throwable $exception) {
+                $this->logger->error($exception->getMessage());
+            }
+        };
+        if (null === $this->deferredEffects || !$flushed) {
+            // Outside a flush (apply, clean, rebuild), the bulk writes are committed already.
+            $dispatch();
+        } else {
+            // Messages to async workers: once the changes are committed, even in a transaction opened outside
+            // TransactionRunner, as the other deferred effects (afterCommit runs at once there).
+            $this->deferredEffects->defer($dispatch);
+        }
+    }
+
+    private function invalidateAfterCommit(): void
+    {
+        $invalidate = fn () => $this->cache->invalidateTags([RealmResolver::CACHE_TAG]);
+        if (null === $this->deferredEffects) {
+            $invalidate();
+        } else {
+            // Inside TransactionRunner::run(), the flush is not the commit yet.
+            $this->deferredEffects->afterCommit($invalidate, RealmResolver::CACHE_TAG);
         }
     }
 
@@ -212,7 +247,12 @@ final class RealmCacheInvalidationSubscriber implements ResetInterface
                     $iris[$iri] = $iri;
                 }
             }
-            $this->purge($iris, $nodeSourceIds);
+            $purge = fn () => $this->purge($iris, $nodeSourceIds);
+            if (null === $this->deferredEffects) {
+                $purge();
+            } else {
+                $this->deferredEffects->defer($purge, httpPurge: true);
+            }
         }
     }
 

@@ -9,6 +9,9 @@ use RZ\Roadiz\CoreBundle\Entity\Group;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Form\RolesType;
 use RZ\Roadiz\CoreBundle\Form\UsersType;
+use RZ\Roadiz\CoreBundle\Security\Authorization\Voter\GroupVoter;
+use RZ\Roadiz\CoreBundle\User\GroupInput;
+use RZ\Roadiz\CoreBundle\User\UserGroupManager;
 use RZ\Roadiz\RozierBundle\Form\GroupType;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormError;
@@ -19,8 +22,84 @@ use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
 use Twig\Error\RuntimeError;
 
+/**
+ * Groups are created, renamed, deleted, given roles and members by UserGroupManager, which votes and validates: forms
+ * are bound to a GroupInput, the role or the user to add, never to the stored group.
+ */
 final class GroupController extends AbstractAdminController
 {
+    use ManagedCrudTrait;
+
+    #[\Override]
+    public static function getSubscribedServices(): array
+    {
+        return [
+            ...parent::getSubscribedServices(),
+            UserGroupManager::class => UserGroupManager::class,
+        ];
+    }
+
+    #[\Override]
+    public function addAction(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted($this->getRequiredCreationRole());
+        $this->additionalAssignation($request);
+
+        $input = new GroupInput();
+
+        return $this->handleCreation(
+            $request,
+            $this->createForm(GroupType::class, $input),
+            new Group(),
+            fn () => $this->groupManager()->checkCreateGroup($this->getActor(), $input),
+            fn () => $this->groupManager()->createGroup($this->getActor(), $input),
+        );
+    }
+
+    #[\Override]
+    public function editAction(Request $request, int|string $id): Response
+    {
+        $group = $this->findItem(Group::class, $id);
+        $this->denyAccessUnlessGranted($this->getRequiredEditionRole(), $group);
+        $this->additionalAssignation($request);
+        $this->denyAccessUnlessItemGranted($group);
+
+        $input = GroupInput::fromGroup($group);
+
+        return $this->handleEdition(
+            $request,
+            $this->createForm(GroupType::class, $input),
+            $group,
+            fn () => $this->groupManager()->checkUpdateGroup($this->getActor(), $group, $input),
+            fn () => $this->groupManager()->updateGroup($this->getActor(), $group, $input),
+        );
+    }
+
+    #[\Override]
+    public function deleteAction(Request $request, int|string $id): Response
+    {
+        $group = $this->findItem(Group::class, $id);
+        $this->denyAccessUnlessGranted($this->getRequiredDeletionRole(), $group);
+        $this->additionalAssignation($request);
+        $this->denyAccessUnlessItemGranted($group);
+        $check = $this->groupManager()->checkDeleteGroup($this->getActor(), $group);
+
+        $form = $this->createForm(FormType::class);
+        $form->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid() && $this->addViolations($form, $check)) {
+            $this->groupManager()->deleteGroup($this->getActor(), $group);
+            $this->addConfirmFlash('%namespace%.%item%.was_deleted', $group);
+
+            return $this->getPostDeleteResponse($group);
+        }
+
+        $this->assignation['form'] = $form->createView();
+        $this->assignation['item'] = $group;
+        $this->assignation['warnings'] = $check->warnings;
+
+        return $this->render($this->getTemplateFolder().'/delete.html.twig', $this->assignation);
+    }
+
     #[\Override]
     protected function supports(PersistableInterface $item): bool
     {
@@ -85,9 +164,16 @@ final class GroupController extends AbstractAdminController
     }
 
     #[\Override]
+    protected function getRequiredDeletionRole(): string
+    {
+        // Voted with the group as subject.
+        return GroupVoter::DELETE;
+    }
+
+    #[\Override]
     protected function denyAccessUnlessItemGranted(PersistableInterface $item): void
     {
-        $this->denyAccessUnlessGranted($item);
+        $this->denyAccessUnlessGranted(GroupVoter::EDIT, $item);
     }
 
     /**
@@ -106,7 +192,7 @@ final class GroupController extends AbstractAdminController
             throw $this->createNotFoundException();
         }
 
-        $this->denyAccessUnlessItemGranted($item);
+        $this->denyAccessUnlessGranted(GroupVoter::EDIT_ROLES, $item);
 
         $this->assignation['item'] = $item;
         $form = $this->buildEditRolesForm($item);
@@ -114,24 +200,16 @@ final class GroupController extends AbstractAdminController
 
         if ($form->isSubmitted() && $form->isValid()) {
             $role = $form->get('role')->getData();
-            if (is_string($role)) {
-                $item->setRoles([
-                    ...$item->getRoles(),
-                    $role,
-                ]);
-                $this->em()->flush();
-                $msg = $this->translator->trans('role.%role%.linked_group.%group%', [
+            if (!is_string($role)) {
+                $form->get('role')->addError(new FormError('Role not found'));
+            } elseif ($this->setRoles($form, $item, array_values([...$item->getRoles(), $role]))) {
+                $this->addFlash('confirm', $this->translator->trans('role.%role%.linked_group.%group%', [
                     '%group%' => $item->getName(),
                     '%role%' => $role,
-                ]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $item);
+                ]));
 
-                return $this->redirectToRoute(
-                    'groupsEditRolesPage',
-                    ['id' => $item->getId()]
-                );
+                return $this->redirectToRoute('groupsEditRolesPage', ['id' => $item->getId()]);
             }
-            $form->get('role')->addError(new FormError('Role not found'));
         }
 
         $this->assignation['form'] = $form->createView();
@@ -153,7 +231,7 @@ final class GroupController extends AbstractAdminController
             throw $this->createNotFoundException();
         }
 
-        $this->denyAccessUnlessItemGranted($item);
+        $this->denyAccessUnlessGranted(GroupVoter::EDIT_ROLES, $item);
 
         $this->assignation['item'] = $item;
         $this->assignation['role'] = $role;
@@ -161,26 +239,17 @@ final class GroupController extends AbstractAdminController
         $form = $this->createForm(FormType::class);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $item->setRoles(
-                array_values(
-                    array_filter(
-                        $item->getRoles(),
-                        fn (string $existingRole) => $existingRole !== $role
-                    )
-                )
-            );
-            $this->em()->flush();
-            $msg = $this->translator->trans('role.%role%.removed_from_group.%group%', [
+        if (
+            $form->isSubmitted()
+            && $form->isValid()
+            && $this->setRoles($form, $item, array_values(array_filter($item->getRoles(), fn (string $existingRole) => $existingRole !== $role)))
+        ) {
+            $this->addFlash('confirm', $this->translator->trans('role.%role%.removed_from_group.%group%', [
                 '%role%' => $role,
                 '%group%' => $item->getName(),
-            ]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $item);
+            ]));
 
-            return $this->redirectToRoute(
-                'groupsEditRolesPage',
-                ['id' => $item->getId()]
-            );
+            return $this->redirectToRoute('groupsEditRolesPage', ['id' => $item->getId()]);
         }
 
         $this->assignation['form'] = $form->createView();
@@ -199,7 +268,7 @@ final class GroupController extends AbstractAdminController
             throw $this->createNotFoundException();
         }
 
-        $this->denyAccessUnlessItemGranted($item);
+        $this->denyAccessUnlessGranted(GroupVoter::EDIT_USERS, $item);
 
         $this->assignation['item'] = $item;
         $form = $this->buildEditUsersForm($item);
@@ -209,21 +278,18 @@ final class GroupController extends AbstractAdminController
             /** @var User|null $user */
             $user = $this->em()->find(User::class, (int) $form->get('userId')->getData());
 
-            if (null !== $user) {
-                $user->addGroup($item);
-                $this->em()->flush();
-                $msg = $this->translator->trans('user.%user%.linked.group.%group%', [
+            if (null === $user) {
+                $form->get('userId')->addError(new FormError('User not found'));
+            } elseif ($this->addViolations($form, $this->groupManager()->checkAddMember($this->getActor(), $item, $user))) {
+                $this->groupManager()->addMember($this->getActor(), $item, $user);
+                // UserGroupManager logs the change: the message is only shown.
+                $this->addFlash('confirm', $this->translator->trans('user.%user%.linked.group.%group%', [
                     '%group%' => $item->getName(),
                     '%user%' => $user->getUserName(),
-                ]);
-                $this->logTrail->publishConfirmMessage($request, $msg, $user);
+                ]));
 
-                return $this->redirectToRoute(
-                    'groupsEditUsersPage',
-                    ['id' => $item->getId()]
-                );
+                return $this->redirectToRoute('groupsEditUsersPage', ['id' => $item->getId()]);
             }
-            $form->get('userId')->addError(new FormError('User not found'));
         }
 
         $this->assignation['form'] = $form->createView();
@@ -251,7 +317,8 @@ final class GroupController extends AbstractAdminController
             throw $this->createNotFoundException();
         }
 
-        $this->denyAccessUnlessItemGranted($item);
+        // Votes GROUP_EDIT_USERS and USER_EDIT_GROUPS before showing the page.
+        $check = $this->groupManager()->checkRemoveMember($this->getActor(), $item, $user);
 
         $this->assignation['item'] = $item;
         $this->assignation['user'] = $user;
@@ -259,26 +326,39 @@ final class GroupController extends AbstractAdminController
         $form = $this->createForm(FormType::class);
         $form->handleRequest($request);
 
-        if ($form->isSubmitted() && $form->isValid()) {
-            $user->removeGroup($item);
-            $this->em()->flush();
-            $msg = $this->translator->trans('user.%user%.removed_from_group.%group%', [
+        if ($form->isSubmitted() && $form->isValid() && $this->addViolations($form, $check)) {
+            $this->groupManager()->removeMember($this->getActor(), $item, $user);
+            $this->addFlash('confirm', $this->translator->trans('user.%user%.removed_from_group.%group%', [
                 '%user%' => $user->getUsername(),
                 '%group%' => $item->getName(),
-            ]);
-            $this->logTrail->publishConfirmMessage($request, $msg, $user);
+            ]));
 
-            return $this->redirectToRoute(
-                'groupsEditUsersPage',
-                [
-                    'id' => $item->getId(),
-                ]
-            );
+            return $this->redirectToRoute('groupsEditUsersPage', ['id' => $item->getId()]);
         }
 
         $this->assignation['form'] = $form->createView();
 
         return $this->render('@RoadizRozier/groups/removeUser.html.twig', $this->assignation);
+    }
+
+    /**
+     * @param list<string> $roles
+     *
+     * @return bool whether the roles were saved
+     */
+    private function setRoles(FormInterface $form, Group $group, array $roles): bool
+    {
+        if (!$this->addViolations($form, $this->groupManager()->checkSetGroupRoles($this->getActor(), $group, $roles))) {
+            return false;
+        }
+        $this->groupManager()->setGroupRoles($this->getActor(), $group, $roles);
+
+        return true;
+    }
+
+    private function groupManager(): UserGroupManager
+    {
+        return $this->container->get(UserGroupManager::class);
     }
 
     private function buildEditRolesForm(Group $group): FormInterface

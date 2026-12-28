@@ -1,0 +1,45 @@
+info:
+  name: Update document
+  type: http
+  seq: 6
+  tags:
+    - write
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/api/admin/documents/{{documentId}}"
+  headers:
+    - name: Content-Type
+      value: application/merge-patch+json
+    - name: If-Match
+      value: "{{etag}}"
+      description: "412 when the item changed since it was read: read it first to save its etag"
+      disabled: true
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "imageCropAlignment": "top",
+        "hotspot": {
+          "x": 0.5,
+          "y": 0.3
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Merge-patch of the file name, privacy, dates, embed, sizes, average colour, crop and hotspot; other properties are ignored. Renaming or changing privacy changes the file URL.
+  Right: `ROLE_ACCESS_DOCUMENTS`, plus `…_PRIVACY`, `…_LIMITATIONS` or `…_CREATION_DATE` for these properties.

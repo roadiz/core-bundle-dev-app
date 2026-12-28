@@ -1,0 +1,27 @@
+# Values a relation field accepts (`rz schema Page --candidates node_references`), with the rules
+# of the back-office explorers. Documents fields have no candidates yet.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminFieldCandidate:
+        shortName: AdminFieldCandidate
+        description: A value a relation field of a node-type accepts, as id and label.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_node_type_field_candidates_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/node_types/{name}/fields/{field}/candidates
+                description: |
+                    Candidates of a `nodes`, `many-to-many`, `many-to-one`, `custom-forms`, `single-provider`
+                    or `multiple-provider` field, searched with `search`. Node candidates are nodes the user
+                    may read, or published nodes, of the allowed node-types. A provider may require its own
+                    role (403). 404 for other fields and fields the user may not view.
+                uriVariables: [name, field]
+                security: "is_granted('ROLE_ACCESS_NODES')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\FieldCandidateProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: 'values a relation field accepts, not a listing of one entity'
+            # Candidates are no resources of their own: their IRI is not dereferenceable.
+            admin_field_candidates_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/field_candidates/{id}

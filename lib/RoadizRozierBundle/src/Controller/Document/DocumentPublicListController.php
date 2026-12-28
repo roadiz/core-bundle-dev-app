@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace RZ\Roadiz\RozierBundle\Controller\Document;
 
 use Doctrine\Persistence\ManagerRegistry;
+use RZ\Roadiz\CoreBundle\Document\DocumentFolderLinker;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
+use RZ\Roadiz\CoreBundle\Folder\FolderManager;
 use RZ\Roadiz\CoreBundle\ListManager\EntityListManagerFactoryInterface;
 use RZ\Roadiz\CoreBundle\ListManager\SessionListFilters;
+use RZ\Roadiz\CoreBundle\Repository\DocumentRepository;
 use RZ\Roadiz\CoreBundle\Repository\FolderRepository;
-use RZ\Roadiz\CoreBundle\Security\LogTrail;
-use RZ\Roadiz\Documents\Events\DocumentInFolderEvent;
-use RZ\Roadiz\Documents\Events\DocumentOutFolderEvent;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\ClickableInterface;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
@@ -25,7 +26,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 class DocumentPublicListController extends AbstractController
@@ -33,8 +33,6 @@ class DocumentPublicListController extends AbstractController
     public function __construct(
         private readonly ManagerRegistry $managerRegistry,
         private readonly TranslatorInterface $translator,
-        private readonly LogTrail $logTrail,
-        private readonly EventDispatcherInterface $eventDispatcher,
         private readonly FormFactoryInterface $formFactory,
         private readonly EntityListManagerFactoryInterface $entityListManagerFactory,
         private readonly FolderRepository $folderRepository,
@@ -68,8 +66,14 @@ class DocumentPublicListController extends AbstractController
         ];
     }
 
-    public function indexAction(Request $request, ?int $folderId = null): Response
-    {
+    public function indexAction(
+        Request $request,
+        DocumentFolderLinker $documentFolderLinker,
+        FolderManager $folderManager,
+        DocumentRepository $documentRepository,
+        Actor $actor,
+        ?int $folderId = null,
+    ): Response {
         $this->denyAccessUnlessGranted('ROLE_ACCESS_DOCUMENTS');
         $assignation = $this->getAssignation();
 
@@ -113,14 +117,14 @@ class DocumentPublicListController extends AbstractController
             $submitFolder = $joinFolderForm->get('submitFolder');
             $submitUnfolder = $joinFolderForm->get('submitUnfolder');
             if ($submitFolder instanceof ClickableInterface && $submitFolder->isClicked()) {
-                $msg = $this->joinFolder($data);
+                $msg = $this->joinFolder($data, $documentFolderLinker, $folderManager, $documentRepository, $actor);
             } elseif ($submitUnfolder instanceof ClickableInterface && $submitUnfolder->isClicked()) {
-                $msg = $this->leaveFolder($data);
+                $msg = $this->leaveFolder($data, $documentFolderLinker, $documentRepository, $actor);
             } else {
                 $msg = $this->translator->trans('wrong.request');
             }
 
-            $this->logTrail->publishConfirmMessage($request, $msg);
+            $this->addFlash('confirm', $msg);
 
             return $this->redirectToRoute(
                 'documentsHomePage',
@@ -208,109 +212,79 @@ class DocumentPublicListController extends AbstractController
     /**
      * @return string Status message
      */
-    private function joinFolder(array $data): string
-    {
-        $msg = $this->translator->trans('no_documents.linked_to.folders');
-
-        if (
-            !empty($data['documentsId'])
-            && !empty($data['folderPaths'])
-        ) {
-            $documentsIds = json_decode((string) $data['documentsId'], true, flags: JSON_THROW_ON_ERROR);
-
-            $documents = $this->managerRegistry
-                ->getRepository(Document::class)
-                ->findBy([
-                    'id' => $documentsIds,
-                ]);
-
-            if (!is_array($data['folderPaths'])) {
-                $folderPaths = explode(',', (string) $data['folderPaths']);
-            } else {
-                $folderPaths = $data['folderPaths'];
-            }
-            $folderPaths = array_filter($folderPaths);
-
-            foreach ($folderPaths as $path) {
-                /** @var Folder $folder */
-                $folder = $this->managerRegistry
-                    ->getRepository(Folder::class)
-                    ->findOrCreateByPath($path);
-
-                /*
-                 * Add each selected documents
-                 */
-                foreach ($documents as $document) {
-                    $folder->addDocument($document);
-                }
-            }
-
-            $this->managerRegistry->getManagerForClass(Document::class)?->flush();
-            $msg = $this->translator->trans('documents.linked_to.folders');
-
-            /*
-             * Dispatch events
-             */
-            foreach ($documents as $document) {
-                $this->eventDispatcher->dispatch(
-                    new DocumentInFolderEvent($document)
-                );
-            }
+    private function joinFolder(
+        array $data,
+        DocumentFolderLinker $documentFolderLinker,
+        FolderManager $folderManager,
+        DocumentRepository $documentRepository,
+        Actor $actor,
+    ): string {
+        $documents = $this->findDocuments($data, $documentRepository);
+        $folderPaths = \is_array($data['folderPaths']) ? $data['folderPaths'] : explode(',', (string) $data['folderPaths']);
+        $folderPaths = array_filter($folderPaths);
+        if ([] === $documents || [] === $folderPaths) {
+            return $this->translator->trans('no_documents.linked_to.folders');
         }
 
-        return $msg;
+        // Documents are checked before any folder of the paths is created.
+        $documentFolderLinker->checkLink($actor, $documents, []);
+        foreach ($folderPaths as $path) {
+            $check = $folderManager->checkFindOrCreateByPath($actor, (string) $path);
+            if (!$check->isValid()) {
+                return (string) $check->violations->get(0)->getMessage();
+            }
+        }
+        $folders = [];
+        foreach ($folderPaths as $path) {
+            $folder = $folderManager->findOrCreateByPath($actor, (string) $path);
+            if (null !== $folder) {
+                $folders[] = $folder;
+            }
+        }
+        $documentFolderLinker->link($actor, $documents, $folders);
+
+        return $this->translator->trans('documents.linked_to.folders');
     }
 
     /**
      * @return string Status message
      */
-    private function leaveFolder(array $data): string
-    {
-        $msg = $this->translator->trans('no_documents.removed_from.folders');
-
-        if (
-            !empty($data['documentsId'])
-            && !empty($data['folderPaths'])
-        ) {
-            $documentsIds = json_decode((string) $data['documentsId'], true, flags: JSON_THROW_ON_ERROR);
-
-            $documents = $this->managerRegistry
-                ->getRepository(Document::class)
-                ->findBy([
-                    'id' => $documentsIds,
-                ]);
-
-            $folderPaths = explode(',', (string) $data['folderPaths']);
-            $folderPaths = array_filter($folderPaths);
-
-            foreach ($folderPaths as $path) {
-                /** @var Folder $folder */
-                $folder = $this->managerRegistry
-                    ->getRepository(Folder::class)
-                    ->findByPath($path);
-
-                if (null !== $folder) {
-                    /*
-                     * Add each selected documents
-                     */
-                    foreach ($documents as $document) {
-                        $folder->removeDocument($document);
-                    }
-                }
-            }
-            $this->managerRegistry->getManagerForClass(Document::class)?->flush();
-            $msg = $this->translator->trans('documents.removed_from.folders');
-
-            /*
-             * Dispatch events
-             */
-            foreach ($documents as $document) {
-                $this->eventDispatcher->dispatch(
-                    new DocumentOutFolderEvent($document)
-                );
+    private function leaveFolder(
+        array $data,
+        DocumentFolderLinker $documentFolderLinker,
+        DocumentRepository $documentRepository,
+        Actor $actor,
+    ): string {
+        $documents = $this->findDocuments($data, $documentRepository);
+        $folders = [];
+        foreach (array_filter(explode(',', (string) $data['folderPaths'])) as $path) {
+            $folder = $this->folderRepository->findByPath($path);
+            if (null !== $folder) {
+                $folders[] = $folder;
             }
         }
+        if ([] === $documents || [] === $folders) {
+            return $this->translator->trans('no_documents.removed_from.folders');
+        }
+        $documentFolderLinker->unlink($actor, $documents, $folders);
 
-        return $msg;
+        return $this->translator->trans('documents.removed_from.folders');
+    }
+
+    /**
+     * @return list<Document>
+     */
+    private function findDocuments(array $data, DocumentRepository $documentRepository): array
+    {
+        if (empty($data['documentsId'])) {
+            return [];
+        }
+        $ids = json_decode((string) $data['documentsId'], true, flags: JSON_THROW_ON_ERROR);
+
+        if (!\is_array($ids)) {
+            return [];
+        }
+
+        return $documentRepository->findByIds(array_values(array_map(intval(...), array_filter($ids, is_numeric(...)))));
     }
 }

@@ -12,11 +12,15 @@ use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
+/**
+ * @deprecated since 2.8, will be removed in 3.0, unused: edit node-type field decorators with NodeTypeDecoratorType
+ */
 class NodeTypesFieldDecoratorType extends AbstractType
 {
     #[\Override]
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
+        trigger_deprecation('roadiz/rozier-bundle', '2.8.0', 'Class "%s" is deprecated, use "%s" instead.', self::class, NodeTypeDecoratorType::class);
         $builder
             ->add('label', TextType::class, [
                 'label' => 'nodeType.displayName',

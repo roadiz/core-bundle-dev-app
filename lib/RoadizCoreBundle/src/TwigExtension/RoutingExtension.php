@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\TwigExtension;
 
+use RZ\Roadiz\CoreBundle\Routing\LinkTarget;
 use Symfony\Bridge\Twig\Extension\RoutingExtension as BaseRoutingExtension;
 use Symfony\Cmf\Component\Routing\RouteObjectInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -29,6 +30,7 @@ final class RoutingExtension extends AbstractExtension
         return [
             new TwigFunction('url', $this->getUrl(...), ['is_safe_callback' => $this->isUrlGenerationSafe(...)]),
             new TwigFunction('path', $this->getPath(...), ['is_safe_callback' => $this->isUrlGenerationSafe(...)]),
+            new TwigFunction('optional_path', $this->getOptionalPath(...)),
         ];
     }
 
@@ -52,6 +54,14 @@ final class RoutingExtension extends AbstractExtension
             );
         }
         throw new RuntimeError('Cannot generate url with NULL route name');
+    }
+
+    /**
+     * Path of a route of an optional bundle, null when it does not exist.
+     */
+    public function getOptionalPath(string $name, array $parameters = []): ?string
+    {
+        return LinkTarget::resolve($this->generator, $name, $parameters, UrlGeneratorInterface::ABSOLUTE_PATH);
     }
 
     /**

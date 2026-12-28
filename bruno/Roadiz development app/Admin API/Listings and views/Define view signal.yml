@@ -1,0 +1,38 @@
+info:
+  name: Define view signal
+  type: http
+  seq: 8
+  tags:
+    - write
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/admin/views/{{viewId}}/signal"
+  params:
+    - name: dryRun
+      value: "1"
+      type: query
+      description: Check the request and list its changes, write nothing
+      disabled: true
+  body:
+    type: json
+    data: |-
+      {
+        "frequency": "daily",
+        "priority": "high",
+        "users": [],
+        "groups": []
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Creates or replaces the signal of the view. `frequency`: hourly, daily or weekly; `priority`: low, normal or high. Without `users` nor `groups`, it targets you.
+  Targeting others needs a shared view and `ROLE_ACCESS_SHARED_VIEWS`.
+  Right: owner, or `ROLE_ACCESS_SHARED_VIEWS` for a shared view.

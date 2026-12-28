@@ -1,0 +1,11 @@
+info:
+  name: Nodes
+  type: folder
+  seq: 11
+
+request:
+  auth: inherit
+
+docs:
+  content: "Nodes: tree, creation, settings, workflow, tags, attribute values and realms. Titles and fields are in `Node sources`."
+  type: text/markdown

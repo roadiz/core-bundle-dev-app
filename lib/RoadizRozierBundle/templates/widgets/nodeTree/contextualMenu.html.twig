@@ -18,6 +18,8 @@
                    href="{{ path('nodesEditPage', { nodeId:node.id }) }}">
                     <i class="uk-icon-rz-pencil"></i> {% trans %}edit.node{% endtrans %}
                 </a>
+            {%- endif -%}
+            {% if is_granted('MOVE', node) %}
                 {%- if not node.Locked -%}
                     <button
                         type="button"
@@ -34,12 +36,15 @@
                 {%- endif -%}
             {%- endif -%}
             {% if is_granted('DUPLICATE', node) %}
-                <button
-                    data-action="copy"
-                    class="copy-node"
-                    type="button"
-                    title="{% trans %}node.copy{% endtrans %}"
-                ><i class="uk-icon-rz-copy"></i> {% trans %}node.copy{% endtrans %}</button>
+                {#- A locked node cannot be duplicated, nor copied to be pasted elsewhere. -#}
+                {%- if not node.Locked -%}
+                    <button
+                        data-action="copy"
+                        class="copy-node"
+                        type="button"
+                        title="{% trans %}node.copy{% endtrans %}"
+                    ><i class="uk-icon-rz-copy"></i> {% trans %}node.copy{% endtrans %}</button>
+                {%- endif -%}
                 <button
                     data-action="paste_inside"
                     class="paste-node"
@@ -54,12 +59,14 @@
                     disabled
                     title="{% trans %}node.paste_after{% endtrans %}"
                 ><i class="uk-icon-paste"></i> {% trans %}node.paste_after{% endtrans %}</button>
-                <button
-                    data-action="duplicate"
-                    class="duplicate-node"
-                    type="button"
-                    title="{% trans %}node.duplicate{% endtrans %}"
-                ><i class="uk-icon-rz-duplicate"></i> {% trans %}node.duplicate{% endtrans %}</button>
+                {%- if not node.Locked -%}
+                    <button
+                        data-action="duplicate"
+                        class="duplicate-node"
+                        type="button"
+                        title="{% trans %}node.duplicate{% endtrans %}"
+                    ><i class="uk-icon-rz-duplicate"></i> {% trans %}node.duplicate{% endtrans %}</button>
+                {%- endif -%}
             {%- endif -%}
 
             {% if workflow_can(node, 'delete') %}

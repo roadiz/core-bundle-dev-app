@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace RZ\Roadiz\TwoFactorBundle\Controller;
 
 use RZ\Roadiz\CoreBundle\Entity\User;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\TwoFactorBundle\Entity\TwoFactorUser;
 use RZ\Roadiz\TwoFactorBundle\Form\TwoFactorCodeActivationType;
 use RZ\Roadiz\TwoFactorBundle\Security\Provider\AuthenticatorTwoFactorProvider;
 use RZ\Roadiz\TwoFactorBundle\Security\Provider\TwoFactorUserProviderInterface;
+use RZ\Roadiz\TwoFactorBundle\Security\TwoFactorResetter;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\Extension\Core\Type\FormType;
 use Symfony\Component\Form\FormError;
@@ -22,6 +24,7 @@ final class TwoFactorAdminController extends AbstractController
         private readonly TwoFactorUserProviderInterface $twoFactorUserProvider,
         private readonly AuthenticatorTwoFactorProvider $authenticatorTwoFactorProvider,
         private readonly TokenStorageInterface $tokenStorage,
+        private readonly TwoFactorResetter $twoFactorResetter,
     ) {
     }
 
@@ -77,9 +80,13 @@ final class TwoFactorAdminController extends AbstractController
         return $this->render('@RoadizTwoFactor/admin/two_factor.html.twig', $assignation);
     }
 
-    public function twoFactorDisableAction(Request $request): Response
+    public function twoFactorDisableAction(Request $request, Actor $actor): Response
     {
         $this->denyAccessUnlessGranted('ROLE_BACKEND_USER');
+
+        if ($this->isGranted('IS_IMPERSONATOR')) {
+            throw $this->createAccessDeniedException('You cannot impersonate to access this page.');
+        }
 
         $user = $this->tokenStorage->getToken()?->getUser();
         if (!$user instanceof User) {
@@ -94,7 +101,8 @@ final class TwoFactorAdminController extends AbstractController
         $form = $this->createForm(FormType::class);
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
-            $this->twoFactorUserProvider->disable($twoFactorUser);
+            // Logged, and revokes the user's personal API tokens.
+            $this->twoFactorResetter->disableOwn($actor, $user);
 
             return $this->redirectToRoute('2fa_admin_two_factor');
         }

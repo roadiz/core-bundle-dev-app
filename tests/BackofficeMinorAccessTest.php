@@ -6,7 +6,7 @@ namespace App\Tests;
 
 use App\Tests\Explorer\RoleExplorerProvider;
 use App\Tests\Explorer\UndeclaredExplorerProvider;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\CustomForm;
 use RZ\Roadiz\CoreBundle\Entity\Document;
@@ -19,6 +19,7 @@ use RZ\Roadiz\CoreBundle\Entity\SettingGroup;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\RozierBundle\TranslateAssistant\Exception\TranslateAssistantAccountException;
 use RZ\Roadiz\RozierBundle\TranslateAssistant\TranslateAssistantInput;
 use RZ\Roadiz\RozierBundle\TranslateAssistant\TranslateAssistantInterface;
 use RZ\Roadiz\RozierBundle\TranslateAssistant\TranslateAssistantOutput;
@@ -32,6 +33,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class BackofficeMinorAccessTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
     private string $token;
 
@@ -283,6 +286,20 @@ final class BackofficeMinorAccessTest extends WebTestCase
         }
     }
 
+    public function testTranslateAssistantFailuresAre503(): void
+    {
+        $assistant = $this->createStub(TranslateAssistantInterface::class);
+        $assistant->method('translate')->willThrowException(new TranslateAssistantAccountException('API key is required.'));
+        static::getContainer()->set(TranslateAssistantInterface::class, $assistant);
+        $this->login([]);
+
+        $this->client->request('POST', '/rz-admin/translate-assistant/translate', [
+            'text' => 'Bonjour',
+            'targetLang' => 'en',
+        ], [], ['HTTP_SEC_FETCH_SITE' => 'same-origin']);
+        self::assertResponseStatusCodeSame(503);
+    }
+
     public function testRemoveStackTypeRequiresPostWithCsrfToken(): void
     {
         $node = $this->createSource('stack')->getNode();
@@ -453,10 +470,5 @@ final class BackofficeMinorAccessTest extends WebTestCase
         $this->created[] = [User::class, (int) $user->getId()];
 
         $this->client->loginUser($user, 'main');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

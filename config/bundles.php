@@ -16,6 +16,7 @@ return [
     RZ\Roadiz\UserBundle\RoadizUserBundle::class => ['all' => true],
     RZ\Roadiz\TwoFactorBundle\RoadizTwoFactorBundle::class => ['all' => true],
     RZ\Roadiz\SolrBundle\RoadizSolrBundle::class => ['all' => true],
+    RZ\Roadiz\ApiBundle\RoadizApiBundle::class => ['all' => true],
     Symfony\Cmf\Bundle\RoutingBundle\CmfRoutingBundle::class => ['all' => true],
     League\FlysystemBundle\FlysystemBundle::class => ['all' => true],
     RZ\InterventionRequestBundle\RZInterventionRequestBundle::class => ['all' => true],
@@ -27,4 +28,5 @@ return [
     Scheb\TwoFactorBundle\SchebTwoFactorBundle::class => ['all' => true],
     Doctrine\Bundle\FixturesBundle\DoctrineFixturesBundle::class => ['dev' => true, 'test' => true],
     Nelmio\SolariumBundle\NelmioSolariumBundle::class => ['all' => true],
+    Zenstruck\Foundry\ZenstruckFoundryBundle::class => ['dev' => true, 'test' => true],
 ];

@@ -294,6 +294,7 @@ roadiz_rozier:
 - `route`: The Symfony route name for your controller action (e.g., `admin_article_list`).
 - `icon`: The icon for your entry (UIkit or Roadiz icon class).
 - `roles`: (Optional) Array of roles required to see this entry.
+- `listing` and `filters`: (Optional) Administration listing showing the same items, for the clients of the [administration API](../developer/optional-bundles/api-bundle.md#menu-entries).
 
 ::: tip
 You can add subentries for more granular navigation, following the structure used for `nodes` in the example above.

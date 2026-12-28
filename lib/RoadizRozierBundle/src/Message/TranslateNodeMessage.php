@@ -13,6 +13,8 @@ final readonly class TranslateNodeMessage implements AsyncMessage
         private int|string|null $sourceTranslationId,
         private int|string|null $destinationTranslationId,
         private bool $translateChildren = false,
+        // Who asked for the translation: the handler votes again for this user. Null in messages queued before 2.8.
+        private ?int $userId = null,
     ) {
     }
 
@@ -34,5 +36,11 @@ final readonly class TranslateNodeMessage implements AsyncMessage
     public function isTranslateChildren(): bool
     {
         return $this->translateChildren;
+    }
+
+    public function getUserId(): ?int
+    {
+        // Messages serialized before 2.8 leave this promoted property uninitialized.
+        return $this->userId ?? null;
     }
 }

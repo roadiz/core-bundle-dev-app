@@ -1,0 +1,109 @@
+# Saved views of the administration listings (ViewVoter, ViewManager): personal, or shared with every
+# user who may read the listing. A view is always evaluated with the rights of its reader.
+resources:
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminView:
+        shortName: AdminView
+        description: A saved view, the filters of an administration listing, personal or shared.
+        extraProperties:
+            roadiz_api.admin: true
+        normalizationContext:
+            preserve_empty_objects: true
+        operations:
+            admin_views_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/views
+                description: |
+                    Views the user may read: their own, and the shared views of the listings they may
+                    read, sorted by name then id. Filters: `resourceClass`, `operation`, `shared`
+                    (boolean), `signal` (`true`: with a signal, `false`: without, `open`: the user's
+                    signal entry is open). `status` and `count` are only evaluated on the item; `signal`
+                    is the state of the signal of each view for the user (`recipient`, `muted`, `open`,
+                    `count`), null without signal.
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\ViewProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: 'saved views of the current user, not entities of a listing'
+            admin_views_get:
+                class: ApiPlatform\Metadata\Get
+                uriTemplate: /admin/views/{id}
+                requirements: { id: '\d+' }
+                description: |
+                    A view, with `count`, the number of items of its listing the current user may
+                    read, and `status`: `unavailable` (and a null `count`) when the listing is no
+                    longer registered, is not granted, or refuses the filters for the current user.
+                    `signal` is the state of its signal for the current user, as in the collection.
+                security: "is_granted('READ', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\ViewProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        logs_coverage: 'saved views: listing settings of their owner, like preferences, not content'
+            admin_views_post:
+                class: ApiPlatform\Metadata\Post
+                uriTemplate: /admin/views
+                description: |
+                    Saves a view owned by the current user: `name`, `resourceClass` and `operation`
+                    (see /api/admin/listings), `filters` (query parameters of the listing, strictly
+                    checked, then evaluated once for the current user), `shared`
+                    (ROLE_ACCESS_SHARED_VIEWS), `description`, `display` (opaque JSON object).
+                    `dryRun=1` checks only.
+                security: "is_granted('ROLE_BACKEND_USER')"
+                securityPostDenormalize: "is_granted('CREATE', object)"
+                input: RZ\Roadiz\ApiBundle\View\ViewInput
+                processor: RZ\Roadiz\ApiBundle\Admin\State\ViewProcessor
+                extraProperties:
+                    roadiz_api.dry_run: true
+            admin_views_put:
+                class: ApiPlatform\Metadata\Put
+                uriTemplate: /admin/views/{id}
+                requirements: { id: '\d+' }
+                description: |
+                    Replaces the definition of a view (same body as the creation, checked the same way);
+                    its owner is kept. `dryRun=1` checks only.
+                security: "is_granted('EDIT', object.getEntity())"
+                input: RZ\Roadiz\ApiBundle\View\ViewInput
+                provider: RZ\Roadiz\ApiBundle\Admin\State\ViewProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\ViewProcessor
+                extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
+                    roadiz_api.dry_run: true
+            admin_views_delete:
+                class: ApiPlatform\Metadata\Delete
+                uriTemplate: /admin/views/{id}
+                requirements: { id: '\d+' }
+                description: Deletes a view. `dryRun=1` checks only.
+                security: "is_granted('DELETE', object.getEntity())"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\ViewProvider
+                processor: RZ\Roadiz\ApiBundle\Admin\State\ViewProcessor
+                extraProperties:
+                    # Read-time values (count, status, signal) change without any write: no ETag.
+                    roadiz_api.etag: false
+                    roadiz_api.dry_run: true
+    RZ\Roadiz\ApiBundle\Admin\Resource\AdminViewItem:
+        shortName: AdminViewItem
+        description: An item of the listing of a saved view, its id and label.
+        extraProperties:
+            roadiz_api.admin: true
+        operations:
+            admin_view_items_get_collection:
+                class: ApiPlatform\Metadata\GetCollection
+                uriTemplate: /admin/views/{id}/items
+                uriVariables: [id]
+                requirements: { id: '\d+' }
+                description: |
+                    Items of the listing of the view (`id`, `label`, `labelLocale`), filtered by the view and evaluated for the
+                    current user, sorted as the listing. 404 unless the user may read the view, 403 when its
+                    listing is no longer registered or not granted to the user, 400 or 404 when the listing
+                    refuses the filters for the user (as `status: unavailable` on the view).
+                security: "is_granted('ROLE_BACKEND_USER')"
+                provider: RZ\Roadiz\ApiBundle\Admin\State\ViewItemProvider
+                extraProperties:
+                    roadiz_api.audit:
+                        listing: >-
+                            items of the listing of a view, which the provider votes on (ViewVoter::READ, 404)
+                            before its listing (isGranted(), 403): tests/Api/Admin/ViewsTest.php
+            # View items are no resources of their own: their IRI is not dereferenceable.
+            admin_view_items_not_exposed:
+                class: ApiPlatform\Metadata\NotExposed
+                uriTemplate: /admin/view_items/{id}

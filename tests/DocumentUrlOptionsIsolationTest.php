@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Setting;
 use RZ\Roadiz\CoreBundle\Enum\FieldType;
@@ -18,6 +18,8 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  */
 final class DocumentUrlOptionsIsolationTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const string CREATED = "\0created";
 
     private KernelBrowser $client;
@@ -123,10 +125,5 @@ final class DocumentUrlOptionsIsolationTest extends WebTestCase
         }
         $setting->setValue((string) $document->getId());
         $this->em()->flush();
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

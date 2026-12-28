@@ -1,0 +1,43 @@
+{% extends ['@RoadizRozier/layout.html.twig', '@RoadizCore/standalone.html.twig'] %}
+
+{%- block title -%}
+    {{ 'reset_two_factor_authentication'|trans }} | {{ user.username|u.truncate(25, '[…]', true) }}
+    |
+    {{ parent() -}}
+{%- endblock -%}
+
+{% block content %}
+{% set security_path = optional_path('usersSecurityPage', { userId: user.id }) %}
+<section class="content-global edit-user">
+    <header class="content-header header-user header-user-edit">
+        <h1 class="content-title user-add-title">{{ 'reset_two_factor_authentication'|trans }} | {{ user.username|u.truncate(25, '[…]', true) }}</h1>
+        {% if security_path %}
+        <a class="content-header-nav-back uk-navbar-content" href="{{ security_path }}" title="{% trans %}back_to.users{% endtrans %}" data-uk-tooltip="{animation:true}"><i class="uk-icon-rz-back-parent"></i></a>
+        {% endif %}
+        {% include '@RoadizRozier/users/navBar.html.twig' ignore missing with {'user':user, current:'security'} %}
+    </header>
+
+    <article class="content content-delete content-no-action-menu">
+        {% if source('@RoadizRozier/forms.html.twig', true) %}{% form_theme form '@RoadizRozier/forms.html.twig' %}{% endif %}
+        {{ form_start(form) }}
+        {{ form_widget(form) }}
+        {% for warning in warnings %}
+            <p class="uk-alert uk-alert-warning"><i class="uk-icon uk-icon-warning"></i> {{ warning }}</p>
+        {% endfor %}
+        <fieldset data-uk-margin>
+            <legend class="uk-alert uk-alert-danger"><i class="uk-icon uk-icon-warning"></i> {{ 'are_you_sure.reset.two_factor.%name%'|trans({'%name%': user.username}) }}</legend>
+            <div class="uk-button-group">
+                {% if security_path %}
+                <a href="{{ security_path }}"
+                   class="uk-button"><i class="uk-icon-rz-back-parent"></i> {% trans %}cancel{% endtrans %}</a>
+                {% endif %}
+                <button class="uk-button uk-button-danger" type="submit">
+                    <span class="icon-container"><i class="uk-icon-unlock"></i></span>
+                    <span class="label"><span class="label-text">{% trans %}reset_two_factor_authentication{% endtrans %}</span></span>
+                </button>
+            </div>
+        </fieldset>
+        {{ form_end(form) }}
+    </article>
+</section>
+{% endblock %}

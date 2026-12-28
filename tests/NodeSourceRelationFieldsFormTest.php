@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Document;
 use RZ\Roadiz\CoreBundle\Entity\Node;
@@ -18,10 +18,12 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
- * Documents and nodes fields of the back-office node-source form.
+ * Submitting documents and nodes fields from the back-office node-source form replaces the stored relations.
  */
 final class NodeSourceRelationFieldsFormTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
 
     /** @var list<array{class-string, int}> */
@@ -48,6 +50,67 @@ final class NodeSourceRelationFieldsFormTest extends WebTestCase
         }
 
         parent::tearDown();
+    }
+
+    public function testSubmittedDocumentsAndNodesReplaceExistingRelations(): void
+    {
+        $source = $this->createArticle();
+        $first = $this->createArticle()->getNode();
+        $second = $this->createArticle()->getNode();
+        $stale = $this->createArticle()->getNode();
+        $docA = $this->createDocument('a');
+        $docB = $this->createDocument('b');
+        $docStale = $this->createDocument('stale');
+
+        $imagesField = self::getContainer()->get(NodeTypes::class)->get('Article')?->getFieldByName('images');
+        $relatedField = self::getContainer()->get(NodeTypes::class)->get('Article')?->getFieldByName('related_article');
+        self::assertNotNull($imagesField);
+        self::assertNotNull($relatedField);
+        $source->addDocumentsByFields(new NodesSourcesDocuments($source, $docStale, $imagesField));
+        $source->getNode()->addBNode(new NodesToNodes($source->getNode(), $stale, $relatedField));
+        $this->em()->flush();
+        $this->em()->clear();
+
+        $this->login();
+        $url = '/rz-admin/nodes/edit/'.$source->getNode()->getId().'/source/'.$source->getTranslation()->getId();
+        $crawler = $this->client->request('GET', $url);
+        self::assertResponseIsSuccessful();
+        $token = $crawler->filter('input[name="source[_token]"]')->attr('value');
+
+        $this->client->request('POST', $url, ['source' => [
+            '_token' => $token,
+            'base' => ['title' => 'relations-'.uniqid()],
+            'images' => [
+                ['document' => $docB->getId(), 'hotspot' => '{"x":0.25,"y":0.75}', 'imageCropAlignment' => 'top-left'],
+                ['document' => $docA->getId()],
+            ],
+            'relatedArticle' => [$second->getId(), $first->getId()],
+        ]]);
+        self::assertResponseRedirects();
+
+        $this->em()->clear();
+        $documents = $this->em()->getRepository(NodesSourcesDocuments::class)->findBy(
+            ['nodeSource' => $source->getId(), 'fieldName' => 'images'],
+            ['position' => 'ASC'],
+        );
+        self::assertSame(
+            [[$docB->getId(), 0.0, ['x' => 0.25, 'y' => 0.75], 'top-left'], [$docA->getId(), 1.0, null, null]],
+            array_map(fn (NodesSourcesDocuments $nsd) => [
+                $nsd->getDocument()->getId(),
+                $nsd->getPosition(),
+                $nsd->getHotspot(),
+                $nsd->getImageCropAlignment(),
+            ], $documents),
+        );
+
+        $nodes = $this->em()->getRepository(NodesToNodes::class)->findBy(
+            ['nodeA' => $source->getNode()->getId(), 'fieldName' => 'related_article'],
+            ['position' => 'ASC'],
+        );
+        self::assertSame(
+            [[$second->getId(), 0.0], [$first->getId(), 1.0]],
+            array_map(fn (NodesToNodes $ntn) => [$ntn->getNodeB()->getId(), $ntn->getPosition()], $nodes),
+        );
     }
 
     /**
@@ -89,7 +152,7 @@ final class NodeSourceRelationFieldsFormTest extends WebTestCase
         self::assertSame(
             [[$docB->getId(), ['x' => 0.25, 'y' => 0.75], 'top-left'], [$docA->getId(), null, null]],
             array_map(
-                fn (NodesSourcesDocuments $nsd) => [$nsd->getDocument()->getId(), $nsd->getHotspot(), $nsd->getImageCropAlignment() ?: null],
+                fn (NodesSourcesDocuments $nsd) => [$nsd->getDocument()->getId(), $nsd->getHotspot(), $nsd->getImageCropAlignment()],
                 $this->em()->getRepository(NodesSourcesDocuments::class)->findBy(['nodeSource' => $source->getId(), 'fieldName' => 'images'], ['position' => 'ASC']),
             ),
         );
@@ -149,10 +212,5 @@ final class NodeSourceRelationFieldsFormTest extends WebTestCase
         $this->created[] = [User::class, (int) $user->getId()];
 
         $this->client->loginUser($user, 'main');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

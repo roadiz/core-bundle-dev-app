@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
-    <file original="" source-language="en" datatype="plaintext" target-language="en">
+    <file original="" source-language="en" datatype="plaintext">
         <body>
             <trans-unit xml:space="preserve" id="custom-form.usage">
                 <source>custom-form.usage</source>
@@ -254,6 +254,51 @@
             </trans-unit>
             <trans-unit xml:space="preserve" id="customForm.webhook.extraConfig.help">
                 <source>customForm.webhook.extraConfig.help</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.translation.fallback">
+                <source>customForm.translation.fallback</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.translation.email.help">
+                <source>customForm.translation.email.help</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.translation.groupLabels">
+                <source>customForm.translation.groupLabels</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.successMessage">
+                <source>customForm.successMessage</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.successMessage.help">
+                <source>customForm.successMessage.help</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.confirmationEmailSubject">
+                <source>customForm.confirmationEmailSubject</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customForm.confirmationEmailSubject.help">
+                <source>customForm.confirmationEmailSubject.help</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customFormField.translation.choiceLabels">
+                <source>customFormField.translation.choiceLabels</source>
+                <target></target>
+                <note></note>
+            </trans-unit>
+            <trans-unit xml:space="preserve" id="customFormField.name.help">
+                <source>customFormField.name.help</source>
                 <target></target>
                 <note></note>
             </trans-unit>

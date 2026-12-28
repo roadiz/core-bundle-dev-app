@@ -47,6 +47,9 @@
                                 'filters': filters,
                             } only %}
                         </th>
+                        {% if customForm.translated %}
+                            <th>{% trans %}customFormAnswer.locale{% endtrans %}</th>
+                        {% endif %}
                         <th class="table-actions-row table-actions-row-2">{% trans %}actions{% endtrans %}</th>
                     </tr>
                     </thead>
@@ -56,6 +59,9 @@
                             <td class="mobile-hidden">{{ type.ip }}</td>
                             <td class="mobile-hidden">{{ type.email }}</td>
                             <td>{{ type.submittedAt|format_date('short', locale=app.request.locale) }}</td>
+                            {% if customForm.translated %}
+                                <td>{{ type.locale }}</td>
+                            {% endif %}
                             <td class="table-actions-row table-actions-row-2">
                                 <div class="uk-button-group">
                                     <a class="uk-button uk-button-content uk-button-small"

@@ -1,4 +1,4 @@
-{% if filters and filters.itemCount %}
+{% if filters.itemCount ?? false %}
     <nav class="count-filters-bar uk-navbar">
         <div class="uk-navbar-content" id="uk-navbar-filter-count">
             {{ '{0} no.item|{1} 1.item|]1,Inf] %count%.items'|transchoice(filters.itemCount)|raw }}

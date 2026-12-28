@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace RZ\Roadiz\CoreBundle\Repository;
 
+use Doctrine\DBAL\LockMode;
 use Doctrine\Persistence\ManagerRegistry;
 use RZ\Roadiz\Core\AbstractEntities\TranslationInterface;
 use RZ\Roadiz\CoreBundle\Entity\AttributeValue;
 use RZ\Roadiz\CoreBundle\Model\AttributableInterface;
+use RZ\Roadiz\CoreBundle\Model\AttributeInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -20,6 +22,50 @@ final class AttributeValueRepository extends EntityRepository
         EventDispatcherInterface $dispatcher,
     ) {
         parent::__construct($registry, AttributeValue::class, $dispatcher);
+    }
+
+    /**
+     * Locks the attribute value row until the end of the current transaction, serializing the writers of its
+     * translations.
+     */
+    public function lockForUpdate(AttributeValue $attributeValue): void
+    {
+        $this->createQueryBuilder('av')
+            ->select('av.id')
+            ->andWhere('av.id = :id')
+            ->setParameter('id', $attributeValue->getId())
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->getResult();
+    }
+
+    /**
+     * @return array{values: int, nodes: int} the values of the attribute, and the nodes holding them
+     */
+    public function countByAttribute(AttributeInterface $attribute): array
+    {
+        $qb = $this->createQueryBuilder('av');
+        /** @var array{valueCount: int|string, nodeCount: int|string} $counts */
+        $counts = $qb->select('COUNT(av.id) AS valueCount', 'COUNT(DISTINCT IDENTITY(av.node)) AS nodeCount')
+            ->andWhere($qb->expr()->eq('av.attribute', ':attribute'))
+            ->setParameter('attribute', $attribute)
+            ->getQuery()
+            ->getSingleResult();
+
+        return ['values' => (int) $counts['valueCount'], 'nodes' => (int) $counts['nodeCount']];
+    }
+
+    /**
+     * @return list<int> the ids of the nodes holding a value of the attribute
+     */
+    public function findNodeIdsByAttribute(AttributeInterface $attribute): array
+    {
+        $qb = $this->createQueryBuilder('av');
+        $qb->select('DISTINCT IDENTITY(av.node)')
+            ->andWhere($qb->expr()->eq('av.attribute', ':attribute'))
+            ->setParameter('attribute', $attribute);
+
+        return array_values(array_map(intval(...), $qb->getQuery()->getSingleColumnResult()));
     }
 
     /**
@@ -44,9 +90,7 @@ final class AttributeValueRepository extends EntityRepository
             ->leftJoin('a.group', 'ag')
             ->leftJoin('ag.attributeGroupTranslations', 'agt')
             ->andWhere($qb->expr()->eq('av.node', ':attributable'))
-            ->setParameters([
-                'attributable' => $attributable,
-            ])
+            ->setParameter('attributable', $attributable)
             ->setCacheable(true);
 
         if ($orderByWeight) {
@@ -81,10 +125,8 @@ final class AttributeValueRepository extends EntityRepository
             ->andWhere($qb->expr()->eq('at.translation', ':translation'))
             ->andWhere($qb->expr()->eq('agt.translation', ':translation'))
             ->addOrderBy('av.position', 'ASC')
-            ->setParameters([
-                'attributable' => $attributable,
-                'translation' => $translation,
-            ])
+            ->setParameter('attributable', $attributable)
+            ->setParameter('translation', $translation)
             ->setCacheable(true)
             ->getQuery()
             ->getResult();

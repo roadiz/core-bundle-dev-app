@@ -1,4 +1,4 @@
-{% if hasBulkActions %}
+{% if hasBulkActions ?? false %}
     <nav class="bulk-actions bulk-actions--collapsed">
         <div class="bulk-actions-title-cont">
             <h3 class="bulk-actions-title">{% trans %}bulk.actions{% endtrans %}</h3>
@@ -9,7 +9,7 @@
                     title="{% trans %}deselect.all{% endtrans %}"
                     data-uk-tooltip="{animation:true}"><i class="uk-icon-square-o"></i></button>
             {# Links #}
-            {% if bulkDeleteForm %}
+            {% if bulkDeleteForm ?? false %}
                 {% form_theme bulkDeleteForm '@RoadizRozier/horizontalForms.html.twig' %}
                 {{ form_start(bulkDeleteForm) }}
                 {{ form_widget(bulkDeleteForm) }}
@@ -19,7 +19,7 @@
                         data-uk-tooltip="{animation:true}"><i class="uk-icon-rz-trash-mini-o"></i></button>
                 {{ form_end(bulkDeleteForm) }}
             {% endif %}
-            {% if bulkPublishForm %}
+            {% if bulkPublishForm ?? false %}
                 {% form_theme bulkPublishForm '@RoadizRozier/horizontalForms.html.twig' %}
                 {{ form_start(bulkPublishForm) }}
                     {{ form_widget(bulkPublishForm) }}
@@ -29,7 +29,7 @@
                             data-uk-tooltip="{animation:true}"><i class="uk-icon-check-circle-o"></i> </button>
                 {{ form_end(bulkPublishForm) }}
             {% endif %}
-            {% if bulkUnpublishForm %}
+            {% if bulkUnpublishForm ?? false %}
                 {% form_theme bulkUnpublishForm '@RoadizRozier/horizontalForms.html.twig' %}
                 {{ form_start(bulkUnpublishForm) }}
                     {{ form_widget(bulkUnpublishForm) }}

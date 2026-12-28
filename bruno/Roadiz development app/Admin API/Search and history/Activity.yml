@@ -1,0 +1,66 @@
+info:
+  name: Activity
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/activity"
+  params:
+    - name: day
+      value: 2026-12-01
+      type: query
+      description: One day
+      disabled: true
+    - name: loggedAt[after]
+      value: 2026-12-01
+      type: query
+      description: From this date
+      disabled: true
+    - name: loggedAt[before]
+      value: 2026-12-31
+      type: query
+      description: Until this date
+      disabled: true
+    - name: user[]
+      value: "{{userId}}"
+      type: query
+      description: Author ids, repeatable
+      disabled: true
+    - name: entityClass[]
+      value: RZ\Roadiz\CoreBundle\Entity\Node
+      type: query
+      description: Classes of the changed records
+      disabled: true
+    - name: level[]
+      value: warning
+      type: query
+      description: Log levels, repeatable
+      disabled: true
+    - name: channel[]
+      value: doctrine
+      type: query
+      description: Log channels, repeatable
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+      description: Page number
+      disabled: true
+    - name: itemsPerPage
+      value: "50"
+      type: query
+      description: Items per page
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  The same history grouped by record, author and day. The last 30 days by default, over at most 366 days.
+  Right: `ROLE_ACCESS_LOGS`. Costly read, with its own rate limit.

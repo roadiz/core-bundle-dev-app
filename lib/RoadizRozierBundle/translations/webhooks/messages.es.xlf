@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
-  <file original="" source-language="en" datatype="plaintext" target-language="es-ES">
+  <file original="" source-language="en" datatype="plaintext" target-language="es">
     <body>
       <trans-unit xml:space="preserve" id="manage.webhooks" approved="yes">
                 <source>manage.webhooks</source>
@@ -26,21 +26,9 @@
                 <source>are_you_sure.delete.webhook</source>
                 <target state="final">¿Estás seguro de querer eliminar este webhook?</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="webhooks.messageType" approved="yes">
-                <source>webhooks.messageType</source>
-                <target state="final">Tipo de mensaje del webhook</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="webhooks.uri" approved="yes">
-                <source>webhooks.uri</source>
-                <target state="final">URI del webhook</target>
-            </trans-unit>
       <trans-unit xml:space="preserve" id="never" approved="yes">
                 <source>never</source>
                 <target state="final">Nunca</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="webhooks.description" approved="yes">
-                <source>webhooks.description</source>
-                <target state="final">Descripción del webhook</target>
             </trans-unit>
     </body>
   </file>

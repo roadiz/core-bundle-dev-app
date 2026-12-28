@@ -1,0 +1,20 @@
+info:
+  name: Export group
+  type: http
+  seq: 27
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/admin/groups/{{groupId}}/export"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  One group with its roles, in the JSON format read by `Import groups`.
+  Right: `ROLE_ACCESS_GROUPS`. Costly read, with its own rate limit.

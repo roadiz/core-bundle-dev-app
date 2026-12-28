@@ -17,6 +17,61 @@ The answer is saved in two entities:
 The CustomFormAnswer will store the IP and the submitted time.
 While question answer will be in CustomFormFieldAttribute with the CustomFormAnswer id and the CustomFormField id.
 
+To change custom forms, their fields and answers from your own code, use the
+[custom form and attribute services](./application-services.md).
+
+## Translating a custom form
+
+A custom form and its fields hold the **default translation** values. Other translations are optional: a custom form
+is translated as soon as it has at least one translated value. Every translated value falls back, one by one, to the
+default translation value when it is empty: an untranslated custom form is rendered exactly as before.
+
+Translatable values are the display name, description, notification emails, success message, confirmation email
+subject and group labels of the custom form, and
+the label, description, placeholder and choice labels of each field. The field names, the group names used as
+`data-group` keys, and the **choice values** do not change with the translation: a choice is always submitted and stored
+as its default translation text, so answers in every translation can be compared and exported together.
+
+Custom forms are rendered in the request translation (`_locale` attribute or query parameter, resolved like any
+Roadiz request). In a headless context, pass it to both endpoints:
+
+```http
+GET {{baseUrl}}/api/custom_forms/:id/definition?_locale=en
+POST {{baseUrl}}/api/custom_forms/:id/post?_locale=en
+```
+
+The definition `enum` keeps the default translation choices, while `enum_titles` holds the translated labels. Without
+`_locale`, the default translation is used. Every new answer records the locale it was submitted in
+(`CustomFormAnswer::getLocale()`), which a project can use to send a confirmation email in the right language.
+
+Once a custom form is translated, notification emails go to the recipients of the answer language (falling back to
+the custom form ones), and the answer language appears in the notification email, as the last `locale` column of the
+CSV export, and as the `_locale` webhook metadata. Untranslated custom forms keep their outputs unchanged.
+
+In your own code, read translated values with the `…For()` accessors, for example
+`CustomForm::getDisplayNameFor($translation)` or `CustomFormField::getChoicesFor($translation)`, and build the public
+form with the `translation` option of `CustomFormsType`.
+
+### Success message and confirmation email subject
+
+A custom form can define a **success message**, shown to the respondent once an answer is submitted, and a
+**confirmation email subject**. Both are optional and translatable; when neither the translation nor the custom form
+defines one, the accessors return `null` and the generic texts are used. The success message (Markdown) is shown on the
+`customFormSentAction` page and normalized as `successMessage` with the custom form, in the request or node-source
+translation, so a headless front-end can display it after a successful `POST`.
+
+Roadiz does not send confirmation emails itself: a project sending one on `CustomFormAnswerSubmittedEvent` can read the
+subject in the answer language:
+
+```php
+$answer = $event->getCustomFormAnswer();
+$translation = null !== $answer->getLocale()
+    ? $translationRepository->findOneByLocaleAndAvailable($answer->getLocale())
+    : null;
+$subject = $answer->getCustomForm()->getConfirmationEmailSubjectFor($translation)
+    ?? $translator->trans('my.confirmation.subject', locale: $answer->getLocale());
+```
+
 ## Overriding allowed file mime types
 
 *Documents* fields accept a default mime type list:

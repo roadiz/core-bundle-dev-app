@@ -15,9 +15,6 @@
             <trans-unit xml:space="preserve" id="8"><source>document.%name%.deleted</source></trans-unit>
             <trans-unit xml:space="preserve" id="9"><source>document.%name%.cannot_delete</source></trans-unit>
             <trans-unit xml:space="preserve" id="10"><source>document.%name%.uploaded</source></trans-unit>
-            <trans-unit xml:space="preserve" id="11"><source>document.cannot_persist</source></trans-unit>
-            <trans-unit xml:space="preserve" id="12"><source>name</source></trans-unit>
-            <trans-unit xml:space="preserve" id="13"><source>description</source></trans-unit>
             <trans-unit xml:space="preserve" id="14"><source>copyright</source></trans-unit>
             <trans-unit xml:space="preserve" id="15"><source>private</source></trans-unit>
             <trans-unit xml:space="preserve" id="16"><source>choose.documents.to_upload</source></trans-unit>
@@ -52,7 +49,6 @@
             <trans-unit xml:space="preserve" id="48"><source>email</source></trans-unit>
             <trans-unit xml:space="preserve" id="49"><source>username</source></trans-unit>
             <trans-unit xml:space="preserve" id="50"><source>password</source></trans-unit>
-            <trans-unit xml:space="preserve" id="51"><source>passwordVerify</source></trans-unit>
             <trans-unit xml:space="preserve" id="52"><source>firstName</source></trans-unit>
             <trans-unit xml:space="preserve" id="53"><source>lastName</source></trans-unit>
             <trans-unit xml:space="preserve" id="phone"><source>phone</source></trans-unit>
@@ -77,7 +73,6 @@
             <trans-unit xml:space="preserve" id="72"><source>tag.%name%.deleted</source></trans-unit>
             <trans-unit xml:space="preserve" id="73"><source>child.tag.%name%.created</source></trans-unit>
             <trans-unit xml:space="preserve" id="77"><source>locked</source></trans-unit>
-            <trans-unit xml:space="preserve" id="78"><source>visible</source></trans-unit>
             <trans-unit xml:space="preserve" id="invisible"><source>invisible</source></trans-unit>
             <trans-unit xml:space="preserve" id="79"><source>parent_tagId</source></trans-unit>
             <trans-unit xml:space="preserve" id="80"><source>tagName</source></trans-unit>
@@ -89,7 +84,6 @@
             <trans-unit xml:space="preserve" id="86"><source>url_alias.%alias%.created.%translation%</source></trans-unit>
             <trans-unit xml:space="preserve" id="87"><source>url_alias.%alias%.no_creation.already_exists</source></trans-unit>
             <trans-unit xml:space="preserve" id="88"><source>url_alias.no_translation.%translation%</source></trans-unit>
-            <trans-unit xml:space="preserve" id="89"><source>urlAlias</source></trans-unit>
             <trans-unit xml:space="preserve" id="90"><source>translation</source></trans-unit>
             <trans-unit xml:space="preserve" id="source_translation"><source>source_translation</source></trans-unit>
             <trans-unit xml:space="preserve" id="destination_translation"><source>destination_translation</source></trans-unit>
@@ -99,16 +93,13 @@
             <trans-unit xml:space="preserve" id="95"><source>nodeTypeField.%name%.created</source></trans-unit>
             <trans-unit xml:space="preserve" id="96"><source>nodeTypeField.%name%.deleted</source></trans-unit>
             <trans-unit xml:space="preserve" id="97"><source>label</source></trans-unit>
-            <trans-unit xml:space="preserve" id="98"><source>type</source></trans-unit>
             <trans-unit xml:space="preserve" id="99"><source>indexed</source></trans-unit>
             <trans-unit xml:space="preserve" id="excludeFromTranslation"><source>excludeFromTranslation</source><note>Field is left untouched by machine translation.</note></trans-unit>
-            <trans-unit xml:space="preserve" id="100"><source>defaultValues</source></trans-unit>
             <trans-unit xml:space="preserve" id="customFormField.defaultValues"><source>customFormField.defaultValues</source></trans-unit>
             <trans-unit xml:space="preserve" id="nodeTypeField.defaultValues"><source>nodeTypeField.defaultValues</source></trans-unit>
             <trans-unit xml:space="preserve" id="nodeTypeField.normalizationContextGroups"><source>nodeTypeField.normalizationContextGroups</source></trans-unit>
             <trans-unit xml:space="preserve" id="nodeTypeField.normalizationContextGroups.help"><source>nodeTypeField.normalizationContextGroups.help</source></trans-unit>
             <trans-unit xml:space="preserve" id="nodeTypeField.serializationGroups.help"><source>nodeTypeField.serializationGroups.help</source></trans-unit>
-            <trans-unit xml:space="preserve" id="101"><source>enter_values_comma_separated</source></trans-unit>
             <trans-unit xml:space="preserve" id="102"><source>node.%name%.translated</source></trans-unit>
             <trans-unit xml:space="preserve" id="node.%name%.translation_in_progress"><source>node.%name%.translation_in_progress</source></trans-unit>
             <trans-unit xml:space="preserve" id="translation_in_progress"><source>translation_in_progress</source></trans-unit>
@@ -139,8 +130,6 @@
             <trans-unit xml:space="preserve" id="129"><source>setting.%name%.deleted</source></trans-unit>
             <trans-unit xml:space="preserve" id="130"><source>setting.%name%.no_update.already_exists</source></trans-unit>
             <trans-unit xml:space="preserve" id="131"><source>setting.%name%.no_creation.already_exists</source></trans-unit>
-            <trans-unit xml:space="preserve" id="132"><source>value</source></trans-unit>
-            <trans-unit xml:space="preserve" id="133"><source>setting.group</source></trans-unit>
             <trans-unit xml:space="preserve" id="134"><source>database.schema.updated</source></trans-unit>
             <trans-unit xml:space="preserve" id="135"><source>database.schema.cannot_updated</source></trans-unit>
             <trans-unit xml:space="preserve" id="136"><source>group.imported.updated</source></trans-unit>
@@ -177,7 +166,6 @@
             <trans-unit xml:space="preserve" id="169"><source>add.urlAlias</source></trans-unit>
             <trans-unit xml:space="preserve" id="170"><source>unlink.tag.%name%</source></trans-unit>
             <trans-unit xml:space="preserve" id="171"><source>are_you_sure.unlink.tag</source></trans-unit>
-            <trans-unit xml:space="preserve" id="172"><source>cancel</source></trans-unit>
             <trans-unit xml:space="preserve" id="173"><source>edit.nodeType.%name%</source></trans-unit>
             <trans-unit xml:space="preserve" id="174"><source>edit.tag.%name%</source></trans-unit>
             <trans-unit xml:space="preserve" id="175"><source>edit.tag</source></trans-unit>
@@ -189,7 +177,6 @@
             <trans-unit xml:space="preserve" id="181"><source>unlink</source></trans-unit>
             <trans-unit xml:space="preserve" id="182"><source>add.group</source></trans-unit>
             <trans-unit xml:space="preserve" id="183"><source>add.user</source></trans-unit>
-            <trans-unit xml:space="preserve" id="184"><source>back_to.users</source></trans-unit>
             <trans-unit xml:space="preserve" id="185"><source>edit.group.%name%</source></trans-unit>
             <trans-unit xml:space="preserve" id="186"><source>Welcome</source></trans-unit>
             <trans-unit xml:space="preserve" id="187"><source>edit.user.%name%</source></trans-unit>
@@ -369,7 +356,6 @@
             <trans-unit xml:space="preserve" id="358"><source>back_to.fonts</source></trans-unit>
             <trans-unit xml:space="preserve" id="359"><source>import.nodeType</source></trans-unit>
             <trans-unit xml:space="preserve" id="360"><source>back_office</source></trans-unit>
-            <trans-unit xml:space="preserve" id="361"><source>login</source></trans-unit>
             <trans-unit xml:space="preserve" id="362"><source>view.site</source></trans-unit>
             <trans-unit xml:space="preserve" id="363"><source>forgot.password</source></trans-unit>
             <trans-unit xml:space="preserve" id="364"><source>nodeTypes</source></trans-unit>
@@ -418,7 +404,6 @@
             <trans-unit xml:space="preserve" id="405"><source>translate.node</source></trans-unit>
             <trans-unit xml:space="preserve" id="406"><source>title</source></trans-unit>
             <trans-unit xml:space="preserve" id="407"><source>page</source></trans-unit>
-            <trans-unit xml:space="preserve" id="408"><source>choose.value</source></trans-unit>
 
             <!-- Count translations -->
             <trans-unit xml:space="preserve" id="409"><source><![CDATA[{0} no.item|{1} 1.item|]1,Inf] %count%.items]]></source></trans-unit>
@@ -454,23 +439,6 @@
             <trans-unit xml:space="preserve" id="432"><source>%count%.nodeTypeFields</source></trans-unit>
 
             <!-- Node type fields datatypes -->
-            <trans-unit xml:space="preserve" id="433"><source>string.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="434"><source>date-time.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="date.type"><source>date.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="435"><source>text.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="436"><source>markdown.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="json.type"><source>json.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="css.type"><source>css.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="437"><source>boolean.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="438"><source>integer.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="439"><source>decimal.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="440"><source>email.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="441"><source>single-choice.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="442"><source>multiple-choice.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="443"><source>documents.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="444"><source>children-nodes.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="country.type"><source>country.type</source></trans-unit>
-            <trans-unit xml:space="preserve" id="collection.type"><source>collection.type</source></trans-unit>
 
             <!-- Dynamic button in nodeTree add.a.%nodeType% -->
             <trans-unit xml:space="preserve" id="445"><source>add.a.%nodeType%</source></trans-unit>
@@ -575,10 +543,8 @@
             <!-- embed documents -->
             <trans-unit xml:space="preserve" id="embed"><source>embed</source></trans-unit>
             <trans-unit xml:space="preserve" id="embed.document"><source>embed.document</source></trans-unit>
-            <trans-unit xml:space="preserve" id="list.tags.to_link"><source>list.tags.to_link</source></trans-unit>
             <trans-unit xml:space="preserve" id="node.%node%.linked.tags"><source>node.%node%.linked.tags</source></trans-unit>
             <trans-unit xml:space="preserve" id="tagTree"><source>tagTree</source></trans-unit>
-            <trans-unit xml:space="preserve" id="use.new_or_existing.tags_with_hierarchy"><source>use.new_or_existing.tags_with_hierarchy</source></trans-unit>
 
             <trans-unit xml:space="preserve" id="%count%.customFormFields"><source>%count%.customFormFields</source></trans-unit>
             <trans-unit xml:space="preserve" id="add.a.child.node"><source>add.a.child.node</source></trans-unit>
@@ -629,7 +595,6 @@
             <trans-unit xml:space="preserve" id="bulk.delete.nodes"><source>bulk.delete.nodes</source></trans-unit>
             <trans-unit xml:space="preserve" id="bulk.fold.documents"><source>bulk.fold.documents</source></trans-unit>
             <trans-unit xml:space="preserve" id="cancel.upload"><source>cancel.upload</source></trans-unit>
-            <trans-unit xml:space="preserve" id="colour.type"><source>colour.type</source></trans-unit>
             <trans-unit xml:space="preserve" id="create.a.node"><source>create.a.node</source></trans-unit>
             <trans-unit xml:space="preserve" id="created.at"><source>created.at</source></trans-unit>
             <trans-unit xml:space="preserve" id="customForm"><source>customForm</source></trans-unit>
@@ -676,7 +641,6 @@
             <trans-unit xml:space="preserve" id="edit.customFormFields.for.customForm.%name%"><source>edit.customFormFields.for.customForm.%name%</source></trans-unit>
             <trans-unit xml:space="preserve" id="edit.folder"><source>edit.folder</source></trans-unit>
             <trans-unit xml:space="preserve" id="edit.folder.%name%"><source>edit.folder.%name%</source></trans-unit>
-            <trans-unit xml:space="preserve" id="embed.document.already_exists"><source>embed.document.already_exists</source></trans-unit>
             <trans-unit xml:space="preserve" id="embed.preview"><source>embed.preview</source></trans-unit>
             <trans-unit xml:space="preserve" id="embedId.is_not_valid"><source>embedId.is_not_valid</source></trans-unit>
             <trans-unit xml:space="preserve" id="empty.node.trash"><source>empty.node.trash</source></trans-unit>
@@ -715,7 +679,6 @@
             <trans-unit xml:space="preserve" id="manage.customForms"><source>manage.customForms</source></trans-unit>
             <trans-unit xml:space="preserve" id="new.answer.form.%site%"><source>new.answer.form.%site%</source></trans-unit>
             <trans-unit xml:space="preserve" id="no.customFormField"><source>no.customFormField</source></trans-unit>
-            <trans-unit xml:space="preserve" id="no.embed.document.found"><source>no.embed.document.found</source></trans-unit>
             <trans-unit xml:space="preserve" id="no_documents.linked_to.folders"><source>no_documents.linked_to.folders</source></trans-unit>
             <trans-unit xml:space="preserve" id="no_limit"><source>no_limit</source></trans-unit>
             <trans-unit xml:space="preserve" id="node.hidden"><source>node.hidden</source></trans-unit>
@@ -737,7 +700,6 @@
             <trans-unit xml:space="preserve" id="nodes.bulk.tagged"><source>nodes.bulk.tagged</source></trans-unit>
             <trans-unit xml:space="preserve" id="nodes.bulk.untagged"><source>nodes.bulk.untagged</source></trans-unit>
             <trans-unit xml:space="preserve" id="nodes.toggle-explorer"><source>nodes.toggle-explorer</source></trans-unit>
-            <trans-unit xml:space="preserve" id="nodes.type"><source>nodes.type</source></trans-unit>
             <trans-unit xml:space="preserve" id="non_breaking.hyphen"><source>non_breaking.hyphen</source><target>Markdown button to add a non-breaking hyphen character in text</target></trans-unit>
             <trans-unit xml:space="preserve" id="non_breaking.space"><source>non_breaking.space</source><target>Markdown button to add a non-breaking space character in text</target></trans-unit>
             <trans-unit xml:space="preserve" id="ordered.list"><source>ordered.list</source></trans-unit>
@@ -763,7 +725,6 @@
             <trans-unit xml:space="preserve" id="you.can.not.upload.any.more.files"><source>you.can.not.upload.any.more.files</source></trans-unit>
             <trans-unit xml:space="preserve" id="you.cant.upload.files.of.this.type"><source>you.cant.upload.files.of.this.type</source></trans-unit>
             <trans-unit xml:space="preserve" id="your.browser.does.not.support.dragndrop.file.uploads"><source>your.browser.does.not.support.dragndrop.file.uploads</source></trans-unit>
-            <trans-unit xml:space="preserve" id="{0} no.customFormField|{1} 1.customFormField|]1,Inf] %count%.customFormFields"><source>{0} no.customFormField|{1} 1.customFormField|]1,Inf] %count%.customFormFields</source></trans-unit>
             <trans-unit xml:space="preserve" id="{0} no.customFormAnswer|{1} 1.customFormAnswer|]1,Inf] %count%.customFormAnswers"><source>{0} no.customFormAnswer|{1} 1.customFormAnswer|]1,Inf] %count%.customFormAnswers</source></trans-unit>
             <trans-unit id="bulk.delete" xml:space="preserve"><source>bulk.delete</source></trans-unit>
             <trans-unit id="bulk.publish" xml:space="preserve"><source>bulk.publish</source></trans-unit>
@@ -804,7 +765,6 @@
             <trans-unit xml:space="preserve" id="User account is disabled."><source>User account is disabled.</source></trans-unit>
             <trans-unit xml:space="preserve" id="User account is locked."><source>User account is locked.</source></trans-unit>
             <trans-unit xml:space="preserve" id="User credentials have expired."><source>User credentials have expired.</source></trans-unit>
-            <trans-unit xml:space="preserve" id="a.confirmation.email.has.already.be.sent"><source>a.confirmation.email.has.already.be.sent</source></trans-unit>
             <trans-unit xml:space="preserve" id="a.personal.password.reset.link.has.been.sent.to.your.account.email"><source>a.personal.password.reset.link.has.been.sent.to.your.account.email</source></trans-unit>
             <trans-unit xml:space="preserve" id="about.cms"><source>about.cms</source></trans-unit>
             <trans-unit xml:space="preserve" id="add.a.newsletter"><source>add.a.newsletter</source></trans-unit>
@@ -821,7 +781,6 @@
             <trans-unit xml:space="preserve" id="change.nodes.status"><source>change.nodes.status</source></trans-unit>
             <trans-unit xml:space="preserve" id="change.nodes.status.all"><source>change.nodes.status.all</source></trans-unit>
             <trans-unit xml:space="preserve" id="changelog"><source>changelog</source></trans-unit>
-            <trans-unit xml:space="preserve" id="choose.a.new.password"><source>choose.a.new.password</source></trans-unit>
             <trans-unit xml:space="preserve" id="current.password"><source>current.password</source></trans-unit>
             <trans-unit xml:space="preserve" id="chroot"><source>chroot</source></trans-unit>
             <trans-unit xml:space="preserve" id="chroot.limited.one"><source>chroot.limited.one</source></trans-unit>
@@ -831,13 +790,11 @@
             <trans-unit xml:space="preserve" id="current.document.is.private.you.cannot.preview.it"><source>current.document.is.private.you.cannot.preview.it</source></trans-unit>
             <trans-unit xml:space="preserve" id="current.version"><source>current.version</source></trans-unit>
             <trans-unit xml:space="preserve" id="custom-forms.toggle-explorer"><source>custom-forms.toggle-explorer</source></trans-unit>
-            <trans-unit xml:space="preserve" id="custom-forms.type"><source>custom-forms.type</source></trans-unit>
             <trans-unit xml:space="preserve" id="customForm.%name%.already_exists"><source>customForm.%name%.already_exists</source></trans-unit>
             <trans-unit xml:space="preserve" id="customForm.%name%.cannot_rename_already_exists"><source>customForm.%name%.cannot_rename_already_exists</source></trans-unit>
             <trans-unit xml:space="preserve" id="customForm.%name%.created"><source>customForm.%name%.created</source></trans-unit>
             <trans-unit xml:space="preserve" id="customForm.%name%.deleted"><source>customForm.%name%.deleted</source></trans-unit>
             <trans-unit xml:space="preserve" id="customForm.%name%.updated"><source>customForm.%name%.updated</source></trans-unit>
-            <trans-unit xml:space="preserve" id="day"><source>day</source></trans-unit>
             <trans-unit xml:space="preserve" id="delete.generated_images.cache"><source>delete.generated_images.cache</source></trans-unit>
             <trans-unit xml:space="preserve" id="delete.nodesource"><source>delete.nodesource</source></trans-unit>
             <trans-unit xml:space="preserve" id="deselect.all"><source>deselect.all</source></trans-unit>
@@ -858,14 +815,11 @@
             <trans-unit xml:space="preserve" id="export.html"><source>export.html</source></trans-unit>
             <trans-unit xml:space="preserve" id="export.html.inline"><source>export.html.inline</source></trans-unit>
             <trans-unit xml:space="preserve" id="false"><source>false</source></trans-unit>
-            <trans-unit xml:space="preserve" id="geographic.coordinates.type"><source>geographic.coordinates.type</source></trans-unit>
             <trans-unit xml:space="preserve" id="geotag.type_an_address.then_type_enter"><source>geotag.type_an_address.then_type_enter</source></trans-unit>
             <trans-unit xml:space="preserve" id="go_back_to.login.page.to.connect"><source>go_back_to.login.page.to.connect</source></trans-unit>
             <trans-unit xml:space="preserve" id="history.for.%name%"><source>history.for.%name%</source></trans-unit>
             <trans-unit xml:space="preserve" id="homeNode.limited.one"><source>homeNode.limited.one</source></trans-unit>
-            <trans-unit xml:space="preserve" id="hour"><source>hour</source></trans-unit>
             <trans-unit xml:space="preserve" id="hydratationCache"><source>hydratationCache</source></trans-unit>
-            <trans-unit xml:space="preserve" id="ignore"><source>ignore</source></trans-unit>
             <trans-unit xml:space="preserve" id="impossible.duplicate.newsletter.%name%"><source>impossible.duplicate.newsletter.%name%</source></trans-unit>
             <trans-unit xml:space="preserve" id="item-per-page.display.count"><source>item-per-page.display.count</source></trans-unit>
             <trans-unit xml:space="preserve" id="last.version"><source>last.version</source></trans-unit>
@@ -873,8 +827,6 @@
             <trans-unit xml:space="preserve" id="latest.node-sources.updates"><source>latest.node-sources.updates</source></trans-unit>
             <trans-unit xml:space="preserve" id="link.folders"><source>link.folders</source></trans-unit>
             <trans-unit xml:space="preserve" id="metadataCache"><source>metadataCache</source></trans-unit>
-            <trans-unit xml:space="preserve" id="minute"><source>minute</source></trans-unit>
-            <trans-unit xml:space="preserve" id="month"><source>month</source></trans-unit>
             <trans-unit xml:space="preserve" id="more.custom_forms"><source>more.custom_forms</source></trans-unit>
             <trans-unit xml:space="preserve" id="more.documents"><source>more.documents</source><target>Document drawer explorer button label</target></trans-unit>
             <trans-unit xml:space="preserve" id="more.node_types"><source>more.node_types</source><target>Node Types drawer explorer button label</target></trans-unit>
@@ -882,7 +834,6 @@
             <trans-unit xml:space="preserve" id="more.tags"><source>more.tags</source><target>Tag drawer explorer button label</target></trans-unit>
             <trans-unit xml:space="preserve" id="move.node.to.first.position"><source>move.node.to.first.position</source></trans-unit>
             <trans-unit xml:space="preserve" id="move.node.to.last.position"><source>move.node.to.last.position</source></trans-unit>
-            <trans-unit xml:space="preserve" id="multiple.geographic.coordinates.type"><source>multiple.geographic.coordinates.type</source></trans-unit>
             <trans-unit xml:space="preserve" id="never.requested"><source>never.requested</source></trans-unit>
             <trans-unit xml:space="preserve" id="news.version.release"><source>news.version.release</source></trans-unit>
             <trans-unit xml:space="preserve" id="newsletter"><source>newsletter</source></trans-unit>
@@ -916,7 +867,6 @@
             <trans-unit xml:space="preserve" id="nodetypefield"><source>nodetypefield</source></trans-unit>
             <trans-unit xml:space="preserve" id="not.valid.facebook.name"><source>not.valid.facebook.name</source></trans-unit>
             <trans-unit xml:space="preserve" id="overwrite.document"><source>overwrite.document</source></trans-unit>
-            <trans-unit xml:space="preserve" id="password.must.match"><source>password.must.match</source></trans-unit>
             <trans-unit xml:space="preserve" id="passwords.must.match"><source>passwords.must.match</source></trans-unit>
             <trans-unit xml:space="preserve" id="purge.generated_images.cache"><source>purge.generated_images.cache</source></trans-unit>
             <trans-unit xml:space="preserve" id="queryCache"><source>queryCache</source></trans-unit>
@@ -957,8 +907,6 @@
             <trans-unit xml:space="preserve" id="user.password-requested-at"><source>user.password-requested-at</source></trans-unit>
             <trans-unit xml:space="preserve" id="user.security"><source>user.security</source></trans-unit>
             <trans-unit xml:space="preserve" id="user.status"><source>user.status</source></trans-unit>
-            <trans-unit xml:space="preserve" id="year"><source>year</source></trans-unit>
-            <trans-unit xml:space="preserve" id="your.account.email"><source>your.account.email</source></trans-unit>
             <trans-unit xml:space="preserve" id="your.new.password.has.been.saved"><source>your.new.password.has.been.saved</source></trans-unit>
 
             <!-- Node tree contextual menu commands -->
@@ -1105,7 +1053,6 @@
             <trans-unit xml:space="preserve" id="node.%name%.visibility_changed_to.%visible%"><source>node.%name%.visibility_changed_to.%visible%</source></trans-unit>
             <trans-unit xml:space="preserve" id="stack_type.%type%.has_been_removed.%name%"><source>stack_type.%type%.has_been_removed.%name%</source></trans-unit>
 
-            <trans-unit xml:space="preserve" id="form_has_errors.check_you_fields"><source>form_has_errors.check_you_fields</source></trans-unit>
 
             <trans-unit xml:space="preserve" id="no_more_translation_available"><source>no_more_translation_available</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_offspring"><source>translate_offspring</source></trans-unit>
@@ -1143,7 +1090,6 @@
             <trans-unit xml:space="preserve" id="reachable"><source>reachable</source><note>For node-types, defines if produced nodes will be reachable with an URL or not (eg. just content blocks).</note></trans-unit>
             <trans-unit xml:space="preserve" id="not_reachable"><source>not_reachable</source><note>Node-types will not be reachable from an URL.</note></trans-unit>
             <trans-unit xml:space="preserve" id="You cannot delete a node-type in production mode."><source>You cannot delete a node-type in production mode.</source><note>For node-types, a notice when env is prod to prevent editing node-type schema in production.</note></trans-unit>
-            <trans-unit xml:space="preserve" id="yaml.type"><source>yaml.type</source></trans-unit>
 
             <trans-unit xml:space="preserve" id="manage.redirections"><source>manage.redirections</source><note>Redirection section button label</note></trans-unit>
             <trans-unit xml:space="preserve" id="delete.redirection"><source>delete.redirection</source><note>Delete redirection page title</note></trans-unit>
@@ -1154,8 +1100,6 @@
             <trans-unit xml:space="preserve" id="redirection.query"><source>redirection.query</source><note>Redirection field which stands for the query: the URL to listen for a redirection</note></trans-unit>
             <trans-unit xml:space="preserve" id="redirection.redirect_uri"><source>redirection.redirect_uri</source><note>Redirection field which stands for the redirect URI: the destination URI</note></trans-unit>
             <trans-unit xml:space="preserve" id="redirection.type"><source>redirection.type</source><note>Redirection field which stands for HTTP code: 301 or 302</note></trans-unit>
-            <trans-unit xml:space="preserve" id="redirection.moved_permanently"><source>redirection.moved_permanently</source><note>Redirection type description for 301 Moved Permanently</note></trans-unit>
-            <trans-unit xml:space="preserve" id="redirection.moved_temporarily"><source>redirection.moved_temporarily</source><note>Redirection type description for 302 Moved Temporarily</note></trans-unit>
             <trans-unit xml:space="preserve" id="redirection.use_count"><source>redirection.use_count</source><note>Redirection usage count</note></trans-unit>
             <trans-unit xml:space="preserve" id="login_image"><source>login_image</source><note>Global parameter to customize login screen background image</note></trans-unit>
             <trans-unit xml:space="preserve" id="publishedAt"><source>publishedAt</source><note>Field label for node-source publication date and time.</note></trans-unit>
@@ -1188,8 +1132,6 @@
 
             <!-- New Join node-type-field type -->
             <trans-unit xml:space="preserve" id="join.toggle-explorer"><source>join.toggle-explorer</source><note>Button label for join type explorer</note></trans-unit>
-            <trans-unit xml:space="preserve" id="many-to-many.type"><source>many-to-many.type</source><note>Node-type field type for Doctrine Many-to-many relationship</note></trans-unit>
-            <trans-unit xml:space="preserve" id="many-to-one.type"><source>many-to-one.type</source><note>Node-type field type for Doctrine Many-to-one relationship</note></trans-unit>
 
             <trans-unit xml:space="preserve" id="default_values_do_not_match_field_type"><source>default_values_do_not_match_field_type</source><note>Validator message: when default value is not correct for choosen type</note></trans-unit>
             <trans-unit xml:space="preserve" id="default_values_should_not_be_empty_for_this_type"><source>default_values_should_not_be_empty_for_this_type</source><note>Validator message: when default value is empty and it should not</note></trans-unit>
@@ -1243,8 +1185,6 @@
             <trans-unit xml:space="preserve" id="health_check.failed.title"><source>health_check.failed.title</source><note>Title for health check warning "modal".</note></trans-unit>
             <trans-unit xml:space="preserve" id="health_check.failed.content"><source>health_check.failed.content</source><note>Description for health check warning "modal".</note></trans-unit>
 
-            <trans-unit xml:space="preserve" id="single-provider.type"><source>single-provider.type</source><note>Node-type field type for Provider manual many-to-one relationship.</note></trans-unit>
-            <trans-unit xml:space="preserve" id="multiple-provider.type"><source>multiple-provider.type</source><note>Node-type field type for Provider manual many-to-many relationship.</note></trans-unit>
 
             <trans-unit xml:space="preserve" id="pictureUrl"><source>pictureUrl</source><note>User detail form field label for user portrait picture.</note></trans-unit>
             <trans-unit xml:space="preserve" id="user.backoffice.language"><source>user.backoffice.language</source><note>User detail form field label for user backoffice language.</note></trans-unit>
@@ -1346,13 +1286,13 @@
             <trans-unit xml:space="preserve" id="translate_assistant.estimate.%characters%_characters_for_%sources%_sources"><source>translate_assistant.estimate.%characters%_characters_for_%sources%_sources</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.estimate.%remaining%_characters_remaining"><source>translate_assistant.estimate.%remaining%_characters_remaining</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.estimate.exceeds_quota"><source>translate_assistant.estimate.exceeds_quota</source></trans-unit>
+            <trans-unit xml:space="preserve" id="translate_assistant.error.requires_local_user"><source>translate_assistant.error.requires_local_user</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.estimate.nothing_to_translate"><source>translate_assistant.estimate.nothing_to_translate</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.error.quota_exceeded"><source>translate_assistant.error.quota_exceeded</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.error.provider_unreachable"><source>translate_assistant.error.provider_unreachable</source></trans-unit>
             <trans-unit xml:space="preserve" id="translate_assistant.error.check_integration"><source>translate_assistant.error.check_integration</source></trans-unit>
             <trans-unit xml:space="preserve" id="group.import.roles_not_granted.%roles%"><source>group.import.roles_not_granted.%roles%</source></trans-unit>
             <trans-unit xml:space="preserve" id="node.outside_of_chroot"><source>node.outside_of_chroot</source></trans-unit>
-            <trans-unit xml:space="preserve" id="node.%name%.stays.in.trash.as.it.holds.a.user.chroot"><source>node.%name%.stays.in.trash.as.it.holds.a.user.chroot</source></trans-unit>
             <trans-unit xml:space="preserve" id="drawer.loading_error"><source>drawer.loading_error</source></trans-unit>
             <trans-unit xml:space="preserve" id="drawer.unavailable_item"><source>drawer.unavailable_item</source></trans-unit>
         </body>

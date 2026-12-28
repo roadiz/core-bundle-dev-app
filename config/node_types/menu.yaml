@@ -8,6 +8,7 @@ sortingAttributesByWeight: false
 reachable: false
 hidingNodes: false
 hidingNonReachableNodes: false
+allowedChildren: [Menu, MenuLink, Page]
 fields:
     -
         name: menu_items
@@ -17,6 +18,7 @@ fields:
             - MenuLink
             - Page
             - ArticleContainer
+            - Fields
         type: children-nodes
 defaultTtl: 0
 searchable: true

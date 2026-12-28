@@ -187,34 +187,41 @@ final class PreviewChrootScopeTest extends ApiTestCase
     }
 
     /**
-     * Outside the chroot, scheduled content stays hidden however it is read, as it is without preview.
+     * Outside the chroot, expired or scheduled content stays hidden however it is read, as it is without preview.
      */
+    public function testChrootedPreviewLeavesOutExpiredContentOutsideChroot(): void
+    {
+        $this->assertHiddenOutsideChroot('expired');
+    }
+
     public function testChrootedPreviewLeavesOutScheduledContentOutsideChroot(): void
     {
-        $scheduled = $this->createScheduledPage('outside-scheduled');
-        $insideScheduled = $this->createScheduledPage('inside-scheduled', $this->sources['chroot']->getNode());
-        $this->redirection?->setRedirectNodeSource($scheduled);
+        $this->assertHiddenOutsideChroot('scheduled');
+    }
+
+    private function assertHiddenOutsideChroot(string $state): void
+    {
+        $outside = $this->createPageOutsideItsWindow('outside-'.$state, $state);
+        $inside = $this->createPageOutsideItsWindow('inside-'.$state, $state, $this->sources['chroot']->getNode());
+        $this->redirection?->setRedirectNodeSource($outside);
         $em = static::getContainer()->get(EntityManagerInterface::class);
-        foreach ([$scheduled, $insideScheduled, $this->sources['outside_published']] as $source) {
-            $value = new AttributeValue();
-            $value->setNode($source->getNode());
-            $value->setAttribute($this->getAttribute());
-            $em->persist($value);
+        foreach ([$outside, $inside, $this->sources['outside_published']] as $source) {
+            $em->persist((new AttributeValue())->setNode($source->getNode())->setAttribute($this->getAttribute()));
         }
         $em->flush();
 
         $jwt = $this->createJwt($this->getChrootedUser());
-        self::assertSame(['chroot', 'inside', 'inside-scheduled', 'outside-published'], $this->getPreviewCollectionTitles($jwt));
+        self::assertSame(['chroot', 'inside', 'inside-'.$state, 'outside-published'], $this->getPreviewCollectionTitles($jwt));
         self::assertSame(2, $this->countPreviewAttributeValues($jwt));
-        $this->requestPreviewWebResponse($jwt, $this->generatePath($insideScheduled));
+        $this->requestPreviewWebResponse($jwt, $this->generatePath($inside));
         self::assertResponseIsSuccessful();
-        $this->requestPreviewWebResponse($jwt, $this->generatePath($scheduled));
+        $this->requestPreviewWebResponse($jwt, $this->generatePath($outside));
         self::assertResponseStatusCodeSame(404);
         $this->requestPreviewWebResponse($jwt, '/'.$this->prefix.'-redirect');
         self::assertResponseStatusCodeSame(404);
 
         $jwt = $this->createJwt($this->getUnrestrictedUser());
-        self::assertContains('outside-scheduled', $this->getPreviewCollectionTitles($jwt));
+        self::assertContains('outside-'.$state, $this->getPreviewCollectionTitles($jwt));
         self::assertSame(3, $this->countPreviewAttributeValues($jwt));
         $this->requestPreviewWebResponse($jwt, '/'.$this->prefix.'-redirect');
         self::assertResponseIsSuccessful();
@@ -225,12 +232,12 @@ final class PreviewChrootScopeTest extends ApiTestCase
      */
     public function testChrootedPreviewOnlyFindsSharedTagByPreviewableNodes(): void
     {
-        $scheduled = $this->createScheduledPage('outside-scheduled');
+        $expired = $this->createPageOutsideItsWindow('outside-expired', 'expired');
         $em = static::getContainer()->get(EntityManagerInterface::class);
         $this->tag = (new Tag())->setTagName($this->prefix);
         $em->persist($this->tag);
         $em->flush();
-        foreach ([$this->sources['outside'], $this->sources['inside'], $scheduled, $this->sources['outside_published']] as $source) {
+        foreach ([$this->sources['outside'], $this->sources['inside'], $expired, $this->sources['outside_published']] as $source) {
             $em->persist((new NodesTags())->setNode($source->getNode())->setTag($this->tag));
             $em->flush();
         }
@@ -238,8 +245,8 @@ final class PreviewChrootScopeTest extends ApiTestCase
         $chrooted = $this->createJwt($this->getChrootedUser());
         $unrestricted = $this->createJwt($this->getUnrestrictedUser());
         $found = $expected = [];
-        foreach (['outside' => 0, 'outside-scheduled' => 0, 'inside' => 1, 'outside_published' => 1] as $name => $count) {
-            foreach (['nodesTags.node.nodeName' => $this->sources[$name]->getNode()->getNodeName(), 'nodesTags.node' => (string) $this->sources[$name]->getNode()->getId()] as $filter => $value) {
+        foreach (['outside' => 0, 'outside-expired' => 0, 'inside' => 1, 'outside_published' => 1] as $name => $count) {
+            foreach (['nodesTags.node.nodeName' => $this->sources[$name]->getNode()->getNodeName(), 'nodesTags.node' => $this->sources[$name]->getNode()->getId()] as $filter => $value) {
                 $expected[$name.' '.$filter] = ['chrooted' => $count, 'unrestricted' => 1];
                 $found[$name.' '.$filter] = [
                     'chrooted' => $this->countPreviewItems('/api/tags', $chrooted, [$filter => $value]),
@@ -308,7 +315,7 @@ final class PreviewChrootScopeTest extends ApiTestCase
      */
     public function testNodeRepositoryAppliesChrootedPreviewScope(): void
     {
-        $this->createScheduledPage('outside-scheduled');
+        $this->createPageOutsideItsWindow('outside-expired', 'expired');
         $container = static::getContainer();
         $request = new Request(server: [
             'HTTP_AUTHORIZATION' => 'Bearer '.$this->createJwt($this->getChrootedUser()),
@@ -346,10 +353,14 @@ final class PreviewChrootScopeTest extends ApiTestCase
         return $source;
     }
 
-    private function createScheduledPage(string $name, ?Node $parent = null): NodesSources
+    private function createPageOutsideItsWindow(string $name, string $state, ?Node $parent = null): NodesSources
     {
         $source = $this->createPage($name, NodeStatus::PUBLISHED, $parent);
-        $source->setPublishedAt(new \DateTime('+1 day'));
+        if ('scheduled' === $state) {
+            $source->setPublishedAt(new \DateTime('+1 day'));
+        } else {
+            $source->setUnpublishedAt(new \DateTime('2020-02-01 00:00:00'));
+        }
         static::getContainer()->get(EntityManagerInterface::class)->flush();
 
         return $this->sources[$name] = $source;
@@ -372,7 +383,7 @@ final class PreviewChrootScopeTest extends ApiTestCase
     }
 
     /**
-     * @param array<string, string> $query
+     * @param array<string, int|string> $query
      */
     private function countPreviewItems(string $path, string $jwt, array $query): int
     {

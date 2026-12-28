@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use Psr\Log\NullLogger;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Cache\ReverseProxyCache;
@@ -17,24 +17,24 @@ use RZ\Roadiz\CoreBundle\Entity\Realm;
 use RZ\Roadiz\CoreBundle\Entity\RealmNode;
 use RZ\Roadiz\CoreBundle\Enum\NodeStatus;
 use RZ\Roadiz\CoreBundle\Event\Node\NodeCreatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Node\NodeUpdatedEvent;
-use RZ\Roadiz\CoreBundle\Event\Realm\NodeJoinedRealmEvent;
-use RZ\Roadiz\CoreBundle\Event\Realm\NodeLeftRealmEvent;
 use RZ\Roadiz\CoreBundle\Event\Realm\RealmNodesBulkWrittenEvent;
-use RZ\Roadiz\CoreBundle\Form\RealmNodeType;
 use RZ\Roadiz\CoreBundle\Message\CleanRealmNodeInheritanceMessage;
 use RZ\Roadiz\CoreBundle\Message\Handler\CleanRealmNodeInheritanceMessageHandler;
 use RZ\Roadiz\CoreBundle\Message\PurgeReverseProxyCacheMessage;
+use RZ\Roadiz\CoreBundle\Model\LeafMoveInput;
 use RZ\Roadiz\CoreBundle\Model\RealmInterface;
 use RZ\Roadiz\CoreBundle\Node\CachedNodeOffspringResolver;
-use RZ\Roadiz\CoreBundle\Node\NodeDuplicator;
-use RZ\Roadiz\CoreBundle\Node\NodeMover;
-use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
+use RZ\Roadiz\CoreBundle\Node\NodeCreationInput;
+use RZ\Roadiz\CoreBundle\Node\NodeCreator;
+use RZ\Roadiz\CoreBundle\Node\NodeDuplicatorService;
+use RZ\Roadiz\CoreBundle\Node\NodeMoverService;
+use RZ\Roadiz\CoreBundle\Node\NodeRealmManager;
 use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Realm\RealmNodeInheritance;
 use RZ\Roadiz\CoreBundle\Repository\AllStatusesNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\RealmNodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
+use RZ\Roadiz\CoreBundle\Security\Actor;
 use RZ\Roadiz\SolrBundle\Message\SolrReindexMessage;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -46,11 +46,13 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
- * Inherited realm nodes are written as soon as the change is saved, without waiting for an async worker: the
+ * Inherited realm nodes are written in the transaction saving the change, without waiting for an async worker: the
  * messages sent to the async transport are never handled here, unless a test handles one explicitly.
  */
 final class RealmInheritanceTest extends ApiTestCase
 {
+    use DoctrineTrait;
+
     protected static ?bool $alwaysBootKernel = true;
 
     /** @var list<array{class-string, int}> */
@@ -175,10 +177,7 @@ final class RealmInheritanceTest extends ApiTestCase
         $node = $this->createNode();
         $child = $this->createNode($node);
 
-        // As AjaxNodesController::moveAction does.
-        static::getContainer()->get(NodeMover::class)->move($node, $parent, 1.0);
-        $this->em()->flush();
-        $this->dispatch(new NodeUpdatedEvent($node));
+        static::getContainer()->get(NodeMoverService::class)->move(Actor::system(), $node, new LeafMoveInput($parent));
 
         $this->assertRealmNode($node, $realm, RealmInterface::INHERITANCE_AUTO);
         $this->assertRealmNode($child, $realm, RealmInterface::INHERITANCE_AUTO);
@@ -194,8 +193,7 @@ final class RealmInheritanceTest extends ApiTestCase
         $this->join($node, $realm, RealmInterface::INHERITANCE_NONE);
         self::assertNull($this->realmNode($child, $realm));
 
-        static::getContainer()->get(NodeMover::class)->move($node, $parent, 1.0);
-        $this->em()->flush();
+        static::getContainer()->get(NodeMoverService::class)->move(Actor::system(), $node, new LeafMoveInput($parent));
 
         $this->assertRealmNode($node, $realm, RealmInterface::INHERITANCE_NONE);
         $this->assertRealmNode($child, $realm, RealmInterface::INHERITANCE_AUTO);
@@ -210,12 +208,8 @@ final class RealmInheritanceTest extends ApiTestCase
         $sourceChild = $this->createNode($source);
         $this->createNode($sourceChild);
 
-        // As AjaxNodesController::pasteAction does.
-        $copy = (new NodeDuplicator($source, $this->em(), static::getContainer()->get(NodeNamePolicyInterface::class)))->duplicate();
-        static::getContainer()->get(NodeMover::class)->move($copy, $this->em()->find(Node::class, $parent->getId()), 1.0);
-        $this->em()->flush();
+        $copy = static::getContainer()->get(NodeDuplicatorService::class)->duplicate(Actor::system(), $source, new LeafMoveInput($parent));
         $this->created[] = [Node::class, (int) $copy->getId()];
-        $this->dispatch(new NodeCreatedEvent($copy));
 
         $copyChild = $copy->getChildren()->first();
         self::assertInstanceOf(Node::class, $copyChild);
@@ -267,7 +261,7 @@ final class RealmInheritanceTest extends ApiTestCase
         $this->em()->flush();
 
         static::getContainer()->get(CleanRealmNodeInheritanceMessageHandler::class)(
-            new CleanRealmNodeInheritanceMessage($child->getId(), $realm->getId(), -1)
+            new CleanRealmNodeInheritanceMessage($child->getId(), $realm->getId())
         );
 
         $this->assertRealmNode($child, $realm, RealmInterface::INHERITANCE_AUTO);
@@ -333,7 +327,6 @@ final class RealmInheritanceTest extends ApiTestCase
         return [
             [RealmInterface::BEHAVIOUR_DENY, RealmInterface::INHERITANCE_NONE],
             [RealmInterface::BEHAVIOUR_HIDE_BLOCKS, RealmInterface::INHERITANCE_NONE],
-            [RealmInterface::BEHAVIOUR_DENY, RealmInterface::INHERITANCE_AUTO],
         ];
     }
 
@@ -445,16 +438,6 @@ final class RealmInheritanceTest extends ApiTestCase
         $this->assertRealmNode($rootBlock, $realm, RealmInterface::INHERITANCE_AUTO);
     }
 
-    public function testRealmNodeFormDoesNotOfferAutoInheritance(): void
-    {
-        $form = static::getContainer()->get('form.factory')->create(RealmNodeType::class, new RealmNode());
-
-        self::assertSame(
-            [RealmInterface::INHERITANCE_ROOT, RealmInterface::INHERITANCE_NONE],
-            array_values($form->get('inheritanceType')->getConfig()->getOption('choices'))
-        );
-    }
-
     public function testTagAwareOffspringCacheSeesNewChild(): void
     {
         $resolver = new CachedNodeOffspringResolver(
@@ -547,7 +530,8 @@ final class RealmInheritanceTest extends ApiTestCase
                 $this->em()->remove($this->realmNode($node, $realm) ?? throw new \LogicException());
             }
             $stale = $this->createNode();
-            $this->join($stale, $realm, RealmInterface::INHERITANCE_AUTO);
+            $this->em()->persist((new RealmNode())->setNode($stale)->setRealm($realm)->setInheritanceType(RealmInterface::INHERITANCE_AUTO));
+            $this->em()->flush();
             $reported->exchangeArray([]);
             $this->resetAsyncTransport();
             static::getContainer()->get(RealmNodeInheritance::class)->rebuild(prune: true);
@@ -596,7 +580,9 @@ final class RealmInheritanceTest extends ApiTestCase
         $child = $this->createNode($parent);
         $this->join($parent, $realm);
         $stale = $this->createNode();
-        $this->join($stale, $realm, RealmInterface::INHERITANCE_AUTO);
+        // An AUTO realm node left behind, e.g. by a failed flush.
+        $this->em()->persist((new RealmNode())->setNode($stale)->setRealm($realm)->setInheritanceType(RealmInterface::INHERITANCE_AUTO));
+        $this->em()->flush();
         $tester = new CommandTester((new Application(static::$kernel))->find('realms:inheritance:rebuild'));
 
         $tester->execute([]);
@@ -616,36 +602,104 @@ final class RealmInheritanceTest extends ApiTestCase
         $this->assertRealmNode($parent, $realm, RealmInterface::INHERITANCE_ROOT);
     }
 
-    /**
-     * As RealmNodeController::defaultAction does: the event is dispatched before the flush.
-     */
     private function join(Node $node, Realm $realm, string $inheritanceType = RealmInterface::INHERITANCE_ROOT): RealmNode
     {
-        $realmNode = (new RealmNode())->setNode($node)->setRealm($realm)->setInheritanceType($inheritanceType);
-        $this->em()->persist($realmNode);
-        $this->dispatch(new NodeJoinedRealmEvent($realmNode));
-        $this->em()->flush();
-
-        return $realmNode;
+        return static::getContainer()->get(NodeRealmManager::class)->join(Actor::system(), $node, $realm, $inheritanceType);
     }
 
     /**
-     * As RealmNodeController::deleteAction does, then a worker handles the Clean message.
+     * The node leaves the realm, then a worker handles the Clean message sent after the commit.
      */
     private function leaveAndClean(RealmNode $realmNode): void
     {
         $transport = static::getContainer()->get('messenger.transport.async');
         self::assertInstanceOf(InMemoryTransport::class, $transport);
         $transport->reset();
-        $this->em()->remove($realmNode);
-        $this->dispatch(new NodeLeftRealmEvent($realmNode));
-        $this->em()->flush();
+        static::getContainer()->get(NodeRealmManager::class)->leave(Actor::system(), $realmNode);
         $handler = static::getContainer()->get(CleanRealmNodeInheritanceMessageHandler::class);
+        $handled = false;
         foreach ($transport->getSent() as $envelope) {
             if ($envelope->getMessage() instanceof CleanRealmNodeInheritanceMessage) {
                 $handler($envelope->getMessage());
+                $handled = true;
             }
         }
+        self::assertTrue($handled, 'A Clean message is sent.');
+    }
+
+    private function assertRealmNode(Node $node, Realm $realm, string $inheritanceType): void
+    {
+        $realmNode = $this->realmNode($node, $realm);
+        self::assertNotNull($realmNode, sprintf('Node %s has no realm node.', $node->getId()));
+        self::assertSame($inheritanceType, $realmNode->getInheritanceType());
+    }
+
+    private function realmNode(Node $node, Realm $realm): ?RealmNode
+    {
+        return $this->em()->getRepository(RealmNode::class)->findOneBy(['node' => $node->getId(), 'realm' => $realm->getId()]);
+    }
+
+    private function createRealm(string $behaviour = RealmInterface::BEHAVIOUR_DENY): Realm
+    {
+        $realm = new Realm();
+        $realm->setName('inheritance-'.uniqid());
+        $realm->setType(RealmInterface::TYPE_ROLE);
+        $realm->setBehaviour($behaviour);
+        $realm->setRole('ROLE_NEVER_GRANTED_TO_ANONYMOUS');
+        $this->em()->persist($realm);
+        $this->em()->flush();
+        array_unshift($this->created, [Realm::class, (int) $realm->getId()]);
+
+        return $realm;
+    }
+
+    /**
+     * A published node.
+     */
+    private function createNode(?Node $parent = null, string $nodeTypeName = 'Page'): Node
+    {
+        $container = static::getContainer();
+        $nodeType = $container->get(NodeTypes::class)->get($nodeTypeName);
+        $translation = $container->get(TranslationRepository::class)->findDefault();
+        self::assertNotNull($nodeType);
+        self::assertNotNull($translation);
+
+        $node = (new Node())->setStatus(NodeStatus::PUBLISHED);
+        $source = $container->get(NodeCreator::class)->create(Actor::system(), new NodeCreationInput(
+            $nodeType,
+            $translation,
+            $parent,
+            'inheritance-'.uniqid(),
+            node: $node,
+        ));
+        $source->setPublishedAt(new \DateTime('-1 day'));
+        $this->em()->flush();
+        $this->created[] = [Node::class, (int) $node->getId()];
+
+        return $node;
+    }
+
+    private function generate(Node $parent): NodesSources
+    {
+        $container = static::getContainer();
+
+        return $container->get(UniqueNodeGenerator::class)->generate(
+            nodeType: $container->get(NodeTypes::class)->get('Page') ?? throw new \LogicException(),
+            translation: $container->get(TranslationRepository::class)->findDefault() ?? throw new \LogicException(),
+            parent: $parent,
+            flush: false,
+        );
+    }
+
+    /**
+     * A node without source, persisted but not flushed.
+     */
+    private function bareNode(string $name, Node $parent, string $nodeTypeName = 'Page'): Node
+    {
+        $node = (new Node())->setNodeName($name)->setNodeTypeName($nodeTypeName)->setParent($parent);
+        $this->em()->persist($node);
+
+        return $node;
     }
 
     private function resetAsyncTransport(): void
@@ -676,81 +730,5 @@ final class RealmInheritanceTest extends ApiTestCase
     private function dispatch(object $event): void
     {
         static::getContainer()->get(EventDispatcherInterface::class)->dispatch($event);
-    }
-
-    private function assertRealmNode(Node $node, Realm $realm, string $inheritanceType): void
-    {
-        $realmNode = $this->realmNode($node, $realm);
-        self::assertNotNull($realmNode, sprintf('Node %s has no realm node.', $node->getId()));
-        self::assertSame($inheritanceType, $realmNode->getInheritanceType());
-    }
-
-    private function realmNode(Node $node, Realm $realm): ?RealmNode
-    {
-        return $this->em()->getRepository(RealmNode::class)->findOneBy(['node' => $node->getId(), 'realm' => $realm->getId()]);
-    }
-
-    private function createRealm(string $behaviour = RealmInterface::BEHAVIOUR_DENY): Realm
-    {
-        $realm = new Realm();
-        $realm->setName('inheritance-'.uniqid());
-        $realm->setType(RealmInterface::TYPE_ROLE);
-        $realm->setBehaviour($behaviour);
-        $realm->setRole('ROLE_NEVER_GRANTED_TO_ANONYMOUS');
-        $this->em()->persist($realm);
-        $this->em()->flush();
-        array_unshift($this->created, [Realm::class, (int) $realm->getId()]);
-
-        return $realm;
-    }
-
-    /**
-     * A published node, created as NodeController::addChildAction does.
-     */
-    private function createNode(?Node $parent = null, string $nodeTypeName = 'Page'): Node
-    {
-        $container = static::getContainer();
-        $nodeType = $container->get(NodeTypes::class)->get($nodeTypeName);
-        $translation = $container->get(TranslationRepository::class)->findDefault();
-        self::assertNotNull($nodeType);
-        self::assertNotNull($translation);
-
-        $source = $container->get(UniqueNodeGenerator::class)->generate(nodeType: $nodeType, translation: $translation, parent: $parent);
-        $source->setPublishedAt(new \DateTime('-1 day'));
-        $source->getNode()->setStatus(NodeStatus::PUBLISHED);
-        $this->em()->flush();
-        $node = $source->getNode();
-        $this->created[] = [Node::class, (int) $node->getId()];
-        $this->dispatch(new NodeCreatedEvent($node));
-
-        return $node;
-    }
-
-    private function generate(Node $parent): NodesSources
-    {
-        $container = static::getContainer();
-
-        return $container->get(UniqueNodeGenerator::class)->generate(
-            nodeType: $container->get(NodeTypes::class)->get('Page') ?? throw new \LogicException(),
-            translation: $container->get(TranslationRepository::class)->findDefault() ?? throw new \LogicException(),
-            parent: $parent,
-            flush: false,
-        );
-    }
-
-    /**
-     * A node without source, persisted but not flushed.
-     */
-    private function bareNode(string $name, Node $parent, string $nodeTypeName = 'Page'): Node
-    {
-        $node = (new Node())->setNodeName($name)->setNodeTypeName($nodeTypeName)->setParent($parent);
-        $this->em()->persist($node);
-
-        return $node;
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

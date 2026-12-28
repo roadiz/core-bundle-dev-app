@@ -1,8 +1,8 @@
 <nav class="uk-navbar" id="uk-navbar-filter">
     <div class="uk-navbar-content-cont">
         {% block filter_content %}{% endblock %}
-        {% if filters.description %}<a class="uk-navbar-brand">{{ filters.description }}</a>{% endif %}
-        {% if not filters.searchDisable %}
+        {% if filters.description ?? false %}<a class="uk-navbar-brand">{{ filters.description }}</a>{% endif %}
+        {% if not (filters.searchDisable ?? false) %}
         <div class="uk-navbar-content uk-hidden-small" id="uk-navbar-filter-search">
             <form class="uk-form uk-margin-remove uk-display-inline-block" method="get">
                 {% block filter_search_form %}

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use Doctrine\ORM\EntityManagerInterface;
+use App\Tests\Helper\DoctrineTrait;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -22,12 +22,14 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 /**
  * Back-office node workflow honours each node permission separately:
  * trashing and restoring a node through the status endpoint requires the delete permission,
- * status, locked, shadow, visible and hideChildren are only set at creation by users allowed to edit statuses
- * under the new node parent (a project NodeVoter is honoured),
+ * status, locked, shadow and hideChildren are only set at creation by users allowed to edit statuses
+ * under the new node parent (a project NodeVoter is honoured), the visibility being the node-type default,
  * and a node cannot be moved under itself, one of its descendants or an existing cycle.
  */
 final class NodeWorkflowGuardsTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private const array STATUS_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_STATUS'];
 
     private const array MOVE_ROLES = ['ROLE_BACKEND_USER', 'ROLE_ACCESS_NODES', 'ROLE_ACCESS_NODES_SETTING'];
@@ -68,9 +70,9 @@ final class NodeWorkflowGuardsTest extends WebTestCase
         $node = $this->createNode('trash');
         $this->login(self::STATUS_ROLES);
 
-        // Refused by a workflow transition blocker.
+        // Refused: delete needs the delete right.
         $this->postStatus($node, 'delete');
-        self::assertResponseStatusCodeSame(400);
+        self::assertResponseStatusCodeSame(403);
         self::assertFalse($this->reload($node)->getStatus()->isDeleted());
     }
 
@@ -82,7 +84,7 @@ final class NodeWorkflowGuardsTest extends WebTestCase
         $this->login(self::STATUS_ROLES);
 
         $this->postStatus($node, 'undelete');
-        self::assertResponseStatusCodeSame(400);
+        self::assertResponseStatusCodeSame(403);
         self::assertTrue($this->reload($node)->getStatus()->isDeleted());
     }
 
@@ -423,10 +425,5 @@ final class NodeWorkflowGuardsTest extends WebTestCase
         $this->created[] = [User::class, (int) $user->getId()];
 
         $this->client->loginUser($user, 'main');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

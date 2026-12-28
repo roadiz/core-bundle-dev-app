@@ -18,22 +18,6 @@
                 <source>add.a.attribute</source>
                 <target state="final">Créer un attribut</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.code" approved="yes">
-                <source>attributes.form.code</source>
-                <target state="final">Code d'attribut</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type" approved="yes">
-                <source>attributes.form.type</source>
-                <target state="final">Type de l'attribut</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.attributeTranslations" approved="yes">
-                <source>attributes.form.attributeTranslations</source>
-                <target state="final">Traductions</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.options" approved="yes">
-                <source>attributes.form.options</source>
-                <target state="final">Options (pour le type «Choix»)</target>
-            </trans-unit>
       <trans-unit xml:space="preserve" id="edit.attribute.%name%" approved="yes">
                 <source>edit.attribute.%name%</source>
                 <target state="final">%name%</target>
@@ -42,57 +26,9 @@
                 <source>back_to.attributes</source>
                 <target state="final">Retour aux attributs</target>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.string" approved="yes">
-                <source>attributes.form.type.string</source>
-                <target state="final">Chaîne de caractères</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.datetime" approved="yes">
-                <source>attributes.form.type.datetime</source>
-                <target state="final">Date et heure</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.boolean" approved="yes">
-                <source>attributes.form.type.boolean</source>
-                <target state="final">Booléen (vrai ou faux)</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.integer" approved="yes">
-                <source>attributes.form.type.integer</source>
-                <target state="final">Nombre entier</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.decimal" approved="yes">
-                <source>attributes.form.type.decimal</source>
-                <target state="final">Nombre décimal</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.percent" approved="yes">
-                <source>attributes.form.type.percent</source>
-                <target state="final">Pourcentage</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.email" approved="yes">
-                <source>attributes.form.type.email</source>
-                <target state="final">Adresse email unique</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.colour" approved="yes">
-                <source>attributes.form.type.colour</source>
-                <target state="final">Couleur hexadécimale</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.enum" approved="yes">
-                <source>attributes.form.type.enum</source>
-                <target state="final">Choix simple</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.date" approved="yes">
-                <source>attributes.form.type.date</source>
-                <target state="final">Date</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.type.country" approved="yes">
-                <source>attributes.form.type.country</source>
-                <target state="final">Code pays</target>
-            </trans-unit>
       <trans-unit xml:space="preserve" id="node.attributes" approved="yes">
                 <source>node.attributes</source>
                 <target state="final">Attributs</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute_values.form.attribute" approved="yes">
-                <source>attribute_values.form.attribute</source>
-                <target state="final">Ajouter un nouvel attribut</target>
             </trans-unit>
       <trans-unit xml:space="preserve" id="new_attribute" approved="yes">
                 <source>new_attribute</source>
@@ -101,10 +37,6 @@
       <trans-unit xml:space="preserve" id="add.a.node.attribute" approved="yes">
                 <source>add.a.node.attribute</source>
                 <target state="final">Ajouter l'attribut au nœud</target>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.no_value" approved="yes">
-                <source>attributes.no_value</source>
-                <target state="final">-- Aucune valeur --</target>
             </trans-unit>
       <trans-unit xml:space="preserve" id="attribute.%name%.created" approved="yes">
                 <source>attribute.%name%.created</source>
@@ -146,66 +78,6 @@
                 <source>attribute_code.must_contain_alpha_underscore</source>
                 <target state="final">Un code d'attribut ne doit contenir seulement des lettres et le caractère tiret-bas.</target>
                 <note>Validation failed message on Attribute code that must only contain alpha and underscore characters.</note>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.searchable" approved="yes">
-                <source>attributes.form.searchable</source>
-                <target state="final">Indexé dans le moteur de recherche ?</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.searchable" approved="yes">
-                <source>attributes.form_help.searchable</source>
-                <target state="final">Indexe la valeur de l'attribut dans le moteur de recherche plein-texte.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.code" approved="yes">
-                <source>attributes.form_help.code</source>
-                <target state="final">Le code d'attribut permet de l'identifier de manière unique et ce pour toutes les traductions de votre site.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.import_form.file.label" approved="yes">
-                <source>attributes.import_form.file.label</source>
-                <target state="final">Importer un fichier d’attributs</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.import_form.file.help" approved="yes">
-                <source>attributes.import_form.file.help</source>
-                <target state="final">Le fichier d’attributs doit être un fichier au format JSON valide respectant la structure des attributs Roadiz.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.group" approved="yes">
-                <source>attributes.form.group</source>
-                <target state="final">Groupe</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.group" approved="yes">
-                <source>attributes.form_help.group</source>
-                <target state="final">Permet de rassembler les attributs au sein de groupes pour l’affichage publique.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.color" approved="yes">
-                <source>attributes.form.color</source>
-                <target state="final">Couleur</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.color" approved="yes">
-                <source>attributes.form_help.color</source>
-                <target state="final">Couleur de l’attribut pouvant être affichée publiquement.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.documents" approved="yes">
-                <source>attributes.form.documents</source>
-                <target state="final">Documents</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.documents" approved="yes">
-                <source>attributes.form_help.documents</source>
-                <target state="final">Documents illustrant l’attribut pour son affichage public.</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form.group.placeholder" approved="yes">
-                <source>attributes.form.group.placeholder</source>
-                <target state="final">-- Aucun groupe --</target>
-                <note/>
             </trans-unit>
       <trans-unit xml:space="preserve" id="back_to.attribute_groups" approved="yes">
                 <source>back_to.attribute_groups</source>
@@ -257,16 +129,6 @@
                 <target state="final">Êtes-vous sûr·e de vouloir supprimer le groupe d'attributs ?</target>
                 <note/>
             </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute_group.form.canonicalName" approved="yes">
-                <source>attribute_group.form.canonicalName</source>
-                <target state="final">Nom canonique</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attribute_group.form.attributeGroupTranslations" approved="yes">
-                <source>attribute_group.form.attributeGroupTranslations</source>
-                <target state="final">Traductions du groupe</target>
-                <note/>
-            </trans-unit>
       <trans-unit xml:space="preserve" id="attributes.reset_value" approved="yes">
                 <source>attributes.reset_value</source>
                 <target state="final">Réinitialiser la valeur à celle de la langue principale</target>
@@ -315,16 +177,6 @@
       <trans-unit xml:space="preserve" id="attributes.usage" approved="yes">
                 <source>attributes.usage</source>
                 <target state="final">Nombre d'utilisations</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.weight" approved="yes">
-                <source>attributes.weight</source>
-                <target state="final">Poids</target>
-                <note/>
-            </trans-unit>
-      <trans-unit xml:space="preserve" id="attributes.form_help.weight" approved="yes">
-                <source>attributes.form_help.weight</source>
-                <target state="final">Poids absolu pour faciliter le tri des listes d'attributs filtrées.</target>
                 <note/>
             </trans-unit>
     </body>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RZ\Roadiz\CoreBundle\EntityHandler;
 
 use Doctrine\Common\Collections\Criteria;
+use Doctrine\Common\Collections\Order;
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\Persistence\ObjectManager;
 use RZ\Roadiz\Contracts\NodeType\NodeTypeFieldInterface;
@@ -16,7 +17,9 @@ use RZ\Roadiz\CoreBundle\Entity\NodesSources;
 use RZ\Roadiz\CoreBundle\Entity\NodesToNodes;
 use RZ\Roadiz\CoreBundle\Entity\NodeTypeField;
 use RZ\Roadiz\CoreBundle\Node\NodeDuplicator;
+use RZ\Roadiz\CoreBundle\Node\NodeDuplicatorService;
 use RZ\Roadiz\CoreBundle\Node\NodeNamePolicyInterface;
+use RZ\Roadiz\CoreBundle\Node\NodeStatusTransitioner;
 use RZ\Roadiz\CoreBundle\Repository\NodeRepository;
 use RZ\Roadiz\CoreBundle\Repository\NotPublishedNodeRepository;
 use RZ\Roadiz\CoreBundle\Security\Authorization\Chroot\NodeChrootResolver;
@@ -251,9 +254,13 @@ final class NodeHandler extends AbstractHandler
      * **This method does not flush!**
      *
      * @return $this
+     *
+     * @deprecated since 2.8, use NodeStatusTransitioner::apply() with $recursive: it votes for an explicit actor
      */
     public function softRemoveWithChildren(): static
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8.0', 'Method "%s()" is deprecated, use "%s::apply()" with $recursive instead.', __METHOD__, NodeStatusTransitioner::class);
+
         $workflow = $this->getWorkflow();
         if ($workflow->can($this->getNode(), 'delete')) {
             $workflow->apply($this->getNode(), 'delete');
@@ -275,9 +282,13 @@ final class NodeHandler extends AbstractHandler
      * **This method does not flush!**
      *
      * @return $this
+     *
+     * @deprecated since 2.8, use NodeStatusTransitioner::apply() with $recursive: it votes for an explicit actor
      */
     public function softUnremoveWithChildren(): static
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8.0', 'Method "%s()" is deprecated, use "%s::apply()" with $recursive instead.', __METHOD__, NodeStatusTransitioner::class);
+
         $workflow = $this->getWorkflow();
         if ($workflow->can($this->getNode(), 'undelete')) {
             $workflow->apply($this->getNode(), 'undelete');
@@ -299,9 +310,13 @@ final class NodeHandler extends AbstractHandler
      * **This method does not flush!**
      *
      * @return $this
+     *
+     * @deprecated since 2.8, use NodeStatusTransitioner::apply() with $recursive: it votes for an explicit actor
      */
     public function publishWithChildren(): static
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8.0', 'Method "%s()" is deprecated, use "%s::apply()" with $recursive instead.', __METHOD__, NodeStatusTransitioner::class);
+
         $workflow = $this->getWorkflow();
         if ($workflow->can($this->getNode(), 'publish')) {
             $workflow->apply($this->getNode(), 'publish');
@@ -323,9 +338,13 @@ final class NodeHandler extends AbstractHandler
      * **This method does not flush!**
      *
      * @return $this
+     *
+     * @deprecated since 2.8, use NodeStatusTransitioner::apply() with $recursive: it votes for an explicit actor
      */
     public function archiveWithChildren(): static
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8.0', 'Method "%s()" is deprecated, use "%s::apply()" with $recursive instead.', __METHOD__, NodeStatusTransitioner::class);
+
         $workflow = $this->getWorkflow();
         if ($workflow->can($this->getNode(), 'archive')) {
             $workflow->apply($this->getNode(), 'archive');
@@ -421,7 +440,7 @@ final class NodeHandler extends AbstractHandler
          */
         $sort = Criteria::create();
         $sort->orderBy([
-            'position' => Criteria::ASC,
+            'position' => Order::Ascending,
         ]);
 
         $children = $this->getNode()->getChildren()->matching($sort);
@@ -463,10 +482,12 @@ final class NodeHandler extends AbstractHandler
     /**
      * Duplicate current node with all its children.
      *
-     * @deprecated use NodeDuplicator::duplicate() instead
+     * @deprecated since 2.8, use NodeDuplicatorService::duplicate(): it votes for an explicit actor
      */
     public function duplicate(): Node
     {
+        trigger_deprecation('roadiz/core-bundle', '2.8.0', 'Method "%s()" is deprecated, use "%s::duplicate()" instead.', __METHOD__, NodeDuplicatorService::class);
+
         $duplicator = new NodeDuplicator(
             $this->getNode(),
             $this->objectManager,

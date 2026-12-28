@@ -1,0 +1,11 @@
+info:
+  name: Attributes
+  type: folder
+  seq: 7
+
+request:
+  auth: inherit
+
+docs:
+  content: Attributes, their groups and translations. Values are set on nodes, see `Nodes`.
+  type: text/markdown

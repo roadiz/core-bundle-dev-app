@@ -4,17 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Tests\Helper\DoctrineTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Events;
 use Doctrine\Persistence\ManagerRegistry;
 use Monolog\Level;
 use Monolog\LogRecord;
 use RZ\Roadiz\CoreBundle\Bag\NodeTypes;
-use RZ\Roadiz\CoreBundle\Document\DocumentFactory;
 use RZ\Roadiz\CoreBundle\Document\MediaFinder\UnsplashPictureFinder;
-use RZ\Roadiz\CoreBundle\Document\PrivateDocumentFactory;
-use RZ\Roadiz\CoreBundle\Entity\Document;
-use RZ\Roadiz\CoreBundle\Entity\Folder;
 use RZ\Roadiz\CoreBundle\Entity\Node;
 use RZ\Roadiz\CoreBundle\Entity\Translation;
 use RZ\Roadiz\CoreBundle\Entity\User;
@@ -25,13 +22,11 @@ use RZ\Roadiz\CoreBundle\Node\UniqueNodeGenerator;
 use RZ\Roadiz\CoreBundle\Preview\PreviewResolverInterface;
 use RZ\Roadiz\CoreBundle\Repository\TranslationRepository;
 use RZ\Roadiz\CoreBundle\Translation\TranslationViewer;
-use RZ\Roadiz\Documents\AbstractDocumentFactory;
 use RZ\Roadiz\Documents\UrlGenerators\DocumentUrlGeneratorInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
-use Symfony\Component\HttpFoundation\File\File;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
@@ -39,10 +34,12 @@ use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Shared services never keep the state set by a request once the next one is handled by the same kernel
- * (long-running worker).
+ * (long-running worker). Document factories: DocumentFactoryResetTest.
  */
 final class WorkerStateResetTest extends WebTestCase
 {
+    use DoctrineTrait;
+
     private KernelBrowser $client;
 
     /** @var list<array{class-string, int}> */
@@ -62,6 +59,11 @@ final class WorkerStateResetTest extends WebTestCase
         while ($em->getConnection()->isTransactionActive()) {
             $em->getConnection()->rollBack();
         }
+        if (!$em->isOpen()) {
+            // Closed by a failed transaction.
+            static::getContainer()->get('doctrine')->resetManager();
+            $em = $this->em();
+        }
         $em->clear();
         foreach (array_reverse($this->created) as [$class, $id]) {
             $entity = $em->find($class, $id);
@@ -72,44 +74,6 @@ final class WorkerStateResetTest extends WebTestCase
         }
 
         parent::tearDown();
-    }
-
-    /**
-     * @return iterable<string, array{class-string<AbstractDocumentFactory>}>
-     */
-    public static function documentFactoryProvider(): iterable
-    {
-        yield 'public' => [DocumentFactory::class];
-        yield 'private' => [PrivateDocumentFactory::class];
-    }
-
-    /**
-     * @dataProvider documentFactoryProvider
-     *
-     * @param class-string<AbstractDocumentFactory> $class
-     */
-    public function testDocumentIsNotStoredInTheFolderOfAPreviousRequest(string $class): void
-    {
-        $factory = static::getContainer()->get($class);
-        $folder = (new Folder())->setFolderName('previous');
-        $factory->setFolder($folder)->setFile($this->file());
-
-        $this->endRequest();
-
-        self::assertNull($factory->getFolder());
-        $document = $factory->setFile($this->file())->getDocument(false, true);
-        self::assertInstanceOf(Document::class, $document);
-        // Never flushed: only its file remains.
-        static::getContainer()->get('roadiz_core.flysystem.mount_manager')->delete((string) $document->getMountPath());
-        self::assertCount(0, $document->getFolders());
-        self::assertCount(0, $folder->getDocuments());
-
-        $this->endRequest();
-
-        // As an embed without thumbnail does.
-        $document = $factory->getDocument(true, true);
-        self::assertInstanceOf(Document::class, $document);
-        self::assertSame('', (string) $document->getFilename(), 'The file of a previous request is not used.');
     }
 
     public function testRandomPictureOfAPreviousRequestIsNotReused(): void
@@ -238,14 +202,6 @@ final class WorkerStateResetTest extends WebTestCase
         return null === $property->getValue($service);
     }
 
-    private function file(): File
-    {
-        $path = (string) tempnam(sys_get_temp_dir(), 'worker_state_').'.txt';
-        file_put_contents($path, uniqid());
-
-        return new File($path);
-    }
-
     private function login(): void
     {
         $user = new User();
@@ -259,10 +215,5 @@ final class WorkerStateResetTest extends WebTestCase
         $this->created[] = [User::class, (int) $user->getId()];
 
         $this->client->loginUser($user, 'main');
-    }
-
-    private function em(): EntityManagerInterface
-    {
-        return static::getContainer()->get(EntityManagerInterface::class);
     }
 }

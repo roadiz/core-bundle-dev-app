@@ -1,0 +1,53 @@
+info:
+  name: Post a contact form
+  type: http
+  seq: 4
+  tags:
+    - write
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/contact_form/post?_locale=fr"
+  headers:
+    - name: Accept
+      value: application/ld+json
+  params:
+    - name: _locale
+      value: fr
+      type: query
+  body:
+    type: multipart-form
+    data:
+      - name: form[email]
+        type: text
+        value: ambroise+test@roadiz.io
+      - name: form[first_name]
+        type: text
+        value: Ambroise
+      - name: form[last_name]
+        type: text
+        value: M
+      - name: form[message]
+        type: text
+        value: This a test contact form.
+      - name: consent
+        type: text
+        value: "1"
+      - name: h-captcha-response
+        type: text
+        value: sdfsdf
+        disabled: true
+      - name: form[file]
+        type: file
+        value: []
+        disabled: true
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true
+
+docs: |-
+  Fields of the `ContactForm` definition. Sends an email. Limited to 10 posts, then 5 per minute.

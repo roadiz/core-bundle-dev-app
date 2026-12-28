@@ -6,7 +6,6 @@ namespace RZ\Roadiz\CoreBundle\Document\MessageHandler;
 
 use Doctrine\Persistence\ManagerRegistry;
 use Intervention\Image\Exceptions\RuntimeException as ImageException;
-use Intervention\Image\ImageManager;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\FilesystemOperator;
 use Psr\Log\LoggerInterface;
@@ -22,18 +21,14 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler(handles: DocumentAverageColorMessage::class)]
 final class DocumentAverageColorMessageHandler extends AbstractLockingDocumentMessageHandler
 {
-    private readonly StoredImageReader $imageReader;
-
     public function __construct(
-        ImageManager $imageManager,
+        private readonly StoredImageReader $imageReader,
         LockFactory $lockFactory,
         ManagerRegistry $managerRegistry,
         LoggerInterface $messengerLogger,
         FilesystemOperator $documentsStorage,
-        ?StoredImageReader $imageReader = null,
     ) {
         parent::__construct($lockFactory, $managerRegistry, $messengerLogger, $documentsStorage);
-        $this->imageReader = $imageReader ?? new StoredImageReader($imageManager, $documentsStorage);
     }
 
     #[\Override]
