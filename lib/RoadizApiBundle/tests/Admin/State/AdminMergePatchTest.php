@@ -38,7 +38,7 @@ final class AdminMergePatchTest extends KernelTestCase
         self::assertSame('Updated', $input->description);
         self::assertSame(CustomFormRetentionTime::OneMonth, $input->retentionTime);
         self::assertFalse($input->open);
-        self::assertSame('2027-01-31T10:00:00+01:00', $input->closeDate?->format(\DATE_ATOM));
+        self::assertEquals(new \DateTime('2027-01-31T10:00:00+01:00'), $input->closeDate);
         self::assertSame('Contact', $input->displayName);
         // Absent: unchanged.
         self::assertSame('contact@example.test', $input->email);
