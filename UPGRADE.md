@@ -1,5 +1,19 @@
 # Upgrade to 2.5
 
+## Documents and workers (since 2.5.71)
+
+What to do:
+
+- Configure a Messenger `failure_transport`: a document message that ends its worker twice (memory exhausted, killed
+  container) is now given up instead of blocking the queue. Without this transport, the message is lost.
+- Keep the `cache.app` pool in a storage that outlives the worker, e.g. Redis: these attempts are counted there.
+- Leave the container of your workers at least 512 MB above their `memory_limit`, or lower
+  `roadiz_core.medias.max_decoded_pixels`: progressive JPEG images now count for up to 2.5 times their pixels, as
+  decoding them takes more memory.
+- Universal documents could be added to those of a translation instead of replacing them. Existing duplicates are not
+  removed: look for several rows with the same `ns_id`, `document_id` and `field_name` in `nodes_sources_documents`. An
+  editor may also have attached a document twice on purpose.
+
 ## Files, accounts and publication dates (since 2.5.70)
 
 To copy in your project:
