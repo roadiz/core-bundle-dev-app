@@ -27,4 +27,5 @@ settings:
 
 docs: |-
   No dry run: replaces the current token and saves the new one in `apiToken`. The former one stops working after 30 seconds.
-  Only for the token of a browser application: a token issued by `CLI token` is a 403.
+  A 403 unless `roadiz_api.admin.web_bearer_rotation` is enabled.
+  Only for the token of a browser application without refresh cookie: a token issued by `CLI token` is a 403.

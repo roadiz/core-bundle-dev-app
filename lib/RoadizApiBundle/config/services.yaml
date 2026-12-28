@@ -63,6 +63,10 @@ services:
         arguments:
             $exchangeLimiter: '@?limiter.roadiz_api_cli_exchange'
 
+    RZ\Roadiz\ApiBundle\Controller\CliTokenRefreshController:
+        arguments:
+            $refreshLimiter: '@?limiter.roadiz_api_cli_refresh'
+
     RZ\Roadiz\ApiBundle\Controller\CliTokenRotateController:
         arguments:
             $rotateLimiter: '@?limiter.roadiz_api_cli_rotate'

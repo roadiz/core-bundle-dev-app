@@ -10,7 +10,7 @@ authenticated back-office users, with the same rights they have in the back-offi
 ::: warning Experimental
 The administration surface is opt-in and disabled by default. Its contract is versioned on its own
 (`apiVersion`, returned by `/api/admin/me` and `/api/admin/capabilities`) and may still change before `1.0.0`.
-This page describes contract version **`0.36.0`**, which covers the reads and writes of the back-office:
+This page describes contract version **`0.37.0`**, which covers the reads and writes of the back-office:
 
 - personal tokens, [preferences](#preferences), [saved views](#saved-views), [signals](#signals) and [inbox](#inbox);
 - nodes: [creation](#node-creation), [settings](#node-settings) and stack types, [moves](#node-move),
@@ -170,6 +170,7 @@ security:
         - { path: ^/api/cli/token$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/token/exchange$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/token/rotate$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/token/refresh$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/, roles: ROLE_BACKEND_USER }
         # Signed preview URLs of private images (see Documents)
         - { path: ^/api/admin/documents/[0-9]+/preview$, roles: PUBLIC_ACCESS }
@@ -238,7 +239,12 @@ roadiz_api:
   `defaults.forced_allow_origin_value` while using this option: the first can make the path skipped on other hosts,
   the second replaces the allowed origin in responses.
 
-Tokens are sent in the `Authorization` header, never in cookies: these firewalls are stateless.
+- Credentials (`Access-Control-Allow-Credentials`) are only allowed on `/api/cli/token/exchange` and
+  `/api/cli/token/refresh`, when [`web_cookie_redirect_uris`](#web-login) is set; the second only answers the origins of
+  that list.
+
+Tokens are sent in the `Authorization` header, never in cookies: these firewalls are stateless. The only cookie of the
+API is the [refresh cookie](#refresh-cookie), read by one endpoint.
 
 ## Authentication
 
@@ -353,62 +359,149 @@ Pending codes are deleted, like the user's tokens, when their credentials or acc
 ### Browser application login {#web-login}
 
 A browser application (for example a back-office application served from another origin) uses the same flow as a
-public client, without client secret. Declare its exact redirect URIs; their origins must be listed in
-[`cors_allow_origins`](#cors):
+public client, without client secret. How it renews its token depends on where it is hosted:
+
+| Application hosted on | Declare it in | Renewal |
+|-----------------------|---------------|---------|
+| The **same site** as the API: `https://admin.example.com` for `https://www.example.com` | `web_cookie_redirect_uris` | [Refresh cookie](#refresh-cookie), out of reach of the scripts of the page: the safest |
+| **Another site**, for example one application for several websites | `web_redirect_uris` | [Token rotation](#token-rotation), only when `web_bearer_rotation` is enabled |
+
+Two hosts are on the same site when they share their registrable domain (`example.com`) and their scheme. Prefer the
+refresh cookie whenever it is possible: browsers do not send it from another site, so it cannot work there.
+
+Declare the exact redirect URIs. Their origins must be listed in [`cors_allow_origins`](#cors), and an origin cannot be
+in both lists:
 
 ```yaml
 # config/packages/roadiz_api.yaml
 roadiz_api:
     admin:
         enabled: true
-        cors_allow_origins: ['https://admin.example.com']
-        web_redirect_uris: ['https://admin.example.com/auth/callback']
+        cors_allow_origins: ['https://admin.example.com', 'https://backoffice.agency.com']
+        web_cookie_redirect_uris: ['https://admin.example.com/auth/callback']
+        web_redirect_uris: ['https://backoffice.agency.com/auth/callback']
+        web_bearer_rotation: true # false by default
         web_token_lifetime: 15 # minutes, 5 to 1440
         web_session_max_lifetime: 24 # hours, 168 at most
 ```
 
-- `redirect_uri` must be one of `web_redirect_uris`, character for character: no prefix, other path, query or
-  fragment is accepted. A declared redirect URI is an allowed origin followed by a path, without query nor fragment.
+- `redirect_uri` must be in one of these lists, character for character: no prefix, other path, query or fragment is
+  accepted. A declared redirect URI is an allowed origin followed by a path, without query nor fragment.
   `127.0.0.1` and `[::1]` callbacks are reserved to command-line clients: serve a local browser application on
   `localhost`.
-- `expires_in` is refused: the token lives `web_token_lifetime` minutes (15 by default, 1440 at most). There is no refresh
-  token: the application [rotates its token](#token-rotation) before it expires, until the session ends. It then runs
-  the flow again (the consent page requires a login of less than 15 minutes and the current password, like for
+- `expires_in` is refused: the token lives `web_token_lifetime` minutes (15 by default, 1440 at most). The
+  application renews it until the session ends, then runs the flow again (the consent page requires a login of less than 15 minutes and the current password, like for
   command-line clients).
 - The consent page shows the application origin. `read_only`, `administration` and `client_name` work as above.
 - The exchange (`POST /api/cli/token/exchange`, called from the application origin) returns a token with
   `"createdFrom": "web"`. It is revoked like any other token (`DELETE /api/admin/me/tokens/{id}` to log out, and
   automatically on credential changes).
+- With `web_cookie_redirect_uris`, the exchange also sets the refresh cookie. Call it from the application, with
+  `credentials: 'include'`: a request without the `Origin` of the redirect URI, or sent by the browser as `cross-site`,
+  gets a `400`.
 - Keep the token in memory, or at most in `sessionStorage`, never in `localStorage` or a cookie: any script running on
   the application origin can read it. Generate the `code_verifier` and `state` with `crypto.getRandomValues()` and
   check `state` on the callback.
 
+### Sessions of browser applications {#web-sessions}
+
+Two options bound a session, whatever its renewal:
+
+| Option                     | Default             | Bounds                                                                        |
+|----------------------------|---------------------|-------------------------------------------------------------------------------|
+| `web_token_lifetime`       | 15 minutes (5–1440) | Each access token                                                             |
+| `web_session_max_lifetime` | 24 hours (1–168)    | The session, from the consent of the user, however often the token is renewed |
+
+What a stolen secret is worth:
+
+| Stolen | With the refresh cookie | With the token rotation |
+|--------|-------------------------|-------------------------|
+| Access token, by a script in the page | Usable until it expires, 15 minutes at most by default. It cannot renew itself | Renewable until the end of the session, unless the application presents a replaced token |
+| Refresh token | Not readable by a script | Does not exist |
+| Database dump | Nothing usable: SHA-256 hashes of 256-bit secrets. The replaced token also keeps its successor, encrypted with a key derived from the replaced secret, which is not stored | Same |
+
+No mode stops a script injected in the page from calling the API while the page is open: the application still needs a
+strict `Content-Security-Policy`.
+
+### Refresh cookie {#refresh-cookie}
+
+For the applications of `web_cookie_redirect_uris`. The code exchange returns the access token (`rzp_…`) in its body, and
+sets a refresh token (`rzr_…`) in a cookie: it is never in a body, and `/api/admin/*` refuses it.
+
+`POST /api/cli/token/refresh`, without body, exchanges the cookie for a new access token (`201`, same response as the
+exchange) and replaces the cookie. It works after the access token expired: a page reload or a computer asleep does not
+end the session.
+
+| Attribute  | Value                                                                                                |
+|------------|------------------------------------------------------------------------------------------------------|
+| Name       | `__Secure-roadiz_refresh_` (without `__Secure-` on `http://localhost`) and a hash of the application origin |
+| `HttpOnly` | Always                                                                                               |
+| `Secure`   | Always, except for an application on `http://localhost`                                              |
+| `SameSite` | `Strict`: only the application calls this endpoint, no link leads to it                              |
+| `Path`     | `/api/cli/token/refresh`: no other request carries it                                                |
+| `Expires`  | End of the session                                                                                   |
+
+Rules:
+
+- **Origin**: the browser sends the cookie by itself, so the `Origin` header must be the one of a declared application,
+  and `Sec-Fetch-Site` not `cross-site`: `403` otherwise.
+- **Only the cookie** is read, never the `Authorization` header nor the body. Conversely, the token of such a session
+  gets a `403` from `/api/cli/token/rotate`, even when `web_bearer_rotation` is enabled.
+- **Single use**: each refresh replaces the refresh token. For 30 seconds, the former one gives the current tokens again
+  (lost response, other tab). Presented later, it was copied: the whole session is revoked, and a warning is logged on
+  the user.
+- **Several tabs**: a refresh does not invalidate the access tokens already given, which work until they expire.
+- **End**: revoking the token (`DELETE /api/admin/me/tokens/{id}`), changing the password… revokes the refresh token and
+  every access token of the session at once. The next refresh gets a `401`, which also removes the cookie.
+- The session stays in the token lists, hence revocable, when its access token has expired.
+- Rate limited per IP (`roadiz_api_cli_refresh` limiter, 120 requests per minute by default, `429` beyond).
+- `web_token_lifetime` cannot exceed 60 minutes on a site declaring such an application.
+- One cookie per application origin: two applications of the same API have separate sessions.
+
+::: warning Reverse proxies
+A cache in front of the site often removes cookies from `/api/`: the application would then log in again on every page
+load. Let `/api/cli/token/exchange` and `/api/cli/token/refresh` through, uncached, with their `Cookie` and `Set-Cookie`
+headers. With Varnish, as in `docker/varnish/default.vcl`:
+
+```vcl
+sub vcl_recv {
+    # Before any rule removing cookies
+    if (req.url ~ "^/api/cli/token/(exchange|refresh)(\?|$)") {
+        return(pass);
+    }
+}
+
+sub vcl_backend_response {
+    if (bereq.url !~ "^/api/cli/token/(exchange|refresh)(\?|$)") { # added to your own conditions
+        unset beresp.http.Set-Cookie;
+    }
+}
+```
+:::
+
 ### Token rotation {#token-rotation}
+
+::: warning Disabled by default
+Only enable `roadiz_api.admin.web_bearer_rotation` for an application hosted on another site than the API. Disabled, this
+endpoint answers `403`, and the session of an application of `web_redirect_uris` ends with its first token.
+:::
 
 `POST /api/cli/token/rotate`, called with the current token in the `Authorization` header and no body, exchanges the
 token of a browser application for a new one of the same session (`201`, same response as the exchange). The new token
 keeps the owner, name, read-only access and administration of the former one. How a client uses it is described in
 [Keeping the session alive](./api-bundle-backoffice-client.md#keeping-the-session-alive).
 
-Two options bound a session:
-
-| Option                     | Default             | Bounds                                                                               |
-|----------------------------|---------------------|--------------------------------------------------------------------------------------|
-| `web_token_lifetime`       | 15 minutes (5–1440) | Each token, hence the idle time: without a rotation, the session ends with its token |
-| `web_session_max_lifetime` | 24 hours (1–168)    | The session, from the consent of the user, however often the token is rotated        |
-
 - A token expires after `web_token_lifetime` minutes or at the end of the session, whichever comes first. The end of the
   session is set at the consent: a rotation never moves it, and changing the option only applies to new sessions. A new
   `web_token_lifetime` applies from the next rotation.
 - `web_session_max_lifetime` cannot be lower than `web_token_lifetime`. Set both to the same duration (`1` and `60`) to forbid
   longer sessions: a rotation then never extends one.
-- The default suits clients that rotate their token: a stolen token that is not rotated is of use for 15 minutes at most.
-  Raise it for a client that does not, as it is then the duration of the session.
+- Without rotation, `web_token_lifetime` is the duration of the session: raise it for a client that does not rotate.
 
 Rules:
 
-- **Browser application sessions only**: a command-line, back-office or console token gets a `403`, as does a browser
-  application token issued before this feature, which stays valid until it expires.
+- **Browser application sessions only**: a command-line, back-office or console token gets a `403`, as does the token of a
+  session with a refresh cookie, or a browser application token issued before this feature, which stays valid until it expires.
 - **Grace period**: the former token is accepted for 30 seconds more, for requests already sent and other tabs. Rotated
   again meanwhile, it gives the same new token: a session never has two current tokens.
 - **Replay**: presented after the grace period, on this endpoint or on `/api/admin/*`, a former token revokes the whole
@@ -548,9 +641,10 @@ curl -X DELETE https://example.com/api/admin/me/tokens/42 -H "Authorization: Bea
 ```
 
 Each token exposes `id`, `name`, `readOnly`, `administration`, `createdFrom` (`password`, `browser`, `web`,
-`backoffice`, `console`), `createdAt`, `expiresAt`, `lastUsedAt` and `current` (whether it authenticates the request).
-A browser application session is a single token, whatever its [rotations](#token-rotation): its `id` and `expiresAt`
-change with them, and revoking it ends the session.
+`backoffice`, `console`), `createdAt`, `expiresAt`, `sessionExpiresAt`, `lastUsedAt` and `current` (whether it
+authenticates the request). A [browser application session](#web-sessions) is a single token, however often it is renewed:
+its `id` and `expiresAt` change, not its `sessionExpiresAt`, and revoking it ends the session. With a refresh cookie, it
+is listed until `sessionExpiresAt`, even when `expiresAt` is past.
 Revoked and expired tokens are not listed, and tokens of other users answer `404`. Revoking the current token logs the
 client out: its next request gets a `401`. A revocation is logged on the user (`/api/admin/users/{id}/logs` for those
 who may read them). The dry run change is keyed `users/{userId}/tokens/{id}`, from the token name to `null`.
@@ -612,7 +706,8 @@ are looked up and checked on every request; the startup guard enforces it.
   items your voter refuses can still be listed and counted.
 - **Tokens without administration**: a token may be issued without the administration roles, whatever its user's
   roles, see [Tokens without administration](#tokens-without-administration).
-- **Stateless**: no session, no cookie. Each request carries its token.
+- **Stateless**: no session, no cookie. Each request carries its token. The [refresh cookie](#refresh-cookie) only gives a
+  new token, on its own endpoint.
 - **Rate limited**: requests are limited per user (whatever the token or IP), with separate budgets. Reads
   (`GET`, `HEAD`, `OPTIONS`) use the `roadiz_api_admin_read` limiter, a sliding window of 600 requests per minute.
   Writes (`POST`, `PUT`, `PATCH`, `DELETE`) use the `roadiz_api_admin_write` limiter, a sliding window of 60
@@ -854,7 +949,7 @@ curl 'https://example.com/api/admin/nodes?itemsPerPage=5&page=2' -H "Authorizati
 
 ```json
 {
-    "apiVersion": "0.36.0",
+    "apiVersion": "0.37.0",
     "extensions": [],
     "roles": ["ROLE_BACKEND_USER", "ROLE_ACCESS_NODES"],
     "node": null,
@@ -1113,6 +1208,7 @@ All endpoints are `GET` unless stated otherwise and require a personal token, ex
 | POST   | `/api/cli/token`                                         | password (+ 2FA code)              | Issues a personal token, see [Password login](#password-login)                      |
 | POST   | `/api/cli/token/exchange`                                | authorization code (PKCE), no token | Exchanges the code of a browser login for a token, once, see [Browser login](#browser-login) |
 | POST   | `/api/cli/token/rotate`                                  | browser application token          | Exchanges the token for a new one of the same session, see [Token rotation](#token-rotation) |
+| POST   | `/api/cli/token/refresh`                                 | refresh cookie, no token           | Gives a new token of the same session to a same-site browser application, see [Refresh cookie](#refresh-cookie) |
 | GET    | `/api/admin/me`                                          | any token                          | User id and username, effective roles, `chroot`, `apiVersion`, `extensions`, current `token` (id, name, readOnly, administration, expiresAt), `inbox` (unread) |
 | GET    | `/api/admin/docs.jsonopenapi`                            | any token                          | OpenAPI document of these operations                                                                                                                           |
 | GET    | `/api/admin/me/tokens`                                   | `ROLE_BACKEND_USER`                | Active tokens of the current user                                                                       |
@@ -5229,6 +5325,8 @@ roadiz_api:
         csv_export_max_sources: 5000
         cors_allow_origins: []
         web_redirect_uris: []
+        web_cookie_redirect_uris: []
+        web_bearer_rotation: false
         web_token_lifetime: 15
         web_session_max_lifetime: 24
     inbox:
@@ -5252,7 +5350,9 @@ roadiz_api:
 | `roadiz_api.admin.csv_export_max_sources`  | `5000`  | Maximum number of node-sources of a CSV export (`GET /api/admin/nodes/export/csv`), all loaded in memory: beyond, `422` |
 | `roadiz_api.admin.cors_allow_origins`      | `[]`    | Exact origins of browser applications allowed to call `/api/admin/*` and `/api/cli/*` from another origin, see [Browser applications (CORS)](#cors). Static value |
 | `roadiz_api.admin.web_redirect_uris`       | `[]`    | Exact redirect URIs of browser applications using the [browser application login](#web-login); their origins must be listed in `cors_allow_origins`. Static value |
-| `roadiz_api.admin.web_token_lifetime`      | `15`    | Lifetime, in minutes (5 to 1440), of a token issued to a browser application: idle time of its session, see [Token rotation](#token-rotation) |
+| `roadiz_api.admin.web_cookie_redirect_uris` | `[]`   | Same as `web_redirect_uris`, for applications on the same site as the API, which renew their token with a [refresh cookie](#refresh-cookie). Static value |
+| `roadiz_api.admin.web_bearer_rotation`     | `false` | Allows the applications of `web_redirect_uris` to [rotate their token](#token-rotation) with the token itself |
+| `roadiz_api.admin.web_token_lifetime`      | `15`    | Lifetime, in minutes (5 to 1440), of a token issued to a browser application, see [Sessions of browser applications](#web-sessions) |
 | `roadiz_api.admin.web_session_max_lifetime` | `24`   | Maximum lifetime, in hours (1 to 168) from the consent, of a browser application session, at least `web_token_lifetime` |
 | `roadiz_api.inbox.retention_days`          | `90`    | Inbox entries resolved for longer than this number of days are deleted by `inbox:purge`                                    |
 | `roadiz_api.inbox.reopen_window`           | `24`    | Hours during which a resolved inbox entry raised again is reopened instead of a new one                                              |

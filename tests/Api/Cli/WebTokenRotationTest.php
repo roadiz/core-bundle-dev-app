@@ -20,6 +20,7 @@ use RZ\Roadiz\ApiBundle\Token\ApiTokenRotator;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Zenstruck\Foundry\Test\Factories;
@@ -450,6 +451,17 @@ final class WebTokenRotationTest extends WebTestCase
         $this->client->request('POST', self::ROTATE, server: ['REMOTE_ADDR' => self::ip(), 'HTTP_ORIGIN' => 'https://evil.example.test', 'HTTP_AUTHORIZATION' => 'Bearer x']);
 
         self::assertResponseNotHasHeader('access-control-allow-origin');
+    }
+
+    public function testDisabledRotationIsRefused(): void
+    {
+        $secret = $this->issue();
+        $controller = new CliTokenRotateController(self::getContainer()->get(ApiTokenRotator::class), false);
+
+        $response = $controller(Request::create(self::ROTATE, 'POST', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$secret]));
+
+        self::assertSame(403, $response->getStatusCode());
+        self::assertNull($this->row($secret)['rotated_at']);
     }
 
     public function testRotationIsRateLimitedPerIp(): void

@@ -14,7 +14,7 @@ resources:
                 requirements: { id: '\d+' }
                 description: |
                     Active personal tokens of the user, newest first, one per browser application session: `name`, `readOnly`, `administration`,
-                    `createdFrom`, `createdAt`, `expiresAt` and `lastUsedAt`, never the secret nor its hash. 403 unless
+                    `createdFrom`, `createdAt`, `expiresAt`, `sessionExpiresAt` and `lastUsedAt`, never the secret nor its hash. 403 unless
                     superadmin (checked first), 404 for an unknown user.
                 security: "is_granted('ROLE_SUPERADMIN')"
                 provider: RZ\Roadiz\ApiBundle\Admin\State\UserApiTokenProvider

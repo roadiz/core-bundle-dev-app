@@ -6,10 +6,13 @@ namespace RZ\Roadiz\ApiBundle\DependencyInjection;
 
 use RZ\Roadiz\ApiBundle\Admin\State\SignalProcessor;
 use RZ\Roadiz\ApiBundle\Controller\CliTokenExchangeController;
+use RZ\Roadiz\ApiBundle\Controller\CliTokenRefreshController;
 use RZ\Roadiz\ApiBundle\Controller\CliTokenRotateController;
 use RZ\Roadiz\ApiBundle\Controller\DocumentPreviewController;
 use RZ\Roadiz\ApiBundle\EventSubscriber\UserTokensMenuSubscriber;
 use RZ\Roadiz\ApiBundle\Security\AdminRateLimitListener;
+use RZ\Roadiz\ApiBundle\Token\AuthorizationRequest;
+use RZ\Roadiz\ApiBundle\Token\RefreshCookie;
 use RZ\Roadiz\RozierBundle\Event\UserActionsMenuEvent;
 use Symfony\Component\Config\Definition\Processor;
 use Symfony\Component\Config\FileLocator;
@@ -86,22 +89,31 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
                     'limit' => 30,
                     'interval' => '1 minute',
                 ],
+                // Refreshes with the cookie, per IP: one per page load, for every user of an office.
+                CliTokenRefreshController::LIMITER => [
+                    'policy' => 'sliding_window',
+                    'limit' => 120,
+                    'interval' => '1 minute',
+                ],
             ],
         ]);
 
-        $this->prependCors($container, $admin['cors_allow_origins']);
+        $this->prependCors($container, $admin['cors_allow_origins'], $admin['web_cookie_redirect_uris']);
     }
 
     /**
      * Prepended, so this path comes before the project paths (nelmio_cors uses the first
      * matching one). Path options cannot set a falsy value (nelmio_cors filters them out and
      * falls back to its defaults): origins are therefore given as anchored regular expressions,
-     * which `origin_regex: true` matches whatever the project defaults are. No cookie
-     * authenticates these stateless firewalls: `allow_credentials` is irrelevant.
+     * which `origin_regex: true` matches whatever the project defaults are.
+     *
+     * Credentials are only allowed where the refresh cookie is set (code exchange) and read (refresh), for the
+     * applications using it: no cookie authenticates the other paths.
      *
      * @param list<string> $origins
+     * @param list<string> $cookieRedirectUris
      */
-    private function prependCors(ContainerBuilder $container, array $origins): void
+    private function prependCors(ContainerBuilder $container, array $origins, array $cookieRedirectUris): void
     {
         if ([] === $origins) {
             return;
@@ -110,18 +122,27 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
             throw new \LogicException('roadiz_api.admin.cors_allow_origins requires nelmio/cors-bundle: install and enable it, or leave the option empty.');
         }
 
-        $container->prependExtensionConfig('nelmio_cors', [
-            'paths' => [
-                '^/api/(admin|cli)/' => [
-                    'origin_regex' => true,
-                    'allow_origin' => array_map(static fn (string $origin): string => '^'.preg_quote($origin).'$', $origins),
-                    'allow_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-                    'allow_headers' => ['Authorization', 'Content-Type', 'If-Match'],
-                    'expose_headers' => ['ETag', 'Link', 'Retry-After', 'WWW-Authenticate'],
-                    'max_age' => 3600,
-                ],
-            ],
-        ]);
+        $path = static fn (array $origins, array $options = []): array => [
+            'origin_regex' => true,
+            'allow_origin' => array_map(static fn (string $origin): string => '^'.preg_quote($origin).'$', $origins),
+            'allow_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+            'allow_headers' => ['Authorization', 'Content-Type', 'If-Match'],
+            'expose_headers' => ['ETag', 'Link', 'Retry-After', 'WWW-Authenticate'],
+            'max_age' => 3600,
+            ...$options,
+        ];
+        $paths = [];
+        if ([] !== $cookieRedirectUris) {
+            $paths['^'.RefreshCookie::PATH.'$'] = $path(
+                array_values(array_unique(array_map(AuthorizationRequest::originOf(...), $cookieRedirectUris))),
+                ['allow_credentials' => true],
+            );
+            // Shared by every application; the exchange reads no cookie.
+            $paths['^/api/cli/token/exchange$'] = $path($origins, ['allow_credentials' => true]);
+        }
+        $paths['^/api/(admin|cli)/'] = $path($origins);
+
+        $container->prependExtensionConfig('nelmio_cors', ['paths' => $paths]);
     }
 
     #[\Override]
@@ -136,6 +157,8 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
         $container->setParameter('roadiz_api.admin.token_max_lifetime', $config['admin']['token_max_lifetime']);
         $container->setParameter('roadiz_api.admin.tree_max_nodes', $config['admin']['tree_max_nodes']);
         $container->setParameter('roadiz_api.admin.web_redirect_uris', $config['admin']['web_redirect_uris']);
+        $container->setParameter('roadiz_api.admin.web_cookie_redirect_uris', $config['admin']['web_cookie_redirect_uris']);
+        $container->setParameter('roadiz_api.admin.web_bearer_rotation', $config['admin']['web_bearer_rotation']);
         $container->setParameter('roadiz_api.admin.web_token_lifetime', $config['admin']['web_token_lifetime']);
         $container->setParameter('roadiz_api.admin.web_session_max_lifetime', $config['admin']['web_session_max_lifetime']);
         $container->setParameter('roadiz_api.admin.preferences_max_size', $config['admin']['preferences_max_size']);
@@ -173,7 +196,7 @@ final class RoadizApiExtension extends Extension implements PrependExtensionInte
     }
 
     /**
-     * @return array{enabled: bool, cors_allow_origins: list<string>}
+     * @return array{enabled: bool, cors_allow_origins: list<string>, web_cookie_redirect_uris: list<string>}
      */
     private static function staticAdminConfig(ContainerBuilder $container): array
     {

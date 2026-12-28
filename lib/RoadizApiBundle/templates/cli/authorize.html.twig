@@ -16,7 +16,7 @@
                 <dd>{{ (authorization.readOnly ? 'api_token.read_only' : 'api_token.read_write')|trans }}{% if not authorization.administration %}, {{ 'api_token.no_administration'|trans|lower }}{% endif %}</dd>
                 <dt>{% trans %}api_token.cli.lifetime{% endtrans %}</dt>
                 <dd>
-                    {%- if lifetime_minutes and session_hours * 60 > lifetime_minutes -%}
+                    {%- if lifetime_minutes and renewable and session_hours * 60 > lifetime_minutes -%}
                         {{ 'api_token.cli.lifetime.%minutes%.renewed.%max%'|trans({'%minutes%': lifetime_minutes, '%max%': session_hours}) }}
                     {%- else -%}
                         {{ lifetime_minutes ? 'api_token.cli.lifetime.%minutes%'|trans({'%minutes%': lifetime_minutes}) : 'api_token.cli.lifetime.%days%'|trans({'%days%': lifetime}) }}

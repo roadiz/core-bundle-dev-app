@@ -92,6 +92,7 @@ final class AdminDocumentationTest extends WebTestCase
         self::assertSame([], $specification['paths']['/api/cli/token']['post']['security']);
         self::assertSame([], $specification['paths']['/api/cli/token/exchange']['post']['security']);
         self::assertArrayNotHasKey('security', $specification['paths']['/api/cli/token/rotate']['post']);
+        self::assertSame([], $specification['paths']['/api/cli/token/refresh']['post']['security']);
         self::assertSame('Authentication', $specification['tags'][0]['name']);
         self::assertGreaterThan(1, \count($specification['tags']));
         self::assertArrayHasKey('IssuedApiToken', $specification['components']['schemas']);

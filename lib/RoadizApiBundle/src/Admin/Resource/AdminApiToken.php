@@ -25,6 +25,8 @@ final readonly class AdminApiToken implements AdminResourceInterface
         public string $createdFrom,
         public \DateTimeImmutable $createdAt,
         public \DateTimeImmutable $expiresAt,
+        /** End of the session of a browser application, which may renew its token until then; null for any other token. */
+        public ?\DateTimeImmutable $sessionExpiresAt,
         public ?\DateTimeImmutable $lastUsedAt,
         /** Whether this token, or a former one of its session, authenticates the current request. */
         public bool $current,
@@ -42,6 +44,7 @@ final readonly class AdminApiToken implements AdminResourceInterface
             $token->getCreatedFrom()->value,
             $token->getCreatedAt(),
             $token->getExpiresAt(),
+            $token->getSessionExpiresAt(),
             $token->getLastUsedAt(),
             $current,
         );

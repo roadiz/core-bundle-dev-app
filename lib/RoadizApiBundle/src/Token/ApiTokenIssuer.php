@@ -25,6 +25,8 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 final readonly class ApiTokenIssuer
 {
     public const string SECRET_PREFIX = 'rzp_';
+    /** Distinct prefix: a refresh token is never accepted as an access token. */
+    public const string REFRESH_PREFIX = 'rzr_';
 
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -55,8 +57,9 @@ final readonly class ApiTokenIssuer
      * @param bool                    $administration   false: the token is never granted `roadiz_api.admin.administration_roles`
      * @param \DateTimeImmutable|null $sessionExpiresAt opens a session (browser applications), whose token may be
      *                                                  rotated (ApiTokenRotator) but never lives beyond this date
+     * @param bool                    $refreshToken     the session is renewed by a refresh token, not by its access token
      *
-     * @return array{token: ApiToken, secret: string} the secret is never stored: show it once
+     * @return array{token: ApiToken, secret: string, refreshSecret: string|null} the secrets are never stored: show them once
      *
      * @throws AuthenticationException   when the user is not a back-office user or the UserChecker refuses it
      * @throws \InvalidArgumentException when the name or the lifetime is not allowed
@@ -70,7 +73,11 @@ final readonly class ApiTokenIssuer
         ?int $lifetimeMinutes = null,
         bool $administration = true,
         ?\DateTimeImmutable $sessionExpiresAt = null,
+        bool $refreshToken = false,
     ): array {
+        if ($refreshToken && null === $sessionExpiresAt) {
+            throw new \LogicException('Only a session has a refresh token.');
+        }
         $name = trim($name);
         if ('' === $name || mb_strlen($name) > 255) {
             throw new \InvalidArgumentException('Token name must be between 1 and 255 characters.');
@@ -85,6 +92,7 @@ final readonly class ApiTokenIssuer
         $this->checkOwner($user);
 
         $secret = self::generateSecret();
+        $refreshSecret = $refreshToken ? self::generateRefreshSecret() : null;
         $expiresAt = new \DateTimeImmutable(null !== $lifetimeMinutes ? \sprintf('+%d minutes', $lifetimeMinutes) : \sprintf('+%d days', $lifetime));
         $token = new ApiToken(
             $user,
@@ -96,6 +104,7 @@ final readonly class ApiTokenIssuer
             $administration,
             null !== $sessionExpiresAt ? bin2hex(random_bytes(16)) : null,
             $sessionExpiresAt,
+            null !== $refreshSecret ? self::hashSecret($refreshSecret) : null,
         );
         $this->entityManager->persist($token);
         $this->entityManager->flush();
@@ -103,12 +112,17 @@ final readonly class ApiTokenIssuer
         // A dispatch failure throws before the secret is returned: an unnotified token is unusable.
         $this->messageBus->dispatch(new ApiTokenIssuedMessage($token->getId() ?? throw new \LogicException('Token was not persisted.')));
 
-        return ['token' => $token, 'secret' => $secret];
+        return ['token' => $token, 'secret' => $secret, 'refreshSecret' => $refreshSecret];
     }
 
     public static function generateSecret(): string
     {
         return self::SECRET_PREFIX.bin2hex(random_bytes(32));
+    }
+
+    public static function generateRefreshSecret(): string
+    {
+        return self::REFRESH_PREFIX.bin2hex(random_bytes(32));
     }
 
     /**

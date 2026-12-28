@@ -44,7 +44,7 @@
                                 <td>{{ (token.readOnly ? 'api_token.read_only' : 'api_token.read_write')|trans }}{% if not token.hasAdministration %}, {{ 'api_token.no_administration'|trans|lower }}{% endif %}</td>
                                 <td>{{ ('api_token.origin.' ~ token.createdFrom.value)|trans }}</td>
                                 <td>{{ token.createdAt|date('Y-m-d H:i T') }}</td>
-                                <td>{{ token.expiresAt|date('Y-m-d H:i T') }}</td>
+                                <td>{{ (token.sessionExpiresAt ?? token.expiresAt)|date('Y-m-d H:i T') }}</td>
                                 <td>{{ token.lastUsedAt ? token.lastUsedAt|date('Y-m-d H:i T') : 'api_token.never_used'|trans }}</td>
                                 <td>
                                     <a class="uk-button uk-button-small uk-button-danger"

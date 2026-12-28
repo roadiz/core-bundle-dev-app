@@ -58,9 +58,15 @@ final class CliTokenPaths
         $paths->addPath('/api/cli/token/rotate', new PathItem(post: self::operation(
             'cli_token_rotate',
             'Renews the token of a browser application.',
-            'Exchanges the token of the `Authorization` header for a new one of the same session. Only for tokens created from a browser application (`"createdFrom": "web"`).',
-            [401 => 'Expired, revoked or unknown token.', 403 => 'Not the token of a browser application.', 429 => 'Too many requests.'],
+            'Exchanges the token of the `Authorization` header for a new one of the same session. Only for tokens created from a browser application (`"createdFrom": "web"`) without refresh cookie, on a site enabling `web_bearer_rotation`.',
+            [401 => 'Expired, revoked or unknown token.', 403 => 'Rotation disabled on this site, or not the token of a browser application without refresh cookie.', 429 => 'Too many requests.'],
         )));
+        $paths->addPath('/api/cli/token/refresh', new PathItem(post: self::operation(
+            'cli_token_refresh',
+            'Renews the token of a same-site browser application with its refresh cookie.',
+            'Reads the HttpOnly cookie set by the code exchange, and replaces it. The `Origin` must be the one of an application declared in `web_cookie_redirect_uris`.',
+            [401 => 'Missing, expired, revoked or unknown refresh cookie.', 403 => 'Not the origin of a declared application.', 429 => 'Too many requests.'],
+        )->withSecurity([])));
 
         $schemas = $openApi->getComponents()->getSchemas() ?? new \ArrayObject();
         $schemas[self::SCHEMA] = new \ArrayObject([

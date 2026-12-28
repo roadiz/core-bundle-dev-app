@@ -115,6 +115,29 @@ EOT)
                                 ->end()
                             ->end()
                         ->end()
+                        ->arrayNode('web_cookie_redirect_uris')
+                            ->info(<<<EOT
+Redirect URIs, in the same format, of browser applications hosted on the same site as the API
+(e.g. https://admin.example.com for https://www.example.com). They renew their token with a
+refresh token kept in an HttpOnly cookie (POST /api/cli/token/refresh), out of reach of a
+script injected in the page. An origin is listed here or in web_redirect_uris, not in both.
+EOT)
+                            ->scalarPrototype()
+                                ->validate()
+                                    ->ifTrue(fn (mixed $uri) => !\is_string($uri) || \strlen($uri) > 255 || 1 !== preg_match(self::WEB_REDIRECT_URI_PATTERN, $uri) || AuthorizationRequest::isLoopbackRedirectUri($uri))
+                                    ->thenInvalid('%s is not an allowed redirect URI: expected an allowed origin followed by a path, without query nor fragment, 255 characters at most. 127.0.0.1 and [::1] callbacks are native clients: use localhost for a local browser application.')
+                                ->end()
+                            ->end()
+                        ->end()
+                        ->booleanNode('web_bearer_rotation')
+                            ->defaultFalse()
+                            ->info(<<<EOT
+Allows the browser applications of web_redirect_uris to renew their token with the token itself
+(POST /api/cli/token/rotate). Only for an application on another site than the API, where the
+refresh cookie does not work: a stolen token can then be renewed until the end of the session.
+Disabled, their session ends with its first token. No effect on web_cookie_redirect_uris.
+EOT)
+                        ->end()
                         ->arrayNode('administration_roles')
                             ->info(<<<EOT
 Roles never granted to a personal token issued without administration (`administration: false`,
@@ -162,7 +185,7 @@ EOT)
                             ->defaultValue(15)
                             ->min(5)
                             ->max(1440)
-                            ->info('Lifetime, in minutes, of a personal API token issued to a browser application (web_redirect_uris), hence the idle time after which its session ends when the token is not rotated (POST /api/cli/token/rotate). Not negotiable by the application.')
+                            ->info('Lifetime, in minutes, of a personal API token issued to a browser application (web_redirect_uris, web_cookie_redirect_uris). Without renewal, its session ends with it, unless it has a refresh cookie. Not negotiable by the application.')
                         ->end()
                         ->integerNode('web_session_max_lifetime')
                             ->defaultValue(24)
@@ -180,11 +203,22 @@ EOT)
                         ->thenInvalid('roadiz_api.admin.web_token_lifetime (minutes) cannot exceed web_session_max_lifetime (hours).')
                     ->end()
                     ->validate()
+                        ->ifTrue(fn (array $admin) => [] !== $admin['web_cookie_redirect_uris'] && $admin['web_token_lifetime'] > 60)
+                        ->thenInvalid('roadiz_api.admin.web_token_lifetime cannot exceed 60 minutes with web_cookie_redirect_uris: the refresh cookie renews the token.')
+                    ->end()
+                    ->validate()
+                        ->ifTrue(fn (array $admin) => [] !== array_intersect(
+                            array_map(AuthorizationRequest::originOf(...), $admin['web_redirect_uris']),
+                            array_map(AuthorizationRequest::originOf(...), $admin['web_cookie_redirect_uris']),
+                        ))
+                        ->thenInvalid('An origin cannot be used by both roadiz_api.admin.web_redirect_uris and web_cookie_redirect_uris.')
+                    ->end()
+                    ->validate()
                         ->ifTrue(fn (array $admin) => [] !== array_diff(
-                            array_map(static fn (string $uri): string => preg_match(self::WEB_REDIRECT_URI_PATTERN, $uri, $matches) ? $matches[1] : '', $admin['web_redirect_uris']),
+                            array_map(static fn (string $uri): string => preg_match(self::WEB_REDIRECT_URI_PATTERN, $uri, $matches) ? $matches[1] : '', [...$admin['web_redirect_uris'], ...$admin['web_cookie_redirect_uris']]),
                             $admin['cors_allow_origins'],
                         ))
-                        ->thenInvalid('The origin of every roadiz_api.admin.web_redirect_uris entry must be listed in roadiz_api.admin.cors_allow_origins.')
+                        ->thenInvalid('The origin of every roadiz_api.admin.web_redirect_uris and web_cookie_redirect_uris entry must be listed in roadiz_api.admin.cors_allow_origins.')
                     ->end()
                 ->end()
                 ->arrayNode('inbox')

@@ -17,7 +17,8 @@ use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
  * only, never a JWT. The firewall provider reloads the User entity, and the badge attributes are
  * copied onto the security token by AdminTokenAttributesListener.
  *
- * A rotated token is accepted for ApiToken::ROTATION_GRACE seconds; later, it revokes its session (ApiTokenRotator).
+ * A rotated token is accepted for ApiToken::ROTATION_GRACE seconds; later, it revokes its session (ApiTokenRotator),
+ * unless a refresh token renews the session: it then works until it expires.
  */
 final readonly class ApiTokenHandler implements AccessTokenHandlerInterface
 {
@@ -40,7 +41,7 @@ final readonly class ApiTokenHandler implements AccessTokenHandlerInterface
         // revokedAt in SQL: a managed instance may predate a bulk revocation (ApiTokenRevocationListener).
         $token = $this->apiTokenRepository->findOneNotRevokedBySecretHash(ApiTokenIssuer::hashSecret($accessToken));
         $now = new \DateTimeImmutable();
-        if (true === $token?->isGraceOver($now)) {
+        if (true === $token?->isReplayed($now)) {
             $this->apiTokenRotator->revokeReplayed($token);
         }
         if (null === $token || null === $token->getId() || !$token->isActive($now)) {

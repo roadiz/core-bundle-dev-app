@@ -17,10 +17,15 @@ use RZ\Roadiz\CoreBundle\Entity\User;
  *
  * A browser application renews its token (ApiTokenRotator): each rotation adds a row to the `family` of the session,
  * which never outlives `sessionExpiresAt`. The current token of a session is the only one with a null `rotatedAt`.
+ *
+ * A session with a `refreshHash` is renewed by a refresh token (`rzr_…`), kept by the browser in an HttpOnly cookie
+ * (RefreshCookie), and not by its access token: only the refresh token has a grace period and a replay detection, a
+ * replaced access token works until it expires.
  */
 #[ORM\Entity(repositoryClass: ApiTokenRepository::class),
     ORM\Table(name: 'api_tokens'),
     ORM\UniqueConstraint(name: 'uniq_api_tokens_secret_hash', columns: ['secret_hash']),
+    ORM\UniqueConstraint(name: 'uniq_api_tokens_refresh_hash', columns: ['refresh_hash']),
     ORM\Index(name: 'idx_api_tokens_family', columns: ['family'])]
 class ApiToken
 {
@@ -45,7 +50,7 @@ class ApiToken
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $rotatedAt = null;
 
-    /** Secret of the token replacing this one, encrypted with the secret of this one (ApiTokenRotator). */
+    /** Secrets of the token replacing this one, encrypted with the secret that rotated this one (ApiTokenRotator). */
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $sealedSuccessor = null;
 
@@ -72,6 +77,9 @@ class ApiToken
         /** No rotation goes beyond this date, set when the user consents. */
         #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
         private ?\DateTimeImmutable $sessionExpiresAt = null,
+        /** SHA-256 hash of the refresh token of the session, null when the access token renews itself. */
+        #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
+        private ?string $refreshHash = null,
     ) {
         $this->createdAt = new \DateTimeImmutable();
     }
@@ -151,13 +159,46 @@ class ApiToken
         return $this->sealedSuccessor;
     }
 
-    public function isActive(\DateTimeImmutable $now = new \DateTimeImmutable()): bool
+    /**
+     * Whether the session is renewed by the refresh token of a cookie, never by its access token.
+     */
+    public function usesRefreshToken(): bool
     {
-        return null === $this->revokedAt && $this->expiresAt > $now && !$this->isGraceOver($now);
+        return null !== $this->refreshHash;
     }
 
     /**
-     * Whether this token was replaced for longer than ROTATION_GRACE: presenting it again is a replay.
+     * Whether this token authenticates.
+     */
+    public function isActive(\DateTimeImmutable $now = new \DateTimeImmutable()): bool
+    {
+        return null === $this->revokedAt && $this->expiresAt > $now && !$this->isReplayed($now);
+    }
+
+    /**
+     * Whether this token authenticates, or its refresh token still gives a new one.
+     */
+    public function isRenewable(\DateTimeImmutable $now = new \DateTimeImmutable()): bool
+    {
+        if (!$this->usesRefreshToken()) {
+            return $this->isActive($now);
+        }
+
+        return null === $this->revokedAt && $this->sessionExpiresAt > $now && !$this->isGraceOver($now);
+    }
+
+    /**
+     * Whether presenting this access token is a replay. Never with a refresh token: each tab keeps its own access
+     * token, which works until it expires.
+     */
+    public function isReplayed(\DateTimeImmutable $now = new \DateTimeImmutable()): bool
+    {
+        return !$this->usesRefreshToken() && $this->isGraceOver($now);
+    }
+
+    /**
+     * Whether this token was replaced for longer than ROTATION_GRACE: presenting again the secret that renewed it is a
+     * replay.
      */
     public function isGraceOver(\DateTimeImmutable $now = new \DateTimeImmutable()): bool
     {
@@ -184,8 +225,11 @@ class ApiToken
      * Replaces this token by a new one of the same session, with the same owner, name, access and end of session:
      * nothing comes from the request.
      */
-    public function rotate(string $secretHash, string $sealedSuccessor, \DateTimeImmutable $expiresAt, \DateTimeImmutable $now): self
+    public function rotate(string $secretHash, string $sealedSuccessor, \DateTimeImmutable $expiresAt, \DateTimeImmutable $now, ?string $refreshHash = null): self
     {
+        if ($this->usesRefreshToken() !== (null !== $refreshHash)) {
+            throw new \LogicException('A session keeps its way to be renewed.');
+        }
         if (!$this->isRotatable() || null !== $this->rotatedAt || null === $this->sessionExpiresAt) {
             throw new \LogicException('This token cannot be rotated.');
         }
@@ -200,6 +244,7 @@ class ApiToken
             $this->administration,
             $this->family,
             $this->sessionExpiresAt,
+            $refreshHash,
         );
         $successor->createdAt = $this->createdAt;
         $successor->lastUsedAt = $now;

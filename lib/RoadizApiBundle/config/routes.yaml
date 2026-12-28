@@ -39,6 +39,19 @@ roadiz_api_cli_token_rotate:
                 bearer token, web tokens only, rate limited, ApiTokenIssuer conditions):
                 tests/Api/Cli/WebTokenRotationTest.php, CliAccessControlTest.php
 
+# A browser application with a refresh cookie renews its token here (public path of the `api_cli` firewall, which
+# authenticates nobody: ApiTokenRotator checks the refresh token of the cookie), rate limited.
+roadiz_api_cli_token_refresh:
+    path: /api/cli/token/refresh
+    methods: [POST]
+    controller: RZ\Roadiz\ApiBundle\Controller\CliTokenRefreshController
+    options:
+        roadiz_api.audit:
+            route: >-
+                renewal of a browser application token of the api_cli firewall (PUBLIC_ACCESS on the exact path, refresh
+                token of an HttpOnly cookie, declared Origin only, rate limited, ApiTokenIssuer conditions):
+                tests/Api/Cli/WebTokenRefreshTest.php, CliAccessControlTest.php
+
 # Preview of a private image for an <img> (no bearer token): signed, short-lived URL issued in
 # the resource of a readable document; PUBLIC_ACCESS on this exact path (security.yaml).
 roadiz_api_admin_document_preview:

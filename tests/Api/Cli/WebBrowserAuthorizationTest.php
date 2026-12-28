@@ -8,8 +8,12 @@ use App\Story\Persona;
 use App\Story\PersonaStory;
 use App\Tests\Helper\PersonaClientTrait;
 use Doctrine\ORM\EntityManagerInterface;
+use RZ\Roadiz\ApiBundle\Repository\ApiAuthorizationCodeRepository;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenIssuer;
 use RZ\Roadiz\ApiBundle\Token\ApiTokenOrigin;
+use RZ\Roadiz\ApiBundle\Token\AuthorizationCodeService;
+use RZ\Roadiz\ApiBundle\Token\AuthorizationRequest;
+use RZ\Roadiz\ApiBundle\Token\RefreshCookie;
 use RZ\Roadiz\CoreBundle\Entity\User;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -139,6 +143,35 @@ final class WebBrowserAuthorizationTest extends WebTestCase
         self::exchange($client, $code);
         self::assertResponseStatusCodeSame(201);
         self::assertInvalidGrant(self::exchange($client, $code));
+    }
+
+    /**
+     * Without web_bearer_rotation, the session is its first token: the application has nothing to renew.
+     */
+    public function testSessionEndsWithItsTokenWithoutBearerRotation(): void
+    {
+        $container = self::getContainer();
+        $service = new AuthorizationCodeService(
+            $container->get(EntityManagerInterface::class),
+            $container->get(ApiAuthorizationCodeRepository::class),
+            $container->get(ApiTokenIssuer::class),
+            15,
+            24,
+            false,
+            $container->get(RefreshCookie::class),
+        );
+        $user = self::persona(Persona::EDITOR);
+        $request = AuthorizationRequest::fromParameters([
+            'response_type' => 'code', 'code_challenge_method' => 'S256', 'code_challenge' => self::CHALLENGE,
+            'redirect_uri' => self::REDIRECT_URI, 'state' => 'x',
+        ], 90, [self::REDIRECT_URI]);
+
+        $issued = $service->exchange($service->createCode($user, $request), self::VERIFIER, self::REDIRECT_URI);
+
+        self::assertNotNull($issued);
+        self::assertNull($issued['refreshSecret']);
+        self::assertEquals($issued['token']->getExpiresAt(), $issued['token']->getSessionExpiresAt());
+        self::assertEqualsWithDelta(time() + 15 * 60, $issued['token']->getExpiresAt()->getTimestamp(), 60);
     }
 
     public function testExpiredCodeIsRejected(): void

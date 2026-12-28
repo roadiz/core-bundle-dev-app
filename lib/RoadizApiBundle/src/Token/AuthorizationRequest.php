@@ -8,7 +8,7 @@ namespace RZ\Roadiz\ApiBundle\Token;
  * Validated authorization request of the browser login flow (RFC 6749 authorization code,
  * RFC 7636 PKCE S256), for a public client without secret: a native client (RFC 8252 loopback
  * redirection) or a browser application whose redirect URI is declared in
- * `roadiz_api.admin.web_redirect_uris` (exact match). A browser application gets a token of
+ * `roadiz_api.admin.web_redirect_uris` or `web_cookie_redirect_uris` (exact match). A browser application gets a token of
  * `roadiz_api.admin.web_token_lifetime` minutes and cannot choose it.
  *
  * @internal
@@ -120,9 +120,14 @@ final readonly class AuthorizationRequest
      */
     public function getOrigin(): string
     {
-        $port = parse_url($this->redirectUri, \PHP_URL_PORT);
+        return self::originOf($this->redirectUri);
+    }
 
-        return parse_url($this->redirectUri, \PHP_URL_SCHEME).'://'.parse_url($this->redirectUri, \PHP_URL_HOST).(null !== $port ? ':'.$port : '');
+    public static function originOf(string $redirectUri): string
+    {
+        $port = parse_url($redirectUri, \PHP_URL_PORT);
+
+        return parse_url($redirectUri, \PHP_URL_SCHEME).'://'.parse_url($redirectUri, \PHP_URL_HOST).(null !== $port ? ':'.$port : '');
     }
 
     public function getPort(): int

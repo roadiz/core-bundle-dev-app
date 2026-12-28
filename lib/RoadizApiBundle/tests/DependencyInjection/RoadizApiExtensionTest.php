@@ -114,6 +114,23 @@ final class RoadizApiExtensionTest extends TestCase
         }
     }
 
+    public function testOnlyRefreshCookiePathsAllowCredentials(): void
+    {
+        $container = $this->prepend(['admin' => [
+            'enabled' => true,
+            'cors_allow_origins' => ['https://admin.example.com', 'https://central.example.org'],
+            'web_redirect_uris' => ['https://central.example.org/callback'],
+            'web_cookie_redirect_uris' => ['https://admin.example.com/auth/callback'],
+        ]]);
+
+        $paths = $container->getExtensionConfig('nelmio_cors')[0]['paths'];
+        // The first matching path is used.
+        self::assertSame(['^/api/cli/token/refresh$', '^/api/cli/token/exchange$', '^/api/(admin|cli)/'], array_keys($paths));
+        self::assertSame(['^https\://admin\.example\.com$'], $paths['^/api/cli/token/refresh$']['allow_origin']);
+        self::assertTrue($paths['^/api/cli/token/refresh$']['allow_credentials']);
+        self::assertArrayNotHasKey('allow_credentials', $paths['^/api/(admin|cli)/']);
+    }
+
     public function testCorsOriginsRequireNelmioCors(): void
     {
         $this->expectException(\LogicException::class);
@@ -156,6 +173,8 @@ final class RoadizApiExtensionTest extends TestCase
         self::assertSame(['https://admin.example.com/auth/callback'], $container->getParameter('roadiz_api.admin.web_redirect_uris'));
         self::assertSame(15, $container->getParameter('roadiz_api.admin.web_token_lifetime'));
         self::assertSame(24, $container->getParameter('roadiz_api.admin.web_session_max_lifetime'));
+        self::assertSame([], $container->getParameter('roadiz_api.admin.web_cookie_redirect_uris'));
+        self::assertFalse($container->getParameter('roadiz_api.admin.web_bearer_rotation'));
     }
 
     /**
@@ -177,6 +196,9 @@ final class RoadizApiExtensionTest extends TestCase
         $origins = ['cors_allow_origins' => ['https://admin.example.com']];
         yield 'origin not allowed for CORS' => [['web_redirect_uris' => ['https://other.example.com/auth/callback']] + $origins];
         yield 'no CORS origin' => [['web_redirect_uris' => ['https://admin.example.com/auth/callback']]];
+        yield 'cookie origin not allowed for CORS' => [['web_cookie_redirect_uris' => ['https://other.example.com/auth/callback']] + $origins];
+        yield 'long-lived token with a cookie' => [['web_cookie_redirect_uris' => ['https://admin.example.com/b'], 'web_token_lifetime' => 61] + $origins];
+        yield 'origin with and without cookie' => [['web_redirect_uris' => ['https://admin.example.com/a'], 'web_cookie_redirect_uris' => ['https://admin.example.com/b']] + $origins];
         yield 'query' => [['web_redirect_uris' => ['https://admin.example.com/auth/callback?x=1']] + $origins];
         yield 'fragment' => [['web_redirect_uris' => ['https://admin.example.com/auth/callback#x']] + $origins];
         yield 'no path' => [['web_redirect_uris' => ['https://admin.example.com']] + $origins];

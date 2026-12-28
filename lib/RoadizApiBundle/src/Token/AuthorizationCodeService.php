@@ -16,8 +16,10 @@ use Symfony\Component\Security\Core\Exception\AuthenticationException;
  * Authorization codes of the browser login flow: issued on consent, exchanged once, within
  * CODE_LIFETIME seconds, for a personal API token (ApiTokenIssuer). A command-line client
  * (loopback redirect URI) gets a BROWSER token of the lifetime it asked for; a browser application
- * (declared redirect URI) gets a WEB token of `roadiz_api.admin.web_token_lifetime` minutes, which it may rotate
- * (ApiTokenRotator) during `roadiz_api.admin.web_session_max_lifetime` hours from the consent.
+ * (declared redirect URI) gets a WEB token of `roadiz_api.admin.web_token_lifetime` minutes, which it may renew
+ * (ApiTokenRotator) during `roadiz_api.admin.web_session_max_lifetime` hours from the consent: with a refresh cookie
+ * (`web_cookie_redirect_uris`), or with the token itself when `web_bearer_rotation` allows it. Otherwise the session ends
+ * with its first token.
  *
  * @internal
  */
@@ -33,6 +35,9 @@ final readonly class AuthorizationCodeService
         private int $webTokenLifetime,
         #[Autowire('%roadiz_api.admin.web_session_max_lifetime%')]
         private int $webSessionMaxLifetime,
+        #[Autowire('%roadiz_api.admin.web_bearer_rotation%')]
+        private bool $webBearerRotation,
+        private RefreshCookie $refreshCookie,
     ) {
     }
 
@@ -64,8 +69,9 @@ final readonly class AuthorizationCodeService
     /**
      * The code is consumed by any exchange attempt, successful or not.
      *
-     * @return array{token: ApiToken, secret: string}|null null for any invalid grant: unknown,
-     *                                                     consumed or expired code, other redirect URI, wrong verifier, user no longer allowed
+     * @return array{token: ApiToken, secret: string, refreshSecret: string|null}|null null for any invalid grant: unknown,
+     *                                                                                 consumed or expired code, other redirect
+     *                                                                                 URI, wrong verifier, user no longer allowed
      */
     public function exchange(
         #[\SensitiveParameter] string $code,
@@ -86,6 +92,7 @@ final readonly class AuthorizationCodeService
 
         // Only declared redirect URIs of browser applications are not loopback ones.
         $web = !AuthorizationRequest::isLoopbackRedirectUri($authorizationCode->getRedirectUri());
+        $sessionMinutes = $this->isRenewable($authorizationCode->getRedirectUri()) ? 60 * $this->webSessionMaxLifetime : $this->webTokenLifetime;
         try {
             // Checks again ROLE_BACKEND_USER and the UserChecker: the account may have changed.
             return $this->issuer->issue(
@@ -97,11 +104,20 @@ final readonly class AuthorizationCodeService
                 $web ? $this->webTokenLifetime : null,
                 $authorizationCode->hasAdministration(),
                 // From the consent, CODE_LIFETIME seconds before the code expires.
-                $web ? $authorizationCode->getExpiresAt()->modify(\sprintf('-%d seconds +%d hours', self::CODE_LIFETIME, $this->webSessionMaxLifetime)) : null,
+                $web ? $authorizationCode->getExpiresAt()->modify(\sprintf('-%d seconds +%d minutes', self::CODE_LIFETIME, $sessionMinutes)) : null,
+                $this->refreshCookie->isUsedBy($authorizationCode->getRedirectUri()),
             );
         } catch (\InvalidArgumentException|AuthenticationException) {
             return null;
         }
+    }
+
+    /**
+     * Whether the browser application of this redirect URI may renew its token: otherwise, its session ends with it.
+     */
+    public function isRenewable(string $redirectUri): bool
+    {
+        return $this->webBearerRotation || $this->refreshCookie->isUsedBy($redirectUri);
     }
 
     /**

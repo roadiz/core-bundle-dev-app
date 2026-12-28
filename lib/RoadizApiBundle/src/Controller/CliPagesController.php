@@ -65,6 +65,9 @@ final class CliPagesController extends AbstractController
         /** @var list<string> */
         #[Autowire('%roadiz_api.admin.web_redirect_uris%')]
         private readonly array $webRedirectUris,
+        /** @var list<string> */
+        #[Autowire('%roadiz_api.admin.web_cookie_redirect_uris%')]
+        private readonly array $webCookieRedirectUris,
         #[Autowire('%roadiz_api.admin.web_token_lifetime%')]
         private readonly int $webTokenLifetime,
         #[Autowire('%roadiz_api.admin.web_session_max_lifetime%')]
@@ -78,7 +81,7 @@ final class CliPagesController extends AbstractController
         $user = $this->backOfficeUser();
         $parameters = $request->isMethod('POST') ? $request->request->all() : $request->query->all();
         try {
-            $authorizationRequest = AuthorizationRequest::fromParameters($parameters, $this->maxLifetime, $this->webRedirectUris);
+            $authorizationRequest = AuthorizationRequest::fromParameters($parameters, $this->maxLifetime, [...$this->webRedirectUris, ...$this->webCookieRedirectUris]);
         } catch (\InvalidArgumentException $exception) {
             // Never redirect to an unchecked redirect_uri (RFC 6749, 4.1.2.1).
             return $this->page('authorize', ['error' => $exception->getMessage()], Response::HTTP_BAD_REQUEST);
@@ -235,6 +238,7 @@ final class CliPagesController extends AbstractController
             'lifetime' => $authorizationRequest->lifetime ?? $this->defaultLifetime,
             'lifetime_minutes' => $authorizationRequest->web ? $this->webTokenLifetime : null,
             'session_hours' => $this->webSessionMaxLifetime,
+            'renewable' => $this->authorizationCodes->isRenewable($authorizationRequest->redirectUri),
             'error' => $error,
             'requires_password' => '' !== $user->getPassword(),
             'csrf_token_id' => self::AUTHORIZE_CSRF,

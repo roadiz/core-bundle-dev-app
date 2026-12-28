@@ -15,7 +15,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Rotates the token of a browser application: the current token is exchanged for a new one of
- * `roadiz_api.admin.web_token_lifetime` minutes, never beyond the end of the session set at the consent.
+ * `roadiz_api.admin.web_token_lifetime` minutes, never beyond the end of the session set at the consent. A session is
+ * renewed either by its access token (rotate()) or by the refresh token of its cookie (refresh()), replaced as well:
+ * never by both. What follows applies to the secret renewing the session.
  *
  * The replaced token is still accepted for ApiToken::ROTATION_GRACE seconds. Rotated again meanwhile (another tab, or a
  * lost response), it gives the same new token: a session never has two current tokens. Its secret is only stored as a
@@ -41,8 +43,10 @@ final readonly class ApiTokenRotator
     }
 
     /**
-     * @return array{token: ApiToken, secret: string}|null null for any token that no longer authenticates: unknown,
-     *                                                     expired, revoked or replayed, user no longer allowed
+     * @return array{token: ApiToken, secret: string, refreshSecret: string|null}|null null for any token that no longer
+     *                                                                                 authenticates: unknown, expired,
+     *                                                                                 revoked or replayed, user no
+     *                                                                                 longer allowed
      *
      * @throws \DomainException when the token is valid but not issued to a browser application
      */
@@ -53,17 +57,57 @@ final readonly class ApiTokenRotator
         if (null === $token || null === $id) {
             return null;
         }
-        if ($token->isGraceOver()) {
+        if ($token->isReplayed()) {
             $this->revokeReplayed($token);
         }
         if (!$token->isActive()) {
             return null;
         }
         $family = $token->getFamily();
-        if (!$token->isRotatable() || null === $family) {
-            throw new \DomainException('This token cannot be rotated: only the token of a browser application session can.');
+        if (!$token->isRotatable() || $token->usesRefreshToken() || null === $family) {
+            throw new \DomainException('This token cannot be rotated: only the token of a browser application session without refresh cookie can.');
         }
 
+        return $this->renew($id, $family, $secret);
+    }
+
+    /**
+     * Renews a session with its refresh token, whether its access token expired or not.
+     *
+     * @return array{token: ApiToken, secret: string, refreshSecret: string}|null null for any refresh token that no
+     *                                                                            longer renews a session
+     */
+    public function refresh(#[\SensitiveParameter] string $refreshSecret): ?array
+    {
+        if (!str_starts_with($refreshSecret, ApiTokenIssuer::REFRESH_PREFIX)) {
+            return null;
+        }
+        $token = $this->apiTokenRepository->findOneNotRevokedByRefreshHash(ApiTokenIssuer::hashSecret($refreshSecret));
+        $id = $token?->getId();
+        $family = $token?->getFamily();
+        if (null === $token || null === $id || null === $family) {
+            return null;
+        }
+        if ($token->isGraceOver()) {
+            $this->revokeReplayed($token);
+        }
+        if (!$token->isRenewable()) {
+            return null;
+        }
+
+        $renewed = $this->renew($id, $family, $refreshSecret);
+        if (null === $renewed) {
+            return null;
+        }
+
+        return [...$renewed, 'refreshSecret' => $renewed['refreshSecret'] ?? throw new \LogicException('The session lost its refresh token.')];
+    }
+
+    /**
+     * @return array{token: ApiToken, secret: string, refreshSecret: string|null}|null
+     */
+    private function renew(int $id, string $family, #[\SensitiveParameter] string $secret): ?array
+    {
         $rotated = $this->transactionRunner->run(fn (): ?array => $this->rotateLocked($id, $secret));
         if (null !== $rotated) {
             // Out of the transaction: it locks several rows of the session (see findOneNotRevokedForUpdate()).
@@ -91,14 +135,14 @@ final readonly class ApiTokenRotator
     }
 
     /**
-     * @return array{token: ApiToken, secret: string}|null
+     * @return array{token: ApiToken, secret: string, refreshSecret: string|null}|null
      */
     private function rotateLocked(int $id, #[\SensitiveParameter] string $secret): ?array
     {
         // First statement of the transaction: concurrent rotations and revocations wait for each other here.
         $token = $this->apiTokenRepository->findOneNotRevokedForUpdate($id);
         $now = new \DateTimeImmutable();
-        if (null === $token || !$token->isActive($now)) {
+        if (null === $token || !$token->isRenewable($now)) {
             return null;
         }
         try {
@@ -112,31 +156,42 @@ final readonly class ApiTokenRotator
         }
 
         $newSecret = ApiTokenIssuer::generateSecret();
+        $newRefreshSecret = $token->usesRefreshToken() ? ApiTokenIssuer::generateRefreshSecret() : null;
         $successor = $token->rotate(
             ApiTokenIssuer::hashSecret($newSecret),
-            self::seal($newSecret, $secret),
+            self::seal(implode(' ', array_filter([$newSecret, $newRefreshSecret])), $secret),
             $now->modify(\sprintf('+%d minutes', $this->webTokenLifetime)),
             $now,
+            null !== $newRefreshSecret ? ApiTokenIssuer::hashSecret($newRefreshSecret) : null,
         );
         $this->entityManager->persist($successor);
         // Not notified by email, unlike an issued token: the user consented to the session. Flushed by the runner.
 
-        return ['token' => $successor, 'secret' => $newSecret];
+        return ['token' => $successor, 'secret' => $newSecret, 'refreshSecret' => $newRefreshSecret];
     }
 
     /**
-     * @return array{token: ApiToken, secret: string}|null
+     * @return array{token: ApiToken, secret: string, refreshSecret: string|null}|null
      */
     private function successorOf(ApiToken $token, #[\SensitiveParameter] string $secret): ?array
     {
-        $newSecret = self::unseal((string) $token->getSealedSuccessor(), $secret);
-        $successor = null !== $newSecret
-            ? $this->apiTokenRepository->findOneNotRevokedBySecretHash(ApiTokenIssuer::hashSecret($newSecret))
-            : null;
+        $sealed = self::unseal((string) $token->getSealedSuccessor(), $secret);
+        if (null === $sealed) {
+            return null;
+        }
+        $secrets = explode(' ', $sealed, 2);
+        $newSecret = $secrets[0];
+        $newRefreshSecret = $secrets[1] ?? null;
+        $successor = $this->apiTokenRepository->findOneNotRevokedBySecretHash(ApiTokenIssuer::hashSecret($newSecret));
+        if (null === $successor || !$successor->isRenewable()) {
+            return null;
+        }
+        // Several tabs share the cookie: never set it back to a refresh token already replaced.
+        if (null !== $newRefreshSecret && null !== $successor->getRotatedAt()) {
+            return $this->successorOf($successor, $newRefreshSecret);
+        }
 
-        return null !== $newSecret && null !== $successor && $successor->isActive()
-            ? ['token' => $successor, 'secret' => $newSecret]
-            : null;
+        return ['token' => $successor, 'secret' => $newSecret, 'refreshSecret' => $newRefreshSecret];
     }
 
     private static function seal(#[\SensitiveParameter] string $newSecret, #[\SensitiveParameter] string $secret): string

@@ -42,7 +42,7 @@ final readonly class AdminMe implements AdminResourceInterface
         public array $roles,
         /** Node chroot of the current user: only this node and its descendants are readable. */
         public ?array $chroot,
-        /** Personal token authenticating the request: id, name, readOnly, administration, expiresAt, sessionExpiresAt (null unless it may be rotated). */
+        /** Personal token authenticating the request: id, name, readOnly, administration, expiresAt, sessionExpiresAt (null unless issued to a browser application). */
         public array $token,
         /** Inbox of the current user: unread entries, archived ones excluded. */
         public array $inbox,

@@ -85,6 +85,8 @@ abstract class EntityRepository extends ServiceEntityRepository
         'confirmationToken',
         'secret',
         'secretHash',
+        'refreshHash',
+        'sealedSuccessor',
         'codeHash',
         'backupCodes',
         'webhookExtraConfig',

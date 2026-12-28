@@ -30,6 +30,11 @@ final class ApiTokenRepository extends ServiceEntityRepository
         return $this->findOneBy(['secretHash' => $secretHash, 'revokedAt' => null]);
     }
 
+    public function findOneNotRevokedByRefreshHash(string $refreshHash): ?ApiToken
+    {
+        return $this->findOneBy(['refreshHash' => $refreshHash, 'revokedAt' => null]);
+    }
+
     /**
      * Locks the row until the current transaction ends, and reads its latest committed state. Locks nothing else of
      * the session: revokeSession() locks its rows in order, a second lock taken here could deadlock with it.
@@ -69,13 +74,13 @@ final class ApiTokenRepository extends ServiceEntityRepository
     }
 
     /**
-     * The current token of the session (never rotated), revoked and expired ones excluded.
+     * The current token of the session (never rotated), unless the session is over.
      */
     public function findCurrentOfFamily(string $family): ?ApiToken
     {
         $token = $this->findOneBy(['family' => $family, 'rotatedAt' => null, 'revokedAt' => null]);
 
-        return true === $token?->isActive() ? $token : null;
+        return true === $token?->isRenewable() ? $token : null;
     }
 
     /**
@@ -126,11 +131,12 @@ final class ApiTokenRepository extends ServiceEntityRepository
             return $this->findCurrentOfFamily($token->getFamily());
         }
 
-        return true === $token?->isActive() ? $token : null;
+        return true === $token?->isRenewable() ? $token : null;
     }
 
     /**
-     * Active (not revoked, not expired) tokens of $user, newest first: one per session, rotated tokens are left out.
+     * Active (not revoked, not expired) tokens of $user, newest first: one per session, rotated tokens are left out. A
+     * session renewed by a refresh token stays listed, hence revocable, once its access token expired.
      */
     public function createActiveByUserQueryBuilder(User $user): QueryBuilder
     {
@@ -138,7 +144,7 @@ final class ApiTokenRepository extends ServiceEntityRepository
             ->andWhere('t.user = :user')
             ->andWhere('t.revokedAt IS NULL')
             ->andWhere('t.rotatedAt IS NULL')
-            ->andWhere('t.expiresAt > :now')
+            ->andWhere('t.expiresAt > :now OR (t.refreshHash IS NOT NULL AND t.sessionExpiresAt > :now)')
             ->orderBy('t.createdAt', 'DESC')
             ->addOrderBy('t.id', 'DESC')
             ->setParameter('user', $user)
@@ -162,7 +168,7 @@ final class ApiTokenRepository extends ServiceEntityRepository
     {
         return (int) $this->createQueryBuilder('t')
             ->delete()
-            ->where('t.rotatedAt IS NULL AND (t.expiresAt < :before OR t.revokedAt < :before)')
+            ->where('t.rotatedAt IS NULL AND (t.revokedAt < :before OR (t.expiresAt < :before AND (t.refreshHash IS NULL OR t.sessionExpiresAt < :now)))')
             ->orWhere('t.rotatedAt IS NOT NULL AND t.sessionExpiresAt < :now')
             ->setParameter('before', $before, Types::DATETIME_IMMUTABLE)
             ->setParameter('now', new \DateTimeImmutable(), Types::DATETIME_IMMUTABLE)

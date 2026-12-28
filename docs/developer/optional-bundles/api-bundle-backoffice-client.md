@@ -5,7 +5,7 @@ from its own origin) on the [API Bundle](./api-bundle.md) administration surface
 client must handle; every endpoint, field and status code is detailed in the
 [endpoint reference](./api-bundle.md#endpoint-reference).
 
-It describes contract version **`0.36.0`**. Sites may run different versions: read `apiVersion` from
+It describes contract version **`0.37.0`**. Sites may run different versions: read `apiVersion` from
 `GET /api/admin/me` or `GET /api/admin/capabilities` for each site the client connects to.
 
 Sites may also install bundles extending the administration API. Read `extensions` from the same endpoints to
@@ -26,16 +26,19 @@ roadiz_api:
     admin:
         enabled: true
         cors_allow_origins: ['https://admin.example.com']
-        web_redirect_uris: ['https://admin.example.com/auth/callback']
-        web_token_lifetime: 15 # minutes, 5 to 1440: the session ends after this time without a rotation
+        # Client on the same site as the API: refresh cookie
+        web_cookie_redirect_uris: ['https://admin.example.com/auth/callback']
+        # Client on another site: declare it in web_redirect_uris instead, and set web_bearer_rotation to true
+        web_token_lifetime: 15 # minutes, 5 to 1440
         web_session_max_lifetime: 24 # hours from the consent, 168 at most
 ```
 
 - `cors_allow_origins` requires `nelmio/cors-bundle`. It allows `GET`, `POST`, `PUT`, `PATCH` and `DELETE` with the
   `Authorization`, `Content-Type` and `If-Match` headers on `^/api/(admin|cli)/`, and exposes the `ETag`, `Link`,
   `Retry-After` and `WWW-Authenticate` response headers. See [Browser applications (CORS)](./api-bundle.md#cors).
-- `web_redirect_uris` are matched character for character, and their origins must be listed in `cors_allow_origins`.
-- Both lists are read when the container is built: environment variables are not supported.
+- `web_cookie_redirect_uris` and `web_redirect_uris` are matched character for character, and their origins must be listed
+  in `cors_allow_origins`. Which one to use depends on [where the client is hosted](./api-bundle.md#web-login).
+- These lists are read when the container is built: environment variables are not supported.
 
 ## Authentication
 
@@ -53,20 +56,57 @@ A browser application logs in with the **authorization code flow with PKCE** (`S
    password (or, for an account without password, a login of less than 5 minutes).
 3. On the callback, check `state`, then `POST /api/cli/token/exchange` with `code`, `code_verifier` and the same
    `redirect_uri`. The code is valid once, for 60 seconds. The `201` response holds the `token`
-   (`"createdFrom": "web"`), its `id` and `expiresAt`.
+   (`"createdFrom": "web"`), its `id` and `expiresAt`. A same-site client sends `credentials: 'include'`, for the browser
+   to keep the refresh cookie.
 
-There is no refresh token: the client [rotates its token](#keeping-the-session-alive) before it expires, until the
-session ends, then runs the flow again. Keep the token in memory, or at most in `sessionStorage`. To log out, revoke
-the current token with `DELETE /api/admin/me/tokens/{id}` (its id is `token.id` in `GET /api/admin/me`; the id of a
-token replaced by a rotation works too): the whole session ends at once. Tokens are also revoked when the user's password or email changes, when
-the account is disabled or locked, and when two-factor authentication is activated or disabled: treat a `401`
+The client [renews its token](#keeping-the-session-alive) until the session ends, then runs the flow again.
+Keep the token in memory, or at most in `sessionStorage`. To log out, revoke the current token with
+`DELETE /api/admin/me/tokens/{id}` (its id is `token.id` in `GET /api/admin/me`; the id of a replaced token works too):
+the whole session ends at once. Tokens are also revoked when the user's password or email changes, when the account is disabled or locked, and when two-factor authentication is activated or disabled: treat a `401`
 carrying `WWW-Authenticate: Bearer error="invalid_token"` as "log in again". Details in
 [Browser application login](./api-bundle.md#web-login) and [Automatic revocation](./api-bundle.md#automatic-revocation).
 
 ### Keeping the session alive {#keeping-the-session-alive}
 
-A token lives `web_token_lifetime` minutes (15 by default). Before it expires, exchange it for a new one, without the
-user:
+A token lives `web_token_lifetime` minutes (15 by default). The client gets a new one without the user, until
+`sessionExpiresAt`, `web_session_max_lifetime` hours after the consent, which never moves. How depends on where it is
+hosted.
+
+#### Same site: refresh cookie {#session-refresh-cookie}
+
+The browser keeps the refresh token in an HttpOnly cookie, which the client never sees. Keep the access token in memory
+only, one per tab:
+
+```js
+let session = null // { token, id, expiresAt, sessionExpiresAt }
+
+// On page load, before the token expires, and after a 401 of /api/admin/*
+function refresh() {
+    // One tab at a time: they share the cookie
+    return navigator.locks.request('roadiz-refresh', async () => {
+        const response = await fetch(`${site}/api/cli/token/refresh`, { method: 'POST', credentials: 'include' })
+        if (response.status === 401) {
+            session = null
+            return login()
+        }
+        // 429 or 5xx: try again later, the session is not over
+        if (response.ok) session = await response.json()
+    })
+}
+```
+
+- Call it on page load: a reload does not end the session, nor does a computer asleep for hours.
+- After a network error, retry at once: for 30 seconds, the former cookie gives the same tokens.
+- `401`: no session, or it is over: run the login flow. `403`: the origin of the client is not in
+  `web_cookie_redirect_uris`, or is not on the same site as the API.
+- Send `credentials: 'include'` to `/api/cli/token/exchange` and `/api/cli/token/refresh` only: the browser blocks the
+  responses of the other endpoints with it.
+- To log out, `DELETE /api/admin/me/tokens/{id}`, then forget the token. Refresh first if it has expired.
+
+#### Another site: token rotation {#session-token-rotation}
+
+Only when the site enables `web_bearer_rotation`; otherwise `expiresAt` equals `sessionExpiresAt`, and the user logs in
+again. Before the token expires, exchange it for a new one:
 
 ```http
 POST /api/cli/token/rotate
@@ -85,7 +125,7 @@ user consented to. Replace the stored token at once.
 - **Later, using the former token revokes the whole session**, on any endpoint: the server cannot tell a late tab from a
   stolen token. Never keep a former token, and share the new one with the other tabs.
 - `401` with `error="invalid_token"`: the session is over (expired, revoked, account disabled…), log in again. `403`: the
-  token does not belong to a session (command-line or manually created token, or issued before this version). `429`: wait
+  site disables the rotation, or the token does not belong to such a session (command-line or manually created token, or issued before this version). `429`: wait
   for `Retry-After` (30 rotations per minute and per IP by default).
 
 Rotate at half of the lifetime, from one tab at a time, and give the new token to the others:

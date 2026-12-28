@@ -74,7 +74,7 @@ final class EntityListSecretFieldsTest extends KernelTestCase
             User::class => ['password', 'confirmationToken'],
             Realm::class => ['plainPassword'],
             UserValidationToken::class => ['token'],
-            ApiToken::class => ['secretHash'],
+            ApiToken::class => ['secretHash', 'refreshHash', 'sealedSuccessor'],
             ApiAuthorizationCode::class => ['codeHash'],
             Webhook::class => ['secret'],
         ] as $class => $fields) {

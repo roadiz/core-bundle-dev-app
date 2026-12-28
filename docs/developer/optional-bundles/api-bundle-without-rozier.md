@@ -151,6 +151,7 @@ security:
         - { path: ^/api/cli/token$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/token/exchange$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/token/rotate$, roles: PUBLIC_ACCESS }
+        - { path: ^/api/cli/token/refresh$, roles: PUBLIC_ACCESS }
         - { path: ^/api/cli/, roles: ROLE_BACKEND_USER }
         # Signed, short-lived preview URLs of private images
         - { path: ^/api/admin/documents/[0-9]+/preview$, roles: PUBLIC_ACCESS }
