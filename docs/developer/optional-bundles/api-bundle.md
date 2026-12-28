@@ -363,7 +363,7 @@ roadiz_api:
         enabled: true
         cors_allow_origins: ['https://admin.example.com']
         web_redirect_uris: ['https://admin.example.com/auth/callback']
-        web_token_lifetime: 8 # hours, 24 at most
+        web_token_lifetime: 15 # minutes, 5 to 1440
         web_session_max_lifetime: 24 # hours, 168 at most
 ```
 
@@ -371,7 +371,7 @@ roadiz_api:
   fragment is accepted. A declared redirect URI is an allowed origin followed by a path, without query nor fragment.
   `127.0.0.1` and `[::1]` callbacks are reserved to command-line clients: serve a local browser application on
   `localhost`.
-- `expires_in` is refused: the token lives `web_token_lifetime` hours (8 by default, 24 at most). There is no refresh
+- `expires_in` is refused: the token lives `web_token_lifetime` minutes (15 by default, 1440 at most). There is no refresh
   token: the application [rotates its token](#token-rotation) before it expires, until the session ends. It then runs
   the flow again (the consent page requires a login of less than 15 minutes and the current password, like for
   command-line clients).
@@ -392,18 +392,18 @@ keeps the owner, name, read-only access and administration of the former one. Ho
 
 Two options bound a session:
 
-| Option                     | Default          | Bounds                                                                               |
-|----------------------------|------------------|--------------------------------------------------------------------------------------|
-| `web_token_lifetime`       | 8 hours (1–24)   | Each token, hence the idle time: without a rotation, the session ends with its token |
-| `web_session_max_lifetime` | 24 hours (1–168) | The session, from the consent of the user, however often the token is rotated        |
+| Option                     | Default             | Bounds                                                                               |
+|----------------------------|---------------------|--------------------------------------------------------------------------------------|
+| `web_token_lifetime`       | 15 minutes (5–1440) | Each token, hence the idle time: without a rotation, the session ends with its token |
+| `web_session_max_lifetime` | 24 hours (1–168)    | The session, from the consent of the user, however often the token is rotated        |
 
-- A token expires after `web_token_lifetime` hours or at the end of the session, whichever comes first. The end of the
+- A token expires after `web_token_lifetime` minutes or at the end of the session, whichever comes first. The end of the
   session is set at the consent: a rotation never moves it, and changing the option only applies to new sessions. A new
   `web_token_lifetime` applies from the next rotation.
-- `web_session_max_lifetime` cannot be lower than `web_token_lifetime`. Set both to the same value to forbid longer
-  sessions: a rotation then never extends one.
-- With clients that rotate their token, lower `web_token_lifetime` (1 hour): a stolen token is of use for less time. With
-  a client that does not, it stays the duration of the session.
+- `web_session_max_lifetime` cannot be lower than `web_token_lifetime`. Set both to the same duration (`1` and `60`) to forbid
+  longer sessions: a rotation then never extends one.
+- The default suits clients that rotate their token: a stolen token that is not rotated is of use for 15 minutes at most.
+  Raise it for a client that does not, as it is then the duration of the session.
 
 Rules:
 
@@ -5229,7 +5229,7 @@ roadiz_api:
         csv_export_max_sources: 5000
         cors_allow_origins: []
         web_redirect_uris: []
-        web_token_lifetime: 8
+        web_token_lifetime: 15
         web_session_max_lifetime: 24
     inbox:
         retention_days: 90
@@ -5252,7 +5252,7 @@ roadiz_api:
 | `roadiz_api.admin.csv_export_max_sources`  | `5000`  | Maximum number of node-sources of a CSV export (`GET /api/admin/nodes/export/csv`), all loaded in memory: beyond, `422` |
 | `roadiz_api.admin.cors_allow_origins`      | `[]`    | Exact origins of browser applications allowed to call `/api/admin/*` and `/api/cli/*` from another origin, see [Browser applications (CORS)](#cors). Static value |
 | `roadiz_api.admin.web_redirect_uris`       | `[]`    | Exact redirect URIs of browser applications using the [browser application login](#web-login); their origins must be listed in `cors_allow_origins`. Static value |
-| `roadiz_api.admin.web_token_lifetime`      | `8`     | Lifetime, in hours (1 to 24), of a token issued to a browser application: idle time of its session, see [Token rotation](#token-rotation) |
+| `roadiz_api.admin.web_token_lifetime`      | `15`    | Lifetime, in minutes (5 to 1440), of a token issued to a browser application: idle time of its session, see [Token rotation](#token-rotation) |
 | `roadiz_api.admin.web_session_max_lifetime` | `24`   | Maximum lifetime, in hours (1 to 168) from the consent, of a browser application session, at least `web_token_lifetime` |
 | `roadiz_api.inbox.retention_days`          | `90`    | Inbox entries resolved for longer than this number of days are deleted by `inbox:purge`                                    |
 | `roadiz_api.inbox.reopen_window`           | `24`    | Hours during which a resolved inbox entry raised again is reopened instead of a new one                                              |

@@ -9,7 +9,7 @@ namespace RZ\Roadiz\ApiBundle\Token;
  * RFC 7636 PKCE S256), for a public client without secret: a native client (RFC 8252 loopback
  * redirection) or a browser application whose redirect URI is declared in
  * `roadiz_api.admin.web_redirect_uris` (exact match). A browser application gets a token of
- * `roadiz_api.admin.web_token_lifetime` hours and cannot choose it.
+ * `roadiz_api.admin.web_token_lifetime` minutes and cannot choose it.
  *
  * @internal
  */

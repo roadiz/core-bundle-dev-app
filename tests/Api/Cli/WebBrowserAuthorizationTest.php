@@ -18,7 +18,7 @@ use Zenstruck\Foundry\Test\Factories;
 /**
  * Browser login flow of a browser application (public client, no secret): redirect URI declared
  * in `roadiz_api.admin.web_redirect_uris` (https://admin.example.test/auth/callback in the test
- * environment), matched exactly, token of `web_token_lifetime` hours (8 by default) that the
+ * environment), matched exactly, token of `web_token_lifetime` minutes (15 by default) that the
  * application cannot choose.
  */
 final class WebBrowserAuthorizationTest extends WebTestCase
@@ -105,7 +105,7 @@ final class WebBrowserAuthorizationTest extends WebTestCase
         $text = $crawler->filter('.content-cli-authorize')->text();
         self::assertStringContainsString('Back-office', $text);
         self::assertStringContainsString(self::ORIGIN, $text);
-        self::assertStringContainsString('8 hours, renewed by the application up to 24 hours', $text);
+        self::assertStringContainsString('15 minutes, renewed by the application up to 24 hours', $text);
 
         $client->submit($crawler->filter('button[name=decision][value=allow]')->form(['password' => PersonaStory::TEST_PASSWORD]));
         self::assertResponseStatusCodeSame(302);
@@ -120,8 +120,8 @@ final class WebBrowserAuthorizationTest extends WebTestCase
         self::assertSame('Back-office', $data['name']);
         self::assertTrue($data['readOnly']);
         self::assertSame(ApiTokenOrigin::WEB->value, $data['createdFrom']);
-        // web_token_lifetime: 8 hours, not token_default_lifetime days.
-        self::assertEqualsWithDelta((new \DateTimeImmutable('+8 hours'))->getTimestamp(), (new \DateTimeImmutable($data['expiresAt']))->getTimestamp(), 60);
+        // web_token_lifetime: 15 minutes, not token_default_lifetime days.
+        self::assertEqualsWithDelta((new \DateTimeImmutable('+15 minutes'))->getTimestamp(), (new \DateTimeImmutable($data['expiresAt']))->getTimestamp(), 60);
         // web_session_max_lifetime: 24 hours from the consent.
         self::assertEqualsWithDelta((new \DateTimeImmutable('+24 hours'))->getTimestamp(), (new \DateTimeImmutable($data['sessionExpiresAt']))->getTimestamp(), 60);
 

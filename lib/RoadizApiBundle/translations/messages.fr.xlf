@@ -110,13 +110,13 @@
                 <source>api_token.cli.lifetime.%days%</source>
                 <target state="final">%days% jours</target>
             </trans-unit>
-            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%hours%" approved="yes">
-                <source>api_token.cli.lifetime.%hours%</source>
-                <target state="final">%hours% heures</target>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%minutes%" approved="yes">
+                <source>api_token.cli.lifetime.%minutes%</source>
+                <target state="final">%minutes% minutes</target>
             </trans-unit>
-            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%hours%.renewed.%max%" approved="yes">
-                <source>api_token.cli.lifetime.%hours%.renewed.%max%</source>
-                <target state="final">%hours% heures, renouvelables par l’application jusqu’à %max% heures</target>
+            <trans-unit xml:space="preserve" id="api_token.cli.lifetime.%minutes%.renewed.%max%" approved="yes">
+                <source>api_token.cli.lifetime.%minutes%.renewed.%max%</source>
+                <target state="final">%minutes% minutes, renouvelables par l’application jusqu’à %max% heures</target>
             </trans-unit>
             <trans-unit xml:space="preserve" id="api_token.cli.reauthenticate.title" approved="yes">
                 <source>api_token.cli.reauthenticate.title</source>

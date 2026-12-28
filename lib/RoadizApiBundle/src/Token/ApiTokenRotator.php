@@ -15,7 +15,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Rotates the token of a browser application: the current token is exchanged for a new one of
- * `roadiz_api.admin.web_token_lifetime` hours, never beyond the end of the session set at the consent.
+ * `roadiz_api.admin.web_token_lifetime` minutes, never beyond the end of the session set at the consent.
  *
  * The replaced token is still accepted for ApiToken::ROTATION_GRACE seconds. Rotated again meanwhile (another tab, or a
  * lost response), it gives the same new token: a session never has two current tokens. Its secret is only stored as a
@@ -115,7 +115,7 @@ final readonly class ApiTokenRotator
         $successor = $token->rotate(
             ApiTokenIssuer::hashSecret($newSecret),
             self::seal($newSecret, $secret),
-            $now->modify(\sprintf('+%d hours', $this->webTokenLifetime)),
+            $now->modify(\sprintf('+%d minutes', $this->webTokenLifetime)),
             $now,
         );
         $this->entityManager->persist($successor);

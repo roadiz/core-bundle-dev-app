@@ -51,7 +51,7 @@ final readonly class ApiTokenIssuer
 
     /**
      * @param int|null                $lifetime         in days, defaults to `roadiz_api.admin.token_default_lifetime`
-     * @param int|null                $lifetimeHours    in hours, replaces $lifetime (browser applications)
+     * @param int|null                $lifetimeMinutes  in minutes, replaces $lifetime (browser applications)
      * @param bool                    $administration   false: the token is never granted `roadiz_api.admin.administration_roles`
      * @param \DateTimeImmutable|null $sessionExpiresAt opens a session (browser applications), whose token may be
      *                                                  rotated (ApiTokenRotator) but never lives beyond this date
@@ -67,7 +67,7 @@ final readonly class ApiTokenIssuer
         ApiTokenOrigin $origin,
         bool $readOnly = false,
         ?int $lifetime = null,
-        ?int $lifetimeHours = null,
+        ?int $lifetimeMinutes = null,
         bool $administration = true,
         ?\DateTimeImmutable $sessionExpiresAt = null,
     ): array {
@@ -79,13 +79,13 @@ final readonly class ApiTokenIssuer
         if ($lifetime < 1 || $lifetime > $this->maxLifetime) {
             throw new \InvalidArgumentException(\sprintf('Token lifetime must be between 1 and %d days.', $this->maxLifetime));
         }
-        if (null !== $lifetimeHours && ($lifetimeHours < 1 || $lifetimeHours > 24 * $this->maxLifetime)) {
-            throw new \InvalidArgumentException(\sprintf('Token lifetime must be between 1 and %d hours.', 24 * $this->maxLifetime));
+        if (null !== $lifetimeMinutes && ($lifetimeMinutes < 1 || $lifetimeMinutes > 1440 * $this->maxLifetime)) {
+            throw new \InvalidArgumentException(\sprintf('Token lifetime must be between 1 and %d minutes.', 1440 * $this->maxLifetime));
         }
         $this->checkOwner($user);
 
         $secret = self::generateSecret();
-        $expiresAt = new \DateTimeImmutable(null !== $lifetimeHours ? \sprintf('+%d hours', $lifetimeHours) : \sprintf('+%d days', $lifetime));
+        $expiresAt = new \DateTimeImmutable(null !== $lifetimeMinutes ? \sprintf('+%d minutes', $lifetimeMinutes) : \sprintf('+%d days', $lifetime));
         $token = new ApiToken(
             $user,
             $name,

@@ -154,7 +154,7 @@ final class RoadizApiExtensionTest extends TestCase
         ]]], $container);
 
         self::assertSame(['https://admin.example.com/auth/callback'], $container->getParameter('roadiz_api.admin.web_redirect_uris'));
-        self::assertSame(8, $container->getParameter('roadiz_api.admin.web_token_lifetime'));
+        self::assertSame(15, $container->getParameter('roadiz_api.admin.web_token_lifetime'));
         self::assertSame(24, $container->getParameter('roadiz_api.admin.web_session_max_lifetime'));
     }
 
@@ -164,9 +164,9 @@ final class RoadizApiExtensionTest extends TestCase
     public function testLongestTokenLifetimeFitsInTheDefaultSession(): void
     {
         $container = new ContainerBuilder();
-        (new RoadizApiExtension())->load([['admin' => ['web_token_lifetime' => 24]]], $container);
+        (new RoadizApiExtension())->load([['admin' => ['web_token_lifetime' => 1440]]], $container);
 
-        self::assertSame(24, $container->getParameter('roadiz_api.admin.web_token_lifetime'));
+        self::assertSame(1440, $container->getParameter('roadiz_api.admin.web_token_lifetime'));
     }
 
     /**
@@ -183,10 +183,10 @@ final class RoadizApiExtensionTest extends TestCase
         yield 'user info' => [['web_redirect_uris' => ['https://user@admin.example.com/auth/callback']] + $origins];
         yield 'loopback native callback' => [['web_redirect_uris' => ['http://127.0.0.1:5173/callback'], 'cors_allow_origins' => ['http://127.0.0.1:5173']]];
         yield 'plain http' => [['web_redirect_uris' => ['http://admin.example.com/auth/callback']] + $origins];
-        yield 'lifetime above a day' => [['web_token_lifetime' => 25]];
-        yield 'zero lifetime' => [['web_token_lifetime' => 0]];
+        yield 'lifetime above a day' => [['web_token_lifetime' => 1441]];
+        yield 'lifetime under five minutes' => [['web_token_lifetime' => 4]];
         yield 'session above a week' => [['web_session_max_lifetime' => 169]];
-        yield 'session shorter than its token' => [['web_token_lifetime' => 8, 'web_session_max_lifetime' => 7]];
+        yield 'session shorter than its token' => [['web_token_lifetime' => 61, 'web_session_max_lifetime' => 1]];
     }
 
     /**

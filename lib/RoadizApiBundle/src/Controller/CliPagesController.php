@@ -233,7 +233,7 @@ final class CliPagesController extends AbstractController
             'authorization' => $authorizationRequest,
             'host' => $request->getHost(),
             'lifetime' => $authorizationRequest->lifetime ?? $this->defaultLifetime,
-            'lifetime_hours' => $authorizationRequest->web ? $this->webTokenLifetime : null,
+            'lifetime_minutes' => $authorizationRequest->web ? $this->webTokenLifetime : null,
             'session_hours' => $this->webSessionMaxLifetime,
             'error' => $error,
             'requires_password' => '' !== $user->getPassword(),

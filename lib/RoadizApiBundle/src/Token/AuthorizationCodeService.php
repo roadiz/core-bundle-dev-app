@@ -16,7 +16,7 @@ use Symfony\Component\Security\Core\Exception\AuthenticationException;
  * Authorization codes of the browser login flow: issued on consent, exchanged once, within
  * CODE_LIFETIME seconds, for a personal API token (ApiTokenIssuer). A command-line client
  * (loopback redirect URI) gets a BROWSER token of the lifetime it asked for; a browser application
- * (declared redirect URI) gets a WEB token of `roadiz_api.admin.web_token_lifetime` hours, which it may rotate
+ * (declared redirect URI) gets a WEB token of `roadiz_api.admin.web_token_lifetime` minutes, which it may rotate
  * (ApiTokenRotator) during `roadiz_api.admin.web_session_max_lifetime` hours from the consent.
  *
  * @internal

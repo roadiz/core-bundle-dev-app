@@ -27,7 +27,7 @@ roadiz_api:
         enabled: true
         cors_allow_origins: ['https://admin.example.com']
         web_redirect_uris: ['https://admin.example.com/auth/callback']
-        web_token_lifetime: 1 # hours, 24 at most: the session ends after this time without a rotation (8 by default)
+        web_token_lifetime: 15 # minutes, 5 to 1440: the session ends after this time without a rotation
         web_session_max_lifetime: 24 # hours from the consent, 168 at most
 ```
 
@@ -65,7 +65,8 @@ carrying `WWW-Authenticate: Bearer error="invalid_token"` as "log in again". Det
 
 ### Keeping the session alive {#keeping-the-session-alive}
 
-A token lives `web_token_lifetime` hours. Before it expires, exchange it for a new one, without the user:
+A token lives `web_token_lifetime` minutes (15 by default). Before it expires, exchange it for a new one, without the
+user:
 
 ```http
 POST /api/cli/token/rotate
@@ -159,7 +160,8 @@ document.addEventListener('visibilitychange', async () => {
 `lifetime` is the time between the login (or the last rotation) and `expiresAt`, in milliseconds. A tab suspended by the
 browser or the system may wake up with a former token: call `syncSession()` before its first request. Use a channel name
 per site when the client connects to several ones, and send `end` on logout. A client that never rotates keeps working:
-its session ends with its first token.
+its session ends with its first token, 15 minutes after the login by default. So does the session of a computer asleep
+for longer than that: keep unsaved work across the new login.
 
 A **read-only** token gets a `403` on every `POST`, `PUT`, `PATCH` and `DELETE`, except revoking itself and `?dryRun=1`
 on the operations that support a dry run (see [Read-only tokens](./api-bundle.md#read-only-tokens)).

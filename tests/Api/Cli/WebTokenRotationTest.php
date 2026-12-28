@@ -79,7 +79,7 @@ final class WebTokenRotationTest extends WebTestCase
         self::assertMatchesRegularExpression('/^rzp_[0-9a-f]{64}$/', $data['token']);
         self::assertNotSame($old, $data['token']);
         self::assertSame('web', $data['createdFrom']);
-        self::assertEqualsWithDelta(time() + 8 * 3600, strtotime($data['expiresAt']), 60);
+        self::assertEqualsWithDelta(time() + 15 * 60, strtotime($data['expiresAt']), 60);
 
         $row = $this->row($data['token']);
         foreach (['user_id', 'name', 'family', 'session_expires_at', 'created_at'] as $kept) {
@@ -131,7 +131,7 @@ final class WebTokenRotationTest extends WebTestCase
 
     public function testRotationNeverExtendsTheSession(): void
     {
-        $end = new \DateTimeImmutable('+1 hour');
+        $end = new \DateTimeImmutable('+10 minutes');
         $secret = $this->issue(sessionExpiresAt: $end);
         foreach (range(1, 3) as $ignored) {
             $data = $this->rotate($secret);
@@ -580,7 +580,7 @@ final class WebTokenRotationTest extends WebTestCase
             'Back-office',
             ApiTokenOrigin::WEB,
             $readOnly,
-            lifetimeHours: 8,
+            lifetimeMinutes: 15,
             administration: $administration,
             sessionExpiresAt: $sessionExpiresAt ?? new \DateTimeImmutable('+24 hours'),
         )['secret'];
