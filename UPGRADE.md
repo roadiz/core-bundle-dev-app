@@ -294,6 +294,25 @@ What changes:
   picture finder, OpenID keys and pending version entries are reset between requests. Set the file and the folder of a
   document factory in the same request as the document creation. A subclass of one of these classes that declares its own
   `reset()` must keep `public function reset(): void` and call `parent::reset()`.
+## Documents and workers (since 2.7.72)
+
+What to do:
+
+- Configure a Messenger `failure_transport`: a document message that ends its worker twice (memory exhausted, killed
+  container) is now given up instead of blocking the queue. Without this transport, the message is lost.
+- Keep the `cache.app` pool in a storage that outlives the worker, e.g. Redis: these attempts are counted there.
+- Leave the container of your workers at least 512 MB above their `memory_limit`, or lower
+  `roadiz_core.medias.max_decoded_pixels`
+  ([details](https://docs.roadiz.io/developer/first-steps/manual_config.html#largest-decoded-image)).
+- Universal documents could be added to those of a translation instead of replacing them. Existing duplicates are not
+  removed: look for several rows with the same `ns_id`, `document_id` and `field_name` in `nodes_sources_documents`. An
+  editor may also have attached a document twice on purpose.
+
+What changes:
+
+- Progressive JPEG images count for up to 2.5 times their pixels in `max_decoded_pixels`, as decoding them takes more
+  memory. A JPEG over the limit keeps the size of its header.
+
 ## Back-office messages and tooltips (since 2.7.70)
 
 - Tooltips (`data-uk-tooltip`) and notifications (`UIkit.notify`, flash messages) of the back-office show **plain text**. HTML your project puts on purpose in a `title`, a translation or a flash message is shown as text: remove it.
